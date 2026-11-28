@@ -102,9 +102,13 @@ globalThis.window?.__ModuleLoader__?.load({
     // 与 src/config.js 同形裁决：validate ≡ normalizeConfig（对比钉在测试内）。不依赖 DOM/fetch/react。
 
     const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-    const invalid = (message) => {
+    // sol 第三轮（Refs #88）：新契约字段族违规的结构化标记（写闸分叉判据）——镜像 src/config.js
+    // ConfigError.fieldFamily；legacy 违规不带该属性。分叉按结构化标记而非文案关键词
+    // （反例钉：合法条目 id="proxyPin" 撞 legacy 重复 id 文案不得误分叉）。
+    const invalid = (message, family) => {
       const e = new Error(message);
       e.code = "CONFIG_INVALID";
+      if (family !== undefined) e.fieldFamily = family;
       return e;
     };
 
@@ -142,29 +146,29 @@ globalThis.window?.__ModuleLoader__?.load({
       if (rawRefs === undefined) return undefined;
       const isArray = Array.isArray(rawRefs);
       if (hasCredentialRef && isArray && rawRefs.length > 0) {
-        throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`);
+        throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`, "credentialRefs");
       }
       if (type === "bing" && isArray && rawRefs.length > 0) {
-        throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`);
+        throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`, "credentialRefs");
       }
       if (!isArray) {
-        throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`);
+        throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`, "credentialRefs");
       }
       if (rawRefs.length > POOL_MAX) {
-        throw invalid(`${where}.credentialRefs 超出池上限：实际 ${rawRefs.length} 个，上限 ${POOL_MAX} 个`);
+        throw invalid(`${where}.credentialRefs 超出池上限：实际 ${rawRefs.length} 个，上限 ${POOL_MAX} 个`, "credentialRefs");
       }
       const refs = [];
       for (let j = 0; j < rawRefs.length; j += 1) {
         const el = rawRefs[j];
         if (typeof el !== "string" || el.trim() === "") {
-          throw invalid(`${where}.credentialRefs[${j}] 必须是非空白字符串（凭据引用名）`);
+          throw invalid(`${where}.credentialRefs[${j}] 必须是非空白字符串（凭据引用名）`, "credentialRefs");
         }
         refs.push(el.trim());
       }
       for (let j = 0; j < refs.length; j += 1) {
         for (let k = 0; k < j; k += 1) {
           if (refs[j] === refs[k]) {
-            throw invalid(`${where}.credentialRefs[${j}] 与池内其他元素 trim 后重复（池内引用重复）`);
+            throw invalid(`${where}.credentialRefs[${j}] 与池内其他元素 trim 后重复（池内引用重复）`, "credentialRefs");
           }
         }
       }
@@ -202,16 +206,19 @@ globalThis.window?.__ModuleLoader__?.load({
       let proxyPin = PROXY_PINS.INHERIT;
       if (raw.proxyPin !== undefined) {
         if (typeof raw.proxyPin !== "string" || !PROXY_PIN_VALUES.includes(raw.proxyPin)) {
-          throw invalid(`${where}.proxyPin 必须是 "inherit" | "directOnly" | "proxyOnly"`);
+          throw invalid(`${where}.proxyPin 必须是 "inherit" | "directOnly" | "proxyOnly"`, "proxyPin");
         }
         proxyPin = raw.proxyPin;
       }
       if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
-        throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`);
+        throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`, "proxyPin");
       }
       out.proxyPin = proxyPin;
+      // sol 第三轮（Refs #88）：保留面跳过判定并入统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
+      // 与读闸 src/config.js normalizeEntry 同判据（两闸 deepEqual 反例钉：条目级 globalProxyUrl 等
+      // globalProxy 族名明文标量写闸不得透传，读闸丢弃）。
       for (const [k, v] of Object.entries(raw)) {
-        if (HANDLED_ENTRY_FIELDS.includes(k) || SECRET_FIELD.test(k)) continue;
+        if (HANDLED_ENTRY_FIELDS.includes(k) || (isSecretClosureKey(k) && !isLegitGlobalProxyRefValue(k, v))) continue;
         if (["string", "number", "boolean"].includes(typeof v)) out[k] = v;
       }
       return out;
@@ -236,11 +243,11 @@ globalThis.window?.__ModuleLoader__?.load({
       // PX-001/002（Refs #88）：与 src/config.js 读闸同形（两闸等价钉 CFG-W-001）。
       const proxyEscalation = raw.proxyEscalation === undefined ? false : raw.proxyEscalation;
       if (typeof proxyEscalation !== "boolean") {
-        throw invalid("proxyEscalation 必须是布尔值");
+        throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
       }
       const globalProxy = normalizeGlobalProxyRef(raw.globalProxy);
       if (proxyEscalation === true && globalProxy === undefined) {
-        throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址");
+        throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
       }
       const out = { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs, proxyEscalation };
       if (globalProxy !== undefined) out.globalProxy = globalProxy;
@@ -251,17 +258,17 @@ globalThis.window?.__ModuleLoader__?.load({
     function normalizeGlobalProxyRef(raw) {
       if (raw === undefined || raw === "") return undefined;
       if (typeof raw !== "string") {
-        throw invalid("globalProxy 只允许保存凭据引用名（禁止非字符串或 null），请改由设置面板保存全局代理地址");
+        throw invalid("globalProxy 只允许保存凭据引用名（禁止非字符串或 null），请改由设置面板保存全局代理地址", "globalProxy");
       }
       const s = raw.trim();
       if (s === "") {
-        throw invalid("globalProxy 不得为空白字符串（未配置请省略，或在设置面板保存）");
+        throw invalid("globalProxy 不得为空白字符串（未配置请省略，或在设置面板保存）", "globalProxy");
       }
       if (s.includes("://") || s.includes("@")) {
-        throw invalid("globalProxy 只允许保存凭据引用名（禁止明文代理 URL），请改由设置面板保存全局代理地址");
+        throw invalid("globalProxy 只允许保存凭据引用名（禁止明文代理 URL），请改由设置面板保存全局代理地址", "globalProxy");
       }
       if (!POSIX_CREDENTIAL_REF.test(s)) {
-        throw invalid("globalProxy 只允许保存 POSIX 凭据引用名（禁止明文地址或非法字符），请改由设置面板保存全局代理地址");
+        throw invalid("globalProxy 只允许保存 POSIX 凭据引用名（禁止明文地址或非法字符），请改由设置面板保存全局代理地址", "globalProxy");
       }
       return s;
     }
@@ -269,7 +276,6 @@ globalThis.window?.__ModuleLoader__?.load({
 
     // §7 合同③（Refs #88 #86）：写闸分叉字段族——#86 credentialRefs 池族与 #88 全局代理族
     // （proxyEscalation / globalProxy / entries[i].proxyPin）并入**同一分叉函数**，不得出现两套 validate 行为。
-    const PX_GATE_FIELD_FAMILIES = ["credentialRefs", "proxyEscalation", "globalProxy", "proxyPin"];
 
     function validate(raw) {
       let normalized;
@@ -279,8 +285,11 @@ globalThis.window?.__ModuleLoader__?.load({
         // #86/#88 统一分叉规则（§7 合同③，以 #86 包装为底）：新契约字段族违规 = 预检抛错，
         // 写闸预检面（preCheck/commit 预检）直接 catch 呈现；legacy 字段违规维持返回形态 { ok:false, code, issues }。
         // 抛错文案逐字来自读闸（normalizeCredentialRefs / normalizeConfig 全局代理族）——双向等价由
-        // pool-oracle-gates / px-oracle-gates 两闸钉；分叉判据 = 族关键词（legacy 违规文案不含任何族关键词）。
-        if (e && typeof e.message === "string" && PX_GATE_FIELD_FAMILIES.some((fam) => e.message.includes(fam))) throw e;
+        // pool-oracle-gates / px-oracle-gates 两闸钉。
+        // sol 第三轮（Refs #88）：分叉判据 = 结构化标记 e.fieldFamily（invalid(message, family) 打标，
+        // 镜像 src/config.js ConfigError.fieldFamily）——禁用文案关键词 includes（反例：合法条目
+        // id="proxyPin" 使 legacy 重复 id 文案撞族名而误分叉）。
+        if (e && typeof e.fieldFamily === "string") throw e;
         return {
           ok: false,
           code: "CONFIG_INVALID",
@@ -1727,17 +1736,23 @@ globalThis.window?.__ModuleLoader__?.load({
           let maskedTarget = "";
           const safeMsg = (msg) => {
             let out = String((msg && msg.message) || msg || "");
-            // #88 第五批⑥ + 二次整改 P1-③（Refs #88）：统一错误边界——识别消息内**所有** HTTP(S) URL token，
-            // 解析后仅留 protocol//host：userinfo/path/query/fragment 一律剥除。修复：旧正则只吃 /path 后缀，
-            // query-only（如 ?apiKey=…）泄漏；按目标 host 前缀的尾剥在完整 URL 精确替换之外的形态漏网。
-            // 边界（如实记录）：与 URL 直接相邻的非空白字符（如收尾括号）会入 token 一并归一——最坏丢相邻标点，
-            // 绝不漏明文；非 URL 形态 token 解析失败原样保留。
-            out = out.replace(/https?:\/\/[^\s"'<>]+/g, (token) => {
+            // #88 第五批⑥ + 二次整改 P1-③ + sol 第三批（Refs #88）：统一错误边界——识别消息内**所有**
+            // HTTP(S) URL token（scheme 大小写不敏感 /i：大写 scheme 合法，new URL 接受并归一小写），
+            // 解析后仅留 protocol//host：userinfo/path/query/fragment 一律剥除。
+            // fail-closed（sol 第三批 lead 裁决）：疑似 URL token（已匹配 http(s):// 前缀）解析失败
+            // 必须替换 [redacted URL]——绝不返回原文（token 可能承载认证明文）；不匹配该前缀的普通文本
+            // 不动，可操作原因面不受损。解析前剥离常见尾部标点（)/】}>.,;:!?）再回贴——相邻收尾标点
+            // 不入解析核、但保留于输出（原文可读性不损）；核剥空即按 fail-closed 处置。
+            out = out.replace(/https?:\/\/[^\s"'<>]+/gi, (token) => {
+              const m = token.match(/^(.*?)([\)\)】\]}>.,;:!?]*)$/);
+              const core = m[1];
+              const trail = m[2];
+              if (core === "") return "[redacted URL]" + trail;
               try {
-                const u = new URL(token);
-                return u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : token;
+                const u = new URL(core);
+                return (u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : "[redacted URL]") + trail;
               } catch {
-                return token;
+                return "[redacted URL]" + trail;
               }
             });
             for (const secret of Object.values(model.keys)) {
