@@ -33,3 +33,4 @@
 
 | 全局 proxy 升级与条目钉死 | [proxy-escalation.md](draft/proxy-escalation.md) |
 | fetch 接管与 SSRF 边界 | [fetch-takeover.md](draft/fetch-takeover.md) |
+| 中文显示名与文案翻新（品牌落地） | [naming-copy.md](draft/naming-copy.md) |
