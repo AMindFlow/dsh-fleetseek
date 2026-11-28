@@ -47,9 +47,37 @@ const DEFAULT_TIMEOUT_MS = 25000;
 // 本文件为客户端内联镜像——client-entry 不 import src/，同步义务见 config-write-gate.md 修订注）。
 const POOL_MAX = 8;
 const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorization)$/i;
-const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy"];
+// PX-001/006/012（Refs #88）：与 src/constants.js / src/config.js 同形镜像（常量镜像义务）。
+const PROXY_PINS = Object.freeze({ INHERIT: "inherit", DIRECT_ONLY: "directOnly", PROXY_ONLY: "proxyOnly" });
+const PROXY_PIN_VALUES = Object.freeze(Object.values(PROXY_PINS));
+const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// PX-001：全局代理明文字段族（top/entry 任意层出现即按 CFG-W-003 同规则清零并入清理闭集）。
+const GLOBAL_PROXY_FIELD = /^globalproxy/i;
+// PX-001（Refs #88）：全局代理默认凭据引用名（镜像 src/constants.js，自包含文件不得 import）——
+// 仅作唯一名**前缀**（可识别出身）；不再作为任何写入值（二次整改 P0-B）。
+const DEFAULT_GLOBAL_PROXY_REF = "search_chain_global_proxy";
+// #88 第四批 P0 + 二次整改 P0-B（Refs #88）：每一次新 secret（**含首存**）恒生成真唯一 ref
+// （crypto.randomUUID 去连字符 32hex，POSIX 合法；无 crypto 环境降级 时间戳+随机+序号，碰撞概率可忽略）。
+// 首存不再写默认名：双面板并发首存会在默认名上撞名（A 生效后 B 覆盖、mutate 冲突 → 半成品改路由重现）。
+// mutate 失败不静默改活路由：ref 随 mutate 原子切换，失败只留孤儿新 ref（文档化），绝不读旧 secret 回滚。
+let gpRefSeq = 0;
+function makeUniqueGlobalProxyRef() {
+  let hex = "";
+  try { hex = String(crypto.randomUUID()).replace(/-/g, ""); } catch { hex = ""; }
+  if (!/^[a-f0-9]{32}$/.test(hex)) hex = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}${(++gpRefSeq).toString(36)}`;
+  return `${DEFAULT_GLOBAL_PROXY_REF}_${hex}`;
+}
+// PX-012（Refs #88）：编辑器钉死单选选项（值/文案/data-role）。
+// #88 P2：三态控件旁注文案（跟随全局升级开关/永不改经全局代理/强制经全局代理绝不直连）。
+const PIN_OPTIONS = Object.freeze([
+  [PROXY_PINS.INHERIT, "继承（默认）：跟随全局升级开关", "pin-inherit"],
+  [PROXY_PINS.DIRECT_ONLY, "仅直连：永不改经全局代理", "pin-direct"],
+  [PROXY_PINS.PROXY_ONLY, "仅代理：强制经全局代理绝不直连", "pin-proxy"],
+]);
+// §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
+const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"];
 /** 表单管理的条目子字段（合并时覆盖；其余字段保留既有值）。 */
-const MANAGED_ENTRY_KEYS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs"];
+const MANAGED_ENTRY_KEYS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxyPin"];
 /** 表单管理的顶层键：保存时恒产出 set（即便值未变）。 */
 const MANAGED_TOP_KEYS = ["useOfficialDeepSeekSearch", "timeoutMs"];
 
@@ -170,6 +198,18 @@ globalThis.window?.__ModuleLoader__?.load({
       if (refs !== undefined) out.credentialRefs = refs;
       const proxy = normalizeProxy(raw.proxy, where);
       if (proxy !== undefined) out.proxy = proxy;
+      // PX-012（Refs #88）：三态钉死，与读闸同形；非 inherit 与条目自有 proxy 互斥。
+      let proxyPin = PROXY_PINS.INHERIT;
+      if (raw.proxyPin !== undefined) {
+        if (typeof raw.proxyPin !== "string" || !PROXY_PIN_VALUES.includes(raw.proxyPin)) {
+          throw invalid(`${where}.proxyPin 必须是 "inherit" | "directOnly" | "proxyOnly"`);
+        }
+        proxyPin = raw.proxyPin;
+      }
+      if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
+        throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`);
+      }
+      out.proxyPin = proxyPin;
       for (const [k, v] of Object.entries(raw)) {
         if (HANDLED_ENTRY_FIELDS.includes(k) || SECRET_FIELD.test(k)) continue;
         if (["string", "number", "boolean"].includes(typeof v)) out[k] = v;
@@ -192,17 +232,55 @@ globalThis.window?.__ModuleLoader__?.load({
       if (typeof useOfficial !== "boolean") throw invalid("useOfficialDeepSeekSearch 必须是布尔值");
       const timeoutMs = raw.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : raw.timeoutMs;
       if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw invalid("timeoutMs 必须是正整数毫秒");
-      return { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs };
+
+      // PX-001/002（Refs #88）：与 src/config.js 读闸同形（两闸等价钉 CFG-W-001）。
+      const proxyEscalation = raw.proxyEscalation === undefined ? false : raw.proxyEscalation;
+      if (typeof proxyEscalation !== "boolean") {
+        throw invalid("proxyEscalation 必须是布尔值");
+      }
+      const globalProxy = normalizeGlobalProxyRef(raw.globalProxy);
+      if (proxyEscalation === true && globalProxy === undefined) {
+        throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址");
+      }
+      const out = { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs, proxyEscalation };
+      if (globalProxy !== undefined) out.globalProxy = globalProxy;
+      return out;
     }
+
+    /** PX-006（Refs #88）：globalProxy 只存凭据引用名，永不存明文 URL（与读闸同文）。 */
+    function normalizeGlobalProxyRef(raw) {
+      if (raw === undefined || raw === "") return undefined;
+      if (typeof raw !== "string") {
+        throw invalid("globalProxy 只允许保存凭据引用名（禁止非字符串或 null），请改由设置面板保存全局代理地址");
+      }
+      const s = raw.trim();
+      if (s === "") {
+        throw invalid("globalProxy 不得为空白字符串（未配置请省略，或在设置面板保存）");
+      }
+      if (s.includes("://") || s.includes("@")) {
+        throw invalid("globalProxy 只允许保存凭据引用名（禁止明文代理 URL），请改由设置面板保存全局代理地址");
+      }
+      if (!POSIX_CREDENTIAL_REF.test(s)) {
+        throw invalid("globalProxy 只允许保存 POSIX 凭据引用名（禁止明文地址或非法字符），请改由设置面板保存全局代理地址");
+      }
+      return s;
+    }
+
+
+    // §7 合同③（Refs #88 #86）：写闸分叉字段族——#86 credentialRefs 池族与 #88 全局代理族
+    // （proxyEscalation / globalProxy / entries[i].proxyPin）并入**同一分叉函数**，不得出现两套 validate 行为。
+    const PX_GATE_FIELD_FAMILIES = ["credentialRefs", "proxyEscalation", "globalProxy", "proxyPin"];
 
     function validate(raw) {
       let normalized;
       try {
         normalized = normalizeConfig(raw);
       } catch (e) {
-        // #86 分叉规则（同 #88 PX 修订注所立）：新契约字段族（credentialRefs）违规 = 预检抛错，
+        // #86/#88 统一分叉规则（§7 合同③，以 #86 包装为底）：新契约字段族违规 = 预检抛错，
         // 写闸预检面（preCheck/commit 预检）直接 catch 呈现；legacy 字段违规维持返回形态 { ok:false, code, issues }。
-        if (e && typeof e.message === "string" && e.message.includes("credentialRefs")) throw e;
+        // 抛错文案逐字来自读闸（normalizeCredentialRefs / normalizeConfig 全局代理族）——双向等价由
+        // pool-oracle-gates / px-oracle-gates 两闸钉；分叉判据 = 族关键词（legacy 违规文案不含任何族关键词）。
+        if (e && typeof e.message === "string" && PX_GATE_FIELD_FAMILIES.some((fam) => e.message.includes(fam))) throw e;
         return {
           ok: false,
           code: "CONFIG_INVALID",
@@ -266,20 +344,76 @@ globalThis.window?.__ModuleLoader__?.load({
       return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEq(a[k], b[k]));
     }
 
-    /** 递归剥离明文字段（SECRET_FIELD 键）：ops 的 set 值绝不携带既有/表单的明文 key（P2-1）。 */
-    // #86 lead P0⑦ / #88 闭集注册点：#88 将 secret 清理收敛为共享「字段名闭集 + 递归」helper。
-    // 本插件注册的明文形态字段名闭集 = SECRET_FIELD 正则 /i 匹配族
-    // （apikey / api_key / key / secret / token / password / auth / authorization）；
-    // 数组按元素递归（credentialRefs 只存引用名、明文凭据永入 credentials 服务不进配置 → 无需新注册）。
-    // #88 rebase 合并时：以共享 helper 替换本函数 SECRET_FIELD 判定，并与此闭集清单对表。
+    // PX-001（Refs #88）：全局代理明文判形——字段族名 + 值含 "://" 或 "@"（引用名恒为 POSIX，不含二者）。
+    const isGlobalProxyPlaintext = (v) => typeof v === "string" && (v.includes("://") || v.includes("@"));
+
+    // §7 合同②统一闭集（Refs #88 #86，单一事实源 src/constants.js SECRET_KEY_CLOSURE；本文件为零 import
+    // 内联镜像）：注册单元 ① legacy secret 八名族（#86 stripSecrets 注册点，CFG-W-003；POOL 侧确认闭集无需
+    // 新增字段名——credentialRefs 只存引用名、明文凭据永入 credentials 服务不进配置）② globalProxy 字段名族
+    // （#88 全局代理明文）。递归按字段名匹配、数组按元素递归，不做值形态扫描（避免误伤用户数据，边界记录于
+    // config-write-gate.md 修订注）；扩展点：#87 fetch key 明文族以追加正则注册同名单元。
+    const isSecretClosureKey = (k) => SECRET_FIELD.test(k) || GLOBAL_PROXY_FIELD.test(k);
+    /** 合法形态豁免：唯一合法键 globalProxy（精确名）持 POSIX 凭据引用名（引用存放合法、明文不合法）。 */
+    const isLegitGlobalProxyRefValue = (k, v) =>
+      String(k).toLowerCase() === "globalproxy" &&
+      typeof v === "string" &&
+      v.trim() !== "" &&
+      POSIX_CREDENTIAL_REF.test(v.trim());
+
+    /** 递归收集命中 secret 闭集的字段路径（任意深度、任意位置；数组下标字符串化与 ops path 同形）。
+     * 第六批（Refs #88）：命中即将删除的父键→只输出父路径、不扫后代——父+子双 unset 会让 apply
+     * 在子条上重建已删父键（extra/password 清不掉；globalProxy={password:…} 先删后建 {} 致终检抛错堵死保存）。
+     * 与 stripSecretClosure 同口径（命中即整子树跳过），保证 ops 应用结果与剥离结果完全相等。 */
+    function secretClosurePaths(value, path, out) {
+      if (value === null || typeof value !== "object") return out;
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) secretClosurePaths(value[i], [...path, String(i)], out);
+        return out;
+      }
+      for (const [k, v] of Object.entries(value)) {
+        const p = [...path, k];
+        if (isSecretClosureKey(k) && !isLegitGlobalProxyRefValue(k, v)) {
+          out.push(p);
+          continue;
+        }
+        if (v !== null && typeof v === "object") secretClosurePaths(v, p, out);
+      }
+      return out;
+    }
+
+    /** 统一清理闭集 → unset ops（第一批 P0：legacy secret 族 + globalProxy 族一次跑全；第三批④：对最终候选层调用，删除流索引正确）。 */
+    function secretClosureCleanupOps(userLayer) {
+      return secretClosurePaths(isPlainObject(userLayer) ? userLayer : {}, [], []).map((path) => ({ op: "unset", path }));
+    }
+
+    /** 递归剥离明文字段（secret 闭集）：ops 的 set 值绝不携带既有/表单的闭集命中 key（P2-1 + #88 第二批①）；
+     * globalProxy 键的合法引用形态豁免（refs-only 契约）。 */
     function stripSecrets(v) {
       if (Array.isArray(v)) return v.map(stripSecrets);
       if (v !== null && typeof v === "object") {
         const out = {};
-        for (const [k, child] of Object.entries(v)) if (!SECRET_FIELD.test(k)) out[k] = stripSecrets(child);
+        for (const [k, child] of Object.entries(v)) {
+          if (isSecretClosureKey(k) && !isLegitGlobalProxyRefValue(k, child)) continue;
+          out[k] = stripSecrets(child);
+        }
         return out;
       }
       return v;
+    }
+
+    /** 读闸等价预检的 scrub：base+user 合并目标中的全局代理明文不得让预检误抛（清零由清理 ops 承载）。 */
+    function scrubGlobalProxyPlaintext(obj) {
+      if (!isPlainObject(obj)) return obj;
+      const out = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (k === "entries") {
+          out.entries = Array.isArray(v) ? v.map((e) => (isPlainObject(e) ? scrubGlobalProxyPlaintext(e) : e)) : v;
+          continue;
+        }
+        if (GLOBAL_PROXY_FIELD.test(k) && isGlobalProxyPlaintext(v)) continue;
+        out[k] = v;
+      }
+      return out;
     }
 
     /** 路径补丁 reducer（与 settings 宿主 mutate 语义同形：数值段=数组下标；unset 数组段=splice）。 */
@@ -466,7 +600,8 @@ globalThis.window?.__ModuleLoader__?.load({
         const existing = entries.find((e) => e.id === id);
         if (rec.mode === "create") {
           if (existing) { conflicts.push({ text: `新条目「${label}」：当前设置已存在同 id 条目，按版本冲突处理`, kind: "version" }); continue; }
-          entries = [...entries, { id, type: rec.type, name: (rec.fields && rec.fields.name) ?? "", enabled: true, credentialRef: (rec.fields && rec.fields.credentialRef) ?? "" }];
+          // #88 第三批②：新建草稿的 proxyPin 一并复原。
+          entries = [...entries, { id, type: rec.type, name: (rec.fields && rec.fields.name) ?? "", enabled: true, credentialRef: (rec.fields && rec.fields.credentialRef) ?? "", proxyPin: (rec.fields && rec.fields.proxyPin) || PROXY_PINS.INHERIT }];
           keys[id] = rec.key ?? "";
           const createdSlots = normSlots(rec.poolKeys) ?? [{ value: rec.key ?? "", keptRef: null }];
           poolKeys[id] = createdSlots;
@@ -479,11 +614,14 @@ globalThis.window?.__ModuleLoader__?.load({
           cache.delete(id);
           continue;
         }
+        // #88 第三批②（Refs #88）：proxyPin 随条目草稿缓存全量复原（重开/重挂回填，不静默丢）。
         entries = entries.map((e) => (e.id === id
           ? (() => {
               const out = { ...e, name: (rec.fields && rec.fields.name) ?? e.name, credentialRef: (rec.fields && rec.fields.credentialRef) ?? (e.credentialRef ?? "") };
               // #86 POOL-008②：池条目草稿复原 credentialRefs（重挂后保存不得丢失池形态）。
               if (rec.fields && Array.isArray(rec.fields.credentialRefs)) out.credentialRefs = rec.fields.credentialRefs.slice();
+              // §7 合同④（Refs #88 #86）：池槽位形态与条目 pin 同帧复原——两能力字段互不覆盖。
+              out.proxyPin = (rec.fields && rec.fields.proxyPin) || e.proxyPin || PROXY_PINS.INHERIT;
               return out;
             })()
           : e));
@@ -593,6 +731,8 @@ globalThis.window?.__ModuleLoader__?.load({
             name: typeof e.name === "string" ? e.name : "",
             enabled: e.enabled !== false,
             credentialRef: typeof e.credentialRef === "string" ? e.credentialRef : "",
+            // PX-012（Refs #88）：钉死态回读（缺省 inherit）。
+            proxyPin: typeof e.proxyPin === "string" && PROXY_PIN_VALUES.includes(e.proxyPin) ? e.proxyPin : PROXY_PINS.INHERIT,
           };
           // #86 POOL-001/008④：credentialRefs 盘上形态显式进草稿（不经标量透传——数组会被丢，损坏形态即漏过写闸）。
           if (e.credentialRefs !== undefined) row.credentialRefs = e.credentialRefs;
@@ -600,10 +740,13 @@ globalThis.window?.__ModuleLoader__?.load({
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
         timeoutText: config.timeoutMs === undefined ? "" : String(config.timeoutMs),
+        // PX-011（Refs #88）：全局升级开关态与全局代理引用名（引用名非机密，可回读呈现；明文永不回显）。
+        escalationOn: config.proxyEscalation === true,
+        globalProxyRef: typeof config.globalProxy === "string" ? config.globalProxy : "",
       };
     }
 
-    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "" });
+    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", escalationOn: false, globalProxyRef: "" });
     const IDLE = Object.freeze({ kind: "idle", text: "", issues: [] });
 
     /** settings.section 完整设置面板（第二参）。所有配置读写均经同源 Remote API。 */
@@ -1021,7 +1164,7 @@ globalThis.window?.__ModuleLoader__?.load({
         base: {},
         user: {},
         revision: undefined,
-        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS) },
+        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), escalationOn: false, globalProxyRef: "" },
         keys: {},
         // #86 POOL-009：池槽位 key 缓冲（entryId → 槽位值数组）——仅在编辑 keyed 条目且触碰
         // key 区（输入/增槽/删槽）后建档；成功提交/显式取消清除。只写不回显（CFG-002 同政策）。
@@ -1029,6 +1172,10 @@ globalThis.window?.__ModuleLoader__?.load({
         // #86 POOL-002③/POOL-009：凭据区触碰标记（entryId → true）——区分「key 未触碰（惰性迁移
         // 1 元池）」与「触碰后留空（保留旧形态）」；SET-008 复原出非空 key 缓冲时同样置位。
         credTouched: {},
+        // PX-011（Refs #88）：全局代理地址输入明文缓冲——只写不回显；成功保存即清（重开输入框为空）。
+        globalProxyText: "",
+        // PX-011：全局升级区块内错误槽（role=alert；与节级成功提示互斥）。
+        escalationError: null,
         // V5-7（Issue #58）：代理输入明文缓冲（entryId → 文本），与 keys 同生命周期——
         // 仅用户触碰输入后建档（键存在=已触碰）；成功提交/显式取消清除。
         // 只写不回显：渲染 value 只读本缓冲；条目已持久 proxy 绝不写入任何 DOM。
@@ -1093,7 +1240,7 @@ globalThis.window?.__ModuleLoader__?.load({
         if (draft.entries.some((e) => e.id === m.editingId)) {
           return {
             ...draft,
-            entries: draft.entries.map((e) => (e.id === m.editingId ? { ...e, name: prev.name, credentialRef: prev.credentialRef, enabled: prev.enabled } : e)),
+            entries: draft.entries.map((e) => (e.id === m.editingId ? { ...e, name: prev.name, credentialRef: prev.credentialRef, enabled: prev.enabled, proxyPin: prev.proxyPin } : e)),
           };
         }
         // v3 用户反馈（V3-1 无占位行）：v2「未提交新建重追加尾部」分支废止——在编新建条目（不在新投影中）
@@ -1118,8 +1265,10 @@ globalThis.window?.__ModuleLoader__?.load({
           key: "",
           baseRevision: cacheBaseRevision(m),
         };
-        // #86 POOL-008②：池条目草稿记录保留 credentialRefs（重挂复原不丢池）；legacy 条目 fields 形态不变。
-        rec.fields = { name: entry.name, credentialRef: entry.credentialRef ?? "" };
+        rec.type = entry.type; // §7 合同④（Refs #88 #86）：缓存记录厂商随草稿同口径更新（新建重放不得用旧厂商）
+        // #86 POOL-008② + #88 第三批②（§7 合同④，Refs #88 #86）：条目草稿记录同帧保留池形态（credentialRefs）
+        // 与条目 pin（proxyPin）——重挂复原两能力字段互不丢；legacy 条目 fields 形态不变（proxyPin 恒默认 inherit）。
+        rec.fields = { name: entry.name, credentialRef: entry.credentialRef ?? "", proxyPin: entry.proxyPin ?? PROXY_PINS.INHERIT };
         if (Array.isArray(entry.credentialRefs) && entry.credentialRefs.length > 0) rec.fields.credentialRefs = entry.credentialRefs.slice();
         rec.key = keyVal ?? "";
         if (Array.isArray(poolSlots) && poolSlots.length > 0) rec.poolKeys = poolSlots.slice();
@@ -1147,8 +1296,10 @@ globalThis.window?.__ModuleLoader__?.load({
             return;
           }
           const effective = { ...proj.base, ...proj.user };
-          // #86 分叉规则：池字段族违规 validate 抛错——读回面就地转 legacy 返回形态（面板可见校验告警，
+          // #86 分叉规则（§7 合同③包装点①，Refs #88 #86）：新契约字段族（credentialRefs / proxyEscalation /
+          // globalProxy / proxyPin）违规 validate 抛错——读回面就地转 legacy 返回形态（面板可见校验告警，
           // 渲染链不得被拒绝对象击穿）；legacy 违规本就是返回形态。成功直返归一化配置。
+          // （PX-012#4 读路径不崩溃语义由本 try/catch 承载——与 #86 包装同形，单一锚点。）
           let check;
           try {
             check = validate(effective);
@@ -1332,6 +1483,31 @@ globalThis.window?.__ModuleLoader__?.load({
       // 二轮修复（单写者）：提交整体在 commitChain 队列内执行——(a) 先 await 全部在途读回落进 latestRef；
       // (b) ops 从权威快照起算（buildOps(snap)，snap=最新持久投影）；(c) expectedRevision 取同一 snap（乐观锁）；
       // (d) 成功后乐观更新 latestRef 并 await load(true) 读回——队列内下一次提交必然从本轮之后的最新投影起算。
+      // ─────────────── #88 首批 P0 统一 ops builder（Refs #88，sol-review 同根因修） ───────────────
+      // 所有保存动作（离散/编辑器/全局升级区块）收敛同一终态语义：
+      // (1) baseOps = 意图 diff（含删除/重排等结构变更）；
+      // (2) 终层清理：对应用 baseOps 后的候选层跑 secret 闭集（legacy secret 族 + globalProxy 族，递归、按字段名）——
+      //     合法 set 已在候选层（引用值不命中闭集），后位 unset 永不会覆盖前位合法 op；
+      //     结构变更后在最终候选层上生成清理路径（第三批④：删除行不再按删除前下标清错行）；
+      // (3) 终态预检：对 ops 应用后的实际终态 validate（抛错形态转返回形）；
+      // (4) 调用方预检通过后才写凭据/mutate（第四批 P0 次序）。
+      const finalizeOps = (snap, baseOps) => {
+        const candidateUser = applyOpsToLayer(snap.user, baseOps);
+        const cleanup = secretClosureCleanupOps(candidateUser);
+        const ops = cleanup.length > 0 ? [...baseOps, ...cleanup] : baseOps;
+        const finalUser = cleanup.length > 0 ? applyOpsToLayer(candidateUser, cleanup) : candidateUser;
+        let check;
+        try {
+          const res = validate({ ...(isPlainObject(snap.base) ? snap.base : {}), ...finalUser });
+          // §7 合同③（Refs #88 #86）：#86 包装契约——成功直返归一化配置（无 .ok 字段）、legacy 违规返回形、
+          // 新族违规抛错。本抽象对调用方恒定输出 { ok, issues }：成功 → { ok:true }，其余两形态原样透传。
+          check = res && res.ok === false ? res : { ok: true };
+        } catch (err) {
+          check = { ok: false, issues: [{ message: String((err && err.message) || err) }] };
+        }
+        return { ops, check };
+      };
+
       const commitDiscrete = (buildOps, successText, onGateReject) => {
         const m0 = model;
         if (lockRef.current || m0.phase !== "ready" || typeof m0.revision !== "number") return Promise.resolve(false);
@@ -1355,33 +1531,22 @@ globalThis.window?.__ModuleLoader__?.load({
             return false;
           }
           if (!ops || ops.length === 0) return true; // 意图未变化：无需写
-          // CFG-W-001 / CFG-W-002：所有离散写入在发出 mutate 前均须通过读闸等价预检。
-          // #86 分叉规则：池字段族违规在此抛错（同 buildOps 预检失败面呈现）；legacy 违规走返回形态分支。
-          const nextUser = applyOpsToLayer(snap.user, ops);
-          const nextEffective = { ...(isPlainObject(snap.base) ? snap.base : {}), ...nextUser };
-          let check;
-          try {
-            check = validate(nextEffective);
-          } catch (err) {
+          // #88 首批 P0（Refs #88）：统一 ops builder——终层清理闭集（统一闭集两族，§7 合同②）+ 终态预检。
+          // CFG-W-001 / CFG-W-002 + #86 分叉规则（§7 合同③包装点②，Refs #88 #86）：终态预检锚点收进 finalizeOps
+          // 内部（try/catch：新契约字段族违规抛错 → 转返回形呈现；legacy 违规本就是返回形态）——
+          // 离散/编辑器/全局升级区块三条保存路径共用同一预检面，不得各自复制。
+          const fin = finalizeOps(snap, ops);
+          if (!fin.check.ok) {
             if (!alive.current) return false;
             if (onGateReject) onGateReject(snap);
             setModel((m) => ({
               ...m,
               savedNotice: null,
-              sectionError: { text: `无法保存：${String((err && err.message) || err || "配置未通过校验")}`, issues: [] },
+              sectionError: { text: "无法保存：配置未通过校验", issues: fin.check.issues.map((i) => i.message) },
             }));
             return false;
           }
-          if (check && check.ok === false) {
-            if (!alive.current) return false;
-            if (onGateReject) onGateReject(snap);
-            setModel((m) => ({
-              ...m,
-              savedNotice: null,
-              sectionError: { text: "无法保存：配置未通过校验", issues: check.issues.map((i) => i.message) },
-            }));
-            return false;
-          }
+          ops = fin.ops;
           if (lockRef.current) return false; // 队列排空后复核在途标志（排队期间可能已有新操作先行）
           setModel((m) => ({ ...m, busy: true, savedNotice: null, sectionError: null }));
           let response;
@@ -1504,7 +1669,7 @@ globalThis.window?.__ModuleLoader__?.load({
         setModel((m) => ({ ...m, sectionError: null, savedNotice: null, draft: { ...m.draft, useOfficial: target } }));
         commitDiscrete((m) => (effectiveOfficialOf(m) === target
           ? []
-          : [{ op: "set", path: ["useOfficialDeepSeekSearch"], value: target }, ...secretCleanupOps(m.user)]), null); // v3 用户反馈（V3-3）：开关免提示——开关状态呈现即反馈（落盘语义不变）
+          : [{ op: "set", path: ["useOfficialDeepSeekSearch"], value: target }]), null); // v3 用户反馈（V3-3）：开关免提示——开关状态呈现即反馈（落盘语义不变；清理闭集由 finalizeOps 终层统一附加，#88 首批 P0）
       };
 
       // 超时输入：失焦/回车 且 值有变化且合法 才提交（仅 timeoutMs 键）；成功后清 __global__ 草稿记录（SET-008）。
@@ -1528,9 +1693,135 @@ globalThis.window?.__ModuleLoader__?.load({
         // 新值落 user 层单键 override（与 official 开关同形，不连带具化条目列表）。
         const run = commitDiscrete((snap) => (effectiveTimeoutMsOf(snap) === parsed
           ? []
-          : [{ op: "set", path: ["timeoutMs"], value: parsed }, ...secretCleanupOps(snap.user)]), "已保存设置。");
+          : [{ op: "set", path: ["timeoutMs"], value: parsed }]), "已保存设置。"); // 清理闭集由 finalizeOps 终层统一附加（#88 首批 P0）
         run.then((ok) => { if (ok) draftCache.delete(DRAFT_CACHE_GLOBAL_KEY); }, () => {});
       };
+
+      // ─────────────── PX-011/PX-002（Refs #88）：全局代理升级区块 ───────────────
+      // 开关为草稿字段（onChange 不落盘——避免非法态零 mutate 或孤儿凭据写入）；区块内「保存」按钮为唯一保存路径：
+      // 语法门（SET-004 违规零出站）→ 写闸预检（CFG-W-004，先于凭据写）→ credentials/set（仅录入新址时，先写凭据）→ settings/mutate。
+      // 全局代理明文只写不回显：输入缓冲不进配置、任何 DOM 值永不含已存地址；状态面只呈脱敏 scheme://host:port。
+      const globalProxyRedacted = React.useRef({}); // 引用名 → 脱敏目标（会话内记忆，不落盘不读回）
+      const updateEscalation = (ev) => {
+        if (lockRef.current) return;
+        setModel((m) => ({ ...m, escalationError: null, sectionError: null, savedNotice: null, draft: { ...m.draft, escalationOn: Boolean(ev.target && ev.target.checked) } }));
+      };
+      const updateGlobalProxyText = (ev) => {
+        if (lockRef.current) return;
+        setModel((m) => ({ ...m, escalationError: null, sectionError: null, globalProxyText: String(ev.target?.value ?? "") }));
+      };
+      const commitEscalation = () => {
+        const m0 = model;
+        if (lockRef.current || m0.phase !== "ready" || typeof m0.revision !== "number") return Promise.resolve(false);
+        return enqueueCommit(async () => {
+          const fail = (message) => {
+            setModel((m) => ({ ...m, busy: false, escalationError: { text: message }, savedNotice: null, sectionError: null }));
+            return false;
+          };
+          // #88 第五批⑥（Refs #88）：统一错误边界——宿主拒绝消息可能回显本次 URL 明文（含认证）——
+          // 呈现前把本次 URL（完整形）替换为脱敏形、页内既有 key 值全脱敏；另对任意 http(s) URL 剥 userinfo（不留 path/query）。
+          // text/target/maskedTarget/safeMsg 声明于 try 之外：catch 面（凭据/宿主 RPC 抛异常）必须可达 safeMsg，
+          // 否则 try 内块级 const 在 catch 中 ReferenceError 被提交链吞掉，busy 恒置位、错误永不呈现。
+          const text = String(model.globalProxyText ?? "").trim();
+          let target = null;
+          let maskedTarget = "";
+          const safeMsg = (msg) => {
+            let out = String((msg && msg.message) || msg || "");
+            // #88 第五批⑥ + 二次整改 P1-③（Refs #88）：统一错误边界——识别消息内**所有** HTTP(S) URL token，
+            // 解析后仅留 protocol//host：userinfo/path/query/fragment 一律剥除。修复：旧正则只吃 /path 后缀，
+            // query-only（如 ?apiKey=…）泄漏；按目标 host 前缀的尾剥在完整 URL 精确替换之外的形态漏网。
+            // 边界（如实记录）：与 URL 直接相邻的非空白字符（如收尾括号）会入 token 一并归一——最坏丢相邻标点，
+            // 绝不漏明文；非 URL 形态 token 解析失败原样保留。
+            out = out.replace(/https?:\/\/[^\s"'<>]+/g, (token) => {
+              try {
+                const u = new URL(token);
+                return u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : token;
+              } catch {
+                return token;
+              }
+            });
+            for (const secret of Object.values(model.keys)) {
+              if (typeof secret === "string" && secret.trim()) out = out.split(secret.trim()).join("[redacted]");
+            }
+            return out;
+          };
+          try {
+            if (!alive.current) return false;
+            await drainReads();
+            if (!alive.current) return false;
+            const snap = latestRef.current;
+            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            const eff = { ...(isPlainObject(snap.base) ? snap.base : {}), ...(isPlainObject(snap.user) ? snap.user : {}) };
+            if (text !== "") {
+              try { target = new URL(text); } catch { return fail("全局代理地址须为绝对 HTTP(S) URL（如 http://host:port）"); }
+              if (target.protocol !== "http:" && target.protocol !== "https:") return fail("全局代理地址须为 HTTP(S) URL");
+              maskedTarget = `${target.protocol}//${target.host}`;
+            }
+            const targetEsc = model.draft.escalationOn === true;
+            const prevRef = typeof eff.globalProxy === "string" && eff.globalProxy !== "" ? eff.globalProxy : undefined;
+            // #88 第四批 P0 + 二次整改 P0-B（Refs #88）：新地址（含首存）恒生成真唯一 ref（UUID hex，见
+            // makeUniqueGlobalProxyRef）——凭据成功而 mutate 冲突/拒绝时，配置层旧 ref/value/活路由全部不变
+            // （ref 随 mutate 原子切换），失败只留孤儿新 ref（宿主凭据服务可清理），绝不读旧 secret 回滚。
+            const nextRef = text !== "" ? makeUniqueGlobalProxyRef() : prevRef;
+            // 统一 ops builder（#88 首批 P0）：baseOps 意图 diff → 终层清理闭集（两族）→ 实际终态预检——
+            // 构造/清理/终态 validate 全部先于 credentials/set（第四批 P0 次序；CFG-W-004 先于凭据写预检）。
+            const baseOps = [];
+            const effEsc = eff.proxyEscalation === true;
+            if (targetEsc !== effEsc) baseOps.push({ op: "set", path: ["proxyEscalation"], value: targetEsc });
+            if (nextRef !== undefined && nextRef !== prevRef) baseOps.push({ op: "set", path: ["globalProxy"], value: nextRef });
+                        const fin = finalizeOps(snap, baseOps);
+            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
+            const ops = fin.ops;
+            setModel((m) => ({ ...m, busy: true, savedNotice: null, sectionError: null, escalationError: null }));
+            const persist = async () => {
+              if (ops.length === 0) return true;
+              const response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
+              const result = unwrap(response);
+              if (!alive.current) return false;
+              if (!result.ok) return fail(safeMsg(`保存失败：${result.message || "宿主拒绝该请求"}`));
+              try { latestRef.current = { ...snap, user: applyOpsToLayer(snap.user, ops) }; } catch { /* 失败由读回纠正 */ }
+              return true;
+            };
+            if (text !== "") {
+              // 新地址：凭据服务先写（只写不读，只写新 ref），随后 mutate 原子切 ref（次序断言：credentials/set 先于 settings/mutate）。
+              const credResponse = await credentialRpc("set", { ref: nextRef, value: text });
+              const credResult = unwrap(credResponse);
+              if (!alive.current) return false;
+              if (!credResult.ok) return fail(safeMsg(`无法保存：${credResult.message || "凭据服务拒绝写入"}`));
+              const ok = await persist();
+              if (!ok) return false;
+              globalProxyRedacted.current[nextRef] = maskedTarget;
+              setModel((m) => ({ ...m, busy: false, savedNotice: { text: "已保存设置。" }, globalProxyText: "", draft: { ...m.draft, globalProxyRef: nextRef } }));
+              selfCommitPending = true;
+              await load(true); // 单写者：读回必须在队列内下一提交构建 ops 前落定
+              return true;
+            }
+            const ok = await persist();
+            if (!ok) return false;
+            if (ops.length > 0) {
+              setModel((m) => ({ ...m, busy: false, savedNotice: { text: "已保存设置。" } }));
+              selfCommitPending = true;
+              await load(true);
+            } else {
+              setModel((m) => ({ ...m, busy: false, savedNotice: null }));
+            }
+            return true;
+          } catch (err) {
+            if (!alive.current) return false;
+            const message = safeMsg(String((err && err.message) || err || "配置未通过校验"));
+            return fail(`保存失败：${message}`);
+          }
+        });
+      };
+      // PX-012（Refs #88）：编辑器钉死三态变更（草稿字段；提交经条目级保存落盘）。
+      const updateEditorPin = (id, value) => {
+        if (lockRef.current) return;
+        const entry = model.draft.entries.find((e) => e.id === id);
+        setModel((m) => ({ ...m, editorError: null, draft: { ...m.draft, entries: m.draft.entries.map((e) => (e.id === id ? { ...e, proxyPin: value } : e)) } }));
+        // #88 第三批②（Refs #88）：钉死变更同步进 SET-008 缓存（成功提交/显式取消时随条目记录清除）。
+        if (entry) syncEntryCache(model, id, { ...entry, proxyPin: value }, (model.keys && model.keys[id]) ?? "");
+      };
+      const hasOwnProxyValue = (p) => (typeof p === "string" ? p.trim() !== "" : Boolean(p && typeof p === "object"));
 
       // 卡片启用开关：onChange 即离散提交（仅自身 enabled 键；未提交的新条目无持久化变更）。
       // 五轮修复（codex 复审 P2·继承条目的离散动作不落盘）：以有效持久列表起算——继承条目（base 层、
@@ -1571,7 +1862,9 @@ globalThis.window?.__ModuleLoader__?.load({
         commitDiscrete((m) => {
           const user = userEntriesOf(m);
           const uIdx = user.findIndex((e) => isPlainObject(e) && sameEntryId(e.id, entryId)); // #55：持久行 id 可能带首尾空白
-          if (uIdx >= 0) return [...secretCleanupOps(m.user, uIdx), { op: "unset", path: ["entries", String(uIdx)] }];
+          // #88 第三批④（Refs #88）：清理闭集不再在 builder 内按删除前下标生成（数组位移后清错行/宿主拒删风险）——
+          // 只产出结构 unset；余条目的清理由 finalizeOps 对删除后的最终候选层统一生成。
+          if (uIdx >= 0) return [{ op: "unset", path: ["entries", String(uIdx)] }];
           const list = effectiveEntriesOf(m);
           const idx = list.findIndex((e) => isPlainObject(e) && sameEntryId(e.id, entryId)); // #55
           if (idx < 0) return [];
@@ -1678,13 +1971,10 @@ globalThis.window?.__ModuleLoader__?.load({
           editorError: null,
           draft: { ...m.draft, entries: m.draft.entries.map((e) => (e.id === id ? { ...e, type, name } : e)) },
         }));
-        const rec = draftCache.get(id) || { mode: "create", type, fields: {}, key: "", baseRevision: typeof latestRef.current.revision === "number" ? latestRef.current.revision : undefined };
-        rec.type = type;
-        rec.fields = { name, credentialRef: entry.credentialRef ?? "" };
-        rec.key = keyVal;
-        // #86 POOL-009：厂商切换不清槽位缓冲（与 keys 同生命周期）；缓存记录保留槽位数组。
-        if (Array.isArray(model.poolKeys[id]) && model.poolKeys[id].length > 0) rec.poolKeys = model.poolKeys[id].slice();
-        draftCache.set(id, rec);
+        // #88 二次整改 P1-② + #86 POOL-009（§7 合同④，Refs #88 #86）：字段集重建走 syncEntryCache 同一口径
+        // （name+credentialRef+credentialRefs+proxyPin，整替 rec.fields 不得丢 pin）；厂商切换不清槽位缓冲
+        // （与 keys 同生命周期）——槽位数组入参，两能力字段互不吞。
+        syncEntryCache(model, id, { ...entry, type, name }, keyVal, model.poolKeys[id]);
       };
 
       // 二轮修复：同时查权威快照——创建提交成功但读回未落定时闭包 user 缺该条目，误判 create 会使重挂校验误报版本冲突。
@@ -1713,6 +2003,13 @@ globalThis.window?.__ModuleLoader__?.load({
         if (credForm && credForm.kind === "single" && typeof credForm.ref === "string" && credForm.ref !== "") patch.credentialRef = credForm.ref;
         if (credForm && credForm.kind === "pool" && Array.isArray(credForm.refs) && credForm.refs.length > 0) patch.credentialRefs = credForm.refs.slice();
         if (proxyIntent && proxyIntent.proxy !== undefined) patch.proxy = proxyIntent.proxy;
+        // PX-012（Refs #88）：自有代理在场（本次意图或既有持久值）→ 不产出 proxyPin 字段（钉死不适用）；
+        // 否则写草稿钉死值（缺省 inherit，显式默认键，PX-009 设计决定）。
+        // §7 合同④（Refs #88 #86）：pin 产出与池形态落盘（dropCredentialKeys）同帧共存，互不覆盖。
+        const patchOwnProxy = proxyIntent && proxyIntent.proxy !== undefined
+          ? hasOwnProxyValue(proxyIntent.proxy)
+          : (proxyIntent && proxyIntent.removeProxy ? false : hasOwnProxyValue(matched?.proxy));
+        if (!patchOwnProxy) patch.proxyPin = entry.proxyPin ?? PROXY_PINS.INHERIT;
         const dropCredentialKeys = (out) => {
           const keepRef = !!(credForm && credForm.kind === "single" && out.credentialRef);
           const keepPool = !!(credForm && credForm.kind === "pool" && out.credentialRefs);
@@ -1797,20 +2094,30 @@ globalThis.window?.__ModuleLoader__?.load({
             const preCandidate = candidateEntriesFor(snap, entry, credForm, proxyIntent);
             const baseObj = isPlainObject(snap.base) ? snap.base : {};
             const userObj = isPlainObject(snap.user) ? snap.user : {};
-            const preCheck = validate({ ...baseObj, ...{ ...userObj, entries: preCandidate } });
+            // CFG-W-004 + #86 分叉规则（§7 合同③包装点③，Refs #88 #86）：先于 credentials/set 执行写闸预检与绑定守卫。
+            // 抛错形态（新契约字段族）由外层 catch 转编辑器错误呈现（零凭据写入）；legacy 违规返回形 → 显式 throw 同面。
+            // PX-001（Refs #88）：user 层既有全局代理明文不令预检误抛（清零由清理 ops 承载，与 CFG-W-003 同规则）。
+            const preCheck = validate(scrubGlobalProxyPlaintext({ ...baseObj, ...{ ...userObj, entries: preCandidate } }));
             if (preCheck && preCheck.ok === false) throw new Error(`校验未通过：${preCheck.issues.map((i) => i.message).join("；")}`);
             if (!singleEntryDiff({ entries: effectiveEntriesOf(snap) }, preCandidate, boundId)) {
               throw new Error("提交目标与编辑器绑定条目不一致（持久快照漂移），本次写入已拒绝；请重新保存");
             }
-            // 终态校验通过后才写凭据；全部新 ref set 成功才允许 mutate（任一拒绝 → 抛错，
+            // #88 首批 P0 + 二次整改 P1-④（§7 合同④，Refs #88 #86）：统一 ops builder——终层清理闭集
+            // （统一闭集两族）+ 实际终态预检（finalizeOps 内部 validate try/catch）。终态裁决先于任何
+            // credentials/set：新形态 ref 已在 preCandidate（credFormOf 生成），ops 应用后终态即凭据写后终态——
+            // 失败路径零凭据写（不留孤儿 key）、零 mutate。
+            const candidate = preCandidate;
+            const baseOps = toOps({ entries: candidate }, { entries: userEntriesOf(snap) });
+            const preFin = baseOps.length > 0 ? finalizeOps(snap, baseOps) : null;
+            if (preFin && !preFin.check.ok) throw new Error(`校验未通过：${preFin.check.issues.map((i) => i.message).join("；")}`);
+            // #86 POOL-009：终态校验通过后才写凭据；全部新 ref set 成功才允许 mutate（任一拒绝 → 抛错，
             // 旧池值/旧路由在磁盘上零变化——失败面断言锚点；新 ref 未入效 = 无孤儿在用引用）。
             for (const [value, ref] of newRefs) {
               const credResponse = await credentialRpc("set", { ref, value });
               const credResult = unwrap(credResponse);
               if (!credResult.ok) throw new Error(credResult.message || "凭据服务拒绝写入");
             }
-            const candidate = preCandidate;
-            const ops = toOps({ entries: candidate }, { entries: userEntriesOf(snap) });
+            const ops = preFin ? preFin.ops : [];
             if (ops.length > 0) {
               const response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
               const result = unwrap(response);
@@ -1872,6 +2179,9 @@ globalThis.window?.__ModuleLoader__?.load({
                     ...e,
                     name: persisted ? (persisted.name ?? "") : e.name,
                     credentialRef: persisted && typeof persisted.credentialRef === "string" ? persisted.credentialRef : "",
+                    // #88 二次整改 P1-①（Refs #88）：钉死态随取消恢复 persisted（持久行无该字段 = 默认 inherit）——
+                    // 否则取消后的草稿 pin 会被稍后任何保存路径原样落盘（取消意图静默写穿）。
+                    proxyPin: persisted ? (persisted.proxyPin ?? PROXY_PINS.INHERIT) : e.proxyPin,
                   }
                 : e));
             } else {
@@ -2036,10 +2346,12 @@ globalThis.window?.__ModuleLoader__?.load({
         // normalizeProxy 文案经 issues 原样呈现，非法值期间提交钮禁用（提交时兜底同判据）。
         const proxyIntent = proxyIntentOf(editorEntry.id);
         const rForm = credFormOf(editorEntry, effectiveEntriesOf(model).find((e) => isPlainObject(e) && sameEntryId(e.id, editorEntry.id)) ?? null, rSlotVals, rKeyTouched, (v, ord) => `SEARCH_CHAIN_CREDENTIAL_REF_${ord}`);
-        // #86 分叉规则：池字段族违规 validate 抛错（渲染期不得外逃，就地转 issues 呈现）。
+        // #86 分叉规则 + PX-012#4（§7 合同③包装点④，Refs #88 #86）：新契约字段族违规 validate 抛错
+        // 渲染期不得外逃——就地转 issues 呈现；legacy 违规本就是返回形态。
+        // PX-001（Refs #88）：user 层既有全局代理明文不令实时门误抛（与提交 preCheck 同判据；清零由清理 ops 承载）。
         let check;
         try {
-          check = validate({ ...model.base, ...{ ...model.user, entries: candidateEntriesFor(model, editorEntry, rForm, proxyIntent) } });
+          check = validate(scrubGlobalProxyPlaintext({ ...model.base, ...{ ...model.user, entries: candidateEntriesFor(model, editorEntry, rForm, proxyIntent) } }));
         } catch (e) {
           return { text: "无法提交：配置校验未通过", issues: [String((e && e.message) || "配置未通过校验")] };
         }
@@ -2051,6 +2363,16 @@ globalThis.window?.__ModuleLoader__?.load({
       // v3 用户反馈（V3-1 文案统一）：提交钮编辑/新建一律「取消|保存」，busy「保存中…」——
       // 废止「创建工具/创建中…」（任何编辑器动作标签中不得出现）。
       const submitLabel = model.editorBusy ? "保存中…" : "保存";
+      // PX-012（Refs #88）：自有代理在场判定（输入中意图优先于草稿/持久值）→ 钉死控件禁用；钉死当前值（缺省 inherit）。
+      const editorPinOwnProxy = editorEntry ? (() => {
+        const intent = proxyIntentOf(editorEntry.id);
+        if (intent && intent.proxy !== undefined) return hasOwnProxyValue(intent.proxy);
+        if (intent && intent.removeProxy) return false;
+        return hasOwnProxyValue(editorEntry.proxy);
+      })() : false;
+      const editorPinValue = editorEntry && typeof editorEntry.proxyPin === "string" && PROXY_PIN_VALUES.includes(editorEntry.proxyPin)
+        ? editorEntry.proxyPin
+        : PROXY_PINS.INHERIT;
       const editor = editorEntry ? React.createElement("div", {
         role: "dialog", "aria-modal": "true", "aria-labelledby": "sc-editor-title",
         "data-role": "editor", onKeyDown: onDialogKeyDown, className: "sc-dialog sc-editor",
@@ -2149,6 +2471,21 @@ globalThis.window?.__ModuleLoader__?.load({
               : "留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…") + remotePacWarn,
           ),
         ),
+        // PX-012（Refs #88）：出网路径钉死三态单选——默认「继承」；自有代理在场（含输入中意图）禁用并呈现提示。
+        React.createElement("div", { className: "sc-pin-row" },
+          React.createElement("span", { className: "sc-field-label" }, "出网路径钉死"),
+          React.createElement("div", { className: "sc-pin-options", role: "radiogroup", "aria-label": "出网路径钉死" },
+            ...PIN_OPTIONS.map(([val, label, roleKey]) => React.createElement("label", { className: "sc-pin-option", key: val },
+              React.createElement("input", {
+                type: "radio", name: `sc-pin-${editorEntry.id}`, "data-role": roleKey, "data-entry-id": editorEntry.id,
+                value: val, checked: editorPinValue === val, disabled: locked || editorPinOwnProxy,
+                onChange: () => updateEditorPin(editorEntry.id, val),
+              }),
+              React.createElement("span", null, label),
+            )),
+          ),
+          editorPinOwnProxy ? React.createElement("p", { className: "sc-official-hint" }, "已配置自有代理，钉死不适用。") : null,
+        ),
         editorProblem ? React.createElement("p", {
           className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
         }, editorProblem.text, ...(editorProblem.issues ?? []).map((issue, i) => React.createElement("span", { key: `issue-${i}`, style: secondaryTextStyle }, ` ${issue}`))) : null,
@@ -2209,7 +2546,12 @@ globalThis.window?.__ModuleLoader__?.load({
               React.createElement("span", { "data-role": "card-name", "data-entry-id": entry.id, className: entry.name ? "sc-card-name" : "sc-card-name sc-card-name-placeholder" }, displayName),
               React.createElement("span", { "data-role": "card-type", "data-entry-id": entry.id, className: duplicateTypeLabel ? "sc-type-duplicate" : "sc-type-badge" }, displayType),
               // #86 POOL-009①：卡片凭据状态含池规模「N 把」（仅池条目渲染；legacy 卡片零结构变化）。
+              // §7 合同④（Refs #88 #86）：池规模徽标与钉死徽标同排共存——池条目也可被钉死，两徽标互不吞。
               credPoolSize(entry) > 0 ? React.createElement("span", { "data-role": "card-pool-size", "data-entry-id": entry.id, className: "sc-type-badge" }, `${credPoolSize(entry)} 把`) : null,
+              // PX-012（Refs #88）：卡片钉死徽标——仅钉死态在场（inherit 无徽标）。
+              (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
+                ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pin-badge", "data-entry-id": entry.id }, entry.proxyPin === PROXY_PINS.DIRECT_ONLY ? "仅直连" : "仅代理")
+                : null,
               // R2：徽标纯点——data-role/data-state/role=img/aria-label/title 全部落在点自身；空文本、无 aria-live、无 wrapper。
               React.createElement("span", {
                 className: "sc-status-dot", "data-role": "card-status", "data-entry-id": entry.id,
@@ -2252,6 +2594,10 @@ globalThis.window?.__ModuleLoader__?.load({
       const sectionErrorNode = model.sectionError ? React.createElement("p", {
         className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
       }, model.sectionError.text, ...(model.sectionError.issues ?? []).map((issue, i) => React.createElement("span", { key: `issue-${i}`, style: secondaryTextStyle }, ` ${issue}`))) : null;
+      // PX-011（Refs #88）：全局代理状态面——只写不回读；仅会话内记忆的脱敏目标（scheme://host:port，无 userinfo）。
+      const gpRef = typeof model.draft.globalProxyRef === "string" ? model.draft.globalProxyRef : "";
+      const gpRedacted = gpRef ? globalProxyRedacted.current[gpRef] : undefined;
+      const gpStatusText = gpRef ? (gpRedacted ? `已配置：${gpRedacted}` : "已配置") : "未配置";
       // V5-2/V5-3：旧「点添加 → sc-picker 选厂商」独立步骤废止（picker 控件整体移除）。
       // 「新增表单打开」由「当前编辑器条目为未持久（幽灵）条目」派生（editorIsCreate，非独立标志）：
       // 幽灵编辑器渲染于添加块入口原位，期间添加按钮不渲染（互斥）；表单关闭（取消/Escape/保存成功）
@@ -2344,6 +2690,38 @@ globalThis.window?.__ModuleLoader__?.load({
             onKeyDown: (ev) => { if (ev.key === "Enter") { ev.preventDefault?.(); timeoutCommit(ev); } }, // 二轮修复：回车提交同样取实时 DOM 值
           }),
           React.createElement("p", { className: "sc-official-hint" }, "单次搜索的共享总预算；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。"),
+        ),
+        // PX-011（Refs #88）：全局代理升级区块——开关为草稿字段；「保存」= 唯一保存路径（语法门→写闸预检→凭据先写→mutate）。
+        // 面板对代理零连通性探测；地址明文只写不回显，状态面仅呈脱敏 scheme://host:port。
+        React.createElement("div", { className: "sc-escalation-row" },
+          React.createElement("label", { className: "sc-switch sc-escalation-switch" },
+            React.createElement("input", {
+              className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.escalationOn === true,
+              "aria-label": "全局代理升级（默认关闭）", "data-role": "escalation-toggle", disabled: locked,
+              checked: model.draft.escalationOn === true,
+              onChange: updateEscalation,
+            }),
+            React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+            React.createElement("span", { className: "sc-switch-label" }, "全局代理升级（默认关闭：直连条目网络故障时经全局代理重试一次）"),
+          ),
+          React.createElement("div", { className: "sc-escalation-proxy" },
+            React.createElement("input", {
+              className: "sc-input", type: "text", inputMode: "url", autoComplete: "off", spellCheck: false,
+              "data-role": "global-proxy-input", disabled: locked,
+              "aria-label": "全局代理地址（只写不回显）",
+              placeholder: "全局代理地址（http(s)://host:port，凭据只写不回显）",
+              value: model.globalProxyText ?? "",
+              onChange: updateGlobalProxyText,
+            }),
+            React.createElement("button", {
+              className: "sc-button sc-button-secondary", type: "button", "data-role": "escalation-save",
+              disabled: locked, onClick: commitEscalation,
+            }, "保存"),
+            React.createElement("p", { className: "sc-escalation-status", "data-role": "global-proxy-status", role: "status" }, gpStatusText),
+          ),
+          model.escalationError ? React.createElement("p", {
+            className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
+          }, model.escalationError.text) : null,
         ),
         // v3 用户反馈（V3-1 无占位行）：空状态判据=已持久条目视图（有效列表）——新建编辑器开启期间
         // 草稿含幽灵行，但持久视图仍空 → 空状态与新建编辑器同屏呈现（列表恒等于持久视图）。
