@@ -21,9 +21,14 @@ function nonblank(v) {
   return t === "" ? undefined : t;
 }
 
-/** 把提取商回报映射为宿主 WebFetchResult（FT-008：kind 恒 text、url=回报终址、100k 截断）。 */
-function toWebFetchResult(reqUrl, { vendorStatus, item }) {
-  const url = nonblank(item.url) ?? reqUrl;
+/** 把提取商回报映射为宿主 WebFetchResult（FT-008：kind 恒 text、url=回报终址、100k 截断）。
+ * P0⑥（sol-87b 终局裁）：url 只取回报终址——禁止以请求 URL 顶替；缺/空（不可达：链侧协议闸
+ * 已拒）亦拒不顶（防御纵深，untrusted-input 原则；见 chain.js 回报段注释）。 */
+function toWebFetchResult({ vendorStatus, item }) {
+  const url = nonblank(item.url);
+  if (url === undefined) {
+    throw new FetchGateError(WEB_CODES.PROVIDER_ERROR, "提取商响应缺少最终 URL（协议违例）");
+  }
   const statusCode =
     typeof item.response_code === "number" && Number.isFinite(item.response_code)
       ? item.response_code
@@ -98,7 +103,7 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
 
     try {
       const outcome = await chain.run({ url, entries, budgetMs, deadline: t0 + budgetMs, signal });
-      return toWebFetchResult(url, outcome);
+      return toWebFetchResult(outcome);
     } catch (err) {
       if (err?.code === WEB_CODES.ABORTED) throw err; // 取消直通，不兜底
       // P0-7（sol-87 实锤）：兜底裁决**独立跑条目级全闸**——不得只凭链侧二级旗标 gateStage
@@ -121,6 +126,9 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
       // provider 手中、无法独立重闸，故此处取链侧 gateStage 信号作输入——但它不是唯一输入，上面的
       // 条目级裁决才是独立闸（P0-7「不得只凭二级旗标」）。
       if (err?.details?.gateStage === "reported") throw err;
+      // P0⑥：回报缺最终 URL = 协议违例（WEB_PROVIDER_ERROR）→ 直接终态，不兜底——
+      // 官方腿不能替代提取商「首期必须回报最终 URL」的契约责任（FT-005/009）。
+      if (err?.details?.gateStage === "protocol") throw err;
       // 条目级字面 loopback 族（e 行）：官方腿环回豁免，本地目标由官方腿服务（环回拨号允许）。
       // 其余链侧终态（网络/超时/全条目失败，c 行）：回退官方腿。
       if (!fallback) throw err;
@@ -146,7 +154,7 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
       const lastAttempt = Array.isArray(err?.details?.attempts) && err.details.attempts.length > 0
         ? err.details.attempts[err.details.attempts.length - 1]
         : undefined;
-      emit("warn", "fetch 链失败，走官方兜底腿（fallback）", {
+      emit("warn", "fetch 提取路径失败，走官方兜底腿（fallback）", {
         code: err?.code,
         attemptId: lastAttempt?.id,
         attemptCode: lastAttempt?.code,
@@ -167,14 +175,15 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
         if (cancelled) {
           throw new FetchWebError(
             WEB_CODES.ABORTED,
-            `fetch 已取消：链侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿取消（fallback）`,
+            `fetch 已取消：提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿取消（fallback）`,
             err?.details?.attempts ?? [],
           );
         }
-        // #5 双败：链原因 + 兜底原因合并（码取链侧终态码；文案含「兜底腿」/「链」供断言面）
+        // #5 双败：侧原因 + 兜底原因合并（码取侧终态码；文案含「兜底腿」供断言面，
+        // 侧因经 attempts 原码/原因并入——NAM-003：新文案禁「链」字，改提取商侧口径）。
         throw new FetchWebError(
           err?.code ?? WEB_CODES.ABORTED,
-          `链侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿亦失败（fallback）：${safeReason(officialErr)}`,
+          `提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿亦失败（fallback）：${safeReason(officialErr)}`,
           err?.details?.attempts ?? [],
         );
       }
@@ -183,7 +192,7 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
 
   const provider = {
     id: "search-chain",
-    title: "Fleetseek 提取链（官方兜底）",
+    title: "Fleetseek 提取路径（官方兜底）",
     description: {
       zh: "经 Fleetseek fetch 条目（tavily-extract）提取，可配代理与 PAC；失败时按配置回退官方 HTTP 直连。",
       en: "Extract via Fleetseek fetch entries (tavily-extract) with proxy/PAC support; falls back to official direct HTTP per config.",

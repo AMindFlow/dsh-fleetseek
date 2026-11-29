@@ -64,6 +64,11 @@ const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorizat
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，与 client-entry.js 孪生面同一判据源——改本处字段集/正则须同步孪生面（search+fetch entry 未知字段透传零漂移）。
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"]);
+// sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（孪生 client-entry.js 同形；改一处须同步另一处）——
+// HANDLED = fetch 条目接纳字段（D-FT1 冻结分离：不含搜索条目的池/pin）；
+// SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
+const FETCH_ENTRY_HANDLED_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "proxy"]);
+const FETCH_ENTRY_SIBLING_FIELDS = new Set(["proxyPin", "credentialRefs"]);
 
 /**
  * POOL-001/003/010（#86）凭据池双闸读侧：credentialRefs 形态裁决（写闸镜像在 client-entry
@@ -117,15 +122,15 @@ function isPlainObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
-function assertHttpUrl(text, where) {
+function assertHttpUrl(text, where, family) {
   let u;
   try {
     u = new URL(text);
   } catch {
-    throw invalid(`${where} 必须是绝对 HTTP(S) URL`);
+    throw invalid(`${where} 必须是绝对 HTTP(S) URL`, family);
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") {
-    throw invalid(`${where} 必须是 HTTP(S) URL`);
+    throw invalid(`${where} 必须是 HTTP(S) URL`, family);
   }
 }
 
@@ -133,22 +138,24 @@ function assertHttpUrl(text, where) {
  * CFG-001：proxy 为 string（HTTP(S) 代理 URL）| { pac } | 省略/空白=直连。
  * WP1 导出面：where 为条目位置前缀（如 "entries[0]"，内部调用传入）；缺省时文案以 "proxy" 开头。
  */
-export function normalizeProxy(raw, where) {
+/** CFG-001 代理三形态校验。family（可选）：违规打字段族标（sol-87b 批2②：fetch 条目
+ * 传入 "fetch" → validate 分叉走新契约 throw 形；搜索面不传，行为零变化）。 */
+export function normalizeProxy(raw, where, family) {
   const w = where ? `${where}.proxy` : "proxy";
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw === "string") {
     const s = raw.trim();
     if (s === "") return undefined;
-    assertHttpUrl(s, w);
+    assertHttpUrl(s, w, family);
     return s;
   }
   if (isPlainObject(raw) && Object.keys(raw).length === 1 && typeof raw.pac === "string") {
     const pac = raw.pac.trim();
-    if (pac === "") throw invalid(`${w}.pac 不得为空白`);
-    assertHttpUrl(pac, `${w}.pac`);
+    if (pac === "") throw invalid(`${w}.pac 不得为空白`, family);
+    assertHttpUrl(pac, `${w}.pac`, family);
     return { pac };
   }
-  throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`);
+  throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`, family);
 }
 
 function normalizeEntry(raw, index) {
@@ -226,7 +233,10 @@ function normalizeGlobalProxyRef(raw) {
 /**
  * #87 FT-009 fetch 条目规范化（读闸/写闸共用）。
  * 读闸 credentialRef 可缺省（执行期按 FB-001 跳过）；写闸的 keyless 拒绝在 writeConfig 预检
- * （FT-009#2：免 key 形态不得落盘，文案含 key/凭据）。proxy 复用 CFG-001 三形态。
+ * （FT-009#2：免 key 形态不得落盘，文案含 key/凭据）。proxy 复用 CFG-001 三形态
+ * （sol-87b 批2②：fetch 面传入 family="fetch"，违规走 validate 新契约 throw 形）。
+ * 未知字段面（sol-87b 案2/批3③ lead 裁决）：兄弟族键（proxyPin/credentialRefs = 搜索条目
+ * 专用）显式拒；其余未知字段整键丢弃（两闸同形，不建第三形态）；合法引用豁免族不受影响。
  */
 function normalizeFetchEntry(raw, index) {
   const where = `fetchEntries[${index}]`;
@@ -248,9 +258,23 @@ function normalizeFetchEntry(raw, index) {
     }
     out.credentialRef = raw.credentialRef.trim();
   }
-  const proxy = normalizeProxy(raw.proxy, where);
+  const proxy = normalizeProxy(raw.proxy, where, "fetch");
   if (proxy !== undefined) out.proxy = proxy;
-  // 明文 key 字段读闸静默丢弃（CFG-003 同源）；写闸预检先行拒绝（FT-007#2）。
+  // sol-87b 批3③（lead 裁决）：兄弟族键（搜索条目专用，D-FT1 冻结分离——fetch 条目不收
+  // pin/pool，④ 非缺陷仅显式化）显式拒——安全意图字段永不静默吞（不得整键丢弃）。
+  for (const k of FETCH_ENTRY_SIBLING_FIELDS) {
+    if (Object.hasOwn(raw, k)) {
+      throw invalid(`${where}.${k} 是搜索条目专用字段，fetch 条目不接受（D-FT1：fetch 条目不收 pin/pool 键）`, "fetch");
+    }
+  }
+  // sol-87b 案2（lead 裁决）：未知字段整键丢弃（scalar/对象/数组均不透传，两闸同形，不建第三
+  // 形态）；合法引用豁免族不受影响（唯一合法形态 = 精确键 globalProxy 持 POSIX 凭据引用名——
+  // 引用是数据非明文，round-trip 零留存）；明文 key 字段读闸静默丢弃（CFG-003 同源），
+  // 写闸预检先行拒绝（FT-007#2）。
+  for (const [k, v] of Object.entries(raw)) {
+    if (FETCH_ENTRY_HANDLED_FIELDS.has(k)) continue;
+    if (isSecretClosureKey(k) && isLegitGlobalProxyRef(k, v)) out[k] = v;
+  }
   return out;
 }
 
@@ -294,17 +318,17 @@ export function normalizeConfig(raw) {
 
   // #87 fetch 面三键（FT-003#1 缺省即默认；FT-002#3/FT-007#1b 非法形态 CONFIG_INVALID）。
   const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
-  if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值");
+  if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值", "fetch");
   const rawFetchEntries = raw.fetchEntries === undefined ? [] : raw.fetchEntries;
-  if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组");
+  if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组", "fetch");
   const fetchEntries = rawFetchEntries.map((e, i) => normalizeFetchEntry(e, i));
   const seenFetch = new Set();
   for (const e of fetchEntries) {
-    if (seenFetch.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`);
+    if (seenFetch.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`, "fetch");
     seenFetch.add(e.id);
   }
   const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
-  if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值");
+  if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
   const out = {
     entries,
     useOfficialDeepSeekSearch: useOfficial,
@@ -393,10 +417,13 @@ export async function writeConfig(settings, next) {
       // 递归剥离闭集（合法顶层 globalProxy 引用形态豁免），再对清理后最终有效态过读闸（违规即抛、
       // 宿主拒绝、已生效配置不变）。PX-009 的降级保留故事只对非 secret 未知键成立。
       // #87：输入未携带的 fetch 键不写回（FT-007#3 未触碰零新键落盘）。
+      // #87（sol-87b 批2① lead 裁决）：输入省略 ≠ 删除——输入未携带的 fetch 键 = 沿用既有盘值
+      // （CFG-004「未携带键条件化省略是输出面语义，不是删除指令」；对齐 #88 globalProxy 键的
+      // 合并面先例）。normalize 输出条件化（未携带键不进输出）与合并面解耦：finalDoc =
+      // merged∪normalized，输入未触碰 fetch 面 → normalized 无三键 → merged 的盘值天然留存；
+      // FT-007#3 未触碰零新键落盘仍成立（盘上无既有值且输入未携带 → 不产生新键）；
+      // 输入显式携带值 → 以规范化值覆写。键级删除不经 writeConfig（宿主 editor raw 层面）。
       const finalDoc = { ...merged, ...structuredClone(normalized) };
-      for (const k of FETCH_CONFIG_KEYS) {
-        if (!Object.hasOwn(input, k)) delete finalDoc[k];
-      }
       const cleaned = stripSecretClosure(finalDoc);
       normalizeConfig(structuredClone(cleaned));
       return cleaned;

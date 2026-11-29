@@ -38,7 +38,9 @@
 提取商路径终态失败（全部启用条目失败 / 超时 / 预算耗尽）时，`fetchOfficialFallback`（**默认开**）让抓取改由**宿主官方匿名 fetch** 服务：
 
 - 官方闸只管 http/https、无内嵌凭据、2048 长度——**不含 localhost/私网限制**，与官方「可访问内网和本机」的产品语义一致；
-- 目标命中 SSRF（localhost/私网）时：兜底开 → 由兜底服务，**零向提取商披露**；兜底关 → 以 `WEB_BLOCKED_URL` 拒绝；
+- 目标为**字面环回/localhost** 时：兜底开 → 由兜底服务（环回拨号允许），**零向提取商披露**；兜底关 → 以 `WEB_BLOCKED_URL` 拒绝。其他政策命中（私网/CGNAT/保留/链路本地/组播/广播，字面或 DNS 解析命中）= **政策拒绝，不兜底**（兜底开亦以 `WEB_BLOCKED_URL` 拒绝——官方腿真实 DNS 不受本机控制，兜底不得成为私网出站旁路）；
+- URL 干净而提取商侧终态失败（全部启用条目失败/超时）：兜底开 → 由官方腿服务；预算耗尽（`WEB_FETCH_TIMEOUT`）不以零预算拨官方腿；
+- 回报闸命中（提取商回报的 hop 或最终 URL 命中私网/环回等）**不兜底**；回报缺最终 URL（协议违例，`WEB_PROVIDER_ERROR`）**不兜底**；
 - 非 http(s)（如 `file://`）两路都拒；
 - 兜底也失败时报告复合终态，两侧原因同时可见，不隐藏任一侧。
 
@@ -47,10 +49,11 @@
 | 码 | 含义 |
 | --- | --- |
 | `WEB_PROVIDER_AMBIGUOUS` | 开关已开但宿主未钉死 `fetchProvider`（官方与本插件同时可用） |
-| `WEB_INVALID_URL` | 字符串级非法形态终态拒绝（空 host / 超长 / 非 http(s) scheme / 内嵌凭据等），**不兜底**——形态是最终裁决面，拒绝即终态 |
-| `WEB_BLOCKED_URL` | 命中 SSRF/政策闸（原因脱敏呈现）；环回/私网目标 + 兜底关亦为此码 |
-| `WEB_FETCH_TIMEOUT` | 总预算耗尽（含零 attempt 快终态） |
-| `WEB_PROVIDER_ERROR` | 官方兜底腿网络/协议失败 |
+| `WEB_INVALID_URL` | 字符串级非法形态终态拒绝（**空 URL / 解析失败 / 空 host / 超 2048 字符**），**不兜底**——形态是最终裁决面，拒绝即终态 |
+| `WEB_BLOCKED_URL` | 命中 SSRF/政策闸（原因脱敏呈现）；**非 http(s) scheme（`file://`/`gopher://` 等，含大小写变体）与内嵌凭据（`user:pass@`）亦为此码**；字面环回/localhost 目标 + 兜底关亦为此码 |
+| `WEB_FETCH_TIMEOUT` | 总预算耗尽（含零 attempt 快终态；预算耗尽时官方兜底腿不发起） |
+| `WEB_ABORTED` | 任务被取消（提取路径取消直通 / 兜底发起前取消 / 兜底腿在途取消） |
+| `WEB_PROVIDER_ERROR` | 提取商响应缺最终 URL（协议违例，**不兜底**）/ 官方兜底腿网络、协议失败 |
 | `FETCH_KEY_MISSING` | fetch 条目全无可用 key（零出站） |
 | `CHAIN_UPSTREAM_FAILURES` / `CHAIN_NOT_CONFIGURED` | 提取商路径全失败 / 无启用条目 |
 

@@ -27,10 +27,11 @@ const TAVILY_EXTRACT_URL = "https://api.tavily.com/extract";
 
 /** 条目级失败（链内私有；code 为 ENTRY_*、PAC_*、WEB_* 族之一，reason 已脱敏）。 */
 class EntryFailure extends Error {
-  constructor(code, reason) {
+  constructor(code, reason, protocol = false) {
     super(reason);
     this.name = "EntryFailure";
     this.code = code;
+    if (protocol) this.protocol = true; // P0⑥ 协议违例标记（回报缺最终 URL）；终态码族由 runner 裁决
   }
 }
 
@@ -299,8 +300,16 @@ export function createFetchChain(deps) {
       //（含 resolver/私网/环回/组播/形态全量，零豁免，预算/取消内）——「回报」的 URL 一律视同不可信输入：
       // 原请求 public.example 过闸、回报 private.example（DNS 注入/重绑定）时在此拒绝，正文零透传、
       // 本地兜底腿零拨号。非法回报 fail-closed（解析失败/非 http(s) 亦拒，不再按脏数据透传）。
+      // P0⑥（sol-87b 终局裁）：最终 URL 为协议必备字段——响应项缺最终 URL = 协议违例直接拒
+      //（禁变空 finals、provider 侧禁 reqUrl 顶替）；空串/非法形态由下方回报闸同拒
+      //（WEB_INVALID_URL，正文零透传）。FT-005/009：首期必须回报最终 URL，内容真实来源
+      // 未审即入违例（untrusted-input 原则；「真实供应商未必返回该形态」的诚实注记保留在 PR 备案，
+      // 防御纵深按不可信输入原则）。
+      if (typeof item.url !== "string" || item.url.trim() === "") {
+        throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商响应缺少最终 URL（协议违例）", true);
+      }
       const hops = Array.isArray(item.redirect_hops) ? item.redirect_hops.filter((h) => typeof h === "string") : [];
-      const finals = typeof item.url === "string" ? [item.url] : [];
+      const finals = [item.url];
       for (const h of [...hops, ...finals]) {
         ensureLive(signal, deadline); // P0-1 检查点（每 hop 闸 await 前）
         await gateFetchUrl(h, { dns });
@@ -325,7 +334,12 @@ export function createFetchChain(deps) {
         code = entry.proxy ? ENTRY_CODES.PROXY : ENTRY_CODES.NETWORK;
         reason = "条目请求失败（网络或响应异常）";
       }
-      attempts.push({ id: entry.id, code, reason });
+      attempts.push({
+        id: entry.id,
+        code,
+        reason,
+        ...(err instanceof EntryFailure && err.protocol === true ? { protocol: true } : {}),
+      });
       return { failed: code };
     } finally {
       openHandles.delete(handle);
@@ -339,7 +353,7 @@ export function createFetchChain(deps) {
   }
 
   async function run({ url, entries, budgetMs, deadline, signal }) {
-    if (released) throw new FetchWebError(CHAIN_CODES.NOT_CONFIGURED, "fetch 链已释放", []);
+    if (released) throw new FetchWebError(CHAIN_CODES.NOT_CONFIGURED, "fetch 已释放，提取路径不可用", []);
     if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消", []);
     const enabled = entries.filter((e) => e.enabled !== false);
     if (enabled.length === 0) {
@@ -361,7 +375,7 @@ export function createFetchChain(deps) {
       const remaining = totalDeadline - now();
       const perEntry = Math.floor(remaining / enabledLeft);
       if (perEntry <= 0) break; // FB-003：无可用时间不得发出请求
-      emit("debug", "fetch 链尝试条目", { entryId: entry.id, type: entry.type });
+      emit("debug", "fetch 尝试条目", { entryId: entry.id, type: entry.type });
       // 条目全程（key 解析 + PAC 求值 + 供应商请求 + 回报闸）纳入预算竞速：
       // 异步凭据读悬挂不占死链（#88 教训：resolve 悬挂须在预算/取消内竞速，勿裸 await）。
       // P0-1 三源统一 abort（超时 / 宿主取消 / release）：每 attempt 一个 AbortController；
@@ -416,7 +430,7 @@ export function createFetchChain(deps) {
         break;
       }
       if (outcome && outcome.vendorStatus !== undefined) {
-        emit("debug", "fetch 链条目命中", { entryId: entry.id, type: entry.type });
+        emit("debug", "fetch 条目命中", { entryId: entry.id, type: entry.type });
         return outcome;
       }
       if (outcome && outcome.gateBlocked) {
@@ -462,6 +476,18 @@ export function createFetchChain(deps) {
         { gateStage: "reported" },
       );
     }
+    if (attempts.some((a) => a.protocol === true)) {
+      // P0⑥：回报缺最终 URL = 协议违例 → 终态直接拒（WEB_PROVIDER_ERROR 族、脱敏——
+      // reason 零内容回带）；官方兜底腿不能替代提取商回报终址的契约责任
+      //（gateStage: "protocol" 供 provider 兜底裁决 = 不兜底）。
+      const culprit = attempts.find((a) => a.protocol === true);
+      throw new FetchWebError(
+        WEB_CODES.PROVIDER_ERROR,
+        `${culprit.reason}（见 details.attempts 的逐条原因）`,
+        attempts,
+        { gateStage: "protocol" },
+      );
+    }
     const anyRealFailure = attempts.some((a) => a.code !== SKIPPED_NO_KEY);
     if (!anyRealFailure) {
       throw new FetchWebError(FETCH_CODES.KEY_MISSING, "fetch 条目均未解析到 key（见 details.attempts）", attempts);
@@ -478,7 +504,7 @@ export function createFetchChain(deps) {
     }
     throw new FetchWebError(
       CHAIN_CODES.UPSTREAM_FAILURES,
-      "全链未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
+      "全部提取路径未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
       attempts,
     );
   }

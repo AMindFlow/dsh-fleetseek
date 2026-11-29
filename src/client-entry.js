@@ -79,6 +79,11 @@ const PIN_OPTIONS = Object.freeze([
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
 // （零 import 约束下镜像单表达式；search entry L133 与 fetch entry L167 两闸共用本谓词、零漂移）。
 const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"];
+// sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（镜像 src/config.js 同形；改一处须同步另一处）——
+// HANDLED = fetch 条目接纳字段（D-FT1：不含搜索条目的池/pin）；
+// SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
+const FETCH_ENTRY_HANDLED_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "proxy"];
+const FETCH_ENTRY_SIBLING_FIELDS = ["proxyPin", "credentialRefs"];
 /** 表单管理的条目子字段（合并时覆盖；其余字段保留既有值）。 */
 const MANAGED_ENTRY_KEYS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxyPin"];
 /** 表单管理的顶层键：保存时恒产出 set（即便值未变）。 */
@@ -122,32 +127,34 @@ globalThis.window?.__ModuleLoader__?.load({
       return e;
     };
 
-    function assertHttpUrl(text, where) {
+    function assertHttpUrl(text, where, family) {
       let u;
       try {
         u = new URL(text);
       } catch {
-        throw invalid(`${where} 必须是绝对 HTTP(S) URL`);
+        throw invalid(`${where} 必须是绝对 HTTP(S) URL`, family);
       }
-      if (u.protocol !== "http:" && u.protocol !== "https:") throw invalid(`${where} 必须是 HTTP(S) URL`);
+      if (u.protocol !== "http:" && u.protocol !== "https:") throw invalid(`${where} 必须是 HTTP(S) URL`, family);
     }
 
-    function normalizeProxy(raw, where) {
+    /** 镜像 src/config.js normalizeProxy。family（可选）：违规打字段族标（sol-87b 批2②：
+     * fetch 条目传 "fetch" → validate 分叉走新契约 throw 形）。 */
+    function normalizeProxy(raw, where, family) {
       const w = where ? `${where}.proxy` : "proxy";
       if (raw === undefined || raw === null) return undefined;
       if (typeof raw === "string") {
         const s = raw.trim();
         if (s === "") return undefined;
-        assertHttpUrl(s, w);
+        assertHttpUrl(s, w, family);
         return s;
       }
       if (isPlainObject(raw) && Object.keys(raw).length === 1 && typeof raw.pac === "string") {
         const pac = raw.pac.trim();
-        if (pac === "") throw invalid(`${w}.pac 不得为空白`);
-        assertHttpUrl(pac, `${w}.pac`);
+        if (pac === "") throw invalid(`${w}.pac 不得为空白`, family);
+        assertHttpUrl(pac, `${w}.pac`, family);
         return { pac };
       }
-      throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`);
+      throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`, family);
     }
 
     // POOL-001/003/010（#86）凭据池双闸写侧：与 src/config.js normalizeCredentialRefs 逐字同形
@@ -234,7 +241,9 @@ globalThis.window?.__ModuleLoader__?.load({
       return out;
     }
 
-    /** #87 FT-009 fetch 条目规范化（与 src/config.js normalizeFetchEntry 同形；fieldFamily="fetch" 标记供 validate 分叉）。 */
+    /** #87 FT-009 fetch 条目规范化（与 src/config.js normalizeFetchEntry 同形；fieldFamily="fetch" 标记供
+     * validate 分叉）。未知字段面（sol-87b 案2/批3③ lead 裁决）：兄弟族键（搜索条目专用）显式拒；
+     * 其余未知字段整键丢弃（两闸同形，不建第三形态）；合法引用豁免族不受影响。 */
     function normalizeFetchEntry(raw, index) {
       const where = `fetchEntries[${index}]`;
       const fail = (message) => { throw invalid(message, "fetch"); };
@@ -254,11 +263,21 @@ globalThis.window?.__ModuleLoader__?.load({
         }
         out.credentialRef = raw.credentialRef.trim();
       }
-      const proxy = normalizeProxy(raw.proxy, where);
+      const proxy = normalizeProxy(raw.proxy, where, "fetch");
       if (proxy !== undefined) out.proxy = proxy;
+      // sol-87b 批3③（lead 裁决）：兄弟族键（搜索条目专用，D-FT1 冻结分离——fetch 条目不收
+      // pin/pool，非缺陷仅显式化）显式拒——安全意图字段永不静默吞（不得整键丢弃）。
+      for (const k of FETCH_ENTRY_SIBLING_FIELDS) {
+        if (Object.hasOwn(raw, k)) {
+          fail(`${where}.${k} 是搜索条目专用字段，fetch 条目不接受（D-FT1：fetch 条目不收 pin/pool 键）`);
+        }
+      }
+      // sol-87b 案2（lead 裁决）：未知字段整键丢弃（scalar/对象/数组均不透传，与读闸同形，
+      // 不建第三形态）；合法引用豁免族不受影响（唯一合法形态 = 精确键 globalProxy 持 POSIX
+      // 凭据引用名——引用是数据非明文，round-trip 零留存）。
       for (const [k, v] of Object.entries(raw)) {
-        if (HANDLED_ENTRY_FIELDS.includes(k) || (isSecretClosureKey(k) && !isLegitGlobalProxyRefValue(k, v))) continue;
-        if (["string", "number", "boolean"].includes(typeof v)) out[k] = v;
+        if (FETCH_ENTRY_HANDLED_FIELDS.includes(k)) continue;
+        if (isSecretClosureKey(k) && isLegitGlobalProxyRefValue(k, v)) out[k] = v;
       }
       return out;
     }

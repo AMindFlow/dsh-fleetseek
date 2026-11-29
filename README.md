@@ -32,7 +32,7 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 
 - **提取商**：首期仅 Tavily Extract（`tavily-extract`，需 key）。随 URL 并发的是该条目的**鉴权头**与**选定网络路径**（直连/代理/PAC）；**宿主凭据与 Cookie 一律不携带**。
 - **SSRF 边界**：发出前过闸，**重定向每一跳都过闸**（含提取商回报的 hop 与最终 URL）；`localhost`、`*.localhost` 与环回/私网/link-local/保留地址段拒绝（含十进制/十六进制/IPv6 等等价写法），原因脱敏可见，被拒路径零出站。
-- **兜底语义**：提取路径终态失败时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）——官方闸仅 http/https、无内嵌凭据、2048 长度，**不含内网限制**（与官方「可访问内网和本机」一致）；环回/私网目标兜底开时由兜底服务且零向提取商披露，兜底关以 `WEB_BLOCKED_URL` 拒绝。
+- **兜底语义**：提取路径终态失败时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）——官方闸仅 http/https、无内嵌凭据、2048 长度，**不含内网限制**（与官方「可访问内网和本机」一致）；**字面环回/localhost** 目标兜底开时由兜底服务且零向提取商披露，兜底关以 `WEB_BLOCKED_URL` 拒绝；URL 干净而提取商侧终态失败（网络/超时）同样走官方腿；私网/CGNAT/保留/DNS 命中与回报闸命中（含缺最终 URL 的协议违例 `WEB_PROVIDER_ERROR`）= 政策拒绝**不兜底**（兜底开亦拒绝）。
 - **两步开启**：设置打开 `fetchTakeover` + 宿主 `web.fetchProvider` 钉为 `search-chain`（插件不代写；手工 patch 前备份、保留原行其余键与 `!!js` 标签）。未钉死时宿主显性报 `WEB_PROVIDER_AMBIGUOUS`，不静默。回退须**关开关且撤钉死**两步都做。钉死办法与错误码逐条见[用户文档 · web_fetch 接管](docs/user/fetch-takeover.md)。
 - **预算与计费披露**：启用后 `web_fetch` 总预算复用现有 `timeoutMs`，默认 **25s**（宿主官方直连默认 **30s**）——不新增数值配置面，25s 与 30s 的差异在此披露；兜底腿超时用当时剩余预算（非官方 30s 默认）。Tavily Extract **按次计费**（每次提取消耗 Tavily credit），`TAVILY_API_KEY` 与搜索条目共用一把 key，成本以你的 Tavily 账户套餐为准。
 
