@@ -55,6 +55,50 @@ function makeEntryForm(id, name, fiberUid) {
 }
 
 /**
+ * 宿主 ctx.logger 替身（DSH-006，Refs #114）——复刻 cordis LoggerService 实证形态：
+ *   - 可调名：`ctx.logger(name)` → 命名 Logger（分级方法带 name 元数据）；
+ *   - 本身即带 error/warn/info/debug 分级方法，签名 `(format, ...params)`；
+ *   - 真宿主 logger 是根上下文内置服务（不经 inject 名单解析），故本替身恒挂载，
+ *     不受 P1-5 inject 收敛约束；`opts.logger === false` 显式缺席 = 降级宿主形状
+ *     （装载须回落 NOOP，见 test/logger-wiring-114.test.js）；传入对象/函数 = 自定义形状
+ *     （只带部分分级方法等，钉能力探测分支）。
+ * 观测面：records = [{ level, name, args }]；text() = 全记录拼串（脱敏断言面）。
+ */
+export function makeFakeLogger() {
+  const records = [];
+  const method = (level, name) => (...args) => {
+    records.push({ level, name, args });
+  };
+  const named = (name) => {
+    const facade = {};
+    for (const level of ["error", "warn", "info", "debug"]) facade[level] = method(level, name);
+    return facade;
+  };
+  const service = (name) => named(name);
+  for (const level of ["error", "warn", "info", "debug"]) service[level] = method(level, undefined);
+  service.records = records;
+  /** 记录全文（消息 + 结构化字段序列化；供 CFG-003 脱敏正则扫描）。 */
+  service.text = () =>
+    records
+      .map((r) => `${r.level} ${r.name ? `[${r.name}] ` : ""}${r.args.map((a) => renderArg(a)).join(" ")}`)
+      .join("\n");
+  service.of = (needle) => records.filter((r) => service.textOfRecord(r).includes(needle));
+  service.textOfRecord = (r) => `${r.level} ${r.args.map((a) => renderArg(a)).join(" ")}`;
+  return service;
+}
+
+function renderArg(a) {
+  if (typeof a === "string") return a;
+  if (a instanceof Error) return `${a.name}: ${a.message}`;
+  try {
+    return JSON.stringify(a);
+  } catch {
+    return String(a);
+  }
+}
+
+
+/**
  * @param {{
  *   inject?: string[],                                  // 被测模块声明的宿主服务面（如 src/index.js 的 export const inject）；
  *                                                       //   只挂载列表内的服务，越界 ctx.get → undefined（P1-5）；缺省 = 零挂载
@@ -66,6 +110,9 @@ function makeEntryForm(id, name, fiberUid) {
  *                                                       //   过 ["~standard"].validate（宿主 resolveConfig 时序）
  *   hostShape?: boolean,                                // true：宿主形态 configuration()，无 editor.saved()
  *   extraRows?: Array<{ entryId: string, config: Record<string, any> }>, // 宿主形态：其它挂载行
+ *   logger?: false | object | Function,                 // DSH-006（Refs #114）：ctx.logger 替身开关——
+ *                                                       //   缺省 = makeFakeLogger()（真宿主根上下文内置，恒挂载、不经 inject）；
+ *                                                       //   false = 缺席（降级宿主形状）；自定义值原样挂载（部分形态探测）
  * }} [opts]
  */
 export function createFakeHost(opts = {}) {
@@ -253,7 +300,13 @@ export function createFakeHost(opts = {}) {
           };
         },
       };
+  // ctx.logger（DSH-006，Refs #114）：真宿主为根上下文内置服务（不经 inject 名单），替身恒挂载；
+  // opts.logger === false → 缺席（降级宿主形状，装载须回落 NOOP 且零抛）；
+  // 传入对象/函数 → 原样作服务体（自定义部分形态，钉能力探测分支）。
+  const hostLogger =
+    opts.logger === false ? undefined : opts.logger !== undefined ? opts.logger : makeFakeLogger();
   const ctx = {
+    ...(hostLogger !== undefined ? { logger: hostLogger } : {}),
     /** 子级注入声明替身：同步以持有所请求服务的 child 调用回调（宿主语义级近似）。 */
     inject(names, cb) {
       const child = { fiber };
@@ -309,6 +362,8 @@ export function createFakeHost(opts = {}) {
     editor,
     entry,
     fiber,
+    /** DSH-006：宿主 logger 替身观测面（records/text()；缺席形状为 undefined）。 */
+    logger: hostLogger,
     /** #119：settings 服务桩观测面（configureCalls/disposals；无桩形状为 undefined）。 */
     settingsService,
     /** 宿主形态才有的活行数组便捷面（等价 editor.configuration()）。 */

@@ -10,6 +10,7 @@ import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent } from "undici";
 import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
+import { deriveHostLog } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
@@ -214,7 +215,8 @@ const SYSTEM_CLOCK = Object.freeze({
   clearTimeout: (id) => clearTimeout(id),
 });
 
-const NOOP_LOG = () => {};
+// 生产日志通道（DSH-006，Refs #114）：NOOP_LOG 回落面与 ctx.logger 派生适配归 src/host-log.js
+//（分级映射 + 宿主通道前脱敏闸）。装配点单点接线（见 apply），禁止第二处派生。
 
 /**
  * 创建生产出站 fetch（Issue #61：装配面代理出站落地，PROXY_UNSUPPORTED 退役）。
@@ -435,12 +437,15 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   const clock = testDeps.clock ?? SYSTEM_CLOCK;
   // 每装载实例一份生产出站（代理连接池随本实例释放，不跨实例共享，CFG-004）。
   const fetchFn = testDeps.fetch ?? createProductionFetch();
-  // P1-2（sol-87 待 lead 裁决）：生产 log 缺省 NOOP_LOG——dsh checkout 实证插件 ctx 无日志服务
-  //（fake-host ctx = web/configEditor/fiber/effect/on/get；asar 内 registerFetchProvider 不暴露 ctx.log），
-  // 搜索侧生产亦同 NOOP_LOG（既有模式）。注入日志面（testDeps.log / fetchDeps.log）为可观测/测试面
-  //（FT-006#3 经 harness 注入 createLogCapture 已工作）。不发明 console；宿主日志通道契约待 lead 另裁
-  //（#88 warn 事件面同此，不在 #87 侧扩）。
-  const log = testDeps.log ?? NOOP_LOG;
+  // 生产日志通道（DSH-006，Refs #114；lead 裁决 = 此前 P1-2「待另裁」项的落地）：
+  // 装配点单点从 cordis ctx.logger 派生 log（debug/info/warn/error 同名分级映射，结构化字段
+  // 随消息透传），进宿主通道前过 host-log.js 脱敏闸（代理 URL userinfo / 带查询原始 URL 禁现，
+  // 沿用 endpointOf/pacSourceOf 语义）。ctx.logger 缺席或形态不含分级方法（降级宿主形状）
+  // 回落 NOOP_LOG——装载与搜索路径不抛。此前「插件 ctx 无日志服务」的 checkout 实证针对
+  // ctx.log 面；cordis 根上下文内置 ctx.logger（子上下文原型继承可达，不经 inject 名单），
+  // #88 warn 事件面与 POOL-006 轮替事件、FT-006c 兜底诊断事件自本包起真实送达宿主。
+  // 注入日志面（testDeps.log / fetchDeps.log）优先级不变，仍为可观测/测试面（FT-006#3 先例）。
+  const log = testDeps.log ?? deriveHostLog(ctx);
   const settings = createSettingsPort(ctx);
   // getConfig(raw)：raw 缺省时自读（编排独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
   const getConfig = (raw) => readConfig(raw === undefined ? settings : { current: () => raw });
