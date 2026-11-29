@@ -1736,6 +1736,13 @@ globalThis.window?.__ModuleLoader__?.load({
           let maskedTarget = "";
           const safeMsg = (msg) => {
             let out = String((msg && msg.message) || msg || "");
+            // sol 收敛轮案3（lead 裁决·兜底遮蔽补全）：第一步先对本次完整原始 text 整体遮蔽——
+            // userinfo 含引号等原始字符时（new URL 接受并编码，是合法 URL）token 正则会劈断，残段泄
+            // path/query/凭据片段；字面 split/join（完整原值 → maskedTarget；原值未解析成功 → [redacted URL]）
+            // 不依赖正则语义，完整形先整段落定。第二步才通用 token 归一 + fail-closed（覆盖非本次原值回显）。
+            if (text !== "") {
+              out = out.split(text).join(maskedTarget !== "" ? maskedTarget : "[redacted URL]");
+            }
             // #88 第五批⑥ + 二次整改 P1-③ + sol 第三批（Refs #88）：统一错误边界——识别消息内**所有**
             // HTTP(S) URL token（scheme 大小写不敏感 /i：大写 scheme 合法，new URL 接受并归一小写），
             // 解析后仅留 protocol//host：userinfo/path/query/fragment 一律剥除。

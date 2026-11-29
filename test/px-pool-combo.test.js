@@ -6,6 +6,9 @@
 //   R1 呈现共用：pin PROXY_ONLY / 升级 / 普通三路由同 finalizer——成功单行双要素、失败恒带 pool 明细；
 //   R2 升级不重放：池轮替中失败 candidate 触发升级自该 candidate 恢复——出站序列 A,B,B（非 A,B,A,B）、
 //     每 key direct ≤1、升级成功→完成 / 升级失败→终态归因（码归因契约不变）。
+//   收敛轮（lead 裁决）：案1 code2 结构化判据续轮（三元池 A,B,B,C / code2∉轮替集停 / esc 超时硬终结+迟到零复活 /
+//     宿主 abort 硬取消 / 「已升级且到期」态优先映射）；案2 钉死池耗尽「全部 N 把 key 失败」前缀（不豁免）；
+//     案3 safeMsg 完整原值整体遮蔽（引号 userinfo × 宿主原值回显，return/throw 双分支）。
 // 全程零真实网络、受控时钟、合成凭据（syn-*.invalid）。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +27,7 @@ import {
 } from "./helpers/settings-panel-v02.js";
 import { chainHarness } from "./helpers/search-oracle.js";
 import { ENTRY_CODES } from "./helpers/contract.js";
-import { stepFail, stepSuccess } from "./helpers/fake-backend.js";
+import { stepFail, stepSuccess, stepHang, stepLate } from "./helpers/fake-backend.js";
 
 // ─── 公共常量（与 px-oracle-* / px-cleanup-cross 同口径合成值）────────────────────────
 const SYN_GLOBAL_URL = "http://syn-user:syn-pass@syn-proxy.invalid:8080";
@@ -32,8 +35,7 @@ const SYN_GLOBAL_REF = "search_chain_global_proxy";
 const NEXT_URL = "http://next-user:next-pass@next-proxy.invalid:9998";
 const REF_A = "synthetic-ref:combo:A";
 const REF_B = "synthetic-ref:combo:B";
-const KEY_A = "syn-key-A";
-const KEY_B = "syn-key-B";
+const REF_C = "synthetic-ref:combo:C";
 
 function clone(v) {
   return structuredClone(v);
@@ -145,10 +147,10 @@ function visibleText(node) {
   return textOf(allNodes(node));
 }
 
-async function commitEscalationError(spec, tag) {
+async function commitEscalationError(url, tag) {
   const { view, tree } = await openPanel(tag);
   let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-  next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+  next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: url } }));
   next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
   return byRole(next, ROLE.saveError).map(visibleText).join(" ");
 }
@@ -161,7 +163,7 @@ test("批三 safeMsg①：大写 scheme × return/throw 双分支归一（小写
       errorEcho: "bad url HTTP://UPPER-USER:UPPER-PASS@upper-host.invalid:7777/path?apiKey=up-q",
       user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
     }),
-    async () => commitEscalationError({}, "combo-safe-upper-ret"),
+    async () => commitEscalationError(NEXT_URL, "combo-safe-upper-ret"),
   );
   assert.ok(err1.includes("http://upper-host.invalid:7777"), `大写 scheme 须归一为小写 protocol//host：${err1}`);
   assert.ok(!err1.includes("UPPER-PASS") && !err1.includes("up-q"), "return 面零 userinfo/query 明文");
@@ -171,7 +173,7 @@ test("批三 safeMsg①：大写 scheme × return/throw 双分支归一（小写
       credentialThrow: "boom at HTTPS://T-USER:T-PASS@t-host.invalid:8888",
       user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
     }),
-    async () => commitEscalationError({}, "combo-safe-upper-throw"),
+    async () => commitEscalationError(NEXT_URL, "combo-safe-upper-throw"),
   );
   assert.ok(err2.includes("https://t-host.invalid:8888"), `throw 面大写 scheme 须归一：${err2}`);
   assert.ok(!err2.includes("T-PASS"), "throw 面零 userinfo 明文");
@@ -184,7 +186,7 @@ test("批三 safeMsg②：括号回显带端口——尾标点剥离保可读性
       errorEcho: "see (http://paren-user:paren-pass@paren-host.invalid:9090/a/b)",
       user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
     }),
-    async () => commitEscalationError({}, "combo-safe-paren"),
+    async () => commitEscalationError(NEXT_URL, "combo-safe-paren"),
   );
   assert.ok(err.includes("http://paren-host.invalid:9090"), `括号回显须保留 protocol//host:port：${err}`);
   assert.ok(!err.includes("paren-pass") && !err.includes("/a/b"), "userinfo/path 零明文");
@@ -198,7 +200,7 @@ test("批三 safeMsg③：无 path（仅 protocol//host[:port]）归一，userin
       errorEcho: "at http://nopath-user:nopath-pass@nopath-host.invalid:9999",
       user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
     }),
-    async () => commitEscalationError({}, "combo-safe-nopath"),
+    async () => commitEscalationError(NEXT_URL, "combo-safe-nopath"),
   );
   assert.ok(err.includes("http://nopath-host.invalid:9999"), `无 path 形须归一为 protocol//host:port：${err}`);
   assert.ok(!err.includes("nopath-pass"), "userinfo 零明文");
@@ -210,15 +212,19 @@ test("批三 safeMsg③：无 path（仅 protocol//host[:port]）归一，userin
 const GLOBAL_REF = "combo_global_proxy_ref";
 const GLOBAL_URL = "http://gp-user:gp-pass@gp-host.invalid:8080";
 
-function poolEntry(id, extra = {}) {
-  return { id, type: "tavily", name: "池条目", enabled: true, credentialRefs: [REF_A, REF_B], ...extra };
+function poolEntry(id, refs, extra = {}) {
+  return { id, type: "tavily", name: "池条目", enabled: true, credentialRefs: refs, ...extra };
 }
 
-async function poolHarness(t, clauses, { pin, steps }) {
+async function poolHarness(t, clauses, { pin, steps, refs = [REF_A, REF_B], timeoutMs } = {}) {
+  const store = { [GLOBAL_REF]: GLOBAL_URL };
+  for (const r of refs) store[r] = `syn-key:${r.slice(-1)}`;
+  const extraConfig = { proxyEscalation: true, globalProxy: GLOBAL_REF };
+  if (timeoutMs !== undefined) extraConfig.timeoutMs = timeoutMs;
   return await chainHarness(t, clauses, {
-    entries: [poolEntry("p", pin ? { proxyPin: pin } : {})],
-    credentialRefs: { [REF_A]: KEY_A, [REF_B]: KEY_B, [GLOBAL_REF]: GLOBAL_URL },
-    extraConfig: { proxyEscalation: true, globalProxy: GLOBAL_REF },
+    entries: [poolEntry("p", refs, pin ? { proxyPin: pin } : {})],
+    credentialRefs: store,
+    extraConfig,
     useOfficialDeepSeekSearch: false,
     steps: { p: steps },
   });
@@ -245,7 +251,7 @@ test("R1：pool×proxyOnly 成功——钉死池换 key 命中，首行冠「已
   assert.equal(h.executionCount("p"), 2, "A,B 各一次（每 key 提交 ≤1）");
 });
 
-test("R1：pool×proxyOnly 失败——钉死池耗尽，attempts 单条 + 池明细不丢 + 钉死要素", async (t) => {
+test("案2：pool×proxyOnly 失败——钉死池耗尽 reason 补「全部 N 把 key 失败」POOL-006 前缀（不豁免），保留钉死要素+脱敏 target", async (t) => {
   const h = await poolHarness(t, "PX-POOL-COMBO", {
     pin: "proxyOnly",
     steps: [stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝" }), stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "B 凭据拒绝" })],
@@ -254,9 +260,23 @@ test("R1：pool×proxyOnly 失败——钉死池耗尽，attempts 单条 + 池�
   assert.equal(err.details.attempts.length, 1, "池明细仍按条目单条汇总");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.CREDENTIALS);
-  assert.match(a.reason, /条目钉死仅代理：全局代理失败/, "钉死要素保留");
+  assert.match(a.reason, /全部 2 把 key 失败：条目钉死仅代理：全局代理失败（http:\/\/gp-host\.invalid:8080，/, `案2 不豁免：池耗尽前缀+钉死要素+脱敏 target：${a.reason}`);
   assert.deepEqual(a.pool, { size: 2, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.CREDENTIALS }] }, "R1：钉死失败 pool 明细不得丢");
   assert.deepEqual(routeSeq(h, "p"), ["gp", "gp"], "A,B 各一次经全局代理出站");
+});
+
+test("案2对照：单 key 钉死失败（tried=1）不得出现池字样（POOL-006 豁免边界与普通路径判据对齐）", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    pin: "proxyOnly",
+    refs: [REF_A],
+    steps: [stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝" })],
+  });
+  const err = await h.runToError(h.search());
+  const a = err.details.attempts[0];
+  assert.equal(a.code, ENTRY_CODES.CREDENTIALS);
+  assert.match(a.reason, /条目钉死仅代理：全局代理失败（http:\/\/gp-host\.invalid:8080，/, `单 key 维持基准文案：${a.reason}`);
+  assert.ok(!/全部/.test(a.reason), "tried=1 不得出现池耗尽字样（判据 tried≥2）");
+  assert.deepEqual(a.pool, { size: 1, tried: 1, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }] }, "单引用仍为池形（POOL-007 候选集语义），明细逐位");
 });
 
 test("R2：pool×升级成功——出站序列 A,B,B（自失败 candidate 恢复），单行双要素，A 已拒不二提", async (t) => {
@@ -299,4 +319,157 @@ test("R2：pool×升级失败——B 经 gp 重试仍败 → 终态 NETWORK + �
   assert.match(a.reason, new RegExp(`经全局代理升级仍失败（http://gp-host\\.invalid:8080，失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `升级失败要素+脱敏目标+失败阶段：${a.reason}`);
   assert.deepEqual(a.pool, { size: 2, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }] }, "R1：升级失败池明细不得丢（直连阶段逐 key 码）");
   assert.match(err.message, /含经全局代理升级仍失败条目/, "终态消息须含升级失败要素（PX-008 可见性）");
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────
+// 收敛轮案1（lead 裁决）：升级失败续轮 code2 结构化判据——三元池 fixture
+// ────────────────────────────────────────────────────────────────────────────────────────
+const THREE_REFS = [REF_A, REF_B, REF_C];
+
+test("案1：code2∈轮替集 → 剩余候选 fresh direct 续轮（序列 A,B,B,C），升级失败后续轮命中零静默", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    refs: THREE_REFS,
+    steps: [
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝（直连）" }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 直连网络失败" }),
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "B 经全局代理仍凭据拒绝" }),
+      stepSuccess({ sources: [{ url: "https://syn.host/3", title: "t", snippet: "s" }] }),
+    ],
+  });
+  const res = await h.runToValue(h.search());
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp", "direct"], "序列必须 A,B,B,C——code2（credentials）∈ 轮替集 → C fresh direct 续轮");
+  assert.equal(h.executionCount("p"), 4, "总提交 = 池规模 3 + 升级重试 1");
+  assert.ok(res.sources.length > 0, "C 命中须返回来源");
+  const firstLine = String(res.content ?? "").split("\n")[0];
+  assert.match(firstLine, /已使用第\s*3\/3\s*把\s*key/, `续轮命中首行用量要素（直连形态，无升级要素）：${firstLine}`);
+  assert.ok(!/经全局代理升级/.test(firstLine), "C 为直连命中——首行无升级要素");
+  // escMeta 全路径传递禁静默：升级失败→续轮命中事实经脱敏日志承载
+  assert.ok(
+    h.logCapture.entries.some((e) => e.level === "warn" && e.message === "search-chain 升级失败后续轮命中" && e.rest?.[0]?.target === "http://gp-host.invalid:8080"),
+    `升级失败后续轮命中须有脱敏日志事件（target 脱敏）：${JSON.stringify(h.logCapture.entries.map((e) => e.message))}`,
+  );
+  assert.ok(!h.logCapture.lines.some((l) => l.includes("gp-pass")), "日志面零认证明文");
+});
+
+test("案1：code2∉轮替集（escB=NETWORK）→ 池语义停，C 零执行（序列 A,B,B，总提交 3）", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    refs: THREE_REFS,
+    steps: [
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝（直连）" }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 直连网络失败" }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 经全局代理仍网络失败" }),
+    ],
+  });
+  const err = await h.runToError(h.search());
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp"], "code2=NETWORK ∉ 轮替集 → 停，C 零执行");
+  assert.equal(h.executionCount("p"), 3, "总提交 = A,B,B-gp 三次，C 零拨号");
+  const a = err.details.attempts[0];
+  assert.equal(a.code, ENTRY_CODES.NETWORK, "对外升级归因恒 NETWORK（两口径分离）");
+  assert.match(a.reason, new RegExp(`经全局代理升级仍失败（http://gp-host\\.invalid:8080，失败阶段：${ENTRY_CODES.NETWORK}）`), `失败阶段用 code2（内部口径）：${a.reason}`);
+  assert.deepEqual(a.pool, { size: 3, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }] }, "池明细 = 直连阶段逐 key 码（C 未试不入 tried）");
+  assert.match(err.message, /含经全局代理升级仍失败条目/);
+});
+
+test("案1+第四批：esc 超时 = 硬终结——到期后升级 handle aborted/closed，放迟到 res2 后 C 仍零执行", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    refs: THREE_REFS,
+    timeoutMs: 1000,
+    steps: [
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝（直连）", consumeMs: 100 }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 直连网络失败", consumeMs: 100 }),
+      stepLate({ sources: [{ url: "https://syn.host/late", title: "t", snippet: "s" }], resolveAfterMs: 2000 }),
+    ],
+  });
+  const err = await h.runToError(h.search());
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp"], "esc 腿在途到期 → 硬终结，C 零执行（不可当 code2 轮替续轮）");
+  assert.equal(h.executionCount("p"), 3, "放迟到 res2 后总提交仍 3——迟到结果零新出站、零复活");
+  const gpHandle = h.transport.handles.filter((x) => x.entry.id === "p")[2];
+  assert.equal(gpHandle?.closed, true, "到期后升级 transport handle 必须已 close（在途取消，A6）");
+  const a = err.details.attempts[0];
+  assert.equal(a.code, ENTRY_CODES.TIMEOUT, "升级在途到期 = TIMEOUT 归因");
+  assert.match(a.reason, /直连失败；经全局代理升级（http:\/\/gp-host\.invalid:8080）在途时条目预算到期（已取消）/, `在途到期文案：${a.reason}`);
+  assert.deepEqual(a.pool, { size: 3, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }] }, "池明细不丢（R1）");
+  assert.match(err.message, /含经全局代理升级仍失败条目/, "「升级失败」要素保留");
+});
+
+test("第四批②：escB 在途瞬间宿主 abort → 立即 cancelled（硬），C 零执行、迟到零复活", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    refs: THREE_REFS,
+    timeoutMs: 1000,
+    steps: [
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝（直连）", consumeMs: 100 }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 直连网络失败", consumeMs: 100 }),
+      stepLate({ sources: [{ url: "https://syn.host/late2", title: "t", snippet: "s" }], resolveAfterMs: 5000 }),
+    ],
+  });
+  const ac = new AbortController();
+  const p = h.search({ query: "合成查询" }, ac.signal);
+  // 分段拨钟 + 微任务落定，直至升级腿在途（late 计时器挂起）：初始微任务窗（key 解析）也吸收进拨钟节奏
+  for (let i = 0; i < 6 && !routeSeq(h, "p").includes("gp"); i++) {
+    h.clock.advance(100);
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp"], "abort 时点必须恰为升级腿在途");
+  ac.abort();
+  const err = await h.runToError(p);
+  assert.equal(err.name, "AbortError", "宿主取消 = 立即 cancelled（race 内即时收敛，无 await 后再拨）");
+  assert.equal(h.executionCount("p"), 3, "C 零执行；放迟到 res2 后仍零新出站");
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp"], "迟到结果不得追加出站");
+});
+
+test("第四批③：已升级且到期——escMeta 态主循环先认，禁被纯 timeout 备态压成「未升级」", async (t) => {
+  const h = await poolHarness(t, "PX-POOL-COMBO", {
+    refs: THREE_REFS,
+    timeoutMs: 1000,
+    steps: [
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝（直连）", consumeMs: 100 }),
+      stepFail({ code: ENTRY_CODES.NETWORK, message: "B 直连网络失败", consumeMs: 100 }),
+      stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "B 经全局代理仍凭据拒绝", consumeMs: 100 }),
+      stepHang(),
+    ],
+  });
+  const err = await h.runToError(h.search());
+  assert.deepEqual(routeSeq(h, "p"), ["direct", "direct", "gp", "direct"], "code2（credentials）∈ 轮替集 → C 续轮（在途到期）");
+  assert.equal(h.executionCount("p"), 4);
+  const a = err.details.attempts[0];
+  assert.equal(a.code, ENTRY_CODES.TIMEOUT);
+  assert.match(a.reason, /直连失败；经全局代理升级（http:\/\/gp-host\.invalid:8080）仍失败（失败阶段：ENTRY_CREDENTIALS）后剩余候选条目预算到期（已取消）/, `「已升级且到期」态文案（升级事实+code2+到期）：${a.reason}`);
+  assert.ok(!/未执行全局代理升级/.test(a.reason), "禁被纯 timeout 备态压成「未升级」");
+  assert.deepEqual(a.pool, { size: 3, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.TIMEOUT }] }, "C 在途到期计入 tried（POOL-005①b）");
+  assert.match(err.message, /含经全局代理升级仍失败条目/);
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────
+// 收敛轮案3（lead 裁决）：safeMsg 兜底遮蔽补全——userinfo 含引号合法 URL × 宿主原值回显
+// ────────────────────────────────────────────────────────────────────────────────────────
+const QUOTED_URL = 'http://qu"ote:qpass@quote-host.invalid:7777/leak/path?apiKey=qq-secret';
+
+test("案3：userinfo 含引号 × 宿主原值回显（return 面）——完整原值整体遮蔽，残段零泄", async () => {
+  const err1 = await withEnv(
+    makeSettingsState({
+      mutateMode: "save-failed",
+      errorEcho: `echo: ${QUOTED_URL}`,
+      user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
+    }),
+    async () => commitEscalationError(QUOTED_URL, "combo-safe-quoted-ret"),
+  );
+  assert.ok(err1.includes("http://quote-host.invalid:7777"), `完整原值须归一为 protocol//host：${err1}`);
+  assert.ok(!err1.includes("qpass") && !err1.includes("/leak") && !err1.includes("qq-secret"), "残段零 path/query/凭据明文（token 劈断面封死）");
+  assert.ok(!err1.includes(QUOTED_URL) && !err1.includes('qu"ote'), "完整原值与原始 userinfo 零留存");
+});
+
+test("案3：userinfo 含引号 × 宿主原值回显（throw 面）——同一共享 safeMsg 函数再验，零 mutate", async () => {
+  await withEnv(
+    makeSettingsState({
+      credentialThrow: `rpc failed at ${QUOTED_URL}`,
+      user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
+    }),
+    async ({ fetchStub }) => {
+      const err2 = await commitEscalationError(QUOTED_URL, "combo-safe-quoted-throw");
+      assert.ok(err2.includes("http://quote-host.invalid:7777"), `throw 面完整原值须归一：${err2}`);
+      assert.ok(!err2.includes("qpass") && !err2.includes("/leak") && !err2.includes("qq-secret"), "throw 面残段零明文");
+      assert.ok(!err2.includes(QUOTED_URL), "完整原值零留存");
+      assert.equal(fetchStub.mutates().length, 0, "throw 路径零 mutate");
+    },
+  );
 });
