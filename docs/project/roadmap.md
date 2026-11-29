@@ -14,5 +14,7 @@ Gemini 展示验证与其余适配器开发可以并行。Bing RSS 已用公开�
 ## 状态
 
 - **v0.1.0 已发布（2026-11-27）**：前三阶段完成，验收记录见 [releases/v0.1.0.md](releases/v0.1.0.md)。DSH-004 热重载与发布验收经真机 oracle（run-31）与官方 profile 实装验收；GMI-002 展示验证在真机 run 系列完成。
-- **#64 进行中（PR 候选，darwin OS 级隔离已实现）**：`src/transport.js` 已按 [pac-worker-os-sandbox.md](../specs/draft/pac-worker-os-sandbox.md) 为 PAC worker 落地 macOS `sandbox-exec` 最小权限包裹（能力探测+缓存、禁止写盘/联网/fork、保留继承 IPC 与 PID 语义，不可用/嵌套沙箱回退直 spawn；明确不做 `RLIMIT_AS`），待 PR 复核与宿主 Electron 运行时最终验收。
-- 后续：#45（配置写入不变量差集）、市场索引发布渠道（参照 dsh-auto-retitle gist 模式）、R8 用量提示。
+- **v0.2.0 已发布（2026-11-28）**：更名 FleetSeek 身份三端合一（#85/#89），PAC worker OS 级沙箱（#64）入列，npm 裸名首发、旧 scope 名全量 deprecate；发布配方首次成文于 [HANDOFF-20261128.md](HANDOFF-20261128.md)。
+- **v0.3.0 可发布态（2026-11-29）**：四工作包全入 main——#86 多 key 池轮替（credentialRefs 0-8）、#88 全局代理升级（默认关/条目可钉/升级可见）、#87 宿主 web_fetch 接管（FT-001…009）、#102 千帆品牌与去「链」文案翻新（NAM 系列）；附 #108 根 index.ts 清理。附注 tag v0.3.0=798b79f、tarball 与本地市场索引已冻结，九项发布验收矩阵通过（含真机 oracle 165 行 FAIL 恰 #110 三样式案、Tavily Extract 实调终验）。**外部发布（npm/GitHub Release/索引 PUT）按用户逐项批准推进**。
+- 0.3.1 队列：#110 面板锁定态三样式（A-025/A-034/A-058）、#113 test 脚本 Node 24 兼容 glob、#114 生产日志通道 ctx.logger 接线、config-write-gate.md:75 fetchFace→fieldFamily 勘误、schema 五面探针长期回归移植、宿主不投影长 schema description 的披露面评估。
+- 后续：R8 用量提示、市场索引渠道运营（PUT 已入发布配方）。
