@@ -76,6 +76,7 @@
 - **要求** 提取商响应映射到 `WebFetchResult` 必须：`url` 取提取商回报的最终 URL 并先过 [FT-005](#ft-005-ssrf-边界与重定向逐-hop-过闸) 终闸；`statusCode` 取提取商回报的页面 HTTP 状态，提取商不回报时以其自身响应状态映射；`body` 只能进宿主封闭联合的 `{kind:'text'}` 分支（正文为 markdown/纯文本/未知文本一律 `text`，不得伪造 `html` 或自创 kind）；解码正文超过 `100_000` 字符（对齐宿主官方默认）必须截断并置 `truncated: true`。提取商回报非 2xx 页面状态且给出可用正文时，必须作为结果返回而非异常（宿主语义：状态是资源状态的一部分）；提取商自身认证、配额、限流、网络失败必须落成 FB-005 口径的带码分类并计入链决策。
 - **来源** [Issue #87](https://github.com/AMindFlow/dsh-fleetseek/issues/87) 红线「传输与凭据复用既有栈」。[CFG-001](config-network.md#cfg-001-每条工具的代理与直连)/[FB-003](fallback.md#fb-003-预算与取消)。宿主先例：`dsh-web-fetch-http` 限额默认值与「非 2xx 是结果」语义。
 - **验收** 替身提取商分别构造：正常正文、markdown、页面非 2xx 且带正文、无正文、超 100k 字符、超 2 MiB 字节、401、429。通过：逐 fixture 断言 `url/statusCode/body.kind/truncated` 映射、超限截断标志、以及 401/429 的 FB-005 归类；`body.kind` 恒为 `text`；无正文与超限场景不产出伪造正文。
+- **修订注（实现 PR，Refs #87，lead 批准之骨架 oracle 行修正：FT-008#3）** 骨架测试行修正：FT-008#3 后半原「提取商不回报最终 URL = 请求 URL」改为协议违例直接拒（`WEB_PROVIDER_ERROR`，`details.gateStage: "protocol"`，不兜底）——骨架为 `url` 虚构了规格未授权的回落（对照 `statusCode` 有明示回落条款「提取商不回报时以其自身响应状态映射」，刻意不对称），原 reqUrl 顶替使 [FT-005](#ft-005-ssrf-边界与重定向逐-hop-过闸) 终闸对未报来源失效，配合正文构成来源谎报（LEAK-MARKER 面）。规格原文即判据：`url` 取提取商回报的最终 URL 并先过终闸，缺回报无回落条款 → P0⑥（sol-87b 终局裁）维持。
 
 ## FT-009 首期提取商范围与接口预留
 

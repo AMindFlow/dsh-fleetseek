@@ -72,7 +72,7 @@ test("FT-008#2 body.kind 恒 text：正文/markdown/类 html 全 fixture 不伪�
   }
 });
 
-test("FT-008#3 url=回报最终 URL；缺回报回落请求 URL", async (t) => {
+test("FT-008#3 url=回报最终 URL；缺回报→协议违例拒（P0⑥，原回落拆除）", async (t) => {
   const g1 = await gate(t);
   if (!g1) return;
   const final = "https://pub.example.com/final?redirected=1";
@@ -84,8 +84,14 @@ test("FT-008#3 url=回报最终 URL；缺回报回落请求 URL", async (t) => {
   const g2 = await gate(t);
   if (!g2) return;
   g2.fetchFn.when(/.*/).responds({ status: 200, body: { results: [{ raw_content: "x", response_code: 200 }] } }); // 无 url 字段
-  const r2 = await g2.m.provider.fetch({ url: URL_PUBLIC });
-  assert.equal(r2.url, URL_PUBLIC, "提取商不回报最终 URL 时 = 请求 URL");
+  // 修订注（Refs #87，lead 批准骨架行修正）：原「缺回报回落请求 URL」为骨架越权虚构的回落——
+  // 规格对 statusCode 有明示回落条款（刻意不对称），url 无；reqUrl 顶替使 FT-005 终闸对未报
+  // 来源失效并构成来源谎报。现 = 协议违例直接拒（WEB_PROVIDER_ERROR，gateStage=protocol，不兜底）。
+  await assert.rejects(
+    g2.m.provider.fetch({ url: URL_PUBLIC }),
+    (e) => e.code === "WEB_PROVIDER_ERROR" && e.details?.gateStage === "protocol",
+    "提取商不回报最终 URL = 协议违例，直接拒（禁请求 URL 顶替，终闸不得被未报来源绕过）",
+  );
   await g2.m.dispose();
 });
 
