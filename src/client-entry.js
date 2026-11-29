@@ -68,12 +68,10 @@ function makeUniqueGlobalProxyRef() {
   return `${DEFAULT_GLOBAL_PROXY_REF}_${hex}`;
 }
 // PX-012（Refs #88）：编辑器钉死单选选项（值/文案/data-role）。
-// #88 P2：三态控件旁注文案（跟随全局升级开关/永不改经全局代理/强制经全局代理绝不直连）。
-const PIN_OPTIONS = Object.freeze([
-  [PROXY_PINS.INHERIT, "继承（默认）：跟随全局代理开关", "pin-inherit"],
-  [PROXY_PINS.DIRECT_ONLY, "仅直连：永不改经全局代理", "pin-direct"],
-  [PROXY_PINS.PROXY_ONLY, "仅代理：强制经全局代理绝不直连", "pin-proxy"],
-]);
+// #120 PX-012：三态「继承/仅直连/仅代理」控件与字样整体退役（双态开关 + 问号 tooltip）。
+// proxyOnly 仅存读兼容（进不出）；「继承」字样零呈现。tooltip 四要素=触发面/仅一次/关闭=仅当前路径/总闸默认开。
+const RETRY_HELP_TEXT = "直连或自有代理建连失败后，自动经全局代理重试一次（仅一次，不回退原路径）；"
+  + "关闭=仅当前路径，重试一次即止，不再借道全局代理；全局总闸默认开，可在设置「全局代理」区关闭。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
@@ -232,7 +230,9 @@ globalThis.window?.__ModuleLoader__?.load({
       if (refs !== undefined) out.credentialRefs = refs;
       const proxy = normalizeProxy(raw.proxy, where);
       if (proxy !== undefined) out.proxy = proxy;
-      // PX-012（Refs #88）：三态钉死，与读闸同形；非 inherit 与条目自有 proxy 互斥。
+      // PX-012（Refs #88）+ #120 PX-006 双态演化（与读闸 src/config.js 同形镜像，CFG-W-001 等价钉）：
+      // 开=inherit/省略（输出省略键）、关=directOnly；proxyOnly 读兼容存量值。directOnly+自有固定
+      // proxy 合法化；proxyOnly+自有 proxy 维持互斥；PAC 条目任何显式钉值维持拒绝（PX-012 验收4）。
       let proxyPin = PROXY_PINS.INHERIT;
       if (raw.proxyPin !== undefined) {
         if (typeof raw.proxyPin !== "string" || !PROXY_PIN_VALUES.includes(raw.proxyPin)) {
@@ -241,9 +241,15 @@ globalThis.window?.__ModuleLoader__?.load({
         proxyPin = raw.proxyPin;
       }
       if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
-        throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`, "proxyPin");
+        const legal = proxyPin === PROXY_PINS.DIRECT_ONLY && typeof proxy === "string";
+        if (!legal) {
+          throw invalid(
+            `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾，PAC 路由自治不接受钉值）`,
+            "proxyPin",
+          );
+        }
       }
-      out.proxyPin = proxyPin;
+      if (proxyPin !== PROXY_PINS.INHERIT) out.proxyPin = proxyPin;
       // sol 第三轮（Refs #88）：保留面跳过判定并入统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
       // 与读闸 src/config.js normalizeEntry 同判据（两闸 deepEqual 反例钉：条目级 globalProxyUrl 等
       // globalProxy 族名明文标量写闸不得透传，读闸丢弃）。
@@ -311,15 +317,16 @@ globalThis.window?.__ModuleLoader__?.load({
       const timeoutMs = raw.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : raw.timeoutMs;
       if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw invalid("timeoutMs 必须是正整数毫秒");
 
-      // PX-001/002（Refs #88）：与 src/config.js 读闸同形（两闸等价钉 CFG-W-001）。
-      const proxyEscalation = raw.proxyEscalation === undefined ? false : raw.proxyEscalation;
-      if (typeof proxyEscalation !== "boolean") {
-        throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
+      // PX-001/002（Refs #88）+ #120 二轮（与 src/config.js 读闸同形，两闸等价钉 CFG-W-001）：
+      // 省略=默认开且输出省略键（默认值不实体化）；显式布尔原样保留；组合拒绝废止（PX-001 验收2/3）。
+      let proxyEscalation;
+      if (raw.proxyEscalation !== undefined) {
+        if (typeof raw.proxyEscalation !== "boolean") {
+          throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
+        }
+        proxyEscalation = raw.proxyEscalation;
       }
       const globalProxy = normalizeGlobalProxyRef(raw.globalProxy);
-      if (proxyEscalation === true && globalProxy === undefined) {
-        throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
-      }
       // #87（Refs #87）：fetch 面三键默认补齐（与 src/config.js 同形——两闸等价钉要求输出键集一致）。
       const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
       if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值", "fetch");
@@ -339,8 +346,8 @@ globalThis.window?.__ModuleLoader__?.load({
         entries,
         useOfficialDeepSeekSearch: useOfficial,
         timeoutMs,
-        proxyEscalation,
       };
+      if (proxyEscalation !== undefined) out.proxyEscalation = proxyEscalation;
       if (globalProxy !== undefined) out.globalProxy = globalProxy;
       if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
       if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
@@ -841,13 +848,13 @@ globalThis.window?.__ModuleLoader__?.load({
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
         timeoutText: config.timeoutMs === undefined ? "" : String(config.timeoutMs),
-        // PX-011（Refs #88）：全局升级开关态与全局代理引用名（引用名非机密，可回读呈现；明文永不回显）。
-        escalationOn: config.proxyEscalation === true,
+        // PX-011/#120（Refs #88）：全局代理重试开关态与全局代理引用名（引用名非机密，可回读呈现；明文永不回显）。
+        escalationOn: config.proxyEscalation !== false, // #120 PX-001：缺键=默认开，仅显式 false 呈关
         globalProxyRef: typeof config.globalProxy === "string" ? config.globalProxy : "",
       };
     }
 
-    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", escalationOn: false, globalProxyRef: "" });
+    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", escalationOn: true, globalProxyRef: "" });
     const IDLE = Object.freeze({ kind: "idle", text: "", issues: [] });
 
     /** settings.section 完整设置面板（第二参）。所有配置读写均经同源 Remote API。 */
@@ -1019,7 +1026,7 @@ globalThis.window?.__ModuleLoader__?.load({
         .sc-card:hover .sc-drag-handle:disabled, .sc-drag-handle:disabled:focus-visible { opacity: .4; }
         .sc-drag-handle:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
       }
-      .sc-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); cursor: pointer; white-space: nowrap; }
+      .sc-switch, .sc-pin-retry-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); cursor: pointer; white-space: nowrap; }
       .sc-switch:has(.sc-switch-input:disabled) { cursor: default; }
       .sc-switch-label { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-secondary); }
       .sc-switch-input:disabled ~ .sc-switch-label { opacity: .5; }
@@ -1122,7 +1129,7 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-editor-title { margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
       .sc-editor-actions, .sc-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
       /* #110：编辑器（flex column）内启用开关按内容收敛——label 包裹区不随 align stretch 铺满整行。 */
-      .sc-editor .sc-switch { align-self: flex-start; }
+      .sc-editor .sc-switch, .sc-editor .sc-pin-retry-switch { align-self: flex-start; }
       .sc-field { display: flex; flex-direction: column; gap: 6px; margin-block: 0; }
       .sc-field-label { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
       .sc-error { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-error-primary); }
@@ -1189,7 +1196,7 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-timeout-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
       .sc-timeout-label { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
       .sc-timeout-row .sc-input { width: 240px; max-width: 100%; }
-      /* #116 巡检（全局代理区块）：升级区块零规则——开关长文案 nowrap 横向溢出、地址输入（width:100%）
+      /* #116 巡检（全局代理区块）：重试区块零规则——开关长文案 nowrap 横向溢出、地址输入（width:100%）
          把保存钮与状态行挤作一团。列布局 gap 8 沿用超时行同款；地址行沿用 .sc-proxy-input-row 模式
          （输入伸展、保存钮按内容收敛、状态行 flex-basis:100% 独占一行、12/18 沿用状态字档）。纯版式。 */
       .sc-escalation-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -1198,6 +1205,9 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-escalation-proxy .sc-input { flex: 1 1 240px; min-width: 0; }
       .sc-escalation-proxy .sc-button { flex: none; }
       .sc-escalation-status { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .sc-escalation-disclosure { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .sc-pin-retry-switch { max-width: 100%; white-space: normal; }
+      .sc-retry-help { flex: none; width: 18px; height: 18px; padding: 0; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-full, 50%); background: none; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; cursor: help; }
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
         .sc-card-row { align-items: flex-start; flex-direction: column; }
@@ -1295,7 +1305,7 @@ globalThis.window?.__ModuleLoader__?.load({
         base: {},
         user: {},
         revision: undefined,
-        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), escalationOn: false, globalProxyRef: "" },
+        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), escalationOn: true, globalProxyRef: "" },
         keys: {},
         // #86 POOL-009：池槽位 key 缓冲（entryId → 槽位值数组）——仅在编辑 keyed 条目且触碰
         // key 区（输入/增槽/删槽）后建档；成功提交/显式取消清除。只写不回显（CFG-002 同政策）。
@@ -1305,7 +1315,7 @@ globalThis.window?.__ModuleLoader__?.load({
         credTouched: {},
         // PX-011（Refs #88）：全局代理地址输入明文缓冲——只写不回显；成功保存即清（重开输入框为空）。
         globalProxyText: "",
-        // PX-011：全局升级区块内错误槽（role=alert；与节级成功提示互斥）。
+        // PX-011：全局代理重试区块内错误槽（role=alert；与节级成功提示互斥）。
         escalationError: null,
         // V5-7（Issue #58）：代理输入明文缓冲（entryId → 文本），与 keys 同生命周期——
         // 仅用户触碰输入后建档（键存在=已触碰）；成功提交/显式取消清除。
@@ -1615,7 +1625,7 @@ globalThis.window?.__ModuleLoader__?.load({
       // (b) ops 从权威快照起算（buildOps(snap)，snap=最新持久投影）；(c) expectedRevision 取同一 snap（乐观锁）；
       // (d) 成功后乐观更新 latestRef 并 await load(true) 读回——队列内下一次提交必然从本轮之后的最新投影起算。
       // ─────────────── #88 首批 P0 统一 ops builder（Refs #88，sol-review 同根因修） ───────────────
-      // 所有保存动作（离散/编辑器/全局升级区块）收敛同一终态语义：
+      // 所有保存动作（离散/编辑器/全局代理重试区块）收敛同一终态语义：
       // (1) baseOps = 意图 diff（含删除/重排等结构变更）；
       // (2) 终层清理：对应用 baseOps 后的候选层跑 secret 闭集（legacy secret 族 + globalProxy 族，递归、按字段名）——
       //     合法 set 已在候选层（引用值不命中闭集），后位 unset 永不会覆盖前位合法 op；
@@ -1665,7 +1675,7 @@ globalThis.window?.__ModuleLoader__?.load({
           // #88 首批 P0（Refs #88）：统一 ops builder——终层清理闭集（统一闭集两族，§7 合同②）+ 终态预检。
           // CFG-W-001 / CFG-W-002 + #86 分叉规则（§7 合同③包装点②，Refs #88 #86）：终态预检锚点收进 finalizeOps
           // 内部（try/catch：新契约字段族违规抛错 → 转返回形呈现；legacy 违规本就是返回形态）——
-          // 离散/编辑器/全局升级区块三条保存路径共用同一预检面，不得各自复制。
+          // 离散/编辑器/全局代理重试区块三条保存路径共用同一预检面，不得各自复制。
           const fin = finalizeOps(snap, ops);
           if (!fin.check.ok) {
             if (!alive.current) return false;
@@ -1828,7 +1838,7 @@ globalThis.window?.__ModuleLoader__?.load({
         run.then((ok) => { if (ok) draftCache.delete(DRAFT_CACHE_GLOBAL_KEY); }, () => {});
       };
 
-      // ─────────────── PX-011/PX-002（Refs #88）：全局代理升级区块 ───────────────
+      // ─────────────── PX-011/PX-002（Refs #88）：全局代理重试区块 ───────────────
       // 开关为草稿字段（onChange 不落盘——避免非法态零 mutate 或孤儿凭据写入）；区块内「保存」按钮为唯一保存路径：
       // 语法门（SET-004 违规零出站）→ 写闸预检（CFG-W-004，先于凭据写）→ credentials/set（仅录入新址时，先写凭据）→ settings/mutate。
       // 全局代理明文只写不回显：输入缓冲不进配置、任何 DOM 值永不含已存地址；状态面只呈脱敏 scheme://host:port。
@@ -1910,8 +1920,11 @@ globalThis.window?.__ModuleLoader__?.load({
             // 统一 ops builder（#88 首批 P0）：baseOps 意图 diff → 终层清理闭集（两族）→ 实际终态预检——
             // 构造/清理/终态 validate 全部先于 credentials/set（第四批 P0 次序；CFG-W-004 先于凭据写预检）。
             const baseOps = [];
-            const effEsc = eff.proxyEscalation === true;
-            if (targetEsc !== effEsc) baseOps.push({ op: "set", path: ["proxyEscalation"], value: targetEsc });
+            // #120 PX-001 验收6 / PX-011#1：本区块每次保存恒把开关写成显式布尔——即便值等于默认（开）
+            // 也显式落 true，杜绝「拨到开却省略」歧义形；关=显式 false（kill-switch 可审计）且不动 globalProxy 引用。
+            const effEsc = eff.proxyEscalation !== false;
+            const escExplicit = typeof eff.proxyEscalation === "boolean";
+            if (targetEsc !== effEsc || !escExplicit) baseOps.push({ op: "set", path: ["proxyEscalation"], value: targetEsc });
             if (nextRef !== undefined && nextRef !== prevRef) baseOps.push({ op: "set", path: ["globalProxy"], value: nextRef });
                         const fin = finalizeOps(snap, baseOps);
             if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
@@ -1966,6 +1979,8 @@ globalThis.window?.__ModuleLoader__?.load({
         if (entry) syncEntryCache(model, id, { ...entry, proxyPin: value }, (model.keys && model.keys[id]) ?? "");
       };
       const hasOwnProxyValue = (p) => (typeof p === "string" ? p.trim() !== "" : Boolean(p && typeof p === "object"));
+      // #120 PX-012 验收4：PAC 路由自治判据——PAC 在场（意图或持久值）时条目级开关不适用、保存零 proxyPin。
+      const isPacProxyForm = (p) => Boolean(p && typeof p === "object" && typeof p.pac === "string" && p.pac.trim() !== "");
 
       // 卡片启用开关：onChange 即离散提交（仅自身 enabled 键；未提交的新条目无持久化变更）。
       // 五轮修复（codex 复审 P2·继承条目的离散动作不落盘）：以有效持久列表起算——继承条目（base 层、
@@ -2147,13 +2162,15 @@ globalThis.window?.__ModuleLoader__?.load({
         if (credForm && credForm.kind === "single" && typeof credForm.ref === "string" && credForm.ref !== "") patch.credentialRef = credForm.ref;
         if (credForm && credForm.kind === "pool" && Array.isArray(credForm.refs) && credForm.refs.length > 0) patch.credentialRefs = credForm.refs.slice();
         if (proxyIntent && proxyIntent.proxy !== undefined) patch.proxy = proxyIntent.proxy;
-        // PX-012（Refs #88）：自有代理在场（本次意图或既有持久值）→ 不产出 proxyPin 字段（钉死不适用）；
-        // 否则写草稿钉死值（缺省 inherit，显式默认键，PX-009 设计决定）。
-        // §7 合同④（Refs #88 #86）：pin 产出与池形态落盘（dropCredentialKeys）同帧共存，互不覆盖。
-        const patchOwnProxy = proxyIntent && proxyIntent.proxy !== undefined
-          ? hasOwnProxyValue(proxyIntent.proxy)
-          : (proxyIntent && proxyIntent.removeProxy ? false : hasOwnProxyValue(matched?.proxy));
-        if (!patchOwnProxy) patch.proxyPin = entry.proxyPin ?? PROXY_PINS.INHERIT;
+        // #120 PX-006/PX-012 双态落盘（三态显式 inherit 键废止）：开=inherit=默认值不落盘——存量显式值
+        // 拨回开时显式退钉（键 unset）；关=directOnly 落盘（自有固定 proxy 下合法）；proxyOnly 存量读兼容
+        // 原样保留（新写停用）。验收4：PAC 路由自治——任何保存路径恒零 proxyPin 产出。
+        const patchRetryDraft = entry.proxyPin ?? PROXY_PINS.INHERIT;
+        const patchPacForm = proxyIntent && proxyIntent.proxy !== undefined
+          ? isPacProxyForm(proxyIntent.proxy)
+          : !(proxyIntent && proxyIntent.removeProxy) && isPacProxyForm(matched?.proxy);
+        if (!patchPacForm && patchRetryDraft !== PROXY_PINS.INHERIT) patch.proxyPin = entry.proxyPin;
+        const patchUnpin = !patchPacForm && patchRetryDraft === PROXY_PINS.INHERIT;
         const dropCredentialKeys = (out) => {
           const keepRef = !!(credForm && credForm.kind === "single" && out.credentialRef);
           const keepPool = !!(credForm && credForm.kind === "pool" && out.credentialRefs);
@@ -2166,6 +2183,7 @@ globalThis.window?.__ModuleLoader__?.load({
             const out = stripSecrets({ ...e, ...patch });
             dropCredentialKeys(out);
             if (proxyIntent && proxyIntent.removeProxy) delete out.proxy; // 触碰并清空 = 删除字段（未触碰不动）
+            if (patchUnpin) delete out.proxyPin; // 拨回开=退钉：显式移除存量键（默认值不落盘）
             return out;
           });
         }
@@ -2517,6 +2535,15 @@ globalThis.window?.__ModuleLoader__?.load({
       const editorPinValue = editorEntry && typeof editorEntry.proxyPin === "string" && PROXY_PIN_VALUES.includes(editorEntry.proxyPin)
         ? editorEntry.proxyPin
         : PROXY_PINS.INHERIT;
+      // #120 PX-012：双态开关呈现——开=inherit 或 legacy proxyOnly（读兼容呈开）；关=directOnly。
+      // PAC 在场（输入意图或持久值）→ 开关禁用 + 自治注记（验收4）。
+      const editorRetryOn = editorPinValue !== PROXY_PINS.DIRECT_ONLY;
+      const editorPacForm = editorEntry ? (() => {
+        const intent = proxyIntentOf(editorEntry.id);
+        if (intent && intent.proxy !== undefined) return isPacProxyForm(intent.proxy);
+        if (intent && intent.removeProxy) return false;
+        return isPacProxyForm(editorEntry.proxy);
+      })() : false;
       const editor = editorEntry ? React.createElement("div", {
         role: "dialog", "aria-modal": "true", "aria-labelledby": "sc-editor-title",
         "data-role": "editor", onKeyDown: onDialogKeyDown, className: "sc-dialog sc-editor",
@@ -2615,20 +2642,28 @@ globalThis.window?.__ModuleLoader__?.load({
               : "留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…") + remotePacWarn,
           ),
         ),
-        // PX-012（Refs #88）：出网路径钉死三态单选——默认「继承」；自有代理在场（含输入中意图）禁用并呈现提示。
+        // #120 PX-012：条目级「失败后经全局代理重试」双态开关（新建默认开=省略）；问号 tooltip 键盘可达
+        // （button 焦点形态，四要素在无障碍名）；自有代理条目可用（#120 反转），PAC 禁用+自治注记。
         React.createElement("div", { className: "sc-pin-row" },
-          React.createElement("span", { className: "sc-field-label" }, "出网路径钉死"),
-          React.createElement("div", { className: "sc-pin-options", role: "radiogroup", "aria-label": "出网路径钉死" },
-            ...PIN_OPTIONS.map(([val, label, roleKey]) => React.createElement("label", { className: "sc-pin-option", key: val },
+          React.createElement("span", { className: "sc-field-label" }, "失败后经全局代理重试"),
+          React.createElement("div", { className: "sc-pin-options" },
+            React.createElement("label", { className: "sc-pin-retry-switch" },
               React.createElement("input", {
-                type: "radio", name: `sc-pin-${editorEntry.id}`, "data-role": roleKey, "data-entry-id": editorEntry.id,
-                value: val, checked: editorPinValue === val, disabled: locked || editorPinOwnProxy,
-                onChange: () => updateEditorPin(editorEntry.id, val),
+                className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorRetryOn,
+                "aria-label": `失败后经全局代理重试 ${editorEntry.name || editorEntry.type}`,
+                "data-role": "retry-toggle", "data-entry-id": editorEntry.id,
+                checked: editorRetryOn, disabled: locked || model.busy || model.editorBusy || editorPacForm,
+                onChange: (ev) => updateEditorPin(editorEntry.id, ev.target.checked ? PROXY_PINS.INHERIT : PROXY_PINS.DIRECT_ONLY),
               }),
-              React.createElement("span", null, label),
-            )),
+              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+            ),
+            React.createElement("button", {
+              className: "sc-retry-help", type: "button",
+              "data-role": "retry-help", "data-entry-id": editorEntry.id,
+              "aria-label": RETRY_HELP_TEXT, title: RETRY_HELP_TEXT, tabIndex: 0,
+            }, "?"),
           ),
-          editorPinOwnProxy ? React.createElement("p", { className: "sc-official-hint" }, "已配置自有代理，钉死不适用。") : null,
+          editorPacForm ? React.createElement("p", { className: "sc-official-hint" }, "PAC 路由自治，本开关不适用（不会自动改经全局代理）。") : null,
         ),
         // #110（A-025/A-034，SPC-011/SPC-017）：disabled 三档的开关档（track+label .5、cursor default）此前在
         // 编辑器提交窗口内无承载——表单内没有开关，锁定态无 disabled 开关形态。启用开关在编辑态表单内同步在场
@@ -2707,9 +2742,9 @@ globalThis.window?.__ModuleLoader__?.load({
               // #86 POOL-009①：卡片凭据状态含池规模「N 把」（仅池条目渲染；legacy 卡片零结构变化）。
               // §7 合同④（Refs #88 #86）：池规模徽标与钉死徽标同排共存——池条目也可被钉死，两徽标互不吞。
               credPoolSize(entry) > 0 ? React.createElement("span", { "data-role": "card-pool-size", "data-entry-id": entry.id, className: "sc-type-badge" }, `${credPoolSize(entry)} 把`) : null,
-              // PX-012（Refs #88）：卡片钉死徽标——仅钉死态在场（inherit 无徽标）。
+              // #120 PX-012 要求5：双态徽标——关=「不全局重试」、legacy proxyOnly 读兼容=「经全局代理」；默认态（开/省略）零徽标。
               (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
-                ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pin-badge", "data-entry-id": entry.id }, entry.proxyPin === PROXY_PINS.DIRECT_ONLY ? "仅直连" : "仅代理")
+                ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pin-badge", "data-entry-id": entry.id }, entry.proxyPin === PROXY_PINS.DIRECT_ONLY ? "不全局重试" : "经全局代理")
                 : null,
               // R2：徽标纯点——data-role/data-state/role=img/aria-label/title 全部落在点自身；空文本、无 aria-live、无 wrapper。
               React.createElement("span", {
@@ -2850,19 +2885,25 @@ globalThis.window?.__ModuleLoader__?.load({
           }),
           React.createElement("p", { className: "sc-official-hint" }, "单次搜索的共享总预算；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。"),
         ),
-        // PX-011（Refs #88）：全局代理升级区块——开关为草稿字段；「保存」= 唯一保存路径（语法门→写闸预检→凭据先写→mutate）。
+        // PX-011（Refs #88）：全局代理重试区块——开关为草稿字段；「保存」= 唯一保存路径（语法门→写闸预检→凭据先写→mutate）。
         // 面板对代理零连通性探测；地址明文只写不回显，状态面仅呈脱敏 scheme://host:port。
         React.createElement("div", { className: "sc-escalation-row" },
           React.createElement("label", { className: "sc-switch sc-escalation-switch" },
             React.createElement("input", {
               className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.escalationOn === true,
-              "aria-label": "失败后经全局代理重试（默认关闭）", "data-role": "escalation-toggle", disabled: locked,
+              "aria-label": "失败后经全局代理重试（默认开）", "data-role": "escalation-toggle", disabled: locked,
               checked: model.draft.escalationOn === true,
               onChange: updateEscalation,
             }),
             React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试（默认关闭：直连条目网络故障时仅重试一次）"),
+            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试（默认开）"),
           ),
+          // #120 PX-013：首屏常驻披露（无触发条件、无失败事件即可见）——默认开/经全局代理重试/总闸可关含自有代理/改道可见。
+          React.createElement("p", { className: "sc-escalation-disclosure", "data-role": "escalation-disclosure" },
+            "直连或配了自有代理的条目建连失败后，将按条目开关自动经全局代理重试一次（仅一次，不回退原路径）；全局总闸为默认开，可关，关闭范围含配了自有代理的条目；每一次改道在结果首行与诊断中可见。"),
+          model.draft.escalationOn === false ? React.createElement("p", {
+            className: "sc-escalation-disclosure", "data-role": "escalation-off-scope",
+          }, "关闭后，所有条目（含配了自有代理的条目）失败均不再自动经全局代理重试；已标注「经全局代理」的存量钉死条目仍强制经全局代理，不受本总闸影响。") : null,
           React.createElement("div", { className: "sc-escalation-proxy" },
             React.createElement("input", {
               className: "sc-input", type: "text", inputMode: "url", autoComplete: "off", spellCheck: false,
@@ -2876,7 +2917,8 @@ globalThis.window?.__ModuleLoader__?.load({
               className: "sc-button sc-button-secondary", type: "button", "data-role": "escalation-save",
               disabled: locked, onClick: commitEscalation,
             }, "保存"),
-            React.createElement("p", { className: "sc-escalation-status", "data-role": "global-proxy-status", role: "status" }, gpStatusText),
+            React.createElement("p", { className: "sc-escalation-status", "data-role": "global-proxy-status", role: "status" },
+            gpRef ? gpStatusText : "未配置（保存全局代理地址后，失败的条目才会自动经全局代理重试）"),
           ),
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
