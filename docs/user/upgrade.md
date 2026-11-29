@@ -4,7 +4,7 @@
 
 迁移三步（约 1 分钟；真机往返已验证：迁移前后配置区字节级一致）：
 
-1. **卸载旧身份**：桌面（desktop）等由应用管理的 profile 请用 **应用内插件页**卸载「网页搜索链 (dsh-search-chain)」——此类 profile 由 Electron 应用独占管理，CLI 会拒绝；其他 profile 可 `dsh plugin --profile <profile> remove dsh-search-chain`。
+1. **卸载旧身份**：桌面（desktop）等由应用管理的 profile 请用 **应用内插件页**卸载「网页搜索链 (dsh-search-chain)」（旧版当时显示名）——此类 profile 由 Electron 应用独占管理，CLI 会拒绝；其他 profile 可 `dsh plugin --profile <profile> remove dsh-search-chain`。
 2. **安装新身份**：Git 渠道按 INSTALL.md 的 v0.2.0 commit，或 `dsh plugin --profile <profile> add dsh-fleetseek`（桌面走插件页添加/自建索引源）。
 3. **改写 profile 行引用**（一次性脚本，自带备份、可重复执行、任意时点可跑）：
    `node scripts/migrate-0.2.0.mjs ~/.dsh/profiles/<profile>`
@@ -29,11 +29,11 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 | 托管引用（第三层） | 通过 `readRecord(环境变量名)` 读取 `api-key` 记录 | 通过 `resolve(环境变量名)` 读取托管引用，不再读取记录 | 原先保存在 `api-key` 记录（如 `<owner>/<id>`）中的 key 不再被读取。需要以环境变量名为引用名重新保存，或改用条目引用。 |
 | `credentialRef` 语法 | 引用名原样使用 | 只接受 `^[A-Za-z_][A-Za-z0-9_]*$`；无效旧引用视为未设置并继续查找后续来源 | 含冒号等旧引用不会被读取。检查环境变量及后续来源；在设置面板输入新 key 可生成合法新引用，或改填已有合法引用。 |
 | 明文 key 字段 | 条目中的 `apiKey` 等字段可能仍在配置中 | 键名匹配 `apikey`、`api_key`、`key`、`secret`、`token`、`password`、`auth`、`authorization`（大小写不敏感）的字段在读取时丢弃且不会被使用；经设置面板完成任意保存时会自动从磁盘条目中清除 | 旧配置中的明文 key 不再生效、也不会迁移到凭据服务。经设置面板保存一次即可从磁盘清零，并另行通过 key 输入框或环境变量补录 key（检查清单第 3 步）。 |
-| 旧版 YAML 凭据层 | 生产入口在仓库历史中从未传入旧版 YAML | **v0.1 不自动导入旧版 YAML**：链侧代码层保留，但生产装配不传数据源，永不生效 | 依赖 `openai`、`tavily`、`deepseek` 顶层 YAML 项的，需在配置表单、环境变量或托管引用中手动重建。TODO（发布验收）：[Issue #13](https://github.com/AMindFlow/dsh-fleetseek/issues/13)。 |
+| 旧版 YAML 凭据层 | 生产入口在仓库历史中从未传入旧版 YAML | **v0.1 不自动导入旧版 YAML**：插件侧代码层保留，但生产装配不传数据源，永不生效 | 依赖 `openai`、`tavily`、`deepseek` 顶层 YAML 项的，需在配置表单、环境变量或托管引用中手动重建。TODO（发布验收）：[Issue #13](https://github.com/AMindFlow/dsh-fleetseek/issues/13)。 |
 | 注入声明 `inject` | 早期版本为 `["web", "configEditor"]`；之后为 `["web", "configEditor", "credentials"]` | `["web", "configEditor", "credentials", "agents"]` | 新增 `agents`，用于 DeepSeek 官方分支读取当前会话的路由。宿主必须提供这些服务，缺失时的宿主行为未在本仓库实机验证。升级后请重新启用插件，并在新会话中验证。 |
 | PAC 与配置错误 | 条目执行期的 `PAC_*` 和 `CONFIG_*` 错误会中断整次搜索 | 作为条目级失败记录到 attempts（原码保留），然后继续下一个条目；条目 open 期的带码错误（如代理形状问题）同样降级（`6963535`，FB-006 裁决 27）。全局配置错误和 `TRANSPORT_RELEASED` 仍直接抛出 | **v0.1 变化提示**：一个条目的 PAC 失败不再让整次搜索失败。如果你之前靠这种失败来阻止搜索，需要改为关闭该条目。排查时查看 attempts。 |
 | 响应体上限 | 供应商正文与 PAC 全量读取，无字节上限 | PAC 与七家供应商正文统一 2 MiB 上限（`584fc66`，`MAX_RESPONSE_BYTES`；bing 的 `MAX_BODY_BYTES` 为同源常量别名）：超限早停，PAC 记 `PAC_FETCH_FAILED`、2xx 正文超限记 `ENTRY_BAD_RESPONSE` | 正常大小的响应不受影响；持续返回超大正文的条目会以异常响应失败。 |
-| 设置页区域 | 「网页搜索链」区域未挂载，是否出现需要实机确认 | client 产物自注册完整设置面板；支持编辑、排序、保存与写入新凭据引用 | 「网页搜索链」面板为唯一配置入口，`search-chain` 命名空间不变；保存使用 revision 防冲突，key 只写不读。实际 DSH 外观仍需在目标宿主版本实机确认。 |
+| 设置页区域 | 「千帆 FleetSeek」区域未挂载，是否出现需要实机确认 | client 产物自注册完整设置面板；支持编辑、排序、保存与写入新凭据引用 | 「千帆 FleetSeek」面板为唯一配置入口，`search-chain` 命名空间不变；保存使用 revision 防冲突，key 只写不读。实际 DSH 外观仍需在目标宿主版本实机确认。 |
 | 代理错误归因 | 适配器抛出的已带码代理或配置错误可能被压成 `ENTRY_NETWORK` | 原码保留（例如 `ENTRY_PROXY`） | 代理问题不再被误报为直连网络问题。 |
 | 配置校验 | 早期开发版在宿主 `0.2.2-rc.5` 上激活失败（`validate is not a function`） | 以 Standard Schema 形式提供 `Config`，可以正常激活 | 如果旧版本无法启用，升级后需要重新安装并启用。 |
 | 未知配置键 | 未对旧版单独核对 | 写入时保留配置行中的未知键（其他插件的键）；`entries` 的每一项在读取时只保留标量参数 | 其他插件或旧版残留的顶层键不会导致保存失败。 |
@@ -43,7 +43,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 以下问题在升级后仍然存在，见 [快速开始](getting-started.md#7-已知限制当前版本) 的已知限制：
 
 - 代理，以及 PAC 命中代理的路由，以 `ENTRY_PROXY` 失败：零出站、不会自动改走直连。与旧版相比语义更明确（原码入 attempts 并逐条目降级）；PAC 文件本身会真实直连下载并求值，返回 `DIRECT` 时可正常直连出站。该行为已有本地回环复测佐证：[复测 fixture](evidence/proxy-retest-v0.1.mjs)、[复测输出](evidence/proxy-retest-v0.1.log)。
-- 设置页「网页搜索链」区域提供完整设置面板；明文 key 仅通过 credentials/set 写入新的宿主引用，旧引用和移除条目不触发凭据删除。
+- 设置页「千帆 FleetSeek」区域提供完整设置面板；明文 key 仅通过 credentials/set 写入新的宿主引用，旧引用和移除条目不触发凭据删除。
 - v0.1 不自动导入旧版 YAML 凭据（TODO：[Issue #13](https://github.com/AMindFlow/dsh-fleetseek/issues/13)）。
 - `QUOTA_LIMITED` 和 Gemini 的消息级额度判定仍待证认。
 
@@ -60,7 +60,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 7. **检查代理条目**：`proxy` 为固定 HTTP(S) 代理 URL 的条目当前必以 `ENTRY_PROXY` 失败（零出站）。`proxy` 为 PAC 的条目会真实下载并求值 PAC：结果为 `DIRECT` 时可正常直连出站，命中 `PROXY`/`HTTPS` 指令时同样以 `ENTRY_PROXY` 失败。如果直连可用，删除 `proxy` 或让 PAC 对这些目标返回 `DIRECT`；否则接受这一限制，并把这些条目关闭或排到后面。
 8. **检查注入服务**：确认宿主提供 `web`、`configEditor`、`credentials`、`agents` 四个服务。缺失时的表现以实机为准。
 9. **逐类型验证**：对每个启用的条目类型各发起一次搜索，确认返回来源，或得到与 key 无关的明确错误（参见 [排错指南](troubleshooting.md)）。
-10. **验证官方分支**（如使用 DeepSeek 官方 API）：在官方路由会话中确认搜索走宿主官方分支；把 `useOfficialDeepSeekSearch` 设为 `false` 后，确认走条目链。
+10. **验证官方分支**（如使用 DeepSeek 官方 API）：在官方路由会话中确认搜索走宿主官方分支；把 `useOfficialDeepSeekSearch` 设为 `false` 后，确认走条目序列。
 11. **验证降级**：临时停用第一个条目，确认搜索转到下一个条目，并且成功结果的 `content` 第一行写明了实际使用的条目。验证后恢复原配置。
 
 ## 4. 回退

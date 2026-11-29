@@ -34,7 +34,7 @@ profile 不存在会自动创建；成功后 `<profile>/package.json` 的 depend
 
 注意：**spec 必须钉 40 位完整 commit**。用分支名或裸 tag 安装的副本在 DSH 里没有「更新」能力（官方规则：非完整 commit 的 git spec 不可更新）。
 
-装完重启一次 DSH。安装只注册 provider `search-chain`，不改你现有的搜索选择；要在「设置 → 网页搜索链」添加条目并保存，再把 `web.searchProvider` 设为 `search-chain`（面板启用开关或 profile 补丁均可）。
+装完重启一次 DSH。安装只注册 provider `search-chain`，不改你现有的搜索选择；要在「设置 → 千帆 FleetSeek」添加条目并保存，再把 `web.searchProvider` 设为 `search-chain`（面板启用开关或 profile 补丁均可）。
 
 （安装报「无法连接 github.com / timed out」时：宿主 GitHub 连通探测超时太紧，在 `~/.dsh/profiles/<profile>/cordis.patch.yml` 末尾追加后重启：
 
@@ -48,8 +48,8 @@ profile 不存在会自动创建；成功后 `<profile>/package.json` 的 depend
 ## 验证装好了
 
 1. 插件页出现 dsh-fleetseek 卡片，详情页可读。
-2. 「设置」页出现与「模型」同级的「网页搜索链」面板；添加一个你有凭据的条目（如 Bing RSS，无需 key）保存并重开后读回一致。
-3. 新开会话发一条 `timeRange: "week"` 的搜索。若走了本链，结果带 `[n]` 编号引用；宿主工具时间线显示 web_search 完成。凭据缺失时收到可读的配置错误而非静默官方回退。
+2. 「设置」页出现与「模型」同级的「千帆 FleetSeek」面板；添加一个你有凭据的条目（如 Bing RSS，无需 key）保存并重开后读回一致。
+3. 新开会话发一条 `timeRange: "week"` 的搜索。若走了千帆，结果带 `[n]` 编号引用；宿主工具时间线显示 web_search 完成。凭据缺失时收到可读的配置错误而非静默官方回退。
 
 ## 更新
 
