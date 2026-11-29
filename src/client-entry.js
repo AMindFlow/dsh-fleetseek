@@ -891,6 +891,8 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-card-name { font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
       .sc-card-name-placeholder { color: var(--dsw-alias-label-secondary, inherit); }
       .sc-type-badge { flex: none; padding: 1px 6px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-xs); font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+      /* #116 巡检：钉死徽标原为零规则裸文本，与 type 徽标族群并排时黏连且简陋——沿用 .sc-type-badge 同一档数值（不发明新数值）。 */
+      .sc-pin-badge { flex: none; padding: 1px 6px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-xs); font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
       .sc-type-duplicate { display: none; }
       /* R2：徽标纯点——.sc-status wrapper 废止；语义（role=img/aria-label/title/data-state）落在点自身。 */
       .sc-status-dot { box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; corner-shape: round; }
@@ -1127,6 +1129,17 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-input::placeholder { color: var(--dsw-alias-label-dimmed); }
       .sc-input:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); }
       select.sc-input { max-width: 240px; cursor: pointer; }
+      /* #116（用户实机反馈：键位槽区黏连）：.sc-key-slots/.sc-key-slot-row/.sc-key-slot-status 此前零规则
+         ——槽位字段间无间距、行内输入（width:100%）把状态标与移除钮挤到下行且无间隙。版式全部复用既有档：
+         行间 10px（.sc-card-row 同值，介于列表 8 与卡片 12 之间）、行内 8px（.sc-proxy-input-row 同档，
+         输入伸展/动作钮按内容收敛同该模式）、状态标 12/18 + state-success token（.sc-status-node 同族）。
+         纯版式：零行为语义、零新增文案、零 DOM 结构改动。 */
+      .sc-key-slots { display: flex; flex-direction: column; gap: 10px; }
+      .sc-key-slots > .sc-button { align-self: flex-start; }
+      .sc-key-slot-row { display: flex; align-items: center; gap: 8px; }
+      .sc-key-slot-row .sc-input { flex: 1 1 auto; min-width: 0; }
+      .sc-key-slot-row .sc-button { flex: none; }
+      .sc-key-slot-status { flex: none; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-success-primary); white-space: nowrap; }
       .sc-select-input {
         appearance: none;
         padding-right: 32px;
@@ -1148,6 +1161,12 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-proxy-input-row .sc-input { flex: 1 1 auto; min-width: 0; }
       .sc-proxy-input-row .sc-button-secondary { flex: none; }
       .sc-proxy-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+      /* #116 巡检：出网路径钉死单选组零规则——标签/选项/提示行距为 0、三选项横排无间隙且单选钮与文字相贴。
+         补节奏：行内列距 6px（.sc-field 同档）、选项间 16px（横）/4px（换行行距）、钮与文字 6px；
+         选项文字 12/18 次级色沿用字段标签字阶。纯版式，零行为零文案。 */
+      .sc-pin-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+      .sc-pin-options { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+      .sc-pin-option { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
       .sc-status-node { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       .sc-status-node[data-state="saved"] { color: var(--dsw-alias-state-success-primary); }
       .sc-status-node[data-state="error"] { color: var(--dsw-alias-state-error-primary); }
@@ -1157,6 +1176,15 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-timeout-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
       .sc-timeout-label { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
       .sc-timeout-row .sc-input { width: 240px; max-width: 100%; }
+      /* #116 巡检（全局代理区块）：升级区块零规则——开关长文案 nowrap 横向溢出、地址输入（width:100%）
+         把保存钮与状态行挤作一团。列布局 gap 8 沿用超时行同款；地址行沿用 .sc-proxy-input-row 模式
+         （输入伸展、保存钮按内容收敛、状态行 flex-basis:100% 独占一行、12/18 沿用状态字档）。纯版式。 */
+      .sc-escalation-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .sc-escalation-switch { max-width: 100%; white-space: normal; }
+      .sc-escalation-proxy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
+      .sc-escalation-proxy .sc-input { flex: 1 1 240px; min-width: 0; }
+      .sc-escalation-proxy .sc-button { flex: none; }
+      .sc-escalation-status { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
         .sc-card-row { align-items: flex-start; flex-direction: column; }
