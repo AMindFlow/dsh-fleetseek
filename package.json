@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "DSH 网页搜索链插件（自定义多供应商回退链）",
+  "description": "千帆 FleetSeek · DSH 多供应商网页搜索插件（按保存顺序逐个尝试，失败自动降级）",
   "license": "MIT",
   "repository": {
     "type": "git",

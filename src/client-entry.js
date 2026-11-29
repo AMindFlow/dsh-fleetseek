@@ -26,7 +26,7 @@
 const PROVIDER_ID = "search-chain";
 const SEARCH_NS = "search-chain"; // settings namespace（行 id 同值）
 const SECTION_SLOT = "settings.section";
-const SECTION_TITLE = "网页搜索链";
+const SECTION_TITLE = "千帆 FleetSeek";
 
 /** 区域排序：live [L2] 既有 occupants 之后。 */
 const SECTION_ORDER = 30;
@@ -2773,7 +2773,7 @@ globalThis.window?.__ModuleLoader__?.load({
           React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
           React.createElement("span", { className: "sc-switch-label" }, "DeepSeek 官方 API 使用官方搜索"),
         ),
-        React.createElement("p", { className: "sc-official-hint", "data-role": "official-hint" }, "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方工具链。官方搜索不另按次收费，模型用量仍按 token 计费。")),
+        React.createElement("p", { className: "sc-official-hint", "data-role": "official-hint" }, "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。官方搜索不另按次收费，模型用量仍按 token 计费。")),
         // SET-006：超时输入（B-017）——失焦/回车 且 值变化且合法 才落盘（仅 timeoutMs 键）。
         React.createElement("div", { className: "sc-timeout-row", "data-role": "timeout" },
           React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-timeout-input" }, "回退超时（毫秒）"),
@@ -2852,7 +2852,7 @@ globalThis.window?.__ModuleLoader__?.load({
     return {
       inject: ["slots"],
       /**
-       * 挂载「网页搜索链」设置区（SET-001）——配置入口唯一。
+       * 挂载「千帆 FleetSeek」设置区（SET-001）——配置入口唯一。
        * @param {{
        *   slots: {
        *     inject(slot: string, factory: () => (() => void)): () => void,

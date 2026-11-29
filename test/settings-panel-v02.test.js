@@ -144,13 +144,13 @@ function idsOf(entries) {
 // 第 1 组 · SET-001 入口、布局与空状态
 // ────────────────────────────────────────────────────────────────────────────────────────
 
-test("SET-001 注册：settings.section 登记「网页搜索链」区域，id=search-chain，order=30", async () => {
+test("SET-001 注册：settings.section 登记「千帆 FleetSeek」区域，id=search-chain，order=30", async () => {
   await withEnv(makeSettingsState(), async () => {
     const view = await loadSection("reg");
     assert.equal(view.registration.id, SECTION_ID, `区域 id 须为 ${SECTION_ID}`);
     assert.equal(view.registration.order, SECTION_ORDER, "区域 order 须为 30（agent-presets 20 之后）");
     const label = typeof view.registration.label === "function" ? view.registration.label() : view.registration.label;
-    assert.equal(label, SECTION_TITLE, "区域标题须为「网页搜索链」");
+    assert.equal(label, SECTION_TITLE, "区域标题须为「千帆 FleetSeek」");
   });
 });
 
@@ -1169,7 +1169,7 @@ test("SET-005 缺省开启：宿主快照未设开关时，顶端开关显示为
   });
 });
 
-test("SET-005 提示文案：开关旁提示覆盖会话范围、关闭后用工具链、不另按次收费、按 token 计费（关键词）", async () => {
+test("SET-005 提示文案：开关旁提示覆盖会话范围、关闭后用搜索工具、不另按次收费、按 token 计费（关键词）", async () => {
   await withEnv(makeSettingsState(), async () => {
     const { tree } = await openPanel("official-hint");
     const hint = textOf(one(tree, ROLE.officialHint));
@@ -1985,7 +1985,7 @@ async function loadSectionContract(tag) {
     "#80：配置入口唯一归设置页，不得注入 plugins.bundle.config 槽",
   );
   const rec = h.mountSlot(SECTION_SLOT);
-  assert.ok(rec, `须经 ${SECTION_SLOT} 登记「网页搜索链」设置区（SET-001）`);
+  assert.ok(rec, `须经 ${SECTION_SLOT} 登记「千帆 FleetSeek」设置区（SET-001）`);
   const contract = rec.Component.contract;
   assert.ok(contract && typeof contract.merge === "function" && typeof contract.toOps === "function", "组件须挂 Component.contract = { merge, validate, toOps }");
   return contract;
