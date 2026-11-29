@@ -1,0 +1,285 @@
+// #120 P1-1（sol 终评 · PR #126）：改道触发的**相位归属**收敛。
+// 规格钉：PX-004「仅建连相位可改道」——只有「有证据请求未写出」的建连相位失败
+// （DNS 失败 / TCP connect 被拒·超时 / CONNECT 建隧失败含 407）可经全局代理重试；
+// **响应相位**（状态行/头已收到后的一切失败，含 HTTP 200 后正文读取中断）与
+// **不可证相位**一律不升级（fail-closed：拿不准=不升级）。
+// 根因行（sol 实证，评审原文）：
+//   - src/transport.js:915-929 mapFetchError 把所有 fetch reject 按路由一律赋
+//     ENTRY_PROXY/ENTRY_NETWORK，不看相位（隧道已建、供应商已收完整请求后 reset 也算）；
+//   - src/backends/exa.js:325-332 HTTP 200 后正文读取失败归 ENTRY_NETWORK（触发码）；
+//   - src/backends/bing.js:119-148 共同 catch 抹相位（正文失败与建连失败同码同态）;
+//   - 触发点 src/search.js:731-755 只看错误码不看相位。
+// 危害：默认开后，对「已提交供应商的查询」重复提交（同 body 同 key 二提）——违反
+// PX-003/004 与 FB-001/POOL-004（单耗/防重复计费）上位红线。
+// 台架（TDD 钉）：真实 createSearchChain + 真实 createEntryTransport + 真实后端
+// （bing/exa/tavily），fetch 为合成桩——零真实网络（sol 实跑仅 127.0.0.1，本包用桩等价）。
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { createSearchChain } from "../src/search.js";
+import { createEntryTransport } from "../src/transport.js";
+import { bingBackend } from "../src/backends/bing.js";
+import { exaBackend } from "../src/backends/exa.js";
+import { tavilyBackend } from "../src/backends/tavily.js";
+
+import { createControlledClock } from "./helpers/clock.js";
+import { createFakeCredentials } from "./helpers/fake-credentials.js";
+import { createLogCapture } from "./helpers/redact.js";
+import { makeSavedConfig } from "./helpers/contract.js";
+import { successBody } from "./helpers/tavily-oracle.js";
+
+const GLOBAL_REF = "search_chain_global_proxy";
+const GLOBAL_URL = "http://syn-user:syn-pass@syn-proxy.invalid:8080";
+const OWN_PROXY = "http://own-proxy.invalid:3128";
+
+/** 合成 fetch 桩：记录（route/method/body 全文）后按脚本回放。绝不真实出站。 */
+function makeFetchStub(steps) {
+  const calls = [];
+  const fn = async (url, init = {}) => {
+    let bodyText = null;
+    if (init.body != null) {
+      try {
+        bodyText = await new Response(init.body).text();
+      } catch {
+        bodyText = String(init.body);
+      }
+    }
+    calls.push({ url, route: init.route, method: init.method, bodyText });
+    const step = steps[calls.length - 1];
+    if (!step) throw new Error(`bench：第 ${calls.length} 次出站无预置行为（多余出站本身即断言点）`);
+    if (step.reject !== undefined) throw step.reject;
+    return step.response();
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+function okTavilyResponse() {
+  return new Response(JSON.stringify(successBody()), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** 状态行/头已正常送达（200），正文流读取时抛错——sol 实证一/二的响应相位形态。 */
+function brokenBodyResponse(message = "terminated") {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.error(new Error(message));
+      },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+/** 构造 undici 形态的 fetch 拒绝：TypeError("fetch failed") + cause 携相位信息。 */
+function fetchRejected(cause) {
+  const err = new TypeError("fetch failed");
+  err.cause = cause;
+  return err;
+}
+
+function runChain(chain) {
+  return chain.search({ query: "相位归属合成查询" }).then(
+    (value) => ({ value, error: null }),
+    (error) => ({ value: null, error }),
+  );
+}
+
+function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, steps }) {
+  const entries = [entry, ...extraEntries];
+  const saved = makeSavedConfig(entries, {
+    useOfficialDeepSeekSearch: false,
+    globalProxy: GLOBAL_REF, // 置备态：字段在场且可解析——升级的唯一变量收敛到「相位」
+    ...extraConfig,
+  });
+  const clock = createControlledClock({ now: 0 });
+  const logCapture = createLogCapture();
+  const fetch = makeFetchStub(steps);
+  const chain = createSearchChain({
+    getConfig: () => saved,
+    backends: new Map([bingBackend, exaBackend, tavilyBackend].map((b) => [b.type, b])),
+    transport: {
+      open: (entryArg, routeOpts) =>
+        createEntryTransport(entryArg, {
+          fetch,
+          clock,
+          log: logCapture.log,
+          routeOverride: routeOpts,
+        }),
+    },
+    credentials: createFakeCredentials({
+      refs: { [GLOBAL_REF]: GLOBAL_URL, ...credentialRefs },
+    }),
+    clock,
+    log: logCapture.log,
+  });
+  t.after(() => logCapture.assertNoLeaks?.());
+  return { chain, fetch, logCapture };
+}
+
+const tavilyDirect = { id: "t1", type: "tavily", name: "直连条目", enabled: true, credentialRef: "t1" };
+const tavilyOwn = { id: "t2", type: "tavily", name: "自有代理条目", enabled: true, credentialRef: "t2", proxy: OWN_PROXY };
+const bingEntry = { id: "b1", type: "bing", name: "Bing 条目", enabled: true };
+const exaEntry = { id: "x1", type: "exa", name: "Exa 条目", enabled: true, credentialRef: "x1" };
+const CRED_KEYS = { t1: "synthetic-tavily-key", t2: "synthetic-tavily-key", x1: "synthetic-exa-key" };
+
+// 无任何「升级」字样（#117）与认证信息泄漏（CFG-003）的通用面。
+function assertNoEscalationVocabulary(...texts) {
+  for (const s of texts) {
+    assert.ok(!/升级/.test(String(s ?? "")), `零「升级」字样（#117）：${s}`);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// a) 首腿 status=200 后正文读取抛 terminated/reset：响应相位——单腿、零改道、
+//    无「…失败后」错报、归因不触发改道。（sol 实证一：bing/exa 真链路 routes=[orig,global]
+//    且成功 content 错报「直连失败后」的回归钉。）
+// ─────────────────────────────────────────────────────────────────────────────────────
+test("P1-1-a1（bing 钉）：200 后正文读取抛 terminated → 单腿零改道、终态无「失败后/经全局代理」错报、无二次提交", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: bingEntry,
+    steps: [{ response: () => brokenBodyResponse("terminated") }],
+  });
+  const { value, error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "响应相位失败绝不二次提交（单耗红线 POOL-004）");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  assert.ok(error !== null, "单条目链应落条目失败终态");
+  const flat = `${error.message ?? ""}|${JSON.stringify(error.details ?? {})}`;
+  assert.doesNotMatch(flat, /失败后/, `终态无「…失败后」来源错报：${flat}`);
+  assert.doesNotMatch(flat, /经全局代理/, `终态无改道要素：${flat}`);
+  assert.equal(value, null, "正文读取失败不得被当作成功");
+  assertNoEscalationVocabulary(flat);
+});
+
+test("P1-1-a2（Exa 钉）：200 后正文读取失败 → 单腿零改道、归因保持「响应体读取失败」网络族且不触发改道", async (t) => {
+  const { chain, fetch, logCapture: logCaptureRef } = realBench(t, {
+    entry: exaEntry,
+    credentialRefs: CRED_KEYS,
+    steps: [{ response: () => brokenBodyResponse("socket reset during body read") }],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "响应相位失败绝不二次提交");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  // 归因契约（golden 钉）：ENTRY_NETWORK 的 attempts.reason 为固定模板——
+  // 正文读取语义的观测面 = 归因码不变（网络族）+ exa warn 日志 + 零改道要素。
+  assert.equal(error?.details?.attempts?.[0]?.code, "ENTRY_NETWORK", "归因保持网络族码（不新增码）");
+  const logText = logCaptureRef.lines.join("\n");
+  assert.match(logText, /body read failed/, `exa 正文读取失败日志在位：${logText}`);
+  assert.doesNotMatch(`${error?.message ?? ""}${JSON.stringify(error?.details ?? {})}`, /失败后|经全局代理/, "无来源错报/改道要素");
+  assertNoEscalationVocabulary(logText);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// b) origin 完整收到请求后销毁 socket（ECONNRESET/socket hang up——请求已写出、相位不可证）：
+//    自有代理腿与直连腿均**不升级**（sol 实证二：originReceived=2、同 body 同 key 二提的回归钉）。
+// ─────────────────────────────────────────────────────────────────────────────────────
+function requestThenDestroy(causeMessage = "socket hang up") {
+  return {
+    // 桩先完整消费请求体（= origin 完整收到 POST），再以 undici reset 形态拒绝。
+    consumeBodyFirst: true,
+    reject: fetchRejected(Object.assign(new Error(causeMessage), { code: "ECONNRESET" })),
+  };
+}
+
+test("P1-1-b1（自有代理腿）：origin 收到完整请求后 reset → 不改道全局代理、同 body 绝不二次提交", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [requestThenDestroy()],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "已写出请求后 reset：禁全局代理二提（sol 实证二回归钉）");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  assert.ok(fetch.calls[0].bodyText && fetch.calls[0].bodyText.length > 0, "首腿请求体已完整写出（前提面）");
+  const flat = `${error?.message ?? ""}|${JSON.stringify(error?.details ?? {})}`;
+  assert.doesNotMatch(flat, /失败后|经全局代理/, "无「自有代理失败后→重试」要素（不可证相位 fail-closed）");
+  assertNoEscalationVocabulary(flat);
+});
+
+test("P1-1-b2（直连腿）：origin 收到完整请求后 reset → 同样不改道（不可证相位 fail-closed）", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyDirect,
+    credentialRefs: CRED_KEYS,
+    steps: [requestThenDestroy()],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "直连腿 reset（请求或已写出）不改道");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  const flat = `${error?.message ?? ""}|${JSON.stringify(error?.details ?? {})}`;
+  assert.doesNotMatch(flat, /失败后|经全局代理/, "无来源错报/改道要素");
+  assertNoEscalationVocabulary(flat);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// c) 建连相位正例（可证请求未写出）保持升级：DNS 失败 / TCP connect 被拒 / CONNECT 建隧 407。
+// ─────────────────────────────────────────────────────────────────────────────────────
+test("P1-1-c1（直连正例）：DNS 失败（ENOTFOUND）→ 恰一次改道成功，首行「直连失败后…经全局代理重试」保持", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyDirect,
+    credentialRefs: CRED_KEYS,
+    steps: [
+      { reject: fetchRejected(Object.assign(new Error("getaddrinfo ENOTFOUND api.tavily.com"), { code: "ENOTFOUND", hostname: "api.tavily.com" })) },
+      { response: okTavilyResponse },
+    ],
+  });
+  const { value, error } = await runChain(chain);
+  assert.ok(value !== null, `建连相位失败必须仍可改道：${error?.message}`);
+  assert.equal(fetch.calls.length, 2, "直连腿 + 全局代理腿各一次");
+  assert.equal(fetch.calls[1].route.viaGlobal, true, "第二腿经全局代理");
+  const firstLine = String(value.content ?? "").split("\n")[0];
+  assert.match(firstLine, /直连失败/, `首行来源路径保持：${firstLine}`);
+  assert.match(firstLine, /经全局代理重试/, `首行事件语义保持：${firstLine}`);
+  assert.match(firstLine, /syn-proxy\.invalid:8080/, "首行脱敏目标保持");
+  assertNoEscalationVocabulary(firstLine);
+});
+
+test("P1-1-c2（自有代理正例）：TCP connect 被拒（ECONNREFUSED）→ 恰一次改道成功，首行「自有代理失败后」", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [
+      { reject: fetchRejected(Object.assign(new Error("connect ECONNREFUSED own-proxy.invalid:3128"), { code: "ECONNREFUSED" })) },
+      { response: okTavilyResponse },
+    ],
+  });
+  const { value, error } = await runChain(chain);
+  assert.ok(value !== null, `自有代理建连被拒必须仍可改道：${error?.message}`);
+  assert.equal(fetch.calls.length, 2);
+  assert.equal(fetch.calls[1].route.viaGlobal, true);
+  assert.match(String(value.content ?? "").split("\n")[0], /自有代理失败/);
+  assertNoEscalationVocabulary(String(value.content ?? ""));
+});
+
+test("P1-1-c3（CONNECT 建隧 407）：undici ProxyAgent 隧道建隧失败 → 可证未写出，恰一次改道成功", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [
+      // undici ProxyAgent(proxyTunnel) 对 CONNECT 非 200 的拒绝形态（含 407 认证失败）。
+      { reject: new Error("Proxy response (407) !== 200 when trying to connect #https://api.tavily.com/search, Proxy Authentication Required") },
+      { response: okTavilyResponse },
+    ],
+  });
+  const { value, error } = await runChain(chain);
+  assert.ok(value !== null, `CONNECT 建隧失败（407）必须仍可改道：${error?.message}`);
+  assert.equal(fetch.calls.length, 2);
+  assert.equal(fetch.calls[1].route.viaGlobal, true);
+  assertNoEscalationVocabulary(String(value.content ?? ""));
+});
+
+test("P1-1-c4（未知兜底不吞相位证据）：undici HeadersTimeout（响应相位码）→ 不改道（fail-closed）", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyDirect,
+    credentialRefs: CRED_KEYS,
+    steps: [
+      { reject: fetchRejected(Object.assign(new Error("Headers Timeout Error"), { code: "UND_ERR_HEADERS_TIMEOUT" })) },
+    ],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "HeadersTimeout 属响应相位（请求已写出）——不改道");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  assert.ok(error !== null);
+  assertNoEscalationVocabulary(`${error.message}|${JSON.stringify(error.details ?? {})}`);
+});
