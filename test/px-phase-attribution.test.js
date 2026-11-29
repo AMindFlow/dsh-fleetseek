@@ -195,6 +195,97 @@ test("P1-2-d4（大正文 mid-write）：8MiB 正文写到一半 write EPIPE →
   assertNoEscalationVocabulary(`${error?.message}|${JSON.stringify(error?.details ?? {})}`);
 });
 
+// ─────────────────────────────────────────────────────────────────────────────────────
+// e) sol-120c 第三发（8ddc9e9 必修 P1）：Node26 autoSelectFamily 双栈 localhost 形态——
+//    own proxy=http://localhost:死端口 时 undici 产 TypeError.cause=AggregateError
+//    {code:ECONNREFUSED}，根无 syscall，connect 明细只在 errors[] 元素（实录
+//    /tmp/fleetseek126-third-real-localhost.log）。本地代理宕机最常见形态，PX-004
+//    「TCP 连接被拒」明文面——链遍历必须进 AggregateError.errors[]（每元素自证）。
+// ─────────────────────────────────────────────────────────────────────────────────────
+
+function aggregateReject(elements) {
+  const agg = new AggregateError(elements, "");
+  agg.code = "ECONNREFUSED";
+  const top = new TypeError("fetch failed");
+  top.cause = agg;
+  return top;
+}
+
+test("P1-3-d6（反面对照，证明不是无脑扫数组）：AggregateError 内包 read ECONNREFUSED（syscall=read）→ 不升级", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [{ reject: aggregateReject([Object.assign(new Error("read ECONNREFUSED"), { code: "ECONNREFUSED", syscall: "read" })]) }],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "数组元素仅证 read 相位 → 仍不可证未写出，不改道");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  assert.ok(error !== null);
+  assertNoEscalationVocabulary(`${error?.message}|${JSON.stringify(error?.details ?? {})}`);
+});
+
+test("P1-3-d5（sol 台架构造复刻，真 undici 双栈回环）：own proxy=http://localhost:死端口 → AggregateError errors[] connect 明细可证 → 恰一次改道成功", async (t) => {
+  const http = await import("node:http");
+  const net = await import("node:net");
+  const { createProductionFetch } = await import("../src/index.js");
+  const { tavilyBackend } = await import("../src/backends/tavily.js");
+  const { makeSavedConfig } = await import("./helpers/contract.js");
+  const { createFakeCredentials } = await import("./helpers/fake-credentials.js");
+  const { successBody } = await import("./helpers/tavily-oracle.js");
+  const listen = (srv) => new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
+  const sockets = new Set();
+  const track = (so) => { sockets.add(so); so.on("close", () => sockets.delete(so)); return so; };
+  const origin = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(successBody())); });
+  });
+  origin.on("connection", track);
+  let globalConnects = 0;
+  const gp = http.createServer();
+  gp.on("connection", track);
+  gp.on("connect", (req, c, head) => {
+    globalConnects += 1;
+    const u = track(net.connect(origin.address().port, "127.0.0.1", () => {
+      c.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) u.write(head);
+      c.pipe(u); u.pipe(c);
+    }));
+    c.on("error", () => u.destroy()); u.on("error", () => c.destroy());
+  });
+  const op = await listen(origin);
+  const gpp = await listen(gp);
+  // 死端口：绑定后立即关闭（本机瞬时端口回收竞争概率可忽略；两端 ::1/127.0.0.1 均拒即达 AggregateError 形态）
+  const deadSrv = net.createServer();
+  const deadPort = await listen(deadSrv);
+  await new Promise((r) => deadSrv.close(r));
+  const pf = createProductionFetch();
+  t.after(async () => {
+    await chainForD5.release?.();
+    for (const so of sockets) so.destroy();
+    await pf.closeAll();
+    await Promise.all([origin, gp].map((srv) => new Promise((r) => srv.close(r))));
+  });
+  let calls = 0;
+  // sol 台架同款：仅重写目标到本机回环 origin，保留 init（路由信息在 init 内由 pf 消费）
+  const fetch = async (url, init) => { calls += 1; return pf(`http://127.0.0.1:${op}/search`, init); };
+  const chainForD5 = createSearchChain({
+    clock: { now: Date.now, setTimeout, clearTimeout },
+    getConfig: () => makeSavedConfig(
+      [{ id: "t5", type: "tavily", name: "t5", enabled: true, credentialRef: "k", proxy: `http://localhost:${deadPort}` }],
+      { useOfficialDeepSeekSearch: false, globalProxy: GLOBAL_REF, timeoutMs: 120000 },
+    ),
+    backends: new Map([["tavily", tavilyBackend]]),
+    transport: { open: (e, o) => createEntryTransport(e, { fetch, routeOverride: o }) },
+    credentials: createFakeCredentials({ refs: { k: "synthetic-key", [GLOBAL_REF]: `http://127.0.0.1:${gpp}` } }),
+  });
+  const { value, error } = await runChain(chainForD5);
+  assert.ok(value !== null, `localhost 双栈 ECONNREFUSED（本地代理宕机最常见形态）必须可改道：${error?.message}|raw-cause=${JSON.stringify(error?.details?.attempts?.[0] ?? null)}`);
+  assert.equal(calls, 2, "own 腿 connect 被拒 + 恰一次全局代理改道");
+  assert.equal(globalConnects, 1, "全局代理 CONNECT 恰一次");
+  assert.match(String(value.content ?? "").split("\n")[0], /自有代理失败/);
+  assertNoEscalationVocabulary(String(value.content ?? ""));
+});
+
 const tavilyDirect = { id: "t1", type: "tavily", name: "直连条目", enabled: true, credentialRef: "t1" };
 const tavilyOwn = { id: "t2", type: "tavily", name: "自有代理条目", enabled: true, credentialRef: "t2", proxy: OWN_PROXY };
 const bingEntry = { id: "b1", type: "bing", name: "Bing 条目", enabled: true };
