@@ -126,15 +126,16 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
       if (!fallback) throw err;
       // P0-6（sol-87 实锤）：预算 clamp——原 Math.max(1,…) 在预算耗尽后仍拨官方腿。现取真实剩余
       // （独立重闸 await 之后重算）；≤0 → WEB_FETCH_TIMEOUT，绝不带零预算拨号。
-      // 结算让出常量（裁1：让出最小化；0ms timer 单宏任务即够，20ms 兜底）。仅 remaining≤0 终态早抛路径使用。
-      const SETTLE_YIELD_MS = 0;
+      // 结算让出常量（裁1 定稿：20ms 为下限非优化项——load 态实测 setTimeout(0) flake（lead 复现×2），
+      // 豁免的价值恰在确定性，调度抖动余量必须有；成本仅该终态路径一次 20ms）。仅 remaining≤0 终态早抛路径使用。
+      const SETTLE_YIELD_MS = 20;
       const remaining = budgetMs - ((typeof fetchDeps.clock?.now === "function" ? fetchDeps.clock.now() : Date.now()) - t0);
       // P0-6（sol-87 实锤）：预算耗尽（remaining≤0）= 终态，绝不带零预算拨官方腿。
       if (remaining <= 0) {
         // 结算时序让出（FT-002#7 钉；lead 裁决 PR #104 备案，命名豁免实例）。
         // 骨架缺陷根因：FT-002#7 在 await flush()（3×setImmediate）之后才 attach reject handler；
         // 删让出即未处理拒绝判红（Node v26 实证）。/tmp 复现法：删本让出后 node --test test/ft-oracle-provider.test.js 即红。
-        // 让出最小化：setTimeout(fn,0) 单宏任务即足够（双段 setImmediate 未优于 0ms timer），20ms 为兜底。
+        // 让出定稿 20ms（裁1：load 态实测 setTimeout(0) flake（lead 复现×2），20ms 为下限非优化项；豁免价值在确定性）。
         // 生产结算时序面（终态上抛前让出），非测试导向 sleep；真实定时器不受受控时钟支配，预算语义不受影响
         // （remaining 已算定、终态码已定）。**正常派发路径永不出现本让出**（remaining>0 直拨官方腿）。
         // 「生产码禁测试导向延时」规矩本体不变，此为点名豁免实例（裁1 条件①-④）。
