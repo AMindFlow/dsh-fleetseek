@@ -1,5 +1,7 @@
 // Issue #88 面板面 + #120 二轮重钉：全局代理区块（PX-011 默认开翻转）+ 条目级双态开关（PX-012 三态退役）+
 // T1 问号 tooltip 可达钉 + PX-013 全局区常驻披露钉 + secret 处置（PX-001#2/#3 不变）。
+// OQ-5（#117 风格收尾）：全局开关可见标签字面定稿为零括注「失败后经全局代理重试」，
+//   默认开语义由 aria-label 全句与 PX-013 常驻披露承担——钉在 PX-011#1 内。
 // 翻转要点：全新安装开关呈开（省略=开）；拨开关不配地址保存=成功（组合拒绝废止）；三态单选组退役改双态
 // retry-toggle；directOnly+自有 proxy 合法化（控件可用、保存受）；proxyOnly+自有 proxy 维持两闸拒。
 // 复用 test/helpers/settings-panel-v02.js 替身（A-PX-4 增补 retry-toggle/retry-help 键，不改既有键）。
@@ -54,6 +56,13 @@ test("PX-011#1（#120 翻转）：全新安装开关呈 ON（省略=开）；拨
     assert.equal(state.user.proxyEscalation, undefined, "宿主存量无键=默认开，读取不实体化");
     assert.ok(visibleText(one(tree, ROLE.globalProxyStatus)).includes("未配置"), "全局代理状态须呈「未配置」");
     assert.ok(byRole(tree, ROLE.saveError).length === 0, "初始无错误节点（旧「拨到开即 alert」阻断面废止）");
+    // OQ-5 定稿钉（Refs #117，lead 裁）：面板 switch 用户可见标签零括注=「失败后经全局代理重试」；
+    // 「默认开」语义只保留在无障碍名（aria-label 全句）与 PX-013 首屏常驻披露两处，标签面不重复。
+    const switchWrap = allNodes(tree).find((n) => String(n.props?.className ?? "").split(" ").includes("sc-escalation-switch"));
+    assert.ok(switchWrap, "须有全局代理开关包裹节点（.sc-escalation-switch）");
+    assert.equal(textOf(switchWrap), "失败后经全局代理重试", "OQ-5：可见标签字面零括注（不带「（默认开）」）");
+    assert.ok(!/默认开/.test(textOf(switchWrap)), "OQ-5：标签面零「默认开」字样（默认信息归 aria-label 与常驻披露）");
+    assert.equal(toggle.props["aria-label"], "失败后经全局代理重试（默认开）", "OQ-5：aria-label 维持全句（可访问面完整描述）");
     let next = await act(view, () => fire(toggle, "onChange", { target: { checked: false } }));
     next = await act(view, () => fire(one(next, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
     assert.equal(one(next, ROLE.escalationToggle).props.checked, true, "开关为草稿字段：拨动即反映");
