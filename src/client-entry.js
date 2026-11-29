@@ -1212,6 +1212,12 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-escalation-disclosure { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       .sc-pin-retry-switch { max-width: 100%; white-space: normal; }
       .sc-retry-help { flex: none; width: 18px; height: 18px; padding: 0; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-full, 50%); background: none; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; cursor: help; }
+      /* #139（用户实见 0.3.1：启用行与上方重试行视觉粘连）：.sc-editor-enabled 此前零规则——同为开关行
+         仅靠 .sc-editor 14px 行距分隔。补块向 margin-top 8px（.sc-advanced > .sc-field 的 margin-top: 8px
+         同档，承 #122 间距判据「复用既有节奏值」先例）使启用行独立一行；行宽按内容收敛由
+         .sc-editor .sc-switch 的 align-self: flex-start 承担，行内标签↔轨道 8px 与文字 14/22 次级色
+         由 .sc-switch/.sc-switch-label 族（既有档）承担。零新数值、零新 token，亮/暗两主题同顺。纯版式。 */
+      .sc-editor-enabled { margin-top: 8px; }
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
         .sc-card-row { align-items: flex-start; flex-direction: column; }
@@ -1332,6 +1338,10 @@ globalThis.window?.__ModuleLoader__?.load({
         savedNotice: null,
         sectionError: null,
         editorError: null,
+        // #139（Refs #139）：retry-help 问号内联说明的编辑器局部草稿态（true=展开）。
+        // 不持久、零配置键；editingId 的任一变化（切条目/收起/取消/提交成功/移除/新建）即重置 false，
+        // 面板卸载随组件态自然销毁——重开编辑器恒收起初态。
+        editorHelpOpen: false,
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
         pendingHandleFocus: null,
       });
@@ -2018,6 +2028,7 @@ globalThis.window?.__ModuleLoader__?.load({
           ...m,
           confirmId: null,
           editingId: m.editingId === entryId ? null : m.editingId,
+          editorHelpOpen: m.editingId === entryId ? false : m.editorHelpOpen, // #139：被移除条目即在编→编辑器关闭，展开态同清；他条目移除不动在编态
           savedNotice: null,
           sectionError: null,
           draft: { ...m.draft, entries: m.draft.entries.filter((e) => e.id !== entryId) },
@@ -2094,7 +2105,7 @@ globalThis.window?.__ModuleLoader__?.load({
         const pending = model.draft.entries.find((e) => !entryIsPersisted(model, e));
         if (pending) {
           restoreFocus.current = trigger ?? null;
-          setModel((m) => ({ ...m, editingId: pending.id, editorError: null }));
+          setModel((m) => ({ ...m, editingId: pending.id, editorError: null, editorHelpOpen: false }));
           return;
         }
         const [type, label] = CATALOG_UI[0];
@@ -2105,6 +2116,7 @@ globalThis.window?.__ModuleLoader__?.load({
           ...m,
           editingId: id,
           editorError: null,
+          editorHelpOpen: false, // #139：新建=在编条目变化，展开态重置初态
           draft: { ...m.draft, entries: [...m.draft.entries, { id, type, name: label, enabled: true, credentialRef: "" }] },
         }));
         // SET-008：新建草稿入缓存（稳定临时 id 为键；未提交即卸载，重挂须能复原）。
@@ -2302,7 +2314,7 @@ globalThis.window?.__ModuleLoader__?.load({
               delete credTouched[boundId];
               const proxyTexts = { ...m.proxyTexts };
               delete proxyTexts[boundId]; // V5-7：成功提交清代理明文缓冲（重开回到「未触碰 + 已配置态」）
-              return { ...m, editorBusy: false, editingId: null, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
+              return { ...m, editorBusy: false, editingId: null, editorHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
             });
             await load(true); // 单写者：读回必须在队列内下一提交构建 ops 前落定
           } catch (err) {
@@ -2354,7 +2366,7 @@ globalThis.window?.__ModuleLoader__?.load({
               entries = entries.filter((e) => e.id !== entry.id); // 新条目：移出草稿即清草稿
             }
           }
-          return { ...m, editingId: null, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
+          return { ...m, editingId: null, editorHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
         });
         restoreFocus.current = null;
         if (trigger && typeof trigger.focus === "function") Promise.resolve().then(() => trigger.focus());
@@ -2367,11 +2379,12 @@ globalThis.window?.__ModuleLoader__?.load({
       const openEditorFor = (entryId, trigger) => {
         if (lockRef.current) return;
         restoreFocus.current = trigger ?? null;
+        // #139（Refs #139）：问号内联说明为编辑器局部草稿态——开/收/切条目一律重置收起（零写入语义零动）。
         if (model.editingId === entryId) {
-          setModel((m) => ({ ...m, editingId: null, editorError: null }));
+          setModel((m) => ({ ...m, editingId: null, editorError: null, editorHelpOpen: false }));
           return;
         }
-        setModel((m) => ({ ...m, editingId: entryId, editorError: null }));
+        setModel((m) => ({ ...m, editingId: entryId, editorError: null, editorHelpOpen: false }));
       };
       const onDialogKeyDown = (ev) => {
         if (ev.key === "Escape") {
@@ -2548,6 +2561,9 @@ globalThis.window?.__ModuleLoader__?.load({
         if (intent && intent.removeProxy) return false;
         return isPacProxyForm(editorEntry.proxy);
       })() : false;
+      // #139（Refs #139）：问号内联说明展开态（编辑器局部草稿态，见 model 注释）——button 与
+      // disclosure 同源读取；ESC 不做（用户裁定），button 原生 Enter/Space 即键盘可达。
+      const editorHelpOpen = model.editorHelpOpen === true;
       const editor = editorEntry ? React.createElement("div", {
         role: "dialog", "aria-modal": "true", "aria-labelledby": "sc-editor-title",
         "data-role": "editor", onKeyDown: onDialogKeyDown, className: "sc-dialog sc-editor",
@@ -2646,8 +2662,11 @@ globalThis.window?.__ModuleLoader__?.load({
               : "留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…") + remotePacWarn,
           ),
         ),
-        // #120 PX-012：条目级「失败后经全局代理重试」双态开关（新建默认开=省略）；问号 tooltip 键盘可达
-        // （button 焦点形态，四要素在无障碍名）；自有代理条目可用（#120 反转），PAC 禁用+自治注记。
+        // #120 PX-012：条目级「失败后经全局代理重试」双态开关（新建默认开=省略）；自有代理条目可用
+        // （#120 反转），PAC 禁用+自治注记。#139（Refs #139）：问号帮助由 title-only tooltip 改为
+        // 可展开内联说明——宿主实见原生 title 无呈现（用户实机），button 携 aria-expanded/aria-controls，
+        // 点击（button 原生 Enter/Space 键盘同路）在 sc-pin-row 下方切换 RETRY_HELP_TEXT 全文段；
+        // title 保留为增益，无障碍名全句零动。判定/默认/写语义零变化。
         React.createElement("div", { className: "sc-pin-row" },
           React.createElement("span", { className: "sc-field-label" }, "失败后经全局代理重试"),
           React.createElement("div", { className: "sc-pin-options" },
@@ -2665,15 +2684,26 @@ globalThis.window?.__ModuleLoader__?.load({
               className: "sc-retry-help", type: "button",
               "data-role": "retry-help", "data-entry-id": editorEntry.id,
               "aria-label": RETRY_HELP_TEXT, title: RETRY_HELP_TEXT, tabIndex: 0,
+              // #139：展开态 ARIA 同步（aria-expanded 恒为布尔；aria-controls 指向 disclosure 节点 id）。
+              "aria-expanded": editorHelpOpen, "aria-controls": "sc-retry-help-disclosure",
+              onClick: () => setModel((m) => ({ ...m, editorHelpOpen: !(m.editorHelpOpen === true) })),
             }, "?"),
           ),
           editorPacForm ? React.createElement("p", { className: "sc-official-hint" }, "PAC 路由自治，本开关不适用（不会自动改经全局代理）。") : null,
         ),
+        // #139（Refs #139）：可展开内联说明（sc-pin-row 下方）——四要素全文按需可见；class 走既有
+        // sc-official-hint 族（12/18 tertiary、margin 0），零新增样式；键盘焦点归还按钮可再按收起
+        // （button 原生）。title-only 时代（#120）呈现不可靠的修复，非新语义。
+        editorHelpOpen ? React.createElement("p", {
+          className: "sc-official-hint", "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
+        }, RETRY_HELP_TEXT) : null,
         // #110（A-025/A-034，SPC-011/SPC-017）：disabled 三档的开关档（track+label .5、cursor default）此前在
         // 编辑器提交窗口内无承载——表单内没有开关，锁定态无 disabled 开关形态。启用开关在编辑态表单内同步在场
         // （新建表单豁免：无持久条目，离散提交无从落笔）；窗内 disabled=locked（busy||editorBusy），
         // 窗外与卡片行开关同一条 enabledToggleChange 离散提交路径，零新增写语义。
-        // 零新增用户文案（V5-4 同构：无障碍名在 input aria-label，label 为空 span）。
+        // #139（Refs #139，用户裁定推翻 V5-4 对本处的零文案豁免）：可见标签「启用本条目」与无障碍名
+        // （input aria-label 全句「启用 <name>」）两面齐备——原「零新增用户文案（V5-4 同构：label 为空
+        // span）」论断在本处废止；卡片行开关的 V5-4 零可见文案域（B-037）不受本改动影响。
         editorIsCreate ? null : React.createElement("label", { className: "sc-switch sc-editor-enabled" },
           React.createElement("input", {
             className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorEntry.enabled,
@@ -2682,7 +2712,7 @@ globalThis.window?.__ModuleLoader__?.load({
             onChange: (ev) => enabledToggleChange(editorEntry.id, ev),
           }),
           React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-          React.createElement("span", { className: "sc-switch-label" }),
+          React.createElement("span", { className: "sc-switch-label" }, "启用本条目"),
         ),
         editorProblem ? React.createElement("p", {
           className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",

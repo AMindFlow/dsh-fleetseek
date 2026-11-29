@@ -34,7 +34,7 @@ function editorNode(tree) {
   return one(tree, ROLE.editor);
 }
 
-/** 编辑器子树内的启用开关包裹节点（V5-4 同构：无障碍名在 input aria-label，可见文字为空）。 */
+/** 编辑器子树内的启用开关包裹节点（#139 起：可见标签「启用本条目」+ 无障碍名在 input aria-label 两面齐备）。 */
 function editorSwitchWrap(tree) {
   const wraps = allNodes(editorNode(tree)).filter((n) => /(^|\s)sc-switch(\s|$)/.test(String((n.props ?? {}).className ?? "")));
   assert.equal(wraps.length, 1, "编辑态编辑器内须恰有一枚启用开关");
@@ -53,7 +53,7 @@ function switchParts(wrap) {
   return { input: input.props, track: track.props, label };
 }
 
-test("#110 编辑态：启用开关三件套在场，无障碍名含条目名，无可见文案，窗外非禁用", async () => {
+test("#110 编辑态：启用开关三件套在场，无障碍名含条目名，可见标签=「启用本条目」（Refs #139），窗外非禁用", async () => {
   await withEnv(makeSettingsState(), async ({ fetchStub }) => {
     const { view, tree } = await openPanel("locked-110-open");
     const t = await step(view, tree, ROLE.edit, { entryId: "exa-b" });
@@ -63,7 +63,9 @@ test("#110 编辑态：启用开关三件套在场，无障碍名含条目名，
     assert.equal(input.checked, one(t, ROLE.enabled, { entryId: "exa-b" }).props.checked, "编辑表单与卡片行开关勾选同源");
     assert.equal(String(input["aria-label"] || "").includes("Exa"), true, "无障碍名含条目身份");
     assert.equal(track["aria-hidden"], "true", "轨道纯装饰");
-    assert.deepEqual(label.children, [], "文字 span 零子节点（零新增可见文案，V5-4 同构）");
+    // Refs #139（用户裁定推翻 V5-4 此处豁免）：编辑器启用开关补可见标签「启用本条目」——
+    // 原「文字 span 零子节点」空标签钉废止，改钉字面；无障碍名全句（上一断言）零动。
+    assert.deepEqual(label.children, ["启用本条目"], "文字 span 可见标签=「启用本条目」（Refs #139）");
     assert.equal(one(t, ROLE.editorCancel).props.disabled, false, "窗外取消可用（A-058 DOM 面）");
     assert.equal(fetchStub.mutates().length, 0, "开编辑器零写入");
   });
