@@ -7,7 +7,7 @@
 > 采纳记录：lead 对 gate-1 审阅（PR #105）批准——池上限 8、共存/带池无 key 均 fail-closed、
 > 惰性迁移、POOL-006 规范文案「全部 N 把 key 失败」「已使用第 N/M 把 key」；
 > schemastery 数组节点 role 缺省 → 面板数组投影列为发布阶段宿主实机项。
-> 运行：`node --test --test-timeout=30000 test/`（pool 骨架实现前跑红属预期，见 §7）。
+> 运行：`node --test --test-timeout=30000 "test/*.test.js"`（glob 形态 Node 22–26 通吃，置引号防 shell 展开；目录形态 `test/` 需 Node ≥25，见 #113。pool 骨架实现前跑红属预期，见 §7）。
 
 ## 0. 观测面与方法论
 

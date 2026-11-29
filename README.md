@@ -40,6 +40,14 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 
 worker 内存目前是用户态两层边界，OS 级配额在 [#64](https://github.com/AMindFlow/dsh-fleetseek/issues/64)；npm 裸名已被无关包占用，安装请走 Git 钉 commit。
 
+## 测试（维护者）
+
+跑全量有两种形态，采集同一文件集（`test/` 目录下的 `*.test.js`，本仓测试文件不跨子目录）：
+
+- `npm test`（主形态，CI 与全量验收基线口径）：`node --test --test-timeout=30000 test/`。**目录参数形态需 Node ≥25**（CI 用 Node 26）；Node 24 宿主下会把目录当 glob 匹配落空，报 `tests 1 fail 1` 假象而非真跑。
+- `npm run test:glob`（旁路形态，Node 22–26 通吃）：`node --test --test-timeout=30000 "test/*.test.js"`。glob 由 Node 自身展开，**置引号防 shell 展开差异**（Node 文档建议）；dsh 内嵌 Node 24 的本机与宿主实机用此形态。
+- 单文件 `node --test --test-timeout=30000 test/<name>.test.js` 各版本均可，与各 Oracle 规格跑法一致。判据与实证见 [#113](https://github.com/AMindFlow/dsh-fleetseek/issues/113)。
+
 ## 文档
 
 用户向：[快速开始](docs/user/getting-started.md) · [排错](docs/user/troubleshooting.md) · [升级](docs/user/upgrade.md) · [web_fetch 接管](docs/user/fetch-takeover.md)。维护者向：[项目文档](docs/README.md) · [协作规则](AGENTS.md) · [路线图](docs/project/roadmap.md)。
