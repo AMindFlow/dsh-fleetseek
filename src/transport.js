@@ -540,25 +540,27 @@ function pickPacRoute(directive) {
  * @param {{ fetch: (url: string, init: object) => Promise<any>, clock?: { now?: () => number }, log?: (level: string, message: string) => void, spawnProcess?: typeof spawn }} deps
  * @returns {{ fetch: (url: string, init?: object) => Promise<any>, close: () => void, closeAll: () => void }}
  */
-// #120 P1-1：可证「请求未写出」的建连相位集合——undici/OS 层 cause code（DNS 失败、
-// TCP connect 被拒/超时、连接池 connect 超时）+ undici ProxyAgent CONNECT 建隧失败的
-// 消息形态（含 407 代理认证失败：隧道未建立，请求必未写出）。ETIMEDOUT 收录=TCP 建连超时
-// （响应相位超时在 undici 有独立码 UND_ERR_HEADERS_TIMEOUT/BODY_TIMEOUT，不在此列）。
-const CONNECT_NOT_WRITTEN_CODES = new Set([
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENETDOWN",
-  "EADDRNOTAVAIL",
-  "ETIMEDOUT",
-  "UND_ERR_CONNECT_TIMEOUT",
-]);
+// #120 P1-1/P1-2（sol-120b 口径）：可证「请求未写出」的建连相位判定——裸 code 表不可证：
+// undici 在响应等待期抛出同码错误（读相位超时 ETIMEDOUT syscall=read；池 socket reset
+// throwSocketErrorReset 抛 ECONNREFUSED；实录 read ETIMEDOUT 已写出 138 字节仍被改道，
+// 造成重复计费与「自有代理失败后」错报）。可证建连失败 ⇔ 下列之一（cause 链全链逐节点、
+// 各节点以自身 syscall/code 自证，不跨节点混用）：
+//   · code ∈ {ETIMEDOUT, ECONNREFUSED} 且该节点 syscall === "connect"（建连 syscall 本身失败）；
+//   · undici 建连超时（name === ConnectTimeoutError 或 code === UND_ERR_CONNECT_TIMEOUT）；
+//   · ProxyAgent CONNECT 建隧失败族（"Proxy response … when trying to connect"，含 407：
+//     隧道未建立，请求必未写出）；
+//   · DNS 族（ENOTFOUND / EAI_*：解析失败语义天然发生在写出之前）。
+// 其余一切 → 不可证 → markPostConnectPhase。假阴性安全方向：拿不准 = 视同已写出 = 不升级；
+// 代价登记：ENETUNREACH/EHOSTUNREACH/ENETDOWN/EADDRNOTAVAIL 等裸码（无 syscall=connect
+// 证据）不再触发改道，仅保留直连失败归因提示。
+const CONNECT_SYSCALL_CODES = new Set(["ETIMEDOUT", "ECONNREFUSED"]);
 
 function provableConnectPhase(err) {
   for (let e = err, depth = 0; e && depth < 8; e = e.cause, depth += 1) {
-    if (typeof e.code === "string" && CONNECT_NOT_WRITTEN_CODES.has(e.code)) return true;
+    const code = typeof e.code === "string" ? e.code : "";
+    if (code === "ENOTFOUND" || code.startsWith("EAI_")) return true;
+    if (code === "UND_ERR_CONNECT_TIMEOUT" || e.name === "ConnectTimeoutError") return true;
+    if (CONNECT_SYSCALL_CODES.has(code) && e.syscall === "connect") return true;
     if (/Proxy response \(\d{3}\).*when trying to connect/i.test(String(e.message ?? ""))) return true;
   }
   return false;
