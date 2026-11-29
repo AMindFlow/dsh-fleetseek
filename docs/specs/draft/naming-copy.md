@@ -116,5 +116,3 @@
 - **O-5（lead 裁）**：`src/client-entry.js` 按既有产物镜像义务等量替换（不引入新构建系统：手工等量替换文案字符串镜像），其显示名相关内嵌文案随 `SECTION_TITLE` 新值同步（与 oracle 豁免串同源）。
 - **O-6（lead 裁）**：对外渠道在 NAM-006 发布阶段整体切换；getting-started.md:16 等文档先行更新可接受。
 - **O-7（用户裁决）**：改名 + oracle 导航匹配串最小同步豁免——`SECTION_TITLE`→「千帆 FleetSeek」（组合展示；分区显示名以「千帆 FleetSeek」落地为准、按通顺取舍并留痕）；oracle 仅导航匹配串（`navClick("网页搜索链")` 五处与锚定正则「网页搜索链」分支）允许同步，断言逻辑/`CATALOG_TEXT`/判定语义一字不动；SET-001 修订注并入 settings-ui.md（CFG-002 先例格式，Refs #102）；NAM-005 对 catalog.js:23 的冻结解除。裁决派生义务：NAM-003 术语表补「网页搜索链」分区→「千帆 FleetSeek」分区映射行（已并入 NAM-003 术语统一句）。
-
-

@@ -19,8 +19,8 @@ const meta = {
     en: 'FleetSeek · Web Search',
   },
   description: {
-    zh: '出网边界最严格的多厂商有序降级搜索：利用各厂商免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱，配了代理的条目绝不静默回退直连。',
-    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini and DeepSeek into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator that never silently falls back to direct.',
+    zh: '出网边界最严格的多厂商有序降级搜索：利用各厂商免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱——全局代理升级默认关闭，条目可钉死仅直连或仅代理，升级事件以状态行与诊断可见。',
+    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini and DeepSeek into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator — global proxy escalation is off by default, entries can be pinned to direct-only or proxy-only, and escalation events are visible in status lines and diagnostics.',
   },
   keywords: ['web-search', 'fallback', 'multi-provider', 'proxy', 'pac', 'search'],
 }
