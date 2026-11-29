@@ -56,5 +56,5 @@
 
 - **oracle 连跑稳定性（工具债 [#127](https://github.com/AMindFlow/dsh-fleetseek/issues/127)）**：脚本内 `cdp()` 无本地超时，上一轮 teardown 泄漏的宿主实例残留会把瞬态放大成整窗挂起。处置方向＝`cdp()` 加超时且失败信息带窗名＋脚本启动前自检孤儿实例并报告（不自动杀，避免踩并发跑的实例）。属发布验收工具面，不改插件运行行为。
 - **宿主不投影长 schema 描述**：宿主 `0.2.2-rc.5` 的详情页不通用投影 Config schema 的长 `description`，本插件写在 schema 上的长说明文本（例如 `proxyEscalation` 的完整语义）在宿主页面上不显示。当前解释面承担者是设置面板内的常驻披露与 tooltip；宿主侧的投影/消费评估留在 0.3.1 队列（roadmap 已登记）。
-- **本地目录添加要先装好依赖**：以本地目录（link 形态）把插件加进 profile 时，宿主不代为执行依赖安装，目录里没有 `node_modules` 就会装载失败。发布物料待办：在 INSTALL.md 的本地目录/离线安装段补一条「先在插件目录执行 `pnpm install`」的显式注记（Git 渠道由 pnpm 拉取依赖，已在 INSTALL.md 前置条件里）。
-- **后续**：0.3.1 队列剩余项（config-write-gate 勘误、schema 五面探针长期回归移植、宿主长描述披露面评估）见 [roadmap](roadmap.md)；R8 用量提示与市场索引渠道运营按路线图排期。
+- **本地目录添加要先装好依赖**：以本地目录（link 形态）把插件加进 profile 时，宿主不代为执行依赖安装，目录里没有 `node_modules` 就会装载失败。已交付（#131）：INSTALL.md「本地开发 / 手动添加（本地目录）」小节以 `npm install --omit=dev` 为口径（与本会话实证一致；Git 渠道由宿主拉取依赖）。
+- **后续**：0.3.1 队列剩余项（schema 五面探针长期回归移植、宿主长描述披露面评估；config-write-gate 勘误已随 #131 交付）见 [roadmap](roadmap.md)；R8 用量提示与市场索引渠道运营按路线图排期。
