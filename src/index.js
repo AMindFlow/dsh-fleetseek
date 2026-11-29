@@ -95,7 +95,12 @@ const ENTRY = z
     // 显式撤销该缺省——schema 面不补默认值（SET-005/FB-003 分界不变，缺省归 normalizeConfig）。
     credentialRefs: z.array(z.string()).max(8).default(undefined),
     proxy: z.union([z.string(), z.object({ pac: z.string() })]),
-    proxyPin: z.union(PROXY_PIN_VALUES.map((p) => z.const(p))),
+    // #120 PX-006：双态语义（开=省略键）；proxyOnly 为存量读兼容值（新写停用）。description 零「升级」。
+    proxyPin: z
+      .union(PROXY_PIN_VALUES.map((p) => z.const(p)))
+      .description(
+        "条目级「失败后经全局代理重试」开关：省略=跟随全局总闸（默认开）；directOnly=关闭（仅当前路径）。proxyOnly 为存量兼容值，面板不再写入。",
+      ),
   })
   .required();
 
@@ -116,7 +121,11 @@ export const Config = z
     entries: z.array(ENTRY).volatile(),
     useOfficialDeepSeekSearch: z.boolean().volatile(),
     timeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).volatile(),
-    proxyEscalation: z.boolean().volatile(),
+    // #120 PX-001：形状零变化（volatile），description 按 #117 口径同步——「全局代理」「失败自动重试」表述，
+    // 零「升级」字眼；无自建面板形态下本 description 是宿主可渲染的唯一开关旁面（#87 同款逻辑）。
+    proxyEscalation: z.boolean().volatile().description(
+      "失败后经全局代理重试（默认开）：直连或自有代理条目建连失败后，自动经全局代理重试一次；地址在设置「全局代理」区块配置（只写不回显）。显式 false=全局总闸关闭，全池不再自动经全局代理重试。",
+    ),
     globalProxy: z.string().volatile(),
 
     // #87 fetch 接管三键（Refs #87）：volatile，与既有面同口径（默认归 normalizeConfig，不在此补值）。

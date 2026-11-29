@@ -13,6 +13,8 @@
 //     终局归因=末次候选自身码+escMeta 全披露（推进面≠记录面）；迟到 res2 手动拨钟真 resolve 后再验终态；
 //     A,B,B,C 逐 call ctx.key 身份；续轮后终局 reason 附升级事实（脱敏 target+code2）。
 // 全程零真实网络、受控时钟、合成凭据（syn-*.invalid）。
+// [对照表 #2·test 字面随基线修] 本文件 6 处终局文案 pin 在 #120 测试分支上漏改回退为旧「升级」字样，
+// 与 main ea6084a（#124 文案基线，「重试」族）及规格 PX-007/008/#117 零「升级」义务矛盾；随基线复位。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeConfig } from "../src/config.js";
@@ -360,7 +362,7 @@ test("案1：code2∈轮替集 → 剩余候选 fresh direct 续轮（序列 A,B
   assert.ok(!/经全局代理(升级|重试)/.test(firstLine), "C 为直连命中——首行无改道要素（守卫扩展）");
   // escMeta 全路径传递禁静默：升级失败→续轮命中事实经脱敏日志承载
   assert.ok(
-    h.logCapture.entries.some((e) => e.level === "warn" && e.message === "search-chain 升级失败后续轮命中" && e.rest?.[0]?.target === "http://gp-host.invalid:8080"),
+    h.logCapture.entries.some((e) => e.level === "warn" && e.message === "search-chain 重试失败后续轮命中" && e.rest?.[0]?.target === "http://gp-host.invalid:8080"),
     `升级失败后续轮命中须有脱敏日志事件（target 脱敏）：${JSON.stringify(h.logCapture.entries.map((e) => e.message))}`,
   );
   assert.ok(!h.logCapture.lines.some((l) => l.includes("gp-pass")), "日志面零认证明文");
@@ -380,7 +382,7 @@ test("案1：code2∉轮替集（escB=NETWORK）→ 池语义停，C 零执行�
   assert.equal(h.executionCount("p"), 3, "总提交 = A,B,B-gp 三次，C 零拨号");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.NETWORK, "对外升级归因恒 NETWORK（两口径分离）");
-  assert.match(a.reason, new RegExp(`经全局代理升级仍失败（http://gp-host\\.invalid:8080，失败阶段：${ENTRY_CODES.NETWORK}）`), `失败阶段用 code2（内部口径）：${a.reason}`);
+  assert.match(a.reason, new RegExp(`经全局代理重试仍失败（http://gp-host\\.invalid:8080，失败阶段：${ENTRY_CODES.NETWORK}）`), `失败阶段用 code2（内部口径）：${a.reason}`);
   assert.deepEqual(a.pool, { size: 3, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }] }, "池明细 = 直连阶段逐 key 码（C 未试不入 tried）");
   assert.match(err.message, /含经全局代理重试仍失败条目/);
 });
@@ -406,9 +408,9 @@ test("案1+第四批：esc 超时 = 硬终结——到期后升级 handle aborte
   assert.equal(gpHandle?.closed, true, "到期后升级 transport handle 必须已 close（在途取消，A6）");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.TIMEOUT, "升级在途到期 = TIMEOUT 归因");
-  assert.match(a.reason, /直连失败；经全局代理升级（http:\/\/gp-host\.invalid:8080）在途时条目预算到期（已取消）/, `在途到期文案：${a.reason}`);
+  assert.match(a.reason, /直连失败；经全局代理重试（http:\/\/gp-host\.invalid:8080）在途时条目预算到期（已取消）/, `在途到期文案：${a.reason}`);
   assert.deepEqual(a.pool, { size: 3, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }] }, "池明细不丢（R1）");
-  assert.match(err.message, /含经全局代理升级仍失败条目/, "「升级失败」要素保留");
+  assert.match(err.message, /含经全局代理重试仍失败条目/, "「升级失败」要素保留");
 });
 
 test("第四批②：escB 在途瞬间宿主 abort → 立即 cancelled（硬），C 零执行、迟到零复活", async (t) => {
@@ -459,7 +461,7 @@ test("第四批③：已升级且到期——escMeta 态主循环先认，禁被
   assert.match(a.reason, /直连失败；经全局代理重试（http:\/\/gp-host\.invalid:8080）仍失败（失败阶段：ENTRY_CREDENTIALS）后剩余候选条目预算到期（已取消）/, `「已重试且到期」态文案（重试事实+code2+到期，#120 重钉）：${a.reason}`);
   assert.ok(!/未执行全局代理(升级|重试)/.test(a.reason), "禁被纯 timeout 备态压成「未重试」");
   assert.deepEqual(a.pool, { size: 3, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.TIMEOUT }] }, "C 在途到期计入 tried（POOL-005①b）");
-  assert.match(err.message, /含经全局代理升级仍失败条目/);
+  assert.match(err.message, /含经全局代理重试仍失败条目/);
 });
 
 // ────────────────────────────────────────────────────────────────────────────────────────
@@ -480,9 +482,9 @@ test("sol终局 P1-①：四元池 C=BAD_RESPONSE——本轮直连码判硬终�
   assert.equal(h.executionCount("p"), 4, "D 零执行（B 的旧 code2=CREDENTIALS 不得使 C 的 BAD_RESPONSE 续 D）");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.BAD_RESPONSE, "终局记录 = 末次候选（C）自身码，非升级腿 code2（推进面≠记录面）");
-  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理升级（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `池耗尽前缀（末码口径）+升级事实（脱敏 target+code2）：${a.reason}`);
+  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `池耗尽前缀（末码口径）+升级事实（脱敏 target+code2）：${a.reason}`);
   assert.deepEqual(a.pool, { size: 4, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.BAD_RESPONSE }] }, "attempts 止于 C（tried=3），D 未试不入 tried");
-  assert.match(err.message, /含经全局代理升级仍失败条目/);
+  assert.match(err.message, /含经全局代理重试仍失败条目/);
 });
 
 test("sol终局 P1-①：四元池 C=CONTENT_POLICY——终止类按本轮码断链，旧 code2 不得续 D", async (t) => {
@@ -500,7 +502,7 @@ test("sol终局 P1-①：四元池 C=CONTENT_POLICY——终止类按本轮码�
   assert.equal(h.executionCount("p"), 4, "D 零执行（终止类不降级，FB-001/FB-005）");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.CONTENT_POLICY, "终局记录 = C 的 CONTENT_POLICY（esc 只供升级事实呈现）");
-  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理升级（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `终止类 reason 仍带池前缀+升级事实：${a.reason}`);
+  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `终止类 reason 仍带池前缀+升级事实：${a.reason}`);
   assert.deepEqual(a.pool, { size: 4, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.CONTENT_POLICY }] }, "attempts 止于 C（tried=3）");
   assert.match(a.reason, /内容策略/, "内容策略终态要素保留（reason 带终止类归因文案）");
   assert.match(err.message, /上游内容策略明确拒绝（条目「池条目」），整次搜索已终止/, "终止类专用终态消息（FB-001；升级事实经 reason/issues 承载，不并入该消息）");

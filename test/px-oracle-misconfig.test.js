@@ -28,10 +28,15 @@ function escalationObserved(h, entryId) {
 }
 
 /** b 态台架：无键（默认开）+globalProxy 字段在场（cred 决定引用解析结果）。 */
+// [对照表 #3·oracle 台架 bug 修] 原实现凭据种子恒为 refsFor("e1")——自有代理腿用例的条目是 e2，
+// 其 credentialRef 不在种子内 → 条目被 SKIPPED_NO_KEY（零执行），被测链语义不可达、
+// executionCount===1 断言在正确实现下亦不可满足。按规格意图（台架为「指定条目」置备 key）
+// 修正为按实际条目 id 生成种子；默认态（e1）行为逐位不变。
 async function harnessB(t, steps, credSeed, { entries, extraConfig } = {}) {
+  const entryList = entries ?? [keyedEntry("e1", "tavily", "直连条目")];
   return chainHarness(t, CLAUSES, {
-    entries: entries ?? [keyedEntry("e1", "tavily", "直连条目")],
-    credentialRefs: { ...refsFor("e1"), ...credSeed },
+    entries: entryList,
+    credentialRefs: { ...refsFor(...entryList.map((e) => e.id)), ...credSeed },
     extraConfig: extraConfig ?? { globalProxy: GLOBAL_REF },
     useOfficialDeepSeekSearch: false,
     steps,
@@ -121,10 +126,16 @@ test(`${CLAUSES} a态（PX-002a）：无键+无引用，直连 DNS 失败 → �
   }
   const fieldOnly = await run(true);
   const fullyOmitted = await run(false);
-  assert.equal(fieldOnly.escalations, false, "a 态零重试出站");
+  assert.equal(fieldOnly.escalations, false, "零重试出站（两态解析皆失败，无可用路由）");
   assert.equal(fullyOmitted.escalations, false, "全省略零重试出站");
-  assert.deepEqual(fieldOnly.reason, fullyOmitted.reason, "a 态零指引/零重试文案：引用字段在场与完全省略的 attempts 逐位一致（PX-002a）");
-  assert.ok(!/重试|全局代理|设置/.test(fieldOnly.reason), `a 态 reason 纯基线形态：${fieldOnly.reason}`);
+  // [对照表 #1·test 字面随规格修] 规格 PX-002 两态判据=「引用名字段是否在场」：字段缺失= a 态
+  // （基线逐位、零文案）；字段在场+解析未配置（凭据缺失）= b 态——规格 PX-002b 明列「凭据缺失」
+  // 为解析失败形态，且本文件「b态：无键+引用缺失」同 fixture 已钉 b 态文案。原断言把字段在场子例
+  // 钉成 a 态基线（deepEqual 全省略），与规格及同文件 b 态用例互斥、任何规格合规实现不可同时满足；
+  // 随规格修正：a 态零文案钉仅对字段省略形态成立，字段在场子例按 b 态断言。
+  assert.ok(!/重试|全局代理|设置/.test(fullyOmitted.reason), `a 态（字段省略）reason 纯基线形态：${fullyOmitted.reason}`);
+  assert.match(fieldOnly.reason, /不会执行重试|未执行重试/, "字段在场+引用解析未配置 = b 态（PX-002b）：明示不执行重试");
+  assert.ok(!/升级/.test(fieldOnly.reason), `b 态文案零「升级」字样（#117）：${fieldOnly.reason}`);
 });
 
 test(`${CLAUSES} a态（自有代理形态）：无键+无引用 + 自有代理建连族失败 → 零改道、基线逐位（施工图 PX-002 验收1 后半）`, async (t) => {
