@@ -67,7 +67,7 @@ test(`${CLAUSES} 第五批⑤：升级悬挂 resolve → 耗尽零升级出站�
   assertWebError(err, { code: CHAIN_CODES.BUDGET_EXHAUSTED, attempts: [{ entryId: "e1", code: ENTRY_CODES.NETWORK }] });
   assert.equal(
     err.details.attempts[0].reason,
-    "直连失败；剩余预算不足，未执行全局代理升级",
+    "直连失败；剩余预算不足，未执行全局代理重试",
     "升级耗尽面原因逐字（双要素）",
   );
 });
@@ -91,8 +91,8 @@ test(`${CLAUSES} 第三批①：终态 WebError「升级失败」要素双态—
   assert.ok(globalOpens(on, "e1").length >= 1, "ON 态升级实际出站");
   // 升级失败以 NETWORK 落码（原相位保留在原因文本；PX-008：不得压 ENTRY_PROXY 给条目自有代理）。
   assertWebError(errOn, { code: CHAIN_CODES.UPSTREAM_FAILURES, attempts: [{ entryId: "e1", code: ENTRY_CODES.NETWORK }] });
-  assert.match(errOn.message, /含经全局代理升级仍失败条目/, `ON 态终态消息须含「升级失败」要素：${errOn.message}`);
-  assert.match(errOn.details.attempts[0].reason, new RegExp(`经全局代理升级仍失败（http://syn-proxy\\.invalid:8080，失败阶段：${ENTRY_CODES.CREDENTIALS}）`), "attempts 原因含升级改道事实 + 原相位");
+  assert.match(errOn.message, /含经全局代理重试仍失败条目/, `ON 态终态消息须含「重试失败」要素：${errOn.message}`);
+  assert.match(errOn.details.attempts[0].reason, new RegExp(`经全局代理重试仍失败（http://syn-proxy\\.invalid:8080，失败阶段：${ENTRY_CODES.CREDENTIALS}）`), "attempts 原因含重试改道事实 + 原相位");
 
   // OFF 态：同形态纯直连失败——消息逐字 legacy。
   const off = await chainHarness(t, CLAUSES, {
@@ -157,7 +157,7 @@ test(`${CLAUSES} 二次整改①：升级空结果 + 后继成功 → 成功首�
   assert.equal(result.sources.length, 1, "后继 e2 成功来源在场");
   assert.ok(typeof result.content === "string", "成功结果带 content 首行（接管提示面）");
   const firstLine = result.content.split("\n")[0];
-  assert.match(firstLine, /升级路径返回空结果/, `首行含空结果要素：${firstLine}`);
+  assert.match(firstLine, /重试路径返回空结果/, `首行含空结果要素：${firstLine}`);
   assert.match(firstLine, /http:\/\/syn-proxy\.invalid:8080/, "要素含脱敏目标");
   assert.match(firstLine, /「升级条目」/, "要素指明条目");
   assertNoSecrets(t, result, ["syn-user", "syn-pass"], "成功文本脱敏");
@@ -178,12 +178,12 @@ test(`${CLAUSES} 二次整改②：仅空终态 → 返回形锁死 + 专用 war
   const result = await h.runToValue(h.search());
   assert.ok(globalOpens(h, "e1").length >= 1, "e1 升级路径实际出网");
   assert.deepEqual(result, { sources: [], truncated: false }, "仅空终态返回形 FB-004 锁死（不加键）");
-  const warn = h.logCapture.entries.filter((e) => e.level === "warn" && e.message === "search-chain 全局代理升级空结果");
+  const warn = h.logCapture.entries.filter((e) => e.level === "warn" && e.message === "search-chain 全局代理重试空结果");
   assert.equal(warn.length, 1, "恰 1 条专用 warn 事件");
   const payload = warn[0].rest[0];
   assert.equal(payload.entryId, "e1", "事件带 entryId");
   assert.equal(payload.target, "http://syn-proxy.invalid:8080", "事件带脱敏 target");
-  assert.equal(payload.note, "升级路径返回空结果", "事件带要素文本");
+  assert.equal(payload.note, "重试路径返回空结果", "事件带要素文本");
   assertNoSecrets(t, h.logCapture, ["syn-user", "syn-pass"], "日志面脱敏");
   // 后继无成功（空终态）→ issues 不进结果（无形可进），warn 为唯一可见面。
   assert.equal(typeof result.content, "undefined", "空终态无 content（形状锁死）");

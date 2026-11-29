@@ -70,7 +70,7 @@ function makeUniqueGlobalProxyRef() {
 // PX-012（Refs #88）：编辑器钉死单选选项（值/文案/data-role）。
 // #88 P2：三态控件旁注文案（跟随全局升级开关/永不改经全局代理/强制经全局代理绝不直连）。
 const PIN_OPTIONS = Object.freeze([
-  [PROXY_PINS.INHERIT, "继承（默认）：跟随全局升级开关", "pin-inherit"],
+  [PROXY_PINS.INHERIT, "继承（默认）：跟随全局代理开关", "pin-inherit"],
   [PROXY_PINS.DIRECT_ONLY, "仅直连：永不改经全局代理", "pin-direct"],
   [PROXY_PINS.PROXY_ONLY, "仅代理：强制经全局代理绝不直连", "pin-proxy"],
 ]);
@@ -2856,12 +2856,12 @@ globalThis.window?.__ModuleLoader__?.load({
           React.createElement("label", { className: "sc-switch sc-escalation-switch" },
             React.createElement("input", {
               className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.escalationOn === true,
-              "aria-label": "全局代理升级（默认关闭）", "data-role": "escalation-toggle", disabled: locked,
+              "aria-label": "失败后经全局代理重试（默认关闭）", "data-role": "escalation-toggle", disabled: locked,
               checked: model.draft.escalationOn === true,
               onChange: updateEscalation,
             }),
             React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-            React.createElement("span", { className: "sc-switch-label" }, "全局代理升级（默认关闭：直连条目网络故障时经全局代理重试一次）"),
+            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试（默认关闭：直连条目网络故障时仅重试一次）"),
           ),
           React.createElement("div", { className: "sc-escalation-proxy" },
             React.createElement("input", {

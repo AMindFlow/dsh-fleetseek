@@ -85,7 +85,7 @@ test(`${CLAUSES} PX-008 验收1：仅一条目升级失败 → attempts 恰一�
   assert.equal(err.details.attempts.length, 1, "升级失败不另记第二条 attempts（条目内重试设计决定）");
   const reason = err.details.attempts[0].reason;
   assert.match(reason, /直连|网络失败/, `reason 段1：直连失败事实：${reason}`);
-  assert.match(reason, /(经)?全局代理升级仍失败|升级仍失败/, `reason 段2：升级失败事实：${reason}`);
+  assert.match(reason, /(经)?全局代理重试仍失败|重试仍失败/, `reason 段2：重试失败事实：${reason}`);
   assert.match(reason, /syn-proxy\.invalid:8080/, "reason 含脱敏目标与失败阶段");
   assertNoSecrets(t, err, ["syn-user", "syn-pass"], "PX-008 零认证信息");
   assert.notEqual(err.details.attempts[0].code, ENTRY_CODES.PROXY, "不压 ENTRY_PROXY（裁决 c）");
@@ -102,7 +102,7 @@ test(`${CLAUSES} PX-008 验收2：前序条目升级失败、后继成功 → FB
   const res = await h.runToValue(h.search());
   const firstLine = String(res.content ?? "").split("\n")[0];
   assert.match(firstLine, /钉死前序/, "接管提示列出前序条目");
-  assert.match(firstLine, /升级失败/, `对该条目的一字概括含升级失败要素（PX-008 验收2）：${firstLine}`);
+  assert.match(firstLine, /重试失败/, `对该条目的一字概括含重试失败要素（PX-008 验收2）：${firstLine}`);
 });
 
 test(`${CLAUSES} PX-008 验收3：开关关同注入 → reason 无升级字样；两态 reason 可区分（不产生静默）`, async (t) => {
@@ -111,7 +111,7 @@ test(`${CLAUSES} PX-008 验收3：开关关同注入 → reason 无升级字样�
   const on = await hOn.runToError(hOn.search());
   const off = await hOff.runToError(hOff.search());
   assert.ok(!/升级/.test(off.details.attempts[0].reason), "开关关：reason 无升级字样");
-  assert.match(on.details.attempts[0].reason, /升级/, "开关开：reason 含升级段");
+  assert.match(on.details.attempts[0].reason, /重试/, "开关开：reason 含重试段");
   assert.notEqual(on.details.attempts[0].reason, off.details.attempts[0].reason, "两态文案可区分（PX-008 验收3）");
   void SYN;
 });

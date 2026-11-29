@@ -60,7 +60,7 @@ test(`${CLAUSES} 验收2（不变式面）：直连失败发生于预算耗尽�
   assert.equal(escalationObserved(h, "e1"), false, "剩余 ≤0 不得发出升级请求（PX-005 要求）");
   assert.equal(h.executionCount("e1"), 1, "无升级重试出站");
   const reason = err.details.attempts[0].reason;
-  assert.match(reason, /剩余预算不足|预算耗尽|未执行全局代理升级|预算到期/, `reason 须含预算类可操作要素，实际：${reason}`);
+  assert.match(reason, /剩余预算不足|预算耗尽|未执行全局代理重试|预算到期/, `reason 须含预算类可操作要素，实际：${reason}`);
   // 上报#1（oracle 文档）：ENTRY_NETWORK+「剩余预算不足」 vs ENTRY_TIMEOUT 归因待裁决，此处不断言码值。
 });
 
