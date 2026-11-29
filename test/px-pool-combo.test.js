@@ -356,8 +356,8 @@ test("案1：code2∈轮替集 → 剩余候选 fresh direct 续轮（序列 A,B
   assert.ok(!/经全局代理重试/.test(firstLine), "C 为直连命中——首行无重试要素");
   // escMeta 全路径传递禁静默：升级失败→续轮命中事实经脱敏日志承载
   assert.ok(
-    h.logCapture.entries.some((e) => e.level === "warn" && e.message === "search-chain 升级失败后续轮命中" && e.rest?.[0]?.target === "http://gp-host.invalid:8080"),
-    `升级失败后续轮命中须有脱敏日志事件（target 脱敏）：${JSON.stringify(h.logCapture.entries.map((e) => e.message))}`,
+    h.logCapture.entries.some((e) => e.level === "warn" && e.message === "search-chain 重试失败后续轮命中" && e.rest?.[0]?.target === "http://gp-host.invalid:8080"),
+    `重试失败后续轮命中须有脱敏日志事件（target 脱敏）：${JSON.stringify(h.logCapture.entries.map((e) => e.message))}`,
   );
   assert.ok(!h.logCapture.lines.some((l) => l.includes("gp-pass")), "日志面零认证明文");
 });

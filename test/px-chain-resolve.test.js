@@ -178,12 +178,12 @@ test(`${CLAUSES} 二次整改②：仅空终态 → 返回形锁死 + 专用 war
   const result = await h.runToValue(h.search());
   assert.ok(globalOpens(h, "e1").length >= 1, "e1 升级路径实际出网");
   assert.deepEqual(result, { sources: [], truncated: false }, "仅空终态返回形 FB-004 锁死（不加键）");
-  const warn = h.logCapture.entries.filter((e) => e.level === "warn" && e.message === "search-chain 全局代理升级空结果");
+  const warn = h.logCapture.entries.filter((e) => e.level === "warn" && e.message === "search-chain 全局代理重试空结果");
   assert.equal(warn.length, 1, "恰 1 条专用 warn 事件");
   const payload = warn[0].rest[0];
   assert.equal(payload.entryId, "e1", "事件带 entryId");
   assert.equal(payload.target, "http://syn-proxy.invalid:8080", "事件带脱敏 target");
-  assert.equal(payload.note, "升级路径返回空结果", "事件带要素文本");
+  assert.equal(payload.note, "重试路径返回空结果", "事件带要素文本");
   assertNoSecrets(t, h.logCapture, ["syn-user", "syn-pass"], "日志面脱敏");
   // 后继无成功（空终态）→ issues 不进结果（无形可进），warn 为唯一可见面。
   assert.equal(typeof result.content, "undefined", "空终态无 content（形状锁死）");

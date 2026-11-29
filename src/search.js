@@ -476,7 +476,7 @@ export function createSearchChain(deps) {
         if (outcome.esc) {
           // sol 收敛轮（lead 裁决）：escMeta 全路径传递禁静默——升级失败后续轮候选命中时，
           // 「升级失败→续轮命中」事实经脱敏日志承载（成功返回形 FB-004 固定形状不变、不加键）。
-          log?.("warn", "search-chain 升级失败后续轮命中", { entryId: entry.id, type: entry.type, target: outcome.esc.target, code: outcome.esc.code });
+          log?.("warn", "search-chain 重试失败后续轮命中", { entryId: entry.id, type: entry.type, target: outcome.esc.target, code: outcome.esc.code });
         }
         // R1（lead 裁决·呈现共用）：普通直连/全局代理升级两路由同走三路由共用 finalizer。
         const built = finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget: outcome.escalationTarget });
@@ -530,11 +530,11 @@ export function createSearchChain(deps) {
           // #88 二次整改（lead 明裁）：仅空终态返回形锁死（不加键）；升级空结果事实由专用脱敏
           // warn 日志事件承载（entryId+脱敏 target+要素文本；对齐 #86 条目内重试归因模型的日志可见性先例）。
           for (const f of escalatedEmptyFacts) {
-            log?.("warn", "search-chain 全局代理升级空结果", {
+            log?.("warn", "search-chain 全局代理重试空结果", {
               entryId: f.entryId,
               type: f.type,
               target: f.target,
-              note: "升级路径返回空结果",
+              note: "重试路径返回空结果",
             });
           }
           return { sources: [], truncated: false };
@@ -725,7 +725,7 @@ export function createSearchChain(deps) {
               if (rem2 <= 0) {
                 escMeta = { state: "no-budget" };
               } else {
-                log?.("debug", "search-chain 全局代理升级", { entryId: entry.id, type: entry.type, target: gp.target });
+                log?.("debug", "search-chain 全局代理重试", { entryId: entry.id, type: entry.type, target: gp.target });
                 const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2);
                 if (res2.kind === "cancelled") return { kind: "cancelled" };
                 if (res2.kind === "success") {
