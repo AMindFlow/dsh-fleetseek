@@ -431,16 +431,21 @@ export function createSearchChain(deps) {
                 "升级失败",
               );
             } else if (esc.continued) {
-              // sol 收敛轮案1（lead 裁决）：升级失败 code2 ∈ 轮替集 → 池已续轮并耗尽——终态按池自身语义归因：
-              // 末次候选码 + 池耗尽措辞（「全部 N 把 key 失败」前缀，判据同普通路径）；「升级失败」要素经
-              // issues 通道与终态消息保留（两口径分离：对外升级归因恒 NETWORK 已体现于续轮判定，不在此复述）。
+              // sol 收敛轮案1（lead 裁决）+ sol 终局 P1-②（终局归因明裁）：升级失败 code2 ∈ 轮替集 → 池已
+              // 续轮并耗尽——终局记录 = **末次候选自身码**（如 QUOTA/BAD_RESPONSE/CONTENT_POLICY）+ 池耗尽
+              // 措辞（「全部 N 把 key 失败」前缀，判据同普通路径）+ escMeta 全披露（推进面≠记录面：code2
+              // 只作一次性续轮推进判据；升级阶段归因记录恒 NETWORK+escMeta，不在此复述）。
+              // sol 终局追加（lead 收紧新裁）：对外可见性补齐——安全 reason 附升级事实（脱敏 target+code2
+              // 失败阶段），升级事实对外不再仅存于链级消息/日志通道。
               escalationFailed = true;
+              const escPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
               const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
               const baseReason = FAILURE_REASON[code](entry, budgetMs);
+              const poolPart = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
               recordFailure(
                 entry,
                 code,
-                poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason,
+                `${poolPart}；经全局代理升级（${esc.target}）仍失败（失败阶段：${escPhase}）`,
                 poolOf(outcome),
                 "升级失败",
               );
@@ -741,17 +746,22 @@ export function createSearchChain(deps) {
         }
         const nextCand = candidates[ci + 1];
         if (escMeta && escMeta.state === "failed") {
-          // sol 收敛轮案1（lead 裁决）+ 第四批硬约束：升级失败后续轮按 **code2 结构化判据**——
-          // code2（升级腿 raw 码）∈ POOL_ROTATION_CODES → 剩余候选 fresh direct 续轮（每 key 直连 ≤1 不变）；
-          // 否则池语义停。res2 timeout = **硬终结**（预算耗尽，不可当 code2 轮替续轮）；宿主取消=立即
-          // cancelled（race 内即时收敛，无 await 后再拨，每 await 检查点前状态已定）。
-          // 两口径分离：对外升级归因恒 NETWORK（记录码/文案面不变），池内部轮替判定用 code2。
-          if (escMeta.timeout || !POOL_ROTATION_CODES.has(escMeta.code) || !nextCand) {
-            return { kind: "error", error: res.error, ...meta(), esc: escMeta };
+          // sol 收敛轮案1（lead 裁决）+ 第四批硬约束 + sol 终局 P1-①（作用域收窄）：升级失败后的续轮
+          // 判定按 **code2 一次性判据**——code2（升级腿 raw 码）判定只用于升级腿**刚失败的那个
+          // candidate** 的续轮决定，状态即消费（state→consumed，无论本判续轮与否）；**后续候选一律按
+          // 本轮直连码**判轮替/硬终结——B 的旧 code2=CREDENTIALS 不得使 C 的 BAD_RESPONSE/CONTENT_POLICY
+          // 续 D（四元池反例钉于 fixture）。res2 timeout = **硬终结**（预算耗尽，不可当 code2 轮替续轮）；
+          // 宿主取消 = 立即 cancelled（race 内即时收敛，无 await 后再拨，每 await 检查点前状态已定）。
+          // 推进面≠记录面：code2 只作续轮**推进判据**；升级阶段归因记录恒 NETWORK+escMeta（该分支
+          // 硬终结时），续轮后终局记录 = 末次候选自身码+escMeta 全披露（主循环 continued 分支）。
+          const failedEsc = escMeta;
+          failedEsc.state = "consumed"; // 一次性消费：后续候选不再进入本分支（改按本轮直连码判据）
+          if (!failedEsc.timeout && POOL_ROTATION_CODES.has(failedEsc.code) && nextCand) {
+            failedEsc.continued = true; // 升级失败后池已续轮——主循环先认「已升级」态，禁被纯 timeout 备态压成「未升级」
+            rotateOrEnd(failedEsc.code, cand, nextCand);
+            continue;
           }
-          escMeta.continued = true; // 升级失败后池已续轮——主循环先认「已升级」态，禁被纯 timeout 备态压成「未升级」
-          rotateOrEnd(escMeta.code, cand, nextCand);
-          continue;
+          return { kind: "error", error: res.error, ...meta(), esc: failedEsc };
         }
         if (nextCand && POOL_ROTATION_CODES.has(code)) {
           rotateOrEnd(code, cand, nextCand);
