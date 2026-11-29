@@ -17,9 +17,14 @@ import {
   KEYLESS_TYPES,
   LEGACY_YAML_SUPPLIERS,
   POOL_MAX,
+  PROXY_PINS,
+  PROXY_PIN_VALUES,
   TOOL_TYPES,
   TRUSTED_ENV_KEYS,
+  isLegitGlobalProxyRef,
+  isSecretClosureKey,
   supplierOfToolType,
+  stripSecretClosure,
 } from "./constants.js";
 
 // WP1 导出增量：常量面（值以主线 constants.js 为单一事实源）。
@@ -32,6 +37,8 @@ export {
   LEGACY_YAML_SUPPLIERS,
   CONFIG_CODES,
   DEFAULT_TIMEOUT_MS,
+  PROXY_PINS,
+  PROXY_PIN_VALUES,
 };
 
 /** 配置类错误：携带 CONFIG_CODES 之一的 code，message 不含任何凭据。 */
@@ -44,7 +51,9 @@ export class ConfigError extends Error {
 }
 
 const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorization)$/i;
-const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy"]);
+// §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
+const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"]);
 
 /**
  * POOL-001/003/010（#86）凭据池双闸读侧：credentialRefs 形态裁决（写闸镜像在 client-entry
@@ -56,37 +65,42 @@ function normalizeCredentialRefs(rawRefs, { where, type, hasCredentialRef }) {
   if (rawRefs === undefined) return undefined;
   const isArray = Array.isArray(rawRefs);
   if (hasCredentialRef && isArray && rawRefs.length > 0) {
-    throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`);
+    throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`, "credentialRefs");
   }
   if (type === "bing" && isArray && rawRefs.length > 0) {
-    throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`);
+    throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`, "credentialRefs");
   }
   if (!isArray) {
-    throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`);
+    throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`, "credentialRefs");
   }
   if (rawRefs.length > POOL_MAX) {
-    throw invalid(`${where}.credentialRefs 超出池上限：实际 ${rawRefs.length} 个，上限 ${POOL_MAX} 个`);
+    throw invalid(`${where}.credentialRefs 超出池上限：实际 ${rawRefs.length} 个，上限 ${POOL_MAX} 个`, "credentialRefs");
   }
   const refs = [];
   for (let j = 0; j < rawRefs.length; j += 1) {
     const el = rawRefs[j];
     if (typeof el !== "string" || el.trim() === "") {
-      throw invalid(`${where}.credentialRefs[${j}] 必须是非空白字符串（凭据引用名）`);
+      throw invalid(`${where}.credentialRefs[${j}] 必须是非空白字符串（凭据引用名）`, "credentialRefs");
     }
     refs.push(el.trim());
   }
   for (let j = 0; j < refs.length; j += 1) {
     for (let k = 0; k < j; k += 1) {
       if (refs[j] === refs[k]) {
-        throw invalid(`${where}.credentialRefs[${j}] 与池内其他元素 trim 后重复（池内引用重复）`);
+        throw invalid(`${where}.credentialRefs[${j}] 与池内其他元素 trim 后重复（池内引用重复）`, "credentialRefs");
       }
     }
   }
   return refs.length > 0 ? refs : undefined;
 }
 
-function invalid(message) {
-  return new ConfigError(CONFIG_CODES.INVALID, message);
+// sol 第三轮（Refs #88）：新契约字段族违规的结构化标记（写闸分叉判据）——fieldFamily 为
+// "credentialRefs" | "proxyEscalation" | "globalProxy" | "proxyPin" 之一；legacy 违规不带该属性。
+// 分叉按结构化标记而非文案关键词（反例钉：合法条目 id="proxyPin" 撞 legacy 重复 id 文案不得误分叉）。
+function invalid(message, family) {
+  const e = new ConfigError(CONFIG_CODES.INVALID, message);
+  if (family !== undefined) e.fieldFamily = family;
+  return e;
 }
 
 function isPlainObject(v) {
@@ -158,17 +172,50 @@ function normalizeEntry(raw, index) {
   const proxy = normalizeProxy(raw.proxy, where);
   if (proxy !== undefined) out.proxy = proxy;
 
+  let proxyPin = PROXY_PINS.INHERIT;
+  if (raw.proxyPin !== undefined) {
+    if (typeof raw.proxyPin !== "string" || !PROXY_PIN_VALUES.includes(raw.proxyPin)) {
+      throw invalid(`${where}.proxyPin 必须是 "inherit" | "directOnly" | "proxyOnly"`, "proxyPin");
+    }
+    proxyPin = raw.proxyPin;
+  }
+  if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
+    throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`, "proxyPin");
+  }
+  out.proxyPin = proxyPin;
+
   // 其余参数只保留原始标量；对象与明文 key 字段一律丢弃（CFG-003：明文 key 不落盘）。
+  // §7 合同②（Refs #88 #86）：保留面跳过判定用统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
+  // 条目级 globalProxyUrl 等未知标量明文不再经 normalized 透传（readConfig→writeConfig round-trip 零留存）。
   for (const [k, v] of Object.entries(raw)) {
-    if (HANDLED_ENTRY_FIELDS.has(k) || SECRET_FIELD.test(k)) continue;
+    if (HANDLED_ENTRY_FIELDS.has(k) || (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v))) continue;
     if (["string", "number", "boolean"].includes(typeof v)) out[k] = v;
   }
   return out;
 }
 
+function normalizeGlobalProxyRef(raw) {
+  if (raw === undefined || raw === "") return undefined;
+  if (typeof raw !== "string") {
+    throw invalid("globalProxy 只允许保存凭据引用名（禁止非字符串或 null），请改由设置面板保存全局代理地址", "globalProxy");
+  }
+  const s = raw.trim();
+  if (s === "") {
+    throw invalid("globalProxy 不得为空白字符串（未配置请省略，或在设置面板保存）", "globalProxy");
+  }
+  if (s.includes("://") || s.includes("@")) {
+    throw invalid("globalProxy 只允许保存凭据引用名（禁止明文代理 URL），请改由设置面板保存全局代理地址", "globalProxy");
+  }
+  if (!POSIX_CREDENTIAL_REF.test(s)) {
+    throw invalid("globalProxy 只允许保存 POSIX 凭据引用名（禁止明文地址或非法字符），请改由设置面板保存全局代理地址", "globalProxy");
+  }
+  return s;
+}
+
 /**
  * 校验并规范化已保存形状（CFG-004）。非法输入抛 ConfigError(CONFIG_INVALID)。
- * 缺省：entries=[]、useOfficialDeepSeekSearch=true（SET-005）、timeoutMs=25000（FB-003）。
+ * 缺省：entries=[]、useOfficialDeepSeekSearch=true（SET-005）、timeoutMs=25000（FB-003）、
+ * proxyEscalation=false（PX-001）、globalProxy 省略。
  */
 export function normalizeConfig(raw) {
   if (raw === undefined || raw === null) raw = {};
@@ -191,7 +238,19 @@ export function normalizeConfig(raw) {
     throw invalid("timeoutMs 必须是正整数毫秒");
   }
 
-  return { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs };
+  const proxyEscalation = raw.proxyEscalation === undefined ? false : raw.proxyEscalation;
+  if (typeof proxyEscalation !== "boolean") {
+    throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
+  }
+
+  const globalProxy = normalizeGlobalProxyRef(raw.globalProxy);
+  if (proxyEscalation === true && globalProxy === undefined) {
+    throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
+  }
+
+  const out = { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs, proxyEscalation };
+  if (globalProxy !== undefined) out.globalProxy = globalProxy;
+  return out;
 }
 
 function deepFreeze(value) {
@@ -212,7 +271,13 @@ export function readConfig(settings) {
 }
 
 /** 本插件在 override 层自有的顶层配置键（normalizeConfig 输出键集）；写入时整体替换，其余键（未知/他插件）保留。 */
-const OWN_CONFIG_KEYS = ["entries", "useOfficialDeepSeekSearch", "timeoutMs"];
+export const OWN_CONFIG_KEYS = Object.freeze([
+  "entries",
+  "useOfficialDeepSeekSearch",
+  "timeoutMs",
+  "proxyEscalation",
+  "globalProxy",
+]);
 
 /**
  * 校验后经 configEditor 写入（CFG-004）。非法输入在写入前即抛错；
@@ -226,7 +291,15 @@ export async function writeConfig(settings, next) {
     await settings.editor.edit(settings.entry, (raw) => {
       const merged = { ...(raw ?? {}) };
       for (const k of OWN_CONFIG_KEYS) delete merged[k];
-      return { ...merged, ...structuredClone(normalized) };
+      // #88 第二批② + 二次整改 P0-A（Refs #88）：清理必须作用于**最终待写结构**（含 normalized 面）——
+      // normalizeEntry 只跳 legacy SECRET_FIELD，条目未知标量（globalProxyUrl 等）会经 normalized.entries
+      // 透传写回（readConfig→writeConfig round-trip 保留明文）；故对 merged∪normalized 的最终文档整体
+      // 递归剥离闭集（合法顶层 globalProxy 引用形态豁免），再对清理后最终有效态过读闸（违规即抛、
+      // 宿主拒绝、已生效配置不变）。PX-009 的降级保留故事只对非 secret 未知键成立。
+      const finalDoc = { ...merged, ...structuredClone(normalized) };
+      const cleaned = stripSecretClosure(finalDoc);
+      normalizeConfig(structuredClone(cleaned));
+      return cleaned;
     });
   } catch {
     throw new ConfigError(CONFIG_CODES.SAVE_FAILED, "保存搜索配置失败，已生效配置保持不变");

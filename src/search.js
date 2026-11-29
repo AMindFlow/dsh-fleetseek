@@ -28,6 +28,7 @@ import {
   KEY_ENV_BY_TYPE,
   LEGACY_YAML_SUPPLIERS,
   DEFAULT_TIMEOUT_MS,
+  PROXY_PINS,
   supplierOfToolType,
 } from "./constants.js";
 
@@ -72,6 +73,9 @@ const CONFIG_PHASE_DESC = {
  * 其余类型按各适配规格返回的 content 透传。
  */
 const SOURCES_ONLY_TYPES = new Set(["bing"]);
+
+/** #88 第五批⑤（Refs #88）：全局引用 resolve 与预算截止竞速的耗尽哨兵（模块级——工厂体在 return 后全用提升函数声明，局部 const 不可达）。 */
+const RESOLVE_EXPIRED = Symbol("global-proxy-resolve-expired");
 
 /** 条目级失败 → 可核查的脱敏 reason（CFG-003：只写条目与配置项，不带上游原文）。 */
 const FAILURE_REASON = {
@@ -181,6 +185,8 @@ export function createSearchChain(deps) {
     const rawConfig = (configSnapshot !== undefined ? configSnapshot : getConfig()) ?? {};
     const snapshotEntries = deepClone(Array.isArray(rawConfig.entries) ? rawConfig.entries : []);
     const totalBudget = normalizeBudget(rawConfig.timeoutMs);
+    const escalationEnabled = rawConfig.proxyEscalation === true;
+    const globalProxyRef = typeof rawConfig.globalProxy === "string" ? rawConfig.globalProxy.trim() : "";
     const startAt = clock.now();
 
     const query = request?.query;
@@ -205,6 +211,11 @@ export function createSearchChain(deps) {
     let failed = 0;
     let stoppedByBudget = false;
     let anyExplicitEmpty = false; // FB-004：是否有已尝试条目明确无结果
+    let escalationFailed = false; // #88 第三批①：是否有全局代理升级实际出站且失败（终态 WebError 带「升级失败」要素；OFF 态不可达，逐字 legacy）
+    // #88 二次整改（lead 明裁·空结果可见性双通道）：升级出网但空结果的事实载体——
+    // 后继成功→issues（成功结果首行带出）；仅空成功终态（FB-004 固定返回形不加键）→专用 warn 日志事件。
+    // attempts 码表对外契约，不塞自造值（ESCALATED_EMPTY 已撤）。
+    const escalatedEmptyFacts = [];
 
     const run = async () => {
       for (let i = 0; i < snapshotEntries.length; i++) {
@@ -253,13 +264,128 @@ export function createSearchChain(deps) {
           continue;
         }
 
-        const outcome = await runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state });
+        const entryStartAt = clock.now();
+        const hasOwnProxy =
+          typeof entry.proxy === "string"
+            ? entry.proxy.trim() !== ""
+            : Boolean(entry.proxy && typeof entry.proxy === "object");
+        const pin =
+          !hasOwnProxy && (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
+            ? entry.proxyPin
+            : PROXY_PINS.INHERIT;
+
+        // PX-006（正交于全局升级开关）：未配置自有代理且钉死 proxyOnly 时，仅经 globalProxy 解析出的代理出站，绝不直连。
+        if (pin === PROXY_PINS.PROXY_ONLY) {
+          // PX #88 第五批⑤：钉死路径同受条目/总剩余预算与宿主取消约束（悬挂 resolve 不得越预算）。
+          const gp = await resolveGlobalProxy(
+            globalProxyRef,
+            Math.min(budgetMs - (clock.now() - entryStartAt), totalBudget - (clock.now() - startAt)),
+            externalSignal,
+          );
+          if (externalSignal?.aborted || state.cancelled) throw abortError(externalSignal);
+          if (!gp.ok) {
+            recordFailure(
+              entry,
+              ENTRY_CODES.NETWORK,
+              "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站",
+            );
+            continue;
+          }
+          const pinBudget = Math.min(budgetMs - (clock.now() - entryStartAt), totalBudget - (clock.now() - startAt));
+          if (pinBudget <= 0) {
+            recordFailure(entry, ENTRY_CODES.NETWORK, "条目钉死仅代理：剩余预算不足，未执行全局代理出站");
+            continue;
+          }
+          // §7（Refs #88 #86）：钉死路径与 key 池轮替正交——同一池运行器、全局代理路由（plan 原样透传）。
+          const outcome = await runEntryPool(entry, {
+            query,
+            maxResults,
+            plan,
+            budgetMs: pinBudget,
+            externalSignal,
+            state,
+            routeOpts: { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true },
+          });
+          if (outcome.kind === "cancelled") throw abortError(externalSignal);
+          if (outcome.kind === "timeout") {
+            // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）；单 key 时 poolOf → undefined，形状不变。
+            recordFailure(entry, ENTRY_CODES.TIMEOUT, `条目钉死仅代理：全局代理失败（${gp.target}，在途超时已取消）`, poolOf(outcome));
+            continue;
+          }
+          if (outcome.kind === "error") {
+            const rawCode = isEntryPhaseCode(outcome.error?.code) ? outcome.error.code : null;
+            if (rawCode === null) throw outcome.error;
+            const code = rawCode === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : rawCode;
+            // #88 第三批③：非 NETWORK 相位失败同样保留原码，并带钉死要素（强制代理事实+脱敏目标+安全原因）。
+            // sol 收敛轮案2（lead 裁决·不豁免）：钉死路径池耗尽同样冠 POOL-006「全部 N 把 key 失败」前缀
+            // （池形态且实际尝试 ≥2 且非 TIMEOUT——判据与普通路径逐字对齐），保留钉死要素+脱敏 target。
+            const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
+            const baseReason =
+              code === ENTRY_CODES.NETWORK
+                ? `条目钉死仅代理：全局代理失败（${gp.target}，失败阶段：${rawCode}）`
+                : `条目钉死仅代理：全局代理失败（${gp.target}，${FAILURE_REASON[code](entry)}）`;
+            const reason = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
+            // R1（lead 裁决）：失败呈现恒带池明细。
+            recordFailure(entry, code, reason, poolOf(outcome));
+            if (code === ENTRY_CODES.CONTENT_POLICY) break;
+            continue;
+          }
+          // R1（lead 裁决·呈现共用）：钉死路由成功同走三路由共用 finalizer——POOL-006② 用量要素补上（此前钉死成功无注记）。
+          const built = finalizeSuccess(entry, outcome, { maxResults, issues });
+          if (built.sources.length > 0) {
+            log?.("debug", "search-chain 条目命中", { entryId: entry.id, type: entry.type });
+            return built;
+          }
+          anyExplicitEmpty = true;
+          continue;
+        }
+
+        // R1/R2（lead 裁决）：升级钩子仅普通路径武装（inherit + 无自有代理 + 开关开 + 引用在场）——
+        // 钉死路径永不武装，钉死与升级正交；解析竞速（resolveGlobalProxy 内预算竞）仍在原时点执行。
+        const escalationArmed =
+          !hasOwnProxy && pin === PROXY_PINS.INHERIT && escalationEnabled && globalProxyRef;
+        const outcome = await runEntryPool(entry, {
+          query,
+          maxResults,
+          plan,
+          budgetMs,
+          externalSignal,
+          state,
+          escalation: escalationArmed
+            ? { resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, externalSignal) }
+            : undefined,
+        });
 
         if (outcome.kind === "cancelled") {
           // FB-003：宿主取消须终止整链（拒绝），不得再请求。
           throw abortError(externalSignal);
         }
         if (outcome.kind === "timeout") {
+          // PX-005（Refs #88，lead 裁决①）：直连失败恰在条目预算耗尽同 tick 落定时（race 胜负无关），
+          // 剩余 ≤0 不得发出升级请求：以预算要素文案落定（零升级出站）；升级条件不满足时 v0.2.0 纯 TIMEOUT 呈现原样。
+          const remAtTimeout = Math.min(
+            budgetMs - (clock.now() - entryStartAt),
+            totalBudget - (clock.now() - startAt),
+          );
+          if (!hasOwnProxy && pin === PROXY_PINS.INHERIT && escalationEnabled && globalProxyRef && remAtTimeout <= 0) {
+            // sol 收敛轮第四批（lead 硬约束）：escMeta 携「已升级且到期」态时主循环先认它——
+            // 纯 timeout 备态映射（「未执行全局代理升级」）不得压掉已发生的升级事实；池明细不丢（R1）。
+            if (outcome.esc) {
+              const esc = outcome.esc;
+              escalationFailed = true;
+              recordFailure(
+                entry,
+                ENTRY_CODES.TIMEOUT,
+                `直连失败；经全局代理升级（${esc.target}）${esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`}（已取消）`,
+                poolOf(outcome),
+                "升级失败",
+              );
+              continue;
+            }
+            // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）。
+            recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理升级", poolOf(outcome));
+            continue;
+          }
           recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
           continue; // FB-003：剩余总预算允许时继续下一条
         }
@@ -277,21 +403,98 @@ export function createSearchChain(deps) {
           const reason = poolWorded
             ? `全部 ${outcome.tried} 把 key 失败：${FAILURE_REASON[code](entry, budgetMs)}`
             : FAILURE_REASON[code](entry, budgetMs);
+          // PX-002..PX-008 + R2（lead 裁决·升级不重放）：升级已在池运行器内完成——网络族拒绝处对失败 candidate
+          // 经全局代理改道重试一次（升级状态经 outcome.esc 上抛）；此处仅做终态归因。码归因契约不变：
+          // 升级仍失败记录码恒 NETWORK（PROXY 相位仅文案面映射）、升级在途预算到期 = TIMEOUT。
+          if (outcome.esc) {
+            const esc = outcome.esc;
+            if (esc.state === "no-budget") {
+              // PX-005：剩余 ≤0 零升级出站（含 resolve 前/后两次预算复查的同一文案）。
+              recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理升级", poolOf(outcome));
+            } else if (esc.state === "unresolved") {
+              // PX-002 验收2：引用不可读/缺失/竞速过期——零升级出站，文案逐字同旧（可操作指引保留）。
+              const escReason =
+                esc.kind === "expired"
+                  ? "直连失败；剩余预算不足，未执行全局代理升级"
+                  : esc.kind === "unreadable"
+                    ? "直连失败；全局升级已开启，全局代理凭据不可读，未执行升级（请在设置中重新保存全局代理地址）"
+                    : "直连失败；全局升级已开启，全局代理未配置或不可读，未执行升级（请在设置中重新保存全局代理地址）";
+              recordFailure(entry, ENTRY_CODES.NETWORK, escReason, poolOf(outcome));
+            } else if (esc.timeout) {
+              // PX-005 验收3：升级在途条目预算到期 → TIMEOUT 归因 +「升级失败」要素（issues 通道），池明细不丢（R1）。
+              escalationFailed = true;
+              recordFailure(
+                entry,
+                ENTRY_CODES.TIMEOUT,
+                `直连失败；经全局代理升级（${esc.target}）在途时条目预算到期（已取消）`,
+                poolOf(outcome),
+                "升级失败",
+              );
+            } else if (esc.continued) {
+              // sol 收敛轮案1（lead 裁决）+ sol 终局 P1-②（终局归因明裁）：升级失败 code2 ∈ 轮替集 → 池已
+              // 续轮并耗尽——终局记录 = **末次候选自身码**（如 QUOTA/BAD_RESPONSE/CONTENT_POLICY）+ 池耗尽
+              // 措辞（「全部 N 把 key 失败」前缀，判据同普通路径）+ escMeta 全披露（推进面≠记录面：code2
+              // 只作一次性续轮推进判据；升级阶段归因记录恒 NETWORK+escMeta，不在此复述）。
+              // sol 终局追加（lead 收紧新裁）：对外可见性补齐——安全 reason 附升级事实（脱敏 target+code2
+              // 失败阶段），升级事实对外不再仅存于链级消息/日志通道。
+              escalationFailed = true;
+              const escPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
+              const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
+              const baseReason = FAILURE_REASON[code](entry, budgetMs);
+              const poolPart = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
+              recordFailure(
+                entry,
+                code,
+                `${poolPart}；经全局代理升级（${esc.target}）仍失败（失败阶段：${escPhase}）`,
+                poolOf(outcome),
+                "升级失败",
+              );
+            } else {
+              // PX-008：升级仍失败 → NETWORK 归因 + 失败阶段要素 +「升级失败」要素；池明细不丢（R1）。
+              const reportedPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
+              escalationFailed = true;
+              recordFailure(
+                entry,
+                ENTRY_CODES.NETWORK,
+                `直连失败；经全局代理升级仍失败（${esc.target}，失败阶段：${reportedPhase}）`,
+                poolOf(outcome),
+                "升级失败",
+              );
+            }
+            // FB-001/FB-005：终止类不降级——升级腿 code2 或（续轮分支的）末次候选码任一为 CONTENT_POLICY 即断链。
+            if (esc.code === ENTRY_CODES.CONTENT_POLICY || (esc.continued && code === ENTRY_CODES.CONTENT_POLICY)) break;
+            continue;
+          }
+
+          // §7（Refs #88 #86）：升级块不命中（条件不满足/升级已终记）才落主失败——池明细随 recordFailure 透传（POOL-006①）。
           recordFailure(entry, code, reason, poolOf(outcome));
           if (code === ENTRY_CODES.CONTENT_POLICY) break; // FB-001/FB-005：终止类，不降级（POOL-004⑦ 零轮替）
           continue;
         }
         // 成功结果（A5 resolve）：非空有效来源 → 首个返回有效来源的条目结束搜索（FB-001）；
         // 空数组 = 明确无结果 → 总预算内继续下一条（FB-001/FB-004，POOL-004⑤ 空结果停止轮次）。
-        const built = buildSuccessResult(entry, outcome.value, { maxResults, issues });
+        if (outcome.esc) {
+          // sol 收敛轮（lead 裁决）：escMeta 全路径传递禁静默——升级失败后续轮候选命中时，
+          // 「升级失败→续轮命中」事实经脱敏日志承载（成功返回形 FB-004 固定形状不变、不加键）。
+          log?.("warn", "search-chain 升级失败后续轮命中", { entryId: entry.id, type: entry.type, target: outcome.esc.target, code: outcome.esc.code });
+        }
+        // R1（lead 裁决·呈现共用）：普通直连/全局代理升级两路由同走三路由共用 finalizer。
+        const built = finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget: outcome.escalationTarget });
         if (built.sources.length > 0) {
-          if (outcome.fromPool && outcome.switched && outcome.poolSize > 1) {
-            // POOL-006②：换 key 命中成功 → content 首行冠「已使用第 N/M 把 key」（FB-002 同一渠道）。
-            const note = `已使用第 ${outcome.usedIndex}/${outcome.poolSize} 把 key`;
-            built.content = built.content ? `${note}\n${built.content}` : note;
-          }
           log?.("debug", "search-chain 条目命中", { entryId: entry.id, type: entry.type });
           return built;
+        }
+        // #88 二次整改（lead 明裁·空结果可见性双通道）+ R2：升级路径已实际出网但返回空——
+        // attempts 码表是对外契约，不塞自造值（ESCALATED_EMPTY 已撤）。可见性走双通道：
+        //   ① 后继成功场景：事实入 issues（buildSuccessResult 读 issues → 成功结果首行带出「升级路径返回空结果」要素）；
+        //   ② 仅空终态场景（failed===0&&anyExplicitEmpty，FB-004 固定返回形不得加键）：专用脱敏 warn 日志事件承载（见 terminalResult）。
+        if (outcome.escalated) {
+          issues.push({
+            kind: "escalated-empty",
+            name: entry.name,
+            issueSummary: `升级路径返回空结果（经全局代理 ${outcome.escalationTarget} 出站未返回来源）`,
+          });
+          escalatedEmptyFacts.push({ entryId: entry.id, type: entry.type, target: outcome.escalationTarget });
         }
         anyExplicitEmpty = true;
         continue;
@@ -304,9 +507,10 @@ export function createSearchChain(deps) {
       return terminalResult();
     };
 
-    function recordFailure(entry, code, reason, pool) {
+    // §7 合同合并（Refs #88 #86）：第 4 参 pool = #86 池明细（attemptOf 透传）；第 5 参 issueSummary = #88 升级失败要素（issues 通道）。
+    function recordFailure(entry, code, reason, pool, issueSummary) {
       attempts.push(attemptOf(entry, code, reason, pool));
-      issues.push({ kind: "fail", name: entry.name, code });
+      issues.push(issueSummary ? { kind: "fail", name: entry.name, code, issueSummary } : { kind: "fail", name: entry.name, code });
       failed += 1;
       log?.("warn", "search-chain 条目失败", { entryId: entry.id, type: entry.type, code });
     }
@@ -323,6 +527,16 @@ export function createSearchChain(deps) {
       if (failed === 0) {
         if (anyExplicitEmpty) {
           // FB-004：已尝试条目中至少一条明确无结果且没有失败 → 空成功终态（跳过不是失败）。
+          // #88 二次整改（lead 明裁）：仅空终态返回形锁死（不加键）；升级空结果事实由专用脱敏
+          // warn 日志事件承载（entryId+脱敏 target+要素文本；对齐 #86 条目内重试归因模型的日志可见性先例）。
+          for (const f of escalatedEmptyFacts) {
+            log?.("warn", "search-chain 全局代理升级空结果", {
+              entryId: f.entryId,
+              type: f.type,
+              target: f.target,
+              note: "升级路径返回空结果",
+            });
+          }
           return { sources: [], truncated: false };
         }
         if (attempts.length > 0) {
@@ -354,11 +568,13 @@ export function createSearchChain(deps) {
           ),
         );
       }
+      // #88 第三批①：升级实际出站且失败终态带「升级失败」要素（仅呈现面）；OFF 态 escalationFailed 恒 false，逐字 legacy。
+      const escNote = escalationFailed ? "，含经全局代理升级仍失败条目" : "";
       if (stoppedByBudget) {
         return Promise.reject(
           new WebError(
             CHAIN_CODES.BUDGET_EXHAUSTED,
-            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源（见 details.attempts 的逐条原因）`,
+            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源${escNote}（见 details.attempts 的逐条原因）`,
             attempts,
           ),
         );
@@ -366,7 +582,7 @@ export function createSearchChain(deps) {
       return Promise.reject(
         new WebError(
           CHAIN_CODES.UPSTREAM_FAILURES,
-          "全链未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
+          `全链未获得有效来源：尝试过的条目均失败或被跳过${escNote}（见 details.attempts 的逐条原因）`,
           attempts,
         ),
       );
@@ -383,7 +599,12 @@ export function createSearchChain(deps) {
      *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
      *                  |{kind:"cancelled"}>}
      */
-    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state }) {
+    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation }) {
+      // §7（Refs #88 #86）：routeOpts 与 key 轮替正交——钉死 PROXY_ONLY 路由下每把 key 复用同一全局代理路由出站（缺省 undefined = 直连）。
+      // sol 第三轮 R2（lead 裁决·升级不重放）：escalation = { resolveRoute(remainingMs) }——候选直连被网络族拒绝时，
+      // 从失败 candidate 处经全局代理对该 candidate 改道重试**一次**（已用 key 状态保留，A 已拒永不二提）；
+      // 升级失败 → 剩余候选继续原直连语义（轮替判定按原码）；升级成功 → 条目完成。每条目至多一次升级、
+      // 每把 key 直连恰好一次（POOL-004/005 至多一次），总提交 ≤ 池规模 + 升级重试数。
       const backend = backends.get?.(entry.type);
       if (!backend || typeof backend.search !== "function") {
         // 目录与后端不一致属内部程序违约：无 code，原样暴露（FB-005）。
@@ -397,36 +618,24 @@ export function createSearchChain(deps) {
       const entryStartAt = clock.now();
       const triedList = []; // 逐 key 脱敏明细 { index, code }：index 为池内序号（1 起），下层兜底单 key 为 0
       const meta = () => ({ tried: triedList.length, fromPool, poolSize, triedList });
-      const poolDetail = () => (fromPool ? { size: poolSize, tried: triedList.length, outcomes: triedList.map((t) => ({ index: t.index, code: t.code })) } : undefined);
+      let escMeta = null; // R2：升级状态单槽（每条目至多一次升级）
       const rotateOrEnd = (code, prevCand, nextCand) => {
         // POOL-004 脱敏轮替事件：每次换 key 恰一条（事件数 = 换 key 次数）；只含条目 id 与池内序号，
         // 不得携带引用名/key 明文（CFG-003/POOL-006③）。
         log?.("warn", "search-chain key 轮替", { entryId: entry.id, type: entry.type, fromIndex: prevCand.index, toIndex: nextCand.index, code });
       };
-      for (let ci = 0; ci < candidates.length; ci++) {
-        if (state.cancelled) return { kind: "cancelled" };
-        const cand = candidates[ci];
-        const remaining = budgetMs - (clock.now() - entryStartAt);
-        if (remaining <= 0) {
-          // 条目预算（全 key 共享）耗尽：不得再出站，ENTRY_TIMEOUT 归因（POOL-005①a）。
-          return { kind: "timeout", ...meta() };
-        }
+      // 单候选一次出站（open + race + close）。route 缺省 = 直连；nominalMs = ctx 名义预算
+      // （直连 = FB-003 公式值，POOL-005①a 钉；升级重试 = 该时点条目剩余，PX-005 硬限）。
+      const attemptCandidate = async (cand, route, nominalMs) => {
         const entryAc = new AbortController();
-        // A6 seam 前：open 失败时尚无句柄、适配器未触及。open 错误不是换 key 的触发集
-        // （传输/代理/配置问题与 key 无关）——带码按本 key 失败归因后整条终结，
-        // 无码/TRANSPORT_RELEASED 裸上抛（A5/FB-005）。
         let handle;
         try {
-          handle = transport.open(entry);
+          handle = route !== undefined ? transport.open(entry, route) : transport.open(entry);
         } catch (error) {
-          if (!isEntryPhaseCode(error?.code)) return { kind: "error", error };
-          triedList.push({ index: cand.index, code: error.code });
-          const nextCand = candidates[ci + 1];
-          if (nextCand && POOL_ROTATION_CODES.has(error.code)) {
-            rotateOrEnd(error.code, cand, nextCand);
-            continue;
-          }
-          return { kind: "error", error, ...meta() };
+          // A6 seam 前：open 失败时尚无句柄、适配器未触及。open 错误不是换 key 的触发集
+          // （传输/代理/配置问题与 key 无关）——带码按本 key 失败归因后整条终结，
+          // 无码/TRANSPORT_RELEASED 裸上抛（A5/FB-005）。
+          return { kind: "open-error", error };
         }
         const ctx = {
           entry,
@@ -434,7 +643,7 @@ export function createSearchChain(deps) {
           maxResults,
           key: cand.key,
           fetch: handle.fetch,
-          budgetMs, // 名义条目预算恒为 FB-003 公式值（ctx 面不改，POOL-005①a 钉）
+          budgetMs: nominalMs, // 名义预算（直连恒为 FB-003 公式值，POOL-005①a 钉）
           signal: entryAc.signal,
           clock,
           log,
@@ -442,7 +651,9 @@ export function createSearchChain(deps) {
         let outcome;
         try {
           outcome = await raceEntry(backend, ctx, {
-            budgetMs: remaining, // 共享预算：race 只取本次尝试开始时剩余的时间（POOL-005①a 在途取消钉）
+            // 共享预算：race 只取本次尝试开始时剩余的时间（POOL-005①a 在途取消钉）。直连 nominalMs=条目预算
+            // → min 即共享剩余；升级重试 nominalMs 本身就是该时点共享剩余（PX-005 硬限）→ 不再减已耗。
+            budgetMs: Math.min(nominalMs, budgetMs - (clock.now() - entryStartAt)),
             externalSignal,
             state,
             onTimeout: () => {
@@ -460,31 +671,106 @@ export function createSearchChain(deps) {
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
         if (outcome.kind === "cancelled") return { kind: "cancelled" };
-        if (outcome.kind === "timeout") {
+        if (outcome.kind === "timeout") return { kind: "timeout" };
+        if (outcome.kind === "success") return { kind: "success", value: outcome.value };
+        return { kind: "request-error", error: outcome.error };
+      };
+      for (let ci = 0; ci < candidates.length; ci++) {
+        if (state.cancelled) return { kind: "cancelled" };
+        const cand = candidates[ci];
+        const remaining = budgetMs - (clock.now() - entryStartAt);
+        if (remaining <= 0) {
+          // 条目预算（全 key 共享）耗尽：不得再出站，ENTRY_TIMEOUT 归因（POOL-005①a）。
+          // escMeta 全路径传递（收敛轮 lead 裁决）：升级失败续轮后预算耗尽同样携「已升级」态。
+          return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
+        }
+        const res = await attemptCandidate(cand, routeOpts, budgetMs);
+        if (res.kind === "cancelled") return { kind: "cancelled" };
+        if (res.kind === "timeout") {
           // 预算到期取消在途：已出站者计为已尝试（POOL-005①b tried 口径），ENTRY_TIMEOUT 归因。
+          // sol 收敛轮（lead 裁决）：escMeta 全路径（终局成功/失败/超时）传递，禁静默——
+          // 升级已发生后的到期/超支不得丢「已升级」态（主循环先认它，禁被纯 timeout 备态压成「未升级」）。
           triedList.push({ index: cand.index, code: ENTRY_CODES.TIMEOUT });
-          return { kind: "timeout", ...meta() };
+          return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
         }
-        if (outcome.kind === "success") {
+        if (res.kind === "success") {
           // 成功即止（含空结果：停止轮次、非池耗尽，POOL-004⑤）——usedIndex 供「已使用第 N/M 把 key」。
-          return { kind: "success", value: outcome.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize };
+          return { kind: "success", value: res.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize, ...(escMeta ? { esc: escMeta } : {}) };
         }
-        const code = isEntryPhaseCode(outcome.error?.code) ? outcome.error.code : null;
+        const code = isEntryPhaseCode(res.error?.code) ? res.error.code : null;
         if (code === null) {
           // A5/FB-005：程序违约（无条目可降级的码，含 TRANSPORT_RELEASED）原样暴露。
-          return { kind: "error", error: outcome.error };
+          return { kind: "error", error: res.error, ...(escMeta ? { esc: escMeta } : {}) };
         }
         triedList.push({ index: cand.index, code });
+        // R2（lead 裁决）：直连 NETWORK 拒绝（raw 码，归因契约与 v0.2.0 升级触发逐位相同——PROXY 相位不触发）
+        // 且升级已武装（主循环仅 inherit+无自有代理+开关开+引用在场才武装，钉死路径无钩子）
+        // → 从本 candidate 处经全局代理改道重试一次。
+        if (code === ENTRY_CODES.NETWORK && escalation && escMeta === null && routeOpts === undefined) {
+          const remNow = budgetMs - (clock.now() - entryStartAt);
+          if (remNow <= 0) {
+            escMeta = { state: "no-budget" };
+          } else {
+            let gp;
+            try {
+              gp = await escalation.resolveRoute(remNow);
+            } catch {
+              gp = { ok: false, kind: "unreadable" };
+            }
+            if (externalSignal?.aborted || state.cancelled) return { kind: "cancelled" };
+            if (!gp.ok) {
+              escMeta = { state: "unresolved", kind: gp.kind };
+            } else {
+              const rem2 = budgetMs - (clock.now() - entryStartAt);
+              if (rem2 <= 0) {
+                escMeta = { state: "no-budget" };
+              } else {
+                log?.("debug", "search-chain 全局代理升级", { entryId: entry.id, type: entry.type, target: gp.target });
+                const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2);
+                if (res2.kind === "cancelled") return { kind: "cancelled" };
+                if (res2.kind === "success") {
+                  // 升级成功 → 条目完成（空结果与否由主循环统一判定）。
+                  return { kind: "success", value: res2.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize, escalated: true, escalationTarget: gp.target };
+                }
+                if (res2.kind === "timeout") {
+                  escMeta = { state: "failed", timeout: true, target: gp.target };
+                } else {
+                  const code2 = isEntryPhaseCode(res2.error?.code) ? res2.error.code : null;
+                  if (code2 === null) throw res2.error; // A5/FB-005：程序违约原样暴露（既有行为）
+                  escMeta = { state: "failed", code: code2, target: gp.target }; // raw 码（记录码恒 NETWORK，文案面映射同旧）
+                }
+                // R2：升级失败 → 继续原直连语义——轮替判定按直连码，本 candidate 不重提。
+              }
+            }
+          }
+        }
         const nextCand = candidates[ci + 1];
+        if (escMeta && escMeta.state === "failed") {
+          // sol 收敛轮案1（lead 裁决）+ 第四批硬约束 + sol 终局 P1-①（作用域收窄）：升级失败后的续轮
+          // 判定按 **code2 一次性判据**——code2（升级腿 raw 码）判定只用于升级腿**刚失败的那个
+          // candidate** 的续轮决定，状态即消费（state→consumed，无论本判续轮与否）；**后续候选一律按
+          // 本轮直连码**判轮替/硬终结——B 的旧 code2=CREDENTIALS 不得使 C 的 BAD_RESPONSE/CONTENT_POLICY
+          // 续 D（四元池反例钉于 fixture）。res2 timeout = **硬终结**（预算耗尽，不可当 code2 轮替续轮）；
+          // 宿主取消 = 立即 cancelled（race 内即时收敛，无 await 后再拨，每 await 检查点前状态已定）。
+          // 推进面≠记录面：code2 只作续轮**推进判据**；升级阶段归因记录恒 NETWORK+escMeta（该分支
+          // 硬终结时），续轮后终局记录 = 末次候选自身码+escMeta 全披露（主循环 continued 分支）。
+          const failedEsc = escMeta;
+          failedEsc.state = "consumed"; // 一次性消费：后续候选不再进入本分支（改按本轮直连码判据）
+          if (!failedEsc.timeout && POOL_ROTATION_CODES.has(failedEsc.code) && nextCand) {
+            failedEsc.continued = true; // 升级失败后池已续轮——主循环先认「已升级」态，禁被纯 timeout 备态压成「未升级」
+            rotateOrEnd(failedEsc.code, cand, nextCand);
+            continue;
+          }
+          return { kind: "error", error: res.error, ...meta(), esc: failedEsc };
+        }
         if (nextCand && POOL_ROTATION_CODES.has(code)) {
           rotateOrEnd(code, cand, nextCand);
           continue;
         }
-        return { kind: "error", error: outcome.error, ...meta() };
+        return { kind: "error", error: res.error, ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
       }
       return { kind: "cancelled" }; // 防御性：循环内所有路径均已收敛
     }
-
     /**
      * 适配器结果与「条目超时」「宿主取消」竞速（只走受控时钟，FB-003 验收）。
      * 适配器 promise 无论何时落定都有处理分支，不产生未处理拒绝；
@@ -534,6 +820,62 @@ export function createSearchChain(deps) {
     return run().finally(() => {
       if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
     });
+  }
+
+  /** #88 第五批⑤（Refs #88）：全局引用 resolve 不得越过条目/总剩余预算，也不得逃脱宿主取消——
+   * 与预算截止（受控时钟定时器）及宿主 abort 信号竞速；耗尽即按不可读收敛（零出站）。 */
+  async function raceWithinBudget(promise, budgetLeftMs, signal) {
+    if (!promise || typeof promise.then !== "function") return promise;
+    let timerId;
+    const deadline = new Promise((resolve) => {
+      if (typeof budgetLeftMs === "number" && budgetLeftMs > 0) {
+        timerId = clock.setTimeout(() => resolve(RESOLVE_EXPIRED), budgetLeftMs);
+      } else {
+        resolve(RESOLVE_EXPIRED); // 剩余 ≤ 0：不等待任何 resolve
+      }
+    });
+    let abortListener;
+    const abortP = signal
+      ? new Promise((resolve) => {
+          if (signal.aborted) return resolve(RESOLVE_EXPIRED);
+          abortListener = () => resolve(RESOLVE_EXPIRED);
+          signal.addEventListener("abort", abortListener, { once: true });
+        })
+      : null;
+    let winner;
+    try {
+      winner = await Promise.race([promise, deadline, ...(abortP ? [abortP] : [])]);
+    } finally {
+      if (timerId !== undefined) clock.clearTimeout(timerId);
+      if (abortListener) signal.removeEventListener("abort", abortListener);
+    }
+    return winner;
+  }
+
+  async function resolveGlobalProxy(ref, budgetLeftMs, signal) {
+    if (!ref || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(ref)) return { ok: false, kind: "missing" };
+    let hit;
+    try {
+      hit = await raceWithinBudget(credentials?.resolve?.(ref), budgetLeftMs, signal);
+    } catch {
+      return { ok: false, kind: "unreadable" };
+    }
+    if (hit === RESOLVE_EXPIRED) return { ok: false, kind: "expired" };
+    const raw = typeof hit?.value === "string" ? hit.value.trim() : "";
+    if (!raw) return { ok: false, kind: "missing" };
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      return { ok: false, kind: "invalid" };
+    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { ok: false, kind: "invalid" };
+    return {
+      ok: true,
+      url: raw,
+      kind: u.protocol === "https:" ? "https-proxy" : "proxy",
+      target: `${u.protocol}//${u.host}`,
+    };
   }
 
   /**
@@ -638,7 +980,33 @@ const SOURCE_FIELDS = ["title", "snippet", "summary", "publishedAt"];
  * FB-002 成功结果：按成功条目的供应商顺序保留有效来源；超过 maxResults 截断并置 truncated；
  * 此前有启用条目被跳过/失败时 content 首行标明实际使用的条目；纯来源适配器的供应商正文不透出。
  */
-function buildSuccessResult(entry, value, { maxResults, issues }) {
+/**
+ * R1（lead 裁决·呈现共用，Refs #88 #86）：钉死 PROXY_ONLY / 全局代理升级 / 普通直连三路由共用的
+ * 成功呈现 finalizer。成功首行双要素单行呈现：POOL-006② 用量要素「已使用第 N/M 把 key」
+ * （措辞钉、冠首行）与升级事实要素（PX-007 接管标注，content 首行）合并为**同一行**——
+ * 不得另起一行 prepend（第四批红线：PX-007 要求升级信息在 content 首行，与 POOL-006 同一行）。
+ * 未升级直连命中 = v0.2.0/POOL-006 既有形状逐位不变；单 key（无池）无用量要素。
+ */
+function finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget }) {
+  const built = buildSuccessResult(entry, outcome.value, { maxResults, issues, escalationTarget });
+  if (built.sources.length > 0 && outcome.fromPool && outcome.switched && outcome.poolSize > 1) {
+    const note = `已使用第 ${outcome.usedIndex}/${outcome.poolSize} 把 key`;
+    if (escalationTarget !== undefined && typeof built.content === "string") {
+      // 单行双要素：用量要素 + 接管标注（含升级要素与脱敏目标）合并为一条首行。
+      const nl = built.content.indexOf("\n");
+      const first = nl === -1 ? built.content : built.content.slice(0, nl);
+      const rest = nl === -1 ? "" : built.content.slice(nl + 1);
+      const merged = `${note}，${first}`;
+      built.content = rest !== "" ? `${merged}\n${rest}` : merged;
+    } else {
+      // POOL-006②：换 key 命中成功 → content 首行冠「已使用第 N/M 把 key」（FB-002 同一渠道）。
+      built.content = built.content ? `${note}\n${built.content}` : note;
+    }
+  }
+  return built;
+}
+
+function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget }) {
   const rawSources = Array.isArray(value?.sources) ? value.sources : [];
   const sources = [];
   for (const s of rawSources) {
@@ -660,11 +1028,15 @@ function buildSuccessResult(entry, value, { maxResults, issues }) {
   const adapterContent =
     !isSourcesOnly && typeof value?.content === "string" && value.content !== "" ? value.content : undefined;
   let content;
-  if (issues.length > 0) {
+  if (escalationTarget || issues.length > 0) {
     const parts = issues.map((it) =>
-      it.kind === "skip" ? `「${it.name}」缺少凭据（${it.envName}）` : `「${it.name}」${ISSUE_DESC[it.code]}`,
+      it.kind === "skip"
+        ? `「${it.name}」缺少凭据（${it.envName}）`
+        : `「${it.name}」${it.issueSummary ?? ISSUE_DESC[it.code]}`,
     );
-    const marker = `已由「${entry.name}」返回结果（此前${parts.join("；")}）`;
+    const viaClause = escalationTarget ? `经全局代理升级出站（${escalationTarget}）` : "";
+    const issueClause = parts.length > 0 ? `（此前${parts.join("；")}）` : "";
+    const marker = `已由「${entry.name}」${viaClause}返回结果${issueClause}`;
     content = adapterContent ? `${marker}\n${adapterContent}` : marker;
   } else {
     content = adapterContent;
