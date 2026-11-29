@@ -26,10 +26,20 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 - **PAC 沙箱**：用户提供的 PAC 脚本在 vm 隔离环境求值——禁动态生码、原型链与外部内存对象封固、金丝雀自检失败即拒评；堆 24 MiB 硬限 + 进程 RSS 144 MiB 兜底闸、2 秒墙钟。远程 PAC 在保存时如实提示「内容可被服务器随时更改」。
 - **经过对抗性打磨**：12 轮 codex 自动评审（末轮代码+安全双零发现）；真机 oracle 165 场景 PASS 151 / FAIL 0；`npm test` 880 用例。详见[发布验收记录](docs/project/releases/v0.1.0.md)。
 
+## web_fetch 接管（首期）
+
+默认不接管 `web_fetch`（宿主官方直连，行为与未安装逐位一致）。两步显式开启后，抓取 URL 经提取商出网，披露要素：
+
+- **提取商**：首期仅 Tavily Extract（`tavily-extract`，需 key）。随 URL 并发的是该条目的**鉴权头**与**选定网络路径**（直连/代理/PAC）；**宿主凭据与 Cookie 一律不携带**。
+- **SSRF 边界**：发出前过闸，**重定向每一跳都过闸**（含提取商回报的 hop 与最终 URL）；`localhost`、`*.localhost` 与环回/私网/link-local/保留地址段拒绝（含十进制/十六进制/IPv6 等等价写法），原因脱敏可见，被拒路径零出站。
+- **兜底语义**：提取路径终态失败时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）——官方闸仅 http/https、无内嵌凭据、2048 长度，**不含内网限制**（与官方「可访问内网和本机」一致）；环回/私网目标兜底开时由兜底服务且零向提取商披露，兜底关以 `WEB_BLOCKED_URL` 拒绝。
+- **两步开启**：设置打开 `fetchTakeover` + 宿主 `web.fetchProvider` 钉为 `search-chain`（插件不代写；手工 patch 前备份、保留原行其余键与 `!!js` 标签）。未钉死时宿主显性报 `WEB_PROVIDER_AMBIGUOUS`，不静默。回退须**关开关且撤钉死**两步都做。钉死办法与错误码逐条见[用户文档 · web_fetch 接管](docs/user/fetch-takeover.md)。
+- **预算与计费披露**：启用后 `web_fetch` 总预算复用现有 `timeoutMs`，默认 **25s**（宿主官方直连默认 **30s**）——不新增数值配置面，25s 与 30s 的差异在此披露；兜底腿超时用当时剩余预算（非官方 30s 默认）。Tavily Extract **按次计费**（每次提取消耗 Tavily credit），`TAVILY_API_KEY` 与搜索条目共用一把 key，成本以你的 Tavily 账户套餐为准。
+
 ## 已知限制
 
 worker 内存目前是用户态两层边界，OS 级配额在 [#64](https://github.com/AMindFlow/dsh-fleetseek/issues/64)；npm 裸名已被无关包占用，安装请走 Git 钉 commit。
 
 ## 文档
 
-用户向：[快速开始](docs/user/getting-started.md) · [排错](docs/user/troubleshooting.md) · [升级](docs/user/upgrade.md)。维护者向：[项目文档](docs/README.md) · [协作规则](AGENTS.md) · [路线图](docs/project/roadmap.md)。
+用户向：[快速开始](docs/user/getting-started.md) · [排错](docs/user/troubleshooting.md) · [升级](docs/user/upgrade.md) · [web_fetch 接管](docs/user/fetch-takeover.md)。维护者向：[项目文档](docs/README.md) · [协作规则](AGENTS.md) · [路线图](docs/project/roadmap.md)。

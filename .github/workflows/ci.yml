@@ -38,10 +38,13 @@ jobs:
           restore-keys: |
             npm-${{ runner.os }}-
 
-      # 无锁文件时 npm ci 不可用；四个 @deepseek-ai/* 依赖为精确版本 pin，
+      # 无锁文件时 npm ci 不可用；五个 @deepseek-ai/* 依赖为精确版本 pin，
       # 依赖从默认 registry（registry.npmjs.org）解析，仓库内无 .npmrc。
+      # 安装须 --legacy-peer-deps：@deepseek-ai/dsh-web-fetch-http 的宿主 peer 跨发布线
+      # （^0.0.1-rc.5 vs 根树 0.2.2-rc.5），运行时 peer 由宿主提供，Refs #87。
+      # 不提交 .npmrc 承载该旗标——会把 peer 检查全仓静默化，覆盖面过大。
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Test
         run: npm test

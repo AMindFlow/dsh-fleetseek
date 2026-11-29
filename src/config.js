@@ -13,6 +13,9 @@
 import {
   CONFIG_CODES,
   DEFAULT_TIMEOUT_MS,
+  FETCH_CONFIG_KEYS,
+  FETCH_CODES,
+  FETCH_TOOL_TYPES,
   KEY_ENV_BY_TYPE,
   KEYLESS_TYPES,
   LEGACY_YAML_SUPPLIERS,
@@ -23,11 +26,13 @@ import {
   TRUSTED_ENV_KEYS,
   isLegitGlobalProxyRef,
   isSecretClosureKey,
+  WEB_CODES,
   supplierOfToolType,
   stripSecretClosure,
 } from "./constants.js";
 
 // WP1 导出增量：常量面（值以主线 constants.js 为单一事实源）。
+// #87 增量：fetch 面常量族再导出（FETCH_TOOL_TYPES / FETCH_CONFIG_KEYS / FETCH_CODES / WEB_CODES）。
 export {
   TOOL_TYPES,
   KEY_ENV_BY_TYPE,
@@ -39,6 +44,10 @@ export {
   DEFAULT_TIMEOUT_MS,
   PROXY_PINS,
   PROXY_PIN_VALUES,
+  FETCH_TOOL_TYPES,
+  FETCH_CONFIG_KEYS,
+  FETCH_CODES,
+  WEB_CODES,
 };
 
 /** 配置类错误：携带 CONFIG_CODES 之一的 code，message 不含任何凭据。 */
@@ -52,6 +61,7 @@ export class ConfigError extends Error {
 
 const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorization)$/i;
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
+// P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，与 client-entry.js 孪生面同一判据源——改本处字段集/正则须同步孪生面（search+fetch entry 未知字段透传零漂移）。
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"]);
 
@@ -187,6 +197,7 @@ function normalizeEntry(raw, index) {
   // 其余参数只保留原始标量；对象与明文 key 字段一律丢弃（CFG-003：明文 key 不落盘）。
   // §7 合同②（Refs #88 #86）：保留面跳过判定用统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
   // 条目级 globalProxyUrl 等未知标量明文不再经 normalized 透传（readConfig→writeConfig round-trip 零留存）。
+  // P2b 同源谓词（见 HANDLED_ENTRY_FIELDS 定义处注释）：与 client-entry 孪生面同一判据源。
   for (const [k, v] of Object.entries(raw)) {
     if (HANDLED_ENTRY_FIELDS.has(k) || (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v))) continue;
     if (["string", "number", "boolean"].includes(typeof v)) out[k] = v;
@@ -213,9 +224,42 @@ function normalizeGlobalProxyRef(raw) {
 }
 
 /**
+ * #87 FT-009 fetch 条目规范化（读闸/写闸共用）。
+ * 读闸 credentialRef 可缺省（执行期按 FB-001 跳过）；写闸的 keyless 拒绝在 writeConfig 预检
+ * （FT-009#2：免 key 形态不得落盘，文案含 key/凭据）。proxy 复用 CFG-001 三形态。
+ */
+function normalizeFetchEntry(raw, index) {
+  const where = `fetchEntries[${index}]`;
+  if (!isPlainObject(raw)) throw invalid(`${where} 必须是对象`, "fetch");
+  if (typeof raw.id !== "string" || raw.id.trim() === "") throw invalid(`${where}.id 必须是非空字符串`, "fetch");
+  if (typeof raw.type !== "string" || !FETCH_TOOL_TYPES.includes(raw.type)) {
+    throw invalid(`${where}.type 不是已知 fetch 类型（首期仅 ${FETCH_TOOL_TYPES.join(" / ")}）`, "fetch");
+  }
+  const name = raw.name === undefined ? raw.type : raw.name;
+  if (typeof name !== "string") throw invalid(`${where}.name 必须是字符串`, "fetch");
+  const enabled = raw.enabled === undefined ? true : raw.enabled;
+  if (typeof enabled !== "boolean") throw invalid(`${where}.enabled 必须是布尔值`, "fetch");
+
+  const out = { id: raw.id.trim(), type: raw.type, name, enabled };
+
+  if (raw.credentialRef !== undefined && raw.credentialRef !== null && raw.credentialRef !== "") {
+    if (typeof raw.credentialRef !== "string" || raw.credentialRef.trim() === "") {
+      throw invalid(`${where}.credentialRef 非法`, "fetch");
+    }
+    out.credentialRef = raw.credentialRef.trim();
+  }
+  const proxy = normalizeProxy(raw.proxy, where);
+  if (proxy !== undefined) out.proxy = proxy;
+  // 明文 key 字段读闸静默丢弃（CFG-003 同源）；写闸预检先行拒绝（FT-007#2）。
+  return out;
+}
+
+/**
  * 校验并规范化已保存形状（CFG-004）。非法输入抛 ConfigError(CONFIG_INVALID)。
  * 缺省：entries=[]、useOfficialDeepSeekSearch=true（SET-005）、timeoutMs=25000（FB-003）、
- * proxyEscalation=false（PX-001）、globalProxy 省略。
+ * proxyEscalation=false（PX-001）、globalProxy 省略；
+ * #87：fetch 三键校验恒执行（非法即 CONFIG_INVALID，FT-007#1b），输出条件化——输入未携带的键
+ * 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
  */
 export function normalizeConfig(raw) {
   if (raw === undefined || raw === null) raw = {};
@@ -248,8 +292,29 @@ export function normalizeConfig(raw) {
     throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
   }
 
-  const out = { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs, proxyEscalation };
+  // #87 fetch 面三键（FT-003#1 缺省即默认；FT-002#3/FT-007#1b 非法形态 CONFIG_INVALID）。
+  const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
+  if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值");
+  const rawFetchEntries = raw.fetchEntries === undefined ? [] : raw.fetchEntries;
+  if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组");
+  const fetchEntries = rawFetchEntries.map((e, i) => normalizeFetchEntry(e, i));
+  const seenFetch = new Set();
+  for (const e of fetchEntries) {
+    if (seenFetch.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`);
+    seenFetch.add(e.id);
+  }
+  const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
+  if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值");
+  const out = {
+    entries,
+    useOfficialDeepSeekSearch: useOfficial,
+    timeoutMs,
+    proxyEscalation,
+  };
   if (globalProxy !== undefined) out.globalProxy = globalProxy;
+  if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
+  if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
+  if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
   return out;
 }
 
@@ -280,13 +345,44 @@ export const OWN_CONFIG_KEYS = Object.freeze([
 ]);
 
 /**
+ * #87 FT-007#2/FT-009#2 写闸预检（新契约字段族=预检抛错，lead 裁决 PR #104；
+ * 同 #88 PX 修订注所立分叉规则——legacy 字段违规仍走 normalizeConfig 返回 CONFIG_INVALID）。
+ * 在 editor.edit 之前执行：拒绝时磁盘零变化。文案不含任何 key 值（CFG-003）。
+ */
+export function checkFetchWriteGate(input) {
+  if (input === undefined || input === null || typeof input !== "object" || Array.isArray(input)) return;
+  const rawFetch = input.fetchEntries;
+  if (rawFetch === undefined) return;
+  if (!Array.isArray(rawFetch)) return; // 形状错误归 normalizeConfig 判
+  rawFetch.forEach((e, i) => {
+    if (e === null || typeof e !== "object" || Array.isArray(e)) return; // 形状错误归 normalizeConfig 判
+    for (const k of Object.keys(e)) {
+      if (SECRET_FIELD.test(k)) {
+        throw invalid(
+          `fetch 条目 fetchEntries[${i}] 含明文 key 字段：key 必须经 credentialRef 引用（write-only），不得明文落盘`,
+        );
+      }
+    }
+    const ref = typeof e.credentialRef === "string" ? e.credentialRef.trim() : "";
+    if (ref === "") {
+      const label = typeof e.id === "string" && e.id.trim() !== "" ? e.id.trim() : `fetchEntries[${i}]`;
+      throw invalid(`fetch 条目「${label}」必须配置 key：credentialRef 需为非空凭据引用（免 key 形态不得落盘）`);
+    }
+  });
+}
+
+/**
  * 校验后经 configEditor 写入（CFG-004）。非法输入在写入前即抛错；
  * 宿主保存失败抛 ConfigError(CONFIG_SAVE_FAILED)，已生效快照不变。
  * editor.edit 第二参为变异函数 (raw, inherited) => newRawLayer，返回新 raw 整体对象落该行 override 层。
  * 注意：SAVE_FAILED 错误不附宿主 cause（宿主报错可能回显被拒负载，含明文 key，CFG-003）。
+ * #87：fetch 三键懒持久化（FT-003#4/FT-007#3）——输入未触碰 fetch 面时不落三新键、保留既有盘值；
+ * 触碰则以规范化值覆写（secret 已剥）。
  */
 export async function writeConfig(settings, next) {
-  const normalized = normalizeConfig(structuredClone(next ?? {}));
+  const input = structuredClone(next ?? {});
+  checkFetchWriteGate(input);
+  const normalized = normalizeConfig(input);
   try {
     await settings.editor.edit(settings.entry, (raw) => {
       const merged = { ...(raw ?? {}) };
@@ -296,7 +392,11 @@ export async function writeConfig(settings, next) {
       // 透传写回（readConfig→writeConfig round-trip 保留明文）；故对 merged∪normalized 的最终文档整体
       // 递归剥离闭集（合法顶层 globalProxy 引用形态豁免），再对清理后最终有效态过读闸（违规即抛、
       // 宿主拒绝、已生效配置不变）。PX-009 的降级保留故事只对非 secret 未知键成立。
+      // #87：输入未携带的 fetch 键不写回（FT-007#3 未触碰零新键落盘）。
       const finalDoc = { ...merged, ...structuredClone(normalized) };
+      for (const k of FETCH_CONFIG_KEYS) {
+        if (!Object.hasOwn(input, k)) delete finalDoc[k];
+      }
       const cleaned = stripSecretClosure(finalDoc);
       normalizeConfig(structuredClone(cleaned));
       return cleaned;

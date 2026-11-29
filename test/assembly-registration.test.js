@@ -56,8 +56,8 @@ test("DSH-001：apply 注册唯一 provider（id=search-chain），只注册搜�
   assert.equal(host.searchRegistrationCount(), 1, "装载后恰好一个搜索 provider（DSH-001）");
   assert.deepEqual(host.providerIds(), [C.PROVIDER_ID], "注册 id 必须为 search-chain");
   assert.equal(host.searchRegistrations()[0].id, C.PROVIDER_ID);
-  // DSH-001「只注册搜索 provider」+ 设计决定「不得经 ctx.web.search 回流」：
-  assert.equal(host.traps.fetchProviderRegistrations, 0, "不得注册 fetch provider");
+  // DSH-001 修订（#87 fetch 接管：fetch provider 亦注册；Refs #87）+ 设计决定「不得经 ctx.web.search 回流」：
+  assert.equal(host.traps.fetchProviderRegistrations, 1, "fetch 接管：恰好注册一个 fetch provider（Refs #87）");
   assert.equal(host.traps.toolRegistrations, 0, "不得注册工具");
   assert.equal(host.traps.webSearch, 0, "不得经 ctx.web.search 回流（会选回自身）");
   // DSH-003 配套：安装=注册，不自动保存
