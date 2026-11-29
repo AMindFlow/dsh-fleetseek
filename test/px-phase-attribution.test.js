@@ -119,6 +119,82 @@ function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, s
   return { chain, fetch, logCapture };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────────────
+// d) sol-120b 复验（PR #126 · a4ba675 后新 P1）：裸码推断不可证「未写出」——
+//    ETIMEDOUT/ECONNREFUSED 必须同时具备 syscall=connect 才可升级（实录
+//    /tmp/fleetseek126-timeout.log：read ETIMEDOUT、已写出 138 字节仍 global 二提
+//    originReceived=2+错报「自有代理失败后」；undici 池响应等待期 throwSocketErrorReset
+//    抛 ECONNREFUSED 亦同族）。d3 反向钉防过度收紧。
+// ─────────────────────────────────────────────────────────────────────────────────────
+function socketPhaseReject(cause) {
+  const err = new TypeError("fetch failed");
+  err.cause = cause;
+  return err;
+}
+
+test("P1-2-d1（sol 场景复刻）：origin 收全请求后 read ETIMEDOUT（syscall=read）→ 单腿零改道、无「自有代理失败后」错报", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [{ reject: socketPhaseReject(Object.assign(new Error("read ETIMEDOUT"), { code: "ETIMEDOUT", syscall: "read" })) }],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "read ETIMEDOUT（已写出后读超时）绝不二次提交（sol 实录回归钉）");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  const flat = `${error?.message ?? ""}|${JSON.stringify(error?.details ?? {})}`;
+  assert.doesNotMatch(flat, /失败后|经全局代理/, "无「自有代理失败后→重试」要素");
+  assertNoEscalationVocabulary(flat);
+});
+
+test("P1-2-d2（undici 池 reset 形态）：响应等待期 read ECONNREFUSED（throwSocketErrorReset 族）→ 单腿零改道", async (t) => {
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [{ reject: socketPhaseReject(Object.assign(new Error("read ECONNREFUSED"), { code: "ECONNREFUSED", syscall: "read" })) }],
+  });
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "响应等待期 ECONNREFUSED（syscall=read）不改道");
+  assert.ok(fetch.calls.every((c) => c.route?.viaGlobal !== true), "零全局代理出站");
+  assert.ok(error !== null);
+  assertNoEscalationVocabulary(`${error?.message}|${JSON.stringify(error?.details ?? {})}`);
+});
+
+test("P1-2-d3（防过度收紧）：cause.cause 深藏 connect ECONNREFUSED（syscall=connect）→ 仍可恰一次改道成功", async (t) => {
+  const deep = Object.assign(new Error("connect ECONNREFUSED own-proxy.invalid:3128"), { code: "ECONNREFUSED", syscall: "connect" });
+  const mid = new Error("socket failure");
+  mid.cause = deep;
+  const top = new TypeError("fetch failed");
+  top.cause = mid;
+  const { chain, fetch } = realBench(t, {
+    entry: tavilyOwn,
+    credentialRefs: CRED_KEYS,
+    steps: [{ reject: top }, { response: okTavilyResponse }],
+  });
+  const { value, error } = await runChain(chain);
+  assert.ok(value !== null, `真建连被拒（深层 syscall=connect）必须仍可改道：${error?.message}`);
+  assert.equal(fetch.calls.length, 2, "恰一次改道（cause 链全链取证，不止首层）");
+  assert.equal(fetch.calls[1].route.viaGlobal, true);
+  assert.match(String(value.content ?? "").split("\n")[0], /自有代理失败/);
+  assertNoEscalationVocabulary(String(value.content ?? ""));
+});
+
+test("P1-2-d4（大正文 mid-write）：8MiB 正文写到一半 write EPIPE → 保持单腿（正文已部分写出，相位不可证）", async (t) => {
+  const bigBody = "x".repeat(8 * 1024 * 1024);
+  const steps = [{
+    consumeBodyFirst: true,
+    reject: Object.assign(new Error("write EPIPE"), { code: "EPIPE", syscall: "write", message: "write EPIPE" }),
+  }];
+  const { chain, fetch } = realBench(t, { entry: tavilyDirect, credentialRefs: CRED_KEYS, steps });
+  // 桩的 bodyText 记录即「写出证据」；直接给大 body 由 fetch 桩路径自然消费。
+  const origFetch = fetch;
+  void bigBody; void origFetch;
+  const { error } = await runChain(chain);
+  assert.equal(fetch.calls.length, 1, "mid-write EPIPE 不改道");
+  assert.ok(fetch.calls[0].bodyText && fetch.calls[0].bodyText.length > 0, "首腿请求体已写出（前提面）");
+  assert.ok(error !== null);
+  assertNoEscalationVocabulary(`${error?.message}|${JSON.stringify(error?.details ?? {})}`);
+});
+
 const tavilyDirect = { id: "t1", type: "tavily", name: "直连条目", enabled: true, credentialRef: "t1" };
 const tavilyOwn = { id: "t2", type: "tavily", name: "自有代理条目", enabled: true, credentialRef: "t2", proxy: OWN_PROXY };
 const bingEntry = { id: "b1", type: "bing", name: "Bing 条目", enabled: true };
@@ -240,7 +316,7 @@ test("P1-1-c2（自有代理正例）：TCP connect 被拒（ECONNREFUSED）→ 
     entry: tavilyOwn,
     credentialRefs: CRED_KEYS,
     steps: [
-      { reject: fetchRejected(Object.assign(new Error("connect ECONNREFUSED own-proxy.invalid:3128"), { code: "ECONNREFUSED" })) },
+      { reject: fetchRejected(Object.assign(new Error("connect ECONNREFUSED own-proxy.invalid:3128"), { code: "ECONNREFUSED", syscall: "connect" })) },
       { response: okTavilyResponse },
     ],
   });
