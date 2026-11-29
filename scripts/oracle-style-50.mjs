@@ -636,7 +636,7 @@ async function mountProbe() {
 async function sectionSwitchProbe() {
   // 载体候选 A：分区切换三观测（O-1 正式取证面，非抛出）。
   const pre = await mountProbe();
-  const clicked = await evaluate(`() => { const ours = /^(千帆\s*FleetSeek|Web\s*Search\s*Chain)$/i; const items = [...document.querySelectorAll('button,[role="tab"],[role="menuitem"],a,li')];
+  const clicked = await evaluate(`() => { const ours = /^(千帆 FleetSeek|Web\s*Search\s*Chain)$/i; const items = [...document.querySelectorAll('button,[role="tab"],[role="menuitem"],a,li')];
     const other = items.find((n) => !ours.test((n.innerText || '').trim()) && (n.innerText || '').trim().length <= 24);
     if (!other) return false; (other.closest('button,[role="tab"],[role="menuitem"],li') || other).click(); return true; }`, 30000);
   await wait(800);
