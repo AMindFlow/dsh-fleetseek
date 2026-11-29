@@ -499,7 +499,7 @@ test("sol终局 P1-①：四元池 C=CONTENT_POLICY——终止类按本轮码�
   assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理升级（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `终止类 reason 仍带池前缀+升级事实：${a.reason}`);
   assert.deepEqual(a.pool, { size: 4, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.CONTENT_POLICY }] }, "attempts 止于 C（tried=3）");
   assert.match(a.reason, /内容策略/, "内容策略终态要素保留（reason 带终止类归因文案）");
-  assert.match(err.message, /上游内容策略明确拒绝（条目「池条目」），搜索链已终止/, "终止类专用终态消息（FB-001；升级事实经 reason/issues 承载，不并入该消息）");
+  assert.match(err.message, /上游内容策略明确拒绝（条目「池条目」），整次搜索已终止/, "终止类专用终态消息（FB-001；升级事实经 reason/issues 承载，不并入该消息）");
 });
 
 // ────────────────────────────────────────────────────────────────────────────────────────

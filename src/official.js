@@ -37,7 +37,7 @@ function unavailableOfficial(cause) {
     async search() {
       throw webError(
         "WEB_PROVIDER_UNAVAILABLE",
-        "官方 DeepSeek 搜索组件无法加载（宿主需提供 dsh-web-search-deepseek 等依赖包），未回退自定义链",
+        "官方 DeepSeek 搜索组件无法加载（宿主需提供 dsh-web-search-deepseek 等依赖包），未回退自定义搜索",
         cause,
       );
     },

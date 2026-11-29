@@ -19,8 +19,8 @@ export const PROVIDER_ID = "search-chain";
 /** 设置区域挂载插槽（SET-001 设计决定：settings.section；真实 descriptor 形状待 H-5 实机核对）。 */
 export const SECTION_SLOT = "settings.section";
 
-/** 设置区域标题（SET-001：DSH 设置中必须出现「网页搜索链」区域）。 */
-export const SECTION_TITLE = "网页搜索链";
+/** 设置区域标题（SET-001：DSH 设置中必须出现「千帆 FleetSeek」区域；显示名翻新见 naming-copy.md O-7 裁决，Refs #102）。 */
+export const SECTION_TITLE = "千帆 FleetSeek";
 
 /** CAT-001 八种首期类型（镜像 contract.js TOOL_TYPES，顺序即目录展示顺序）。 */
 export const TOOL_TYPES = Object.freeze([
@@ -154,11 +154,11 @@ export function typeLabelOf(type) {
 
 /**
  * SET-005 开关旁文案（区域顶端）。要素钉自冻结测试 OFFICIAL_HINT_KEYWORDS：
- * 适用会话 / 关闭后使用下方工具链 / 官方搜索不另按次收费 / 模型用量仍按 token 计费。
+ * 适用会话 / 关闭后使用下方搜索工具 / 官方搜索不另按次收费 / 模型用量仍按 token 计费。
  * 措辞不钉死（T 清单：SET-005 只要求写明这些要素）。
  */
 export const OFFICIAL_HINT =
-  "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方工具链。官方搜索不另按次收费，模型用量仍按 token 计费。";
+  "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。官方搜索不另按次收费，模型用量仍按 token 计费。";
 
 /** 空态引导文案（SET-001：新配置列表为空时引导添加）。 */
 export const EMPTY_TEXT = "还没有配置搜索工具，点击下方「添加搜索工具」添加第一条。";

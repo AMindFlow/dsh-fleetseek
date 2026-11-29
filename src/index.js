@@ -121,7 +121,7 @@ export const Config = z
 
     // #87 fetch 接管三键（Refs #87）：volatile，与既有面同口径（默认归 normalizeConfig，不在此补值）。
     // meta.description = 无自建面板形态下唯一宿主可渲染的「开关旁」面（FT-004 披露，sol 终评口径）：
-    // 四要素摘要 + 文档指引 + 钉死依赖一句话；文案纪律 NAM-003（不引入「链/链路」字样）。
+    // 四要素摘要 + 文档指引 + 钉死依赖一句话；文案纪律 NAM-003（口径见 naming-copy.md）。
     fetchTakeover: z
       .boolean()
       .volatile()
@@ -198,7 +198,7 @@ function webError(code, message) {
   return err;
 }
 
-/** 生产时钟（A8）：链与适配器只用 now/setTimeout/clearTimeout；测试经 testDeps.clock 注入受控时钟。 */
+/** 生产时钟（A8）：编排与适配器只用 now/setTimeout/clearTimeout；测试经 testDeps.clock 注入受控时钟。 */
 const SYSTEM_CLOCK = Object.freeze({
   now: () => Date.now(),
   setTimeout: (cb, ms) => setTimeout(cb, ms),
@@ -219,7 +219,7 @@ const NOOP_LOG = () => {};
  *    ProxyAgent 自动以 Proxy-Authorization: Basic 用于 CONNECT 控制面（凭据不进入日志/错误文本，
  *    endpointOf 脱敏）。
  * 代理连接故障不经本函数归因：undici 的原始错误交回 transport.mapFetchError，按 ENTRY_PROXY 阶段码
- * 落定（FB-005 区分代理/直连），链按 FB-001 降级下一条。
+ * 落定（FB-005 区分代理/直连），编排按 FB-001 降级下一条。
  * 生命周期：closeAll 释放全部代理连接池（CFG-004 卸载不残留连接），幂等、单 agent 失败不阻塞其余。
  * closeAll 与在途搜索协调（PR #62 P2，codex 复审 discussion_r4709786331）：closeAll 只关闭当时已
  * 存在的 ProxyAgent；若在途搜索（await 凭据/准备降级条目）其后到达 fetchFn，agentFor 会在已清空/
@@ -255,7 +255,7 @@ export function createProductionFetch() {
       if (closed) {
         const err = new Error("插件已卸载，代理出站不可用");
         // 复用既有 ENTRY_PROXY 阶段码（不新增公开码）：mapFetchError 经 carriesPassthroughCode
-        // 原样透传，链按 FB-005 归代理阶段（attempts 原码 ENTRY_PROXY）。
+        // 原样透传，编排按 FB-005 归代理阶段（attempts 原码 ENTRY_PROXY）。
         err.code = ENTRY_CODES.PROXY;
         return Promise.reject(err);
       }
@@ -311,7 +311,7 @@ function productionBackends() {
   return new Map(list.map((b) => [b.type, b]));
 }
 
-/** 生产搜索链（search.js createSearchChain）：每条目经 transport 路由、凭据经宿主服务解析。 */
+/** 生产搜索编排（search.js createSearchChain）：每条目经 transport 路由、凭据经宿主服务解析。 */
 function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
   return createSearchChain({
     getConfig,
@@ -348,7 +348,7 @@ function mapRowUnavailable(err) {
  *   - getConfig：链路径的规范化快照（readConfig），非法条目在此抛 CONFIG_INVALID，仅作链终态。
  *   - getRouteConfig：路由判定的浅读活配置（不经 normalizeConfig），缺省回落 getConfig（测试替身）。
  *   - official：宿主 DeepSeek 官方搜索 provider（须暴露 search(request, signal)），或返回它的惰性函数；
- *     为 null 时官方路由回落自定义链（测试替身语义）。
+ *     为 null 时官方路由回落自定义搜索路径（测试替身语义）。
  *   - routeOf：从请求取路由 id，默认 request.llmProvider。
  */
 export function createSearchProvider(deps) {
@@ -361,8 +361,8 @@ export function createSearchProvider(deps) {
     officialRouteId = OFFICIAL_ROUTE_ID,
   } = deps;
 
-  // 每次查询的路由与链路径选择（CFG-004 / #12 每操作契约）：活配置在入口只读一次（raw），
-  // 路由判定与链快照由同一份 raw 派生，一次查询 configuration() 行读恰为 1，路由与链不跨保存撕裂。
+  // 每次查询的路由与搜索路径选择（CFG-004 / #12 每操作契约）：活配置在入口只读一次（raw），
+  // 路由判定与搜索快照由同一份 raw 派生，一次查询 configuration() 行读恰为 1，路由与搜索路径不跨保存撕裂。
   async function dispatchSearch(request, signal) {
     const raw = getRouteConfig(); // 装配层快照：本操作唯一一次活配置读取
     const useOfficial = raw?.useOfficialDeepSeekSearch !== false;
@@ -371,20 +371,20 @@ export function createSearchProvider(deps) {
       const target = typeof official === "function" ? await official() : official;
       if (target) return target.search(request, signal);
     }
-    // 链路径：由同一份 raw 派生规范化快照（非法条目在此以 CONFIG_INVALID 终态止步，零条目执行）。
-    // 装配层快照注入（#12 每操作契约）：快照经链入口参数传入，链不再自读。
+    // 搜索路径：由同一份 raw 派生规范化快照（非法条目在此以 CONFIG_INVALID 终态止步，零条目执行）。
+    // 装配层快照注入（#12 每操作契约）：快照经编排入口参数传入，编排不再自读。
     const snapshot = getConfig(raw);
     return chain.search(request, signal, snapshot);
   }
 
   return {
     id: PROVIDER_ID,
-    // DSH-002：同步布尔，无网络。初始化完成即接受搜索；空配置由链以 FB-004 终态报告。
+    // DSH-002：同步布尔，无网络。初始化完成即接受搜索；空配置由编排以 FB-004 终态报告。
     available() {
       return true;
     },
     // DSH-002/DSH-005：每次调用一个查询；官方分支仅在「开关开 + 官方路由 + 官方可用」时选择。
-    // 每次查询重读活配置（CFG-004）；路由判定先于规范化，链路径才进 readConfig/normalizeConfig。
+    // 每次查询重读活配置（CFG-004）；路由判定先于规范化，搜索路径才进 readConfig/normalizeConfig。
     async search(request, signal) {
       try {
         return await dispatchSearch(request, signal);
@@ -400,9 +400,9 @@ export function createSearchProvider(deps) {
 }
 
 /**
- * bundle 入口。在 ctx.effect 内注册 provider；cleanup 反注册并释放链与代理出站连接池（DSH-001/CFG-004）。
+ * bundle 入口。在 ctx.effect 内注册 provider；cleanup 反注册并释放搜索编排与代理出站连接池（DSH-001/CFG-004）。
  * testDeps 仅供测试注入（A4/A8）：{ chain, official, officialRouteId, routeOf, clock, fetch, log }。
- * 生产调用只有两参：链为 createSearchChain 生产接线，clock 为系统时钟，fetch 为 createProductionFetch
+ * 生产调用只有两参：编排为 createSearchChain 生产接线，clock 为系统时钟，fetch 为 createProductionFetch
  * 的生产出站（直连 globalThis.fetch + 代理 undici ProxyAgent，Issue #61）。
  */
 /**
@@ -430,7 +430,7 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   //（#88 warn 事件面同此，不在 #87 侧扩）。
   const log = testDeps.log ?? NOOP_LOG;
   const settings = createSettingsPort(ctx);
-  // getConfig(raw)：raw 缺省时自读（链独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
+  // getConfig(raw)：raw 缺省时自读（编排独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
   const getConfig = (raw) => readConfig(raw === undefined ? settings : { current: () => raw });
   const chain = testDeps.chain ?? createProductionChain(ctx, { getConfig, fetchFn, clock, log });
   const official = "official" in testDeps ? testDeps.official : createLazyHostOfficial(ctx);

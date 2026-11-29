@@ -106,7 +106,7 @@ test(`${CLAUSES} 第三批①：终态 WebError「升级失败」要素双态—
   const errOff = await off.runToError(off.search());
   assert.equal(
     errOff.message,
-    "全链未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
+    "整次搜索未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
     "OFF 态终态消息逐字 legacy（无升级要素）",
   );
   assert.ok(!/升级/.test(errOff.message), "OFF 态消息零升级字样");

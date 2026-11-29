@@ -621,7 +621,7 @@ test("SET-005：未设开关时显示为开启；已保存为 false 时显示为
   assert.equal(off.view().officialToggle.checked, false, "已保存的关闭状态须如实显示");
 });
 
-test("SET-005：开关旁文案写明适用会话、关闭后使用下方工具链，并说明官方搜索不另计费与 token 计费", async (t) => {
+test("SET-005：开关旁文案写明适用会话、关闭后使用下方搜索工具，并说明官方搜索不另计费与 token 计费", async (t) => {
   const mod = await O.loadClient(t, "SET-005");
   if (!mod) return;
   const panel = await O.openPanel(mod, O.makeHarness({ config: {} }));

@@ -26,7 +26,7 @@ export const PACKAGE_ID = "dsh-fleetseek";
 export const SECTION_SLOT = "settings.section";
 export const SECTION_ID = "search-chain";
 export const SECTION_ORDER = 30;
-export const SECTION_TITLE = "网页搜索链";
+export const SECTION_TITLE = "千帆 FleetSeek"; // 显示名翻新 Refs #102（O-7），id/槽名原样（NAM-002）
 
 /** 同源基准（GUI 地址）。仅用于判定同源，不出现在任何请求中。 */
 export const TEST_ORIGIN = "http://127.0.0.1:50606";
@@ -252,7 +252,7 @@ export function makeHookReact() {
   };
 }
 
-/** 挂载「网页搜索链」区域（SET-001 registration + 组件），返回视图。 */
+/** 挂载「千帆 FleetSeek」区域（SET-001 registration + 组件），返回视图。 */
 export async function loadSection(tag) {
   const regs = await importSelfRegister(tag);
   assert.equal(regs.length, 1, `自注册须恰 1 次（现 ${regs.length}）`);

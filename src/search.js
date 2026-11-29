@@ -90,11 +90,11 @@ const FAILURE_REASON = {
     `条目超时：未在其预算 ${budgetMs}ms 内返回（该条目请求已被取消）`,
   [ENTRY_CODES.BAD_RESPONSE]: (entry) => `上游响应异常：响应无法按该条目的适配规格解析`,
   [ENTRY_CODES.CONTENT_POLICY]: (entry) =>
-    `上游内容策略明确拒绝（此类失败不降级，搜索链已终止）：条目「${entry.name}」`,
+    `上游内容策略明确拒绝（此类失败不降级，整次搜索已终止）：条目「${entry.name}」`,
 };
 for (const [code, desc] of Object.entries(CONFIG_PHASE_DESC)) {
   FAILURE_REASON[code] = (entry) =>
-    `${desc}（${code}）：请检查条目「${entry.name}」的配置项（条目执行期失败，链已降级到下一条目，原码保留于 attempts）`;
+    `${desc}（${code}）：请检查条目「${entry.name}」的配置项（条目执行期失败，已降级到下一条目，原码保留于 attempts）`;
 }
 
 /** FB-002 接管提示里对前序条目的一字概括（脱敏）。 */
@@ -563,7 +563,7 @@ export function createSearchChain(deps) {
         return Promise.reject(
           new WebError(
             CHAIN_CODES.CONTENT_POLICY,
-            `上游内容策略明确拒绝（条目「${culprit.entryName}」），搜索链已终止`,
+            `上游内容策略明确拒绝（条目「${culprit.entryName}」），整次搜索已终止`,
             attempts,
           ),
         );
@@ -582,7 +582,7 @@ export function createSearchChain(deps) {
       return Promise.reject(
         new WebError(
           CHAIN_CODES.UPSTREAM_FAILURES,
-          `全链未获得有效来源：尝试过的条目均失败或被跳过${escNote}（见 details.attempts 的逐条原因）`,
+          `整次搜索未获得有效来源：尝试过的条目均失败或被跳过${escNote}（见 details.attempts 的逐条原因）`,
           attempts,
         ),
       );

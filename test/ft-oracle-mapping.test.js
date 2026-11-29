@@ -186,8 +186,13 @@ test("FT-009#2 免 key fetch 条目形态：写闸拒绝且原因可读", async 
 test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   const buf = readFileSync(new URL("../scripts/oracle-style-50.mjs", import.meta.url));
   const sha = createHash("sha256").update(buf).digest("hex");
-  assert.equal(sha, "7f347309aa7b8c57d92c1b5dc44f2823ffa9ef71ab84b43ca2072716698b0d80",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）");
+  // 基线推进（Refs #102，O-7 用户裁决豁免，PR #106 gate-1 评论）：相对旧基线
+  // 7f347309aa7b8c57…的唯一差异＝导航匹配串最小同步——navClick("网页搜索链")→
+  // navClick("千帆 FleetSeek") 五处 + sectionSwitchProbe 锚定正则的「网页搜索链」分支；
+  // 断言逻辑、CATALOG_TEXT、判定语义与其余文本（含注释与 skipAll 消息）零字节。
+  // FT-009 内容红线（CATALOG_TEXT 不混入 fetch 目录）继续由 FT-009#6b 独立钉合。
+  assert.equal(sha, "ceefee3f616197cfbd8f445ea2678664a0d7b96fc24555f7224b9c4ac4479678",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；唯一豁免=#102 O-7 导航匹配串（逐处 diff 见 PR，Refs #102）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {

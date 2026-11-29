@@ -8,7 +8,7 @@
 //
 // 呈现层边界：本模块只产出面板数据与插槽挂载描述；DOM/主题/控件由宿主设置区渲染。
 // 面板-宿主投影依赖（宿主是否接受插件自定义 Config 的 describe()/volatileForm/schema.toJSON()
-// 投影链）属实机核对项，见交付报告「面板-宿主投影依赖假设」；数据层不臆造呈现。
+// 投影路径）属实机核对项，见交付报告「面板-宿主投影依赖假设」；数据层不臆造呈现。
 //
 // 零 npm 依赖；运行时零 import test/（常量本地镜像见 src/settings/catalog.js 头注同步义务）。
 
@@ -30,7 +30,7 @@ export function createSettingsPanel(deps) {
 }
 
 /**
- * 把面板挂载为宿主设置区的「网页搜索链」区域（SET-001/DSH-001）。
+ * 把面板挂载为宿主设置区的「千帆 FleetSeek」区域（SET-001/DSH-001）。
  * 幂等：同一 panel 重复挂载不会双注册；返回的 cleanup 注销区域（卸载语义 DSH-001）。
  *
  * descriptor 为最小自描述形状：{ id, title, panel }。真实宿主 settings.section 的

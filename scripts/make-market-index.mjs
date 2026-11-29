@@ -15,12 +15,12 @@ const repoUrl = 'https://github.com/AMindFlow/dsh-fleetseek.git'
 // 展示元数据（Discover 卡片与详情页标题区）。正文详情以仓库 README 为准。
 const meta = {
   title: {
-    zh: 'FleetSeek 网页搜索链',
-    en: 'FleetSeek Web Search Chain',
+    zh: '千帆 FleetSeek · 网页搜索',
+    en: 'FleetSeek · Web Search',
   },
   description: {
-    zh: '多厂商搜索降级链：利用各厂商免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱，配了代理的条目绝不静默回退直连。',
-    en: 'An ordered multi-provider web_search chain: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini and DeepSeek into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator that never silently falls back to direct.',
+    zh: '出网边界最严格的多厂商有序降级搜索：利用各厂商免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱，配了代理的条目绝不静默回退直连。',
+    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini and DeepSeek into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator that never silently falls back to direct.',
   },
   keywords: ['web-search', 'fallback', 'multi-provider', 'proxy', 'pac', 'search'],
 }
