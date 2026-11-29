@@ -24,7 +24,7 @@
     | grep -v docs/user/evidence
   ```
 
-  对命中行逐条判定：纯标识符引用（如 `search-chain`、`CHAIN_*`、`createSearchChain`）判「不动」；产品名义 / 编排概念义的 chain/「链」措辞判「改写」，新措辞必须通顺、不含 chain/「链」（引用 `search-chain` 等标识符处除外——标识符原样），且护城河三声称不得降级：**出网边界最严格（配了代理绝不静默换路径）、保存即校验明文清零、凭据 write-only**。术语统一：中文显示名「千帆」，组合展示「千帆 FleetSeek」；「网页搜索链」→「千帆网页搜索」；「多源搜索链」→「多源搜索」；「回退链 / 有序链 / 降级链」→「有序回退 / 顺序尝试 / 降级序列」；「条目链 / 工具链」→「条目序列 / 搜索工具」；「链级」→「整次搜索」；「链侧」→「插件侧」；「链路」→「路径」；「走了本链」→「走了千帆」。市场 headline 采用「出网边界最严格的多源搜索·千帆」型句式（以通顺为准）。矩阵由本草案首版按基线 `2ad3cb7` 实跑预填（见 NAM-007 附表）；实施 PR 必须以实施当日实跑结果重新对表，行号漂移以内容匹配为准。
+  对命中行逐条判定：纯标识符引用（如 `search-chain`、`CHAIN_*`、`createSearchChain`）判「不动」；产品名义 / 编排概念义的 chain/「链」措辞判「改写」，新措辞必须通顺、不含 chain/「链」（引用 `search-chain` 等标识符处除外——标识符原样），且护城河三声称不得降级：**出网边界最严格（配了代理绝不静默换路径）、保存即校验明文清零、凭据 write-only**。术语统一：中文显示名「千帆」，组合展示「千帆 FleetSeek」；「网页搜索链」（产品名义与设置分区显示名）→「千帆 FleetSeek」（O-7 裁决：`SECTION_TITLE` 以组合展示「千帆 FleetSeek」落地，分区显示名以通顺取舍并留痕，草案首版「千帆网页搜索」方案由该裁决取代）；「多源搜索链」→「多源搜索」；「回退链 / 有序链 / 降级链」→「有序回退 / 顺序尝试 / 降级序列」；「条目链 / 工具链」→「条目序列 / 搜索工具」；「链级」→「整次搜索」；「链侧」→「插件侧」；「链路」→「路径」；「走了本链」→「走了千帆」。运行时用户可见 reason 文案（`src/search.js` 终态与降级 reason、`src/official.js` 官方分支 reason）经 O-4 裁决收录进 NAM-001 清单，其「链」措辞按本表在 #86/#88/#87 合入后的最终态上翻新，`troubleshooting.md` 引用行与受影响测试断言同 PR 自洽。市场 headline 采用「出网边界最严格的多源搜索·千帆」型句式（以通顺为准）；英文面一律 `FleetSeek` 并去除 Chain 字样，不采 Qianfan 罗马化（O-2 裁决）。矩阵由本草案首版按基线 `2ad3cb7` 实跑预填（见 NAM-007 附表）；实施 PR 必须以实施当日实跑结果重新对表，行号漂移以内容匹配为准。
 - **来源** [#102 语义](https://github.com/AMindFlow/dsh-fleetseek/issues/102)；[裁决评论 issuecomment-7239969703](https://github.com/AMindFlow/dsh-fleetseek/issues/102#issuecomment-7239969703)（定名「千帆」，组合展示「千帆 FleetSeek」，内部标识与包名不动）；护城河三声称出处 [HANDOFF-20261128 · 竞品与渠道巡查](../project/HANDOFF-20261128.md)。
 - **验收** 实施后对 NAM-001 清单文件重跑 NAM-003 枚举命令：除标识符原样引用（`search-chain`、`dsh-fleetseek`、错误码族、`createSearchChain` 等代码符号所在行）外，用户可见文案零「链 / chain」残留；逐行对照矩阵，新措辞与矩阵一致或更优且三声称语义不降级；README 首段与市场 headline 中出现「千帆 FleetSeek」组合展示。
 
@@ -36,9 +36,9 @@
 
 ## NAM-005 oracle 一致性
 
-- **要求** 文案改写合入前必须实跑 `node scripts/oracle-style-50.mjs`，输出仍与 `src/` 注册目录一致（oracle 校验的对象是目录/形状，oracle 文件本身不可动，见 NAM-004）。若改写与 oracle 冲突，本条为阻塞项：不得改 oracle 迁就文案，必须停下上报 lead 裁决。
+- **要求** 文案改写合入前必须实跑 `node scripts/oracle-style-50.mjs`，输出仍与 `src/` 注册目录一致（oracle 校验的对象是目录/形状，oracle 文件本身不可动，见 NAM-004）。若改写与 oracle 冲突，本条为阻塞项：不得改 oracle 迁就文案，必须停下上报 lead 裁决。唯一豁免 = 下述 O-7 用户裁决批准的导航匹配串最小同步；除此之外，断言逻辑、`CATALOG_TEXT` 与判定语义一字不动。
 - **来源** [#102 正文红线](https://github.com/AMindFlow/dsh-fleetseek/issues/102)；`scripts/oracle-style-50.mjs` 头注与 `src/client.js` 头注（改名须同 PR 同步 oracle 并给理由——本工作包不改导出面，不适用该豁免）。
-- **验收** PR 描述附实施当日 `node scripts/oracle-style-50.mjs` 的完整结尾输出（PASS 行与退出码 0）。基线 `2ad3cb7` 实跑（草案阶段）：脚本本身 PASS（零 FAIL、14 条 SKIP 如实登记、退出码 0）。**实测冲突已坐实（阻塞项，上报 lead，见开放问题 O-7）**：`CATALOG_TEXT` 确不含「链」（预判成立），但 oracle 脚本按可见文本「网页搜索链」定位设置抽屉分区（`navClick("网页搜索链")` 多处与正则 `/^(网页搜索链|Web\s*Search\s*Chain)$/i`），`SECTION_TITLE` 一旦改为「千帆网页搜索」，oracle 将命中不到导航行并整面 skip。改 oracle 违反 NAM-004 不可动红线，不改则 oracle 面失效——本冲突不裁决前，NAM-003 中 catalog.js:23 行不得实施。
+- **验收** PR 描述附实施当日 `node scripts/oracle-style-50.mjs` 的完整结尾输出（PASS 行与退出码 0）。基线 `2ad3cb7` 实跑（草案阶段）：脚本本身 PASS（零 FAIL、14 条 SKIP 如实登记、退出码 0）。**冲突裁决记录（O-7，用户明示批准，PR #106 gate-1 审阅评论）**：`CATALOG_TEXT` 确不含「链」（预判成立）；oracle 脚本按可见文本「网页搜索链」定位设置抽屉分区（`navClick("网页搜索链")` 五处调用与 `sectionSwitchProbe` 的锚定正则分支 `/^(网页搜索链|Web\s*Search\s*Chain)$/i`）。用户裁决＝改名 + oracle 导航匹配串最小同步豁免：`SECTION_TITLE`→「千帆 FleetSeek」；oracle 仅导航匹配串（navClick 文本与锚定正则中的「网页搜索链」分支）允许同步，断言逻辑、`CATALOG_TEXT`、判定语义与其余文本（含注释与 skipAll 消息）一字不动；实施 PR 逐处列 oracle diff 并引用该评论；SET-001 修订注并入 settings-ui.md（CFG-002 先例格式，Refs #102）。NAM-005 对 catalog.js:23 的冻结随之解除。
 
 ## NAM-006 渠道同步后置
 
@@ -82,7 +82,7 @@
 | README.md:1 | `# FleetSeek · 网页搜索链` | `# 千帆 FleetSeek · 多源网页搜索` |
 | README.md:3 | `**出网边界最严格的多源搜索链**…组成一条有序回退链` | `**出网边界最严格的多源搜索**…组成一条有序回退序列`（headline 口径：出网边界最严格的多源搜索·千帆） |
 | README.md:6 | `搜索 provider 插件「网页搜索链」…宿主官方搜索和自定义链之间切换` | `搜索 provider 插件「千帆 FleetSeek」…宿主官方搜索和千帆自定义搜索之间切换` |
-| README.md:19 | `「设置 → 网页搜索链」` | `「设置 → 千帆网页搜索」`（与新 `SECTION_TITLE` 一致；`search-chain` 取值原样） |
+| README.md:19 | `「设置 → 网页搜索链」` | `「设置 → 千帆 FleetSeek」`（与新 `SECTION_TITLE` 一致——O-7 裁决取代首版「千帆网页搜索」；`search-chain` 取值原样） |
 | README.md:26 | `原型链与外部内存对象封固` | `原型访问与外部内存对象封固`（技术名词从严规避「链」字，开放问题 O-1） |
 | INSTALL.md:37/51 | `「设置 → 网页搜索链」` | `「设置 → 千帆网页搜索」` |
 | INSTALL.md:52 | `若走了本链` | `若走了千帆` |
@@ -99,22 +99,22 @@
 | troubleshooting.md:73 | `搜索链没有 release 接口` | `搜索编排（`createSearchChain` 返回值）没有 release 接口`（符号原样） |
 | troubleshooting.md:75 | 小节标题 `链级终态（CHAIN_*）` | `整次搜索终态（\`CHAIN_*\`）`（码名原样） |
 | package.json:6 | `DSH 网页搜索链插件（自定义多供应商回退链）` | `千帆 FleetSeek · DSH 多供应商网页搜索插件（按保存顺序逐个尝试，失败自动降级）` |
-| catalog.js:23 | `SECTION_TITLE = "网页搜索链"` | `SECTION_TITLE = "千帆网页搜索"` |
-| make-market-index.mjs:18/19 | title `FleetSeek 网页搜索链` / `FleetSeek Web Search Chain` | `千帆 FleetSeek · 网页搜索` / `Qianfan FleetSeek · Web Search`（en 口径待定，开放问题 O-2） |
+| catalog.js:23 | `SECTION_TITLE = "网页搜索链"` | `SECTION_TITLE = "千帆 FleetSeek"`（O-7 裁决：组合展示落地） |
+| make-market-index.mjs:18/19 | title `FleetSeek 网页搜索链` / `FleetSeek Web Search Chain` | `千帆 FleetSeek · 网页搜索` / `FleetSeek · Web Search`（O-2 裁决：英文面纯 FleetSeek、去 Chain 字样、不用 Qianfan） |
 | make-market-index.mjs:22/23 | `多厂商搜索降级链：…` / `…web_search chain: …` | `多厂商有序降级搜索：…` / `…web_search fallback: …`（三声称不降级） |
 
 ### oracle 预判与实跑
 
-`CATALOG_TEXT` 实 grep「链」计 0 处——oracle 校验的目录文本本身无「链」措辞。基线 `2ad3cb7` 实跑 `node scripts/oracle-style-50.mjs`：**PASS，零 FAIL，14 条 SKIP（既有验证缺口如实登记），退出码 0**。但实跑附带发现：oracle 以可见文本「网页搜索链」导航进面板（`navClick("网页搜索链")`、正则含「网页搜索链」），`SECTION_TITLE` 改名会令 oracle 面板不可达整面 skip——NAM-005 阻塞项 O-7，裁决前 catalog.js:23 不动（该行矩阵条目冻结，处数统计仍登记在册）。
+`CATALOG_TEXT` 实 grep「链」计 0 处——oracle 校验的目录文本本身无「链」措辞。基线 `2ad3cb7` 实跑 `node scripts/oracle-style-50.mjs`：**PASS，零 FAIL，14 条 SKIP（既有验证缺口如实登记），退出码 0**。但实跑附带发现：oracle 以可见文本「网页搜索链」导航进面板（`navClick("网页搜索链")`、正则含「网页搜索链」），`SECTION_TITLE` 改名会令 oracle 面板不可达整面 skip——NAM-005 冲突项 O-7。经用户裁决（PR #106 gate-1）：catalog.js:23 解冻实施为 `SECTION_TITLE = "千帆 FleetSeek"`，oracle 导航匹配串最小同步豁免（逐处 diff 见实施 PR，Refs #102）。
 
-## 开放问题（上报 lead，不阻塞本草案评审）
+## 开放问题（gate-1 已裁：用户三裁 O-1/O-2/O-7 + lead 五裁 O-3~O-6，见 PR #106 审阅评论）
 
-- **O-1 技术名词边界**：「原型链」（README.md:26）、「链接」（`src/backends/bing.js` reason 文本，超出 NAM-001 清单）等技术通用词含「链」字但非品牌义。NAM-003 按字面「不含链」从严改写（原型链→原型访问），是否改为「仅禁产品名义」口径请 lead 裁决。
-- **O-2 英文口径**：`make-market-index.mjs` 的 `title.en` / `description.en` 与英文用户可见文案是否采用「Qianfan」罗马化，还是英文面保留纯 `FleetSeek`。草案暂按 `Qianfan FleetSeek · Web Search`。
-- **O-3 配置行显示名**：`src/cordis.patch.yml` 行 `name: 'dsh-fleetseek'` 改为「千帆 FleetSeek」需先确认宿主以 `id` 为主键、`name` 纯展示；确认前不动（存量 profile 的行 `name` 是否被迁移脚本/宿主同步也需核）。
-- **O-4 运行时 reason 文案**：`src/search.js:343`「全链未获得有效来源…」、`src/official.js:40`「…未回退自定义链」等运行时错误文本含「链」，但不在 #102 范围清单内；而 troubleshooting.md 多处引用真实 reason 文本。若运行时文案不动，文档侧引用行只能原样引；是否扩大范围请 lead 裁决。
-- **O-5 client 产物镜像**：`src/client-entry.js` 为入库产物，含 `SECTION_TITLE` 与面板文案字符串副本及内嵌断言表；实施 PR 同步方式（重新构建 or 手工等量替换）与断言表中显示名相关判据是否需同步，待实施确认。
-- **O-6 Discover 标题时间差**：getting-started.md:16 引用 Discover 卡片标题；渠道同步（NAM-006）落地前线上仍是旧标题，文档先行更新是否可接受。草案按「发布阶段整体切」接受。
-- **O-7【阻塞】oracle 导航文本耦合**：`scripts/oracle-style-50.mjs`（不可动）按可见文本「网页搜索链」定位设置分区；`SECTION_TITLE` 改名即令 oracle 整面 skip。候选：① 裁决 oracle 的导航文本 3 处为「同步豁免」（client.js 头注已有「改名须同 PR 同步 oracle 并给理由」先例，与本改动性质相同）；② `SECTION_TITLE` 豁免改名；③ 新标题含可匹配前缀。NAM-005 要求此冲突裁决前不得实施 catalog.js:23。请 lead 裁决。
+- **O-1（用户裁决）**：产品名义与编排概念义的 chain/「链」措辞全改；「链接」等技术通用词由改写者按通顺自然处理，不硬扫零残留；「原型链」（README.md:26）按矩阵取「原型访问」从严规避。矩阵实施日重新对表时按此口径归类。
+- **O-2（用户裁决）**：英文面一律 `FleetSeek`，headline/描述去除 Chain 字样；不采 Qianfan 罗马化。
+- **O-3（lead 裁）**：`src/cordis.patch.yml` 行 `name` 可改的前提＝实施者在宿主实机确认 `id` 为主键、`name` 纯展示、存量行不被迁移回写；确认不了就不动，文档口径以插件面板/README 为准。实施日结果：无可实机确认的宿主环境（需独立测试 profile 与真实宿主），依裁决保持原样并在 PR 备案。
+- **O-4（lead 裁）**：运行时用户可见 reason 文案（`src/search.js` 「全链未获得有效来源」等终态/降级 reason、`src/official.js` 「未回退自定义链」）收录进 NAM-001 清单；实施排最后，在 #86/#88/#87 合入后的最终态上改，并同步 `troubleshooting.md` 引用行与受影响测试断言（同 PR 内自洽）。
+- **O-5（lead 裁）**：`src/client-entry.js` 按既有产物镜像义务等量替换（不引入新构建系统：手工等量替换文案字符串镜像），其显示名相关内嵌文案随 `SECTION_TITLE` 新值同步（与 oracle 豁免串同源）。
+- **O-6（lead 裁）**：对外渠道在 NAM-006 发布阶段整体切换；getting-started.md:16 等文档先行更新可接受。
+- **O-7（用户裁决）**：改名 + oracle 导航匹配串最小同步豁免——`SECTION_TITLE`→「千帆 FleetSeek」（组合展示；分区显示名以「千帆 FleetSeek」落地为准、按通顺取舍并留痕）；oracle 仅导航匹配串（`navClick("网页搜索链")` 五处与锚定正则「网页搜索链」分支）允许同步，断言逻辑/`CATALOG_TEXT`/判定语义一字不动；SET-001 修订注并入 settings-ui.md（CFG-002 先例格式，Refs #102）；NAM-005 对 catalog.js:23 的冻结解除。裁决派生义务：NAM-003 术语表补「网页搜索链」分区→「千帆 FleetSeek」分区映射行（已并入 NAM-003 术语统一句）。
 
 
