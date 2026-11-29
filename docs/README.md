@@ -14,7 +14,7 @@
 | dsh bundle 包名 | `dsh-fleetseek` |
 | dsh 搜索 provider ID、插件配置行 ID | `search-chain` |
 
-实现基线采用 dsh 的 Node 24 宿主、JavaScript ESM 和 `node:test`。本机安装的 dsh `0.2.2-rc.5` 已用来静态核对注册、选择和工具预算。发布时由实际安装测试决定 `engines.dsh` 的范围。
+实现基线采用 dsh 的 Node 24 宿主、JavaScript ESM 和 `node:test`。本机安装的 dsh `0.2.2-rc.5` 已用来静态核对注册、选择和工具预算。发布时由实际安装测试决定 `engines.dsh` 的范围。全量测试两形态采集同一文件集：主形态 `npm test`（目录参数，需 Node ≥25，CI 用 Node 26）、旁路 `npm run test:glob`（glob 形态，Node 22–26 通吃，Node 24 宿主本机用此，见项目 README「测试（维护者）」与 [#113](https://github.com/AMindFlow/dsh-fleetseek/issues/113)）。
 
 ## 存放位置
 
