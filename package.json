@@ -40,6 +40,12 @@
     "@deepseek-ai/schemastery": "~3.19.0",
     "undici": "^8.13.1"
   },
+  "overrides": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-timeout": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-invariants": "0.2.0-rc.2"
+  },
   "scripts": {
     "test": "node --test --test-timeout=30000 test/",
     "verify:desktop-43": "node scripts/verify-desktop-43.mjs",
