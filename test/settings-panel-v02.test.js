@@ -873,7 +873,11 @@ test("P0 无 host 通道（D-2C）：带 key 保存经 credentials/set，面板�
     assert.equal(fetchStub.credentialSets().length, 1, "带 key 保存须经 credentials/set（D-2C）");
     const regs = await importSelfRegister("no-host-ctx");
     const product = regs[0].factory((spec) => (spec === "react" ? undefined : undefined));
-    assert.deepEqual([...product.inject].sort(), ["slots"], "factory inject 恰为 [\"slots\"]（不声明 host 服务）");
+    assert.deepEqual(
+      [...product.inject].sort(),
+      ["locale", "slots"],
+      "factory inject 为 [\"slots\",\"locale\"]（#118 sidebar 品牌分语言经宿主语言面；locale 系 live 服务目录在列，仍不声明 host/configEditor/credentials，D-2C 不变）",
+    );
   });
 });
 
