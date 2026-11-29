@@ -1541,7 +1541,7 @@ async function editorPhase(theme, doShot) {
   await exec("A-057", theme, async () => {
     const edit = String(labels["edit" + theme] || "");
     const create = String(labels.createLight || "");
-    const busyE = labels["busyEdit" + theme]; const busyC = labels.createBusy;
+    const busyE = theme === "light" ? labels.busyEditLight : labels.busyEditDark; const busyC = labels.createBusy; // #134 A-057 reader 侧键名更正（lead 书面裁定，照 #110 姿势、读取侧一行）：写侧 :2273/:2411 为驼峰字面 labels.busyEditLight/busyEditDark，原 reader 拼 labels["busyEdit"+theme]（theme 小写实证：调用点 2263/2398）→ 键 busyEditlight/busyEditdark 全文件从未写入 → 恒 undefined，与 DOM 无关（写读三行 blame 均 b132e6a 先于本任务；本闭包有 theme 形参，故按主题取写侧同键字面，判定语义与期望值零变化）。可达性实录：busy edit 样本只由 afterSave 相 captureDisabledFamilies 于 :2273/:2411 写入，结构性晚于本断言点（editorPhase 调用点 :2263/:2398）＝写后读，故本行仍 state-unreachable=SKIP；非宿主 busy 窗口不可达——同轮 A-058 light PASS 即以「保存中…」实证窗口可达。窗口时序面（把 busy 子判挪到 afterSave 之后）属骨架相位改动，lead 裁定不在本包做（v4EditorCases 窗稳定优先，A-058 已覆盖 busy 窗可达性＋禁用态），登记为 backlog issue。
     const mis = [];
     if (!edit.includes("取消") || !edit.includes("保存")) mis.push(`编辑模式文案 got ${JSON.stringify(edit)} 期望含 取消/保存`);
     if (!create.includes("取消") || !create.includes("保存")) mis.push(`新建模式文案 got ${JSON.stringify(create)} 期望含 取消/保存（v3 统一·5bd84f5 V3-1：创建工具/创建中 废止）`); // run-acc8 取数面：按 v3 定稿规格判，目录字面对齐待 Luna 替换行
@@ -2278,7 +2278,7 @@ try {
     if (!fam.action) mis.push("取消钮样本缺失");
     if (!["保存中…", "保存中"].includes(String(fam.busyLabel || "").trim())) mis.push(`busy 文案 got ${JSON.stringify(fam.busyLabel)} 期望 保存中…`);
     if (mis.length) throw new Error(`busy 禁用面违规：${mis.join("；")}`);
-    if (labels["cancelEnabledlight"] !== true) throw new Error(`窗外（非 busy）取消不可用 got ${labels["cancelEnabledlight"]}（A-058 expected: outside commit cancel is enabled）`); // #110 根因修订（lead 批准，reader 侧一行）：写侧 :1540 于 editorPhase("light") 拼 labels["cancelEnabled"+theme]→键 cancelEnabledlight（theme 小写实证：调用点 2263/2398）；原 reader 字面驼峰 .cancelEnabledLight 为笔误（闭包内无 theme 变量，故取写侧同键字面）→ 恒 undefined，FAIL 与 DOM 无关（写读两行 blame 均 b132e6a 先于本任务）。A-057 同族 busyEdit 笔误维持不动（恒 SKIP 语义可容忍，0.3.1 队列单评）。
+    if (labels["cancelEnabledlight"] !== true) throw new Error(`窗外（非 busy）取消不可用 got ${labels["cancelEnabledlight"]}（A-058 expected: outside commit cancel is enabled）`); // #110 根因修订（lead 批准，reader 侧一行）：写侧 :1540 于 editorPhase("light") 拼 labels["cancelEnabled"+theme]→键 cancelEnabledlight（theme 小写实证：调用点 2263/2398）；原 reader 字面驼峰 .cancelEnabledLight 为笔误（闭包内无 theme 变量，故取写侧同键字面）→ 恒 undefined，FAIL 与 DOM 无关（写读两行 blame 均 b132e6a 先于本任务）。A-057 busyEdit 读取侧笔误已由 #134 修复；相位序限制另见 backlog issue。
     return { measured: `busy 窗内同步采样：提交钮 disabled=true 文案「${fam.busyLabel}」，取消钮同窗 disabled（A-034 五档同窗佐证）；窗外取消可用=true（editorOpen 实证）` };
   });
   await captureSaveSample("light", "settled");

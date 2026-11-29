@@ -204,9 +204,18 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // navClick("千帆 FleetSeek") 调用串同步为三形态顺序尝试（FleetSeek→千帆→组合名兜底；navClick
   // 系 innerText 全等匹配，label 语言化后单串在两语言下必失配，顺序尝试为豁免内最小实现，
   // navClick 实现与判定语义零改动）。断言逻辑、CATALOG_TEXT、skipAll 消息与其余字节零变化。
+  // 再推进（Refs #134，lead 书面裁定照 #110 先例重钉；派单期编号 #132 与 docs 包 PR 号撞号，lead 改裁 #134）：
+  // 相对 3c822c0c… 的唯一差异＝#134 A-057 reader fix 两点——
+  // ① A-057 探针读取侧一行键名更正：`labels["busyEdit" + theme]`（theme 小写实证：editorPhase 调用点
+  // 2263/2398 → 键 busyEditlight/busyEditdark 全文件从未写入 → 恒 undefined，与 #110 同族笔误）→
+  // `theme === "light" ? labels.busyEditLight : labels.busyEditDark`（写侧 :2273/:2411 驼峰字面同键；
+  // 本闭包有 theme 形参，故无需像 #110 那样退化为单主题字面量），行内附根因与可达性注释；
+  // ② :2281 的 #110 注记末句销账（lead 裁定注记编辑，#110/#118 同流程）：「A-057 同族 busyEdit 笔误维持
+  // 不动…」→「已由 #134 修复；相位序限制另见 backlog issue」——纯注释文字，判定零变化。
+  // 判据、期望值、CATALOG_TEXT、skipAll 消息、骨架相位与其余字节零变化。
   // FT-009 内容红线（CATALOG_TEXT 不混入 fetch 目录）继续由 FT-009#6b 独立钉合。
-  assert.equal(sha, "3c822c0c4cf32c84e0ddf591e5d825e44981bab2f355647be6c46986ae86e5c5",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步（逐处 diff 见 PR，Refs #102/#110/#118）");
+  assert.equal(sha, "2b6b7fb56ce78af6ca95eccfc436d1ec05bc6e5c30d680bb14492b6658f4a30b",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账（逐处 diff 见 PR，Refs #102/#110/#118/#134）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
