@@ -51,7 +51,7 @@
 
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ENTRY_CODES, carriesPassthroughCode, readBoundedText, bodyTooLargeMessage } from "../constants.js";
+import { ENTRY_CODES, carriesPassthroughCode, readBoundedText, bodyTooLargeMessage, markPostConnectPhase } from "../constants.js";
 
 /** Exa Search API 端点（exa.md:5）。 */
 const EXA_ENDPOINT = "https://api.exa.ai/search";
@@ -326,10 +326,12 @@ async function search(ctx) {
       if (isAbortLike(err)) throw abortedError(err);
       if (response.ok) {
         log("warn", "exa upstream body read failed", { entryId: entry.id, status: response.status });
-        throw entryFailure(
+        // #120 P1-1（sol 终评）根因行之一：HTTP 200 后正文读取失败=响应相位（查询已提交供应商），
+        // 归因保持网络族但标记不可改道——默认开后不得对已提交查询经全局代理二次提交。
+        throw markPostConnectPhase(entryFailure(
           ENTRY_CODE.NETWORK,
           `Exa 条目「${entryRef}」响应体读取失败（直连网络）。${CODE_CHECK[ENTRY_CODE.NETWORK]}`,
-        );
+        ));
       }
       // 非 2xx 且读体失败：上游 body code 不可知，仅按状态码归类。
       // 429 此时 quota 不可知（可能是 insufficient_quota），按限流归类（RATE_LIMITED）。

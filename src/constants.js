@@ -170,6 +170,30 @@ export function carriesPassthroughCode(err) {
   return typeof err?.code === "string" && PASSTHROUGH_CODE_VALUES.has(err.code);
 }
 
+// #120 P1-1（sol 终评 · PR #126）：相位归属标记——PX-004「仅建连相位可改道」在真实网络面
+// fail-closed：无「可证请求未写出」证据的 fetch 拒绝/正文读取失败，一律标记 post-connect
+// （不可改道）。带显式码的合成台架/后端建连族错误保持无标记=沿用既有可改道码契约。
+// 触发收敛面 src/search.js；标记来源=transport.mapFetchError、exa/bing 正文读取处、
+// createProductionFetch 卸载拒绝处。Symbol.for：跨模块单例（零新增运行时 import 环）。
+export const POST_CONNECT_PHASE = Symbol.for("dsh-fleetseek.postConnectPhase");
+
+/** 标记错误为「建连相位之后/不可证相位」——失败归因不变，仅剥夺改道资格。 */
+export function markPostConnectPhase(err) {
+  if (err && typeof err === "object") {
+    try {
+      Object.defineProperty(err, POST_CONNECT_PHASE, { value: true, configurable: true });
+    } catch {
+      /* 冻结对象无法标记：上层按「拿不准=不升级」的 fail-closed 判定由标记缺失方默认放行，
+         本仓库受控抛错面不存在冻结错误对象；出现即为程序违约，交由既有测试面暴露。 */
+    }
+  }
+  return err;
+}
+
+export function isPostConnectPhase(err) {
+  return Boolean(err) && typeof err === "object" && err[POST_CONNECT_PHASE] === true;
+}
+
 // ─── 响应体有界读取（PAC 与六家正文共用；BING-002 先例）────────────────────────────────────
 // 流式主路超限即 reader.cancel 早停（tooLarge），退化路只能读后判长。超限不是异常：调用方据 tooLarge 归类。
 // 放在 constants.js 而非独立模块：staging 测试只复制 backends/<name>.js 与 constants.js（见 classifier-*.test.js）。

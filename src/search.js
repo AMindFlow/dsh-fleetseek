@@ -30,6 +30,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   PROXY_PINS,
   supplierOfToolType,
+  isPostConnectPhase,
 } from "./constants.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
@@ -185,7 +186,8 @@ export function createSearchChain(deps) {
     const rawConfig = (configSnapshot !== undefined ? configSnapshot : getConfig()) ?? {};
     const snapshotEntries = deepClone(Array.isArray(rawConfig.entries) ? rawConfig.entries : []);
     const totalBudget = normalizeBudget(rawConfig.timeoutMs);
-    const escalationEnabled = rawConfig.proxyEscalation === true;
+    // #120 PX-001（二轮）：省略即默认开——消费面把省略读作开；显式 false 为 kill-switch。
+    const escalationEnabled = rawConfig.proxyEscalation !== false;
     const globalProxyRef = typeof rawConfig.globalProxy === "string" ? rawConfig.globalProxy.trim() : "";
     const startAt = clock.now();
 
@@ -269,6 +271,12 @@ export function createSearchChain(deps) {
           typeof entry.proxy === "string"
             ? entry.proxy.trim() !== ""
             : Boolean(entry.proxy && typeof entry.proxy === "object");
+        // #120（PX-003/PX-004）：自有「固定」代理（字符串形）是 P1 可改道路由——仅其建连相位失败
+        // （ENTRY_PROXY，适配器赋码面，查询未提交供应商）进入改道触发；PAC 条目整体自治（PX-004
+        // 设计决定）不置备。双态「关」= proxyPin 显式 directOnly/proxyOnly（PX-006）。
+        const ownFixedProxy = typeof entry.proxy === "string" && entry.proxy.trim() !== "";
+        const entryRetryOn = entry.proxyPin !== PROXY_PINS.DIRECT_ONLY && entry.proxyPin !== PROXY_PINS.PROXY_ONLY;
+        const sourceWord = ownFixedProxy ? "自有代理" : "直连";
         const pin =
           !hasOwnProxy && (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
             ? entry.proxyPin
@@ -340,10 +348,15 @@ export function createSearchChain(deps) {
           continue;
         }
 
-        // R1/R2（lead 裁决）：升级钩子仅普通路径武装（inherit + 无自有代理 + 开关开 + 引用在场）——
-        // 钉死路径永不武装，钉死与升级正交；解析竞速（resolveGlobalProxy 内预算竞）仍在原时点执行。
+        // R1/R2（lead 裁决）+ #120 二轮 PX-001/PX-003：armed 四条件——条目开关开（省略/inherit）、
+        // 总闸未显式关、globalProxy 引用名字段在场、条目路由具备可改道形态（直连态或自有固定代理；
+        // PAC 不置备）。钉死路径（legacy proxyOnly）永不武装，与全局改道正交；解析竞速仍在原时点执行。
         const escalationArmed =
-          !hasOwnProxy && pin === PROXY_PINS.INHERIT && escalationEnabled && globalProxyRef;
+          entryRetryOn &&
+          pin === PROXY_PINS.INHERIT &&
+          escalationEnabled &&
+          Boolean(globalProxyRef) &&
+          (!hasOwnProxy || ownFixedProxy);
         const outcome = await runEntryPool(entry, {
           query,
           maxResults,
@@ -352,7 +365,13 @@ export function createSearchChain(deps) {
           externalSignal,
           state,
           escalation: escalationArmed
-            ? { resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, externalSignal) }
+            ? {
+                // PX-004 触发码分路由：直连态 = ENTRY_NETWORK（含无阶段无码未知兜底，限直连态——
+                // 自有代理条目的未知兜底 NETWORK 不改道，保守面）；自有固定代理 = ENTRY_PROXY 建连族。
+                triggerCode: ownFixedProxy ? ENTRY_CODES.PROXY : ENTRY_CODES.NETWORK,
+                source: sourceWord,
+                resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, externalSignal),
+              }
             : undefined,
         });
 
@@ -367,23 +386,23 @@ export function createSearchChain(deps) {
             budgetMs - (clock.now() - entryStartAt),
             totalBudget - (clock.now() - startAt),
           );
-          if (!hasOwnProxy && pin === PROXY_PINS.INHERIT && escalationEnabled && globalProxyRef && remAtTimeout <= 0) {
+          if (escalationArmed && remAtTimeout <= 0) {
             // sol 收敛轮第四批（lead 硬约束）：escMeta 携「已升级且到期」态时主循环先认它——
-            // 纯 timeout 备态映射（「未执行全局代理升级」）不得压掉已发生的升级事实；池明细不丢（R1）。
+            // 纯 timeout 备态映射（「未执行全局代理重试」）不得压掉已发生的改道事实；池明细不丢（R1）。
             if (outcome.esc) {
               const esc = outcome.esc;
               escalationFailed = true;
               recordFailure(
                 entry,
                 ENTRY_CODES.TIMEOUT,
-                `直连失败；经全局代理重试（${esc.target}）${esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`}（已取消）`,
+                `${sourceWord}失败；经全局代理重试（${esc.target}）${esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`}（已取消）`,
                 poolOf(outcome),
                 "重试失败",
               );
               continue;
             }
             // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）。
-            recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理重试", poolOf(outcome));
+            recordFailure(entry, ENTRY_CODES.NETWORK, `${sourceWord}失败；剩余预算不足，未执行全局代理重试`, poolOf(outcome));
             continue;
           }
           recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
@@ -409,24 +428,23 @@ export function createSearchChain(deps) {
           if (outcome.esc) {
             const esc = outcome.esc;
             if (esc.state === "no-budget") {
-              // PX-005：剩余 ≤0 零升级出站（含 resolve 前/后两次预算复查的同一文案）。
-              recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理重试", poolOf(outcome));
+              // PX-005：剩余 ≤0 零改道出站（含 resolve 前/后两次预算复查的同一文案；来源路径字样=实际路由）。
+              recordFailure(entry, ENTRY_CODES.NETWORK, `${sourceWord}失败；剩余预算不足，未执行全局代理重试`, poolOf(outcome));
             } else if (esc.state === "unresolved") {
-              // PX-002 验收2：引用不可读/缺失/竞速过期——零升级出站，文案逐字同旧（可操作指引保留）。
+              // PX-002b（#120 重钉）：引用缺失/空白/不可读/竞速过期——零改道出站，明示「失败后自动经全局代理
+              // 重试已开启，但全局代理凭据未配置或不可读，不会执行重试」+可操作指引（#117 无「升级」口径）。
               const escReason =
                 esc.kind === "expired"
-                  ? "直连失败；剩余预算不足，未执行全局代理重试"
-                  : esc.kind === "unreadable"
-                    ? "直连失败；全局代理重试已开启，全局代理凭据不可读，未执行重试（请在设置中重新保存全局代理地址）"
-                    : "直连失败；全局代理重试已开启，全局代理未配置或不可读，未执行重试（请在设置中重新保存全局代理地址）";
+                  ? `${sourceWord}失败；剩余预算不足，未执行全局代理重试`
+                  : `${sourceWord}失败；「失败后自动经全局代理重试」已开启，但全局代理凭据${esc.kind === "unreadable" ? "不可读" : "未配置或不可读"}，不会执行重试（请在设置中重新保存全局代理地址）`;
               recordFailure(entry, ENTRY_CODES.NETWORK, escReason, poolOf(outcome));
             } else if (esc.timeout) {
-              // PX-005 验收3：升级在途条目预算到期 → TIMEOUT 归因 +「升级失败」要素（issues 通道），池明细不丢（R1）。
+              // PX-005 验收3：改道在途条目预算到期 → TIMEOUT 归因 +「重试失败」要素（issues 通道），池明细不丢（R1）。
               escalationFailed = true;
               recordFailure(
                 entry,
                 ENTRY_CODES.TIMEOUT,
-                `直连失败；经全局代理重试（${esc.target}）在途时条目预算到期（已取消）`,
+                `${sourceWord}失败；经全局代理重试（${esc.target}）在途时条目预算到期（已取消）`,
                 poolOf(outcome),
                 "重试失败",
               );
@@ -442,21 +460,25 @@ export function createSearchChain(deps) {
               const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
               const baseReason = FAILURE_REASON[code](entry, budgetMs);
               const poolPart = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
+              // #120 PX-008 双段扩面：自有代理条目的续轮终局记录冠来源路径字样（直连态维持 v0.3.0
+              // 形态逐位不变——池前缀+baseReason 为 #88 钉面）；重试段（脱敏 target+code2）沿 sol 终局追加钉。
+              const srcPrefix = ownFixedProxy ? `${sourceWord}失败；` : "";
               recordFailure(
                 entry,
                 code,
-                `${poolPart}；经全局代理重试（${esc.target}）仍失败（失败阶段：${escPhase}）`,
+                `${srcPrefix}${poolPart}；经全局代理重试（${esc.target}）仍失败（失败阶段：${escPhase}）`,
                 poolOf(outcome),
                 "重试失败",
               );
             } else {
-              // PX-008：升级仍失败 → NETWORK 归因 + 失败阶段要素 +「升级失败」要素；池明细不丢（R1）。
+              // PX-008（#120 双段扩面）：改道仍失败 → NETWORK 归因 + 来源路径（直连/自有代理）失败事实
+              // + 「经全局代理重试仍失败」段（脱敏目标+失败阶段）；池明细不丢（R1）。
               const reportedPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
               escalationFailed = true;
               recordFailure(
                 entry,
                 ENTRY_CODES.NETWORK,
-                `直连失败；经全局代理重试仍失败（${esc.target}，失败阶段：${reportedPhase}）`,
+                `${sourceWord}失败；经全局代理重试仍失败（${esc.target}，失败阶段：${reportedPhase}）`,
                 poolOf(outcome),
                 "重试失败",
               );
@@ -479,7 +501,12 @@ export function createSearchChain(deps) {
           log?.("warn", "search-chain 重试失败后续轮命中", { entryId: entry.id, type: entry.type, target: outcome.esc.target, code: outcome.esc.code });
         }
         // R1（lead 裁决·呈现共用）：普通直连/全局代理升级两路由同走三路由共用 finalizer。
-        const built = finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget: outcome.escalationTarget });
+        const built = finalizeSuccess(entry, outcome, {
+          maxResults,
+          issues,
+          escalationTarget: outcome.escalationTarget,
+          escalationSource: outcome.escalationSource,
+        });
         if (built.sources.length > 0) {
           log?.("debug", "search-chain 条目命中", { entryId: entry.id, type: entry.type });
           return built;
@@ -703,10 +730,19 @@ export function createSearchChain(deps) {
           return { kind: "error", error: res.error, ...(escMeta ? { esc: escMeta } : {}) };
         }
         triedList.push({ index: cand.index, code });
-        // R2（lead 裁决）：直连 NETWORK 拒绝（raw 码，归因契约与 v0.2.0 升级触发逐位相同——PROXY 相位不触发）
-        // 且升级已武装（主循环仅 inherit+无自有代理+开关开+引用在场才武装，钉死路径无钩子）
-        // → 从本 candidate 处经全局代理改道重试一次。
-        if (code === ENTRY_CODES.NETWORK && escalation && escMeta === null && routeOpts === undefined) {
+        // R2（lead 裁决）+ #120 PX-004：触发码分路由——直连态 = NETWORK（raw 码，归因契约与 v0.2.0
+        // 触发逐位相同）；自有固定代理条 = PROXY 建连族（PX-003；响应相位 4xx/5xx 永不触发）。
+        // 已武装（armed 四条件见主循环，钉死路径无钩子）→ 从本 candidate 处经全局代理改道重试一次。
+        // #120 P1-1（sol 终评）：码判定之外加相位证据门——post-connect/不可证相位（transport 归因层、
+        // exa/bing 正文读取处标记）永不触发：改道语义=「查询未提交供应商时的备路」，
+        // 已提交查询绝不重复提交（PX-003/004 + FB-001/POOL-004 上位红线）。
+        if (
+          escalation
+          && code === escalation.triggerCode
+          && !isPostConnectPhase(res.error)
+          && escMeta === null
+          && routeOpts === undefined
+        ) {
           const remNow = budgetMs - (clock.now() - entryStartAt);
           if (remNow <= 0) {
             escMeta = { state: "no-budget" };
@@ -729,8 +765,19 @@ export function createSearchChain(deps) {
                 const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2);
                 if (res2.kind === "cancelled") return { kind: "cancelled" };
                 if (res2.kind === "success") {
-                  // 升级成功 → 条目完成（空结果与否由主循环统一判定）。
-                  return { kind: "success", value: res2.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize, escalated: true, escalationTarget: gp.target };
+                  // 改道成功 → 条目完成（空结果与否由主循环统一判定）；来源路径字样随 outcome 上抛
+                  // （PX-007 首行「直连失败后/自有代理失败后」要素）。
+                  return {
+                    kind: "success",
+                    value: res2.value,
+                    switched: ci > 0,
+                    usedIndex: cand.index,
+                    fromPool,
+                    poolSize,
+                    escalated: true,
+                    escalationTarget: gp.target,
+                    escalationSource: escalation.source,
+                  };
                 }
                 if (res2.kind === "timeout") {
                   escMeta = { state: "failed", timeout: true, target: gp.target };
@@ -987,8 +1034,8 @@ const SOURCE_FIELDS = ["title", "snippet", "summary", "publishedAt"];
  * 不得另起一行 prepend（第四批红线：PX-007 要求升级信息在 content 首行，与 POOL-006 同一行）。
  * 未升级直连命中 = v0.2.0/POOL-006 既有形状逐位不变；单 key（无池）无用量要素。
  */
-function finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget }) {
-  const built = buildSuccessResult(entry, outcome.value, { maxResults, issues, escalationTarget });
+function finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget, escalationSource }) {
+  const built = buildSuccessResult(entry, outcome.value, { maxResults, issues, escalationTarget, escalationSource });
   if (built.sources.length > 0 && outcome.fromPool && outcome.switched && outcome.poolSize > 1) {
     const note = `已使用第 ${outcome.usedIndex}/${outcome.poolSize} 把 key`;
     if (escalationTarget !== undefined && typeof built.content === "string") {
@@ -1006,7 +1053,7 @@ function finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget 
   return built;
 }
 
-function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget }) {
+function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget, escalationSource }) {
   const rawSources = Array.isArray(value?.sources) ? value.sources : [];
   const sources = [];
   for (const s of rawSources) {
@@ -1034,7 +1081,10 @@ function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget
         ? `「${it.name}」缺少凭据（${it.envName}）`
         : `「${it.name}」${it.issueSummary ?? ISSUE_DESC[it.code]}`,
     );
-    const viaClause = escalationTarget ? `经全局代理重试出站（${escalationTarget}）` : "";
+    // PX-007（#120 修订）：首行来源路径可辨——直连失败后 / 自有代理失败后 + 脱敏目标。
+    const viaClause = escalationTarget
+      ? `经全局代理重试出站（${escalationSource ?? "直连"}失败后，${escalationTarget}）`
+      : "";
     const issueClause = parts.length > 0 ? `（此前${parts.join("；")}）` : "";
     const marker = `已由「${entry.name}」${viaClause}返回结果${issueClause}`;
     content = adapterContent ? `${marker}\n${adapterContent}` : marker;

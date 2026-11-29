@@ -196,10 +196,21 @@ function normalizeEntry(raw, index) {
     }
     proxyPin = raw.proxyPin;
   }
+  // #120 PX-006 双态演化：开=inherit/省略（输出省略该键）、关=directOnly；proxyOnly 退役为读兼容
+  // 存量值（不再由 UI 写入）。组合裁决：directOnly + 自有固定 proxy 合法化（关态=仅走自有路径）；
+  // proxyOnly + 自有 proxy 维持互斥（强制全局与自有矛盾格）；PAC 路由自治（PX-004）——PAC 条目
+  // 的任何显式钉值维持拒绝（PX-012 验收4：合法配置域不可达，读闸保守不收）。
   if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
-    throw invalid(`${where}.proxyPin 与条目自有 proxy 互斥（已有自有代理时仅允许 inherit）`, "proxyPin");
+    const legal = proxyPin === PROXY_PINS.DIRECT_ONLY && typeof proxy === "string";
+    if (!legal) {
+      throw invalid(
+        `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾，PAC 路由自治不接受钉值）`,
+        "proxyPin",
+      );
+    }
   }
-  out.proxyPin = proxyPin;
+  // PX-006 验收4：默认值不实体化——显式 "inherit" 与省略归一化输出同构（均省略键）。
+  if (proxyPin !== PROXY_PINS.INHERIT) out.proxyPin = proxyPin;
 
   // 其余参数只保留原始标量；对象与明文 key 字段一律丢弃（CFG-003：明文 key 不落盘）。
   // §7 合同②（Refs #88 #86）：保留面跳过判定用统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
@@ -281,7 +292,7 @@ function normalizeFetchEntry(raw, index) {
 /**
  * 校验并规范化已保存形状（CFG-004）。非法输入抛 ConfigError(CONFIG_INVALID)。
  * 缺省：entries=[]、useOfficialDeepSeekSearch=true（SET-005）、timeoutMs=25000（FB-003）、
- * proxyEscalation=false（PX-001）、globalProxy 省略；
+ * proxyEscalation 省略（PX-001 #120：省略=默认开，输出不实体化）、globalProxy 省略；
  * #87：fetch 三键校验恒执行（非法即 CONFIG_INVALID，FT-007#1b），输出条件化——输入未携带的键
  * 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
  */
@@ -306,15 +317,19 @@ export function normalizeConfig(raw) {
     throw invalid("timeoutMs 必须是正整数毫秒");
   }
 
-  const proxyEscalation = raw.proxyEscalation === undefined ? false : raw.proxyEscalation;
-  if (typeof proxyEscalation !== "boolean") {
-    throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
+  // #120 PX-001（二轮）：默认翻转——省略=默认开且输出省略该键（默认值不落盘不实体化）；
+  // 显式布尔原样保留（kill-switch 意图可审计）；类型判定不变（非布尔含 null 仍 CONFIG_INVALID）。
+  let proxyEscalation;
+  if (raw.proxyEscalation !== undefined) {
+    if (typeof raw.proxyEscalation !== "boolean") {
+      throw invalid("proxyEscalation 必须是布尔值", "proxyEscalation");
+    }
+    proxyEscalation = raw.proxyEscalation;
   }
 
   const globalProxy = normalizeGlobalProxyRef(raw.globalProxy);
-  if (proxyEscalation === true && globalProxy === undefined) {
-    throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
-  }
+  // #120 PX-001 验收2/3：组合拒绝废止——「显式 true+无引用」合法化（PX-009 矩阵第 5 行=PX-002a 零改道）；
+  // 「无键+无引用」a 态静默合法（能力未置备）。
 
   // #87 fetch 面三键（FT-003#1 缺省即默认；FT-002#3/FT-007#1b 非法形态 CONFIG_INVALID）。
   const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
@@ -333,8 +348,8 @@ export function normalizeConfig(raw) {
     entries,
     useOfficialDeepSeekSearch: useOfficial,
     timeoutMs,
-    proxyEscalation,
   };
+  if (proxyEscalation !== undefined) out.proxyEscalation = proxyEscalation;
   if (globalProxy !== undefined) out.globalProxy = globalProxy;
   if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
   if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;

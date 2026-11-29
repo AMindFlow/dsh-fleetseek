@@ -80,7 +80,7 @@ export const ROLE = Object.freeze({
   saveStatus: "save-status",
   saveError: "save-error",
   timeout: "timeout",
-  // A-PX-2（#88 面板新锚点，仅增键）：全局升级区块 + 条目卡钉死控件。
+  // A-PX-2（#88 面板新锚点，仅增键）：全局代理区块 + 条目级控件。
   escalationToggle: "escalation-toggle",
   escalationSave: "escalation-save",
   globalProxyInput: "global-proxy-input",
@@ -89,6 +89,10 @@ export const ROLE = Object.freeze({
   pinInherit: "pin-inherit",
   pinProxy: "pin-proxy",
   pinBadge: "pin-badge",
+  // A-PX-4（#120 二轮·双态开关，仅增键）：三态 pin-* 单选组退役，条目级双态开关与
+  // 问号 tooltip 走 spec 建议锚点（PX-012 设计决定：retry-toggle/retry-help 随 ROLE 登记）。
+  retryToggle: "retry-toggle",
+  retryHelp: "retry-help",
 });
 
 export function clone(v) {
