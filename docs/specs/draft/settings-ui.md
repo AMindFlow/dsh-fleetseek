@@ -34,6 +34,13 @@
 - **来源** [用户补充的 DeepSeek 官方 API 搜索开关 R10](../../project/requirements.md)。 [DeepSeek 官方计费](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 - **验收** 未设开关时显示为开启，切换并保存后重新打开确认状态持久化。用官方 API 和其他模型会话各发一条测试查询，按 DSH-005 核对实际路径。切换期间自定义列表的配置和位置应随保存保持一致。
 
+## SET-009 详情页页面策略声明
+
+- **要求** 插件装载时必须经宿主子级注入声明详情页页面策略 `configure({ auto: false }, fiber)`（不自动生成配置页）：声明对本插件装载 fiber 恰执行一次，其 disposer 随装载生命周期在卸载时释放；宿主无子级注入能力或无 settings 服务面时必须静默跳过，注册流程与设置区不受影响。插件不得注册详情页三槽（`plugins.bundle.config` / `plugins.row.config` / `plugins.item`）中的任何一个；配置入口唯一归 `settings.section` 设置区（#80 结论延伸）。
+- **来源** [Issue #119](https://github.com/AMindFlow/dsh-fleetseek/issues/119)（前向合规：宿主详情页不通用投影 Config schema 的调研定案，lead 2026-11-29）。编号跳位说明：SET-006/007 属[保存粒度修正案](settings-ui-save-granularity-amendment.md)、SET-008 属 V5 交互修订，同维度已占用。
+- **验收** 装载后检查 settings 服务替身：`configure` 调用恰 1 次、参数为 `{ auto: false }` 与本插件 fiber；卸载后 disposer 调用恰 1 次。以无 settings 面形状装载：不抛、搜索 provider 注册数不变。装载面任何时点三槽注入记录为零。
+- 现状注（如实，2026-11-29 调研）：宿主 `0.2.2-rc.5` 的 `autoGenerate`/`configure` 声明面**已声明未消费**——宿主接收声明但详情页渲染路径尚未读取该策略；本条款为零画面风险的前向合规，宿主消费该声明的版本次日起即刻生效，无本插件侧变更。
+
 ## 设计决定
 
 - 本机 dsh `0.2.2-rc.5` 的模型页使用 `settings.section` 注册设置区。插件优先通过该插槽挂载自己的区域和原生主题控件。第三方插件亦有以 `plugins.bundle.config` 在内置插件页放置设置区域的先例。WP0 在隔离 profile 实证本包 `settings.section` 注册及保存能力后定案：本包唯一配置入口为设置页区域；详情页 bundle 配置表单已于 #80 退役（历史见 Git）。

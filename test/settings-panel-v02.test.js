@@ -1983,11 +1983,15 @@ async function loadSectionContract(tag) {
   const product = regs[0].factory((spec) => (spec === "react" ? React : undefined));
   const h = makeLiveCtx();
   product.apply(h.ctx);
-  // #80 反回归钉：详情页 bundle 配置入口已退役，任何时点不得再注入 plugins.bundle.config。
-  assert.ok(
-    h.injects.every((x) => x.name !== "plugins.bundle.config"),
-    "#80：配置入口唯一归设置页，不得注入 plugins.bundle.config 槽",
-  );
+  // #80 反回归钉（#119 扩三槽）：详情页三槽（bundle/row/item）配置入口全退役——配置入口唯一
+  // 归设置页 settings.section，任何时点不得注入任一详情槽位。
+  const DETAIL_SLOTS_119 = ["plugins.bundle.config", "plugins.row.config", "plugins.item"];
+  for (const slot of DETAIL_SLOTS_119) {
+    assert.ok(
+      h.injects.every((x) => x.name !== slot),
+      `#80/#119：配置入口唯一归设置页，不得注入 ${slot} 槽`,
+    );
+  }
   const rec = h.mountSlot(SECTION_SLOT);
   assert.ok(rec, `须经 ${SECTION_SLOT} 登记「千帆 FleetSeek」设置区（SET-001）`);
   const contract = rec.Component.contract;

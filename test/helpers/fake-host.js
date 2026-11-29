@@ -237,7 +237,36 @@ export function createFakeHost(opts = {}) {
   // —— 生命周期 ——
   const effects = [];
   const eventListeners = [];
+  // #119（Refs #119）：子级注入声明替身（宿主 ctx.inject 面）。settings 桩记录 configure
+  // 调用并返回 disposer（configure 对同 fiber 重复注册在真宿主会抛——桩放宽为记录制，
+  // 恰一次约束由 test/settings-page-policy-119.test.js 钉）。opts.settingsStub === false
+  // 时 child.settings 缺席（无该服务面宿主形状，覆盖能力探测降级分支）。
+  const settingsService = opts.settingsStub === false
+    ? undefined
+    : {
+        configureCalls: [],
+        disposals: 0,
+        configure(policy, target) {
+          this.configureCalls.push({ policy, fiber: target });
+          return () => {
+            this.disposals += 1;
+          };
+        },
+      };
   const ctx = {
+    /** 子级注入声明替身：同步以持有所请求服务的 child 调用回调（宿主语义级近似）。 */
+    inject(names, cb) {
+      const child = { fiber };
+      for (const n of names) {
+        if (n === "settings" && settingsService) child.settings = settingsService;
+      }
+      child.effect = (fn) => {
+        const cleanup = fn();
+        effects.push(typeof cleanup === "function" ? cleanup : null);
+        return cleanup;
+      };
+      return cb(child);
+    },
     get web() {
       return services.web;
     },
@@ -280,6 +309,8 @@ export function createFakeHost(opts = {}) {
     editor,
     entry,
     fiber,
+    /** #119：settings 服务桩观测面（configureCalls/disposals；无桩形状为 undefined）。 */
+    settingsService,
     /** 宿主形态才有的活行数组便捷面（等价 editor.configuration()）。 */
     configuration: hostShape ? () => editor.configuration() : undefined,
     /**
