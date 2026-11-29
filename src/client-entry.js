@@ -2891,6 +2891,8 @@ globalThis.window?.__ModuleLoader__?.load({
         ),
         // PX-011（Refs #88）：全局代理重试区块——开关为草稿字段；「保存」= 唯一保存路径（语法门→写闸预检→凭据先写→mutate）。
         // 面板对代理零连通性探测；地址明文只写不回显，状态面仅呈脱敏 scheme://host:port。
+        // OQ-5（Refs #117 风格收尾，lead 裁）：可见标签零括注，默认开语义两处齐备——
+        // aria-label 全句（无障碍读取）+ PX-013 首屏常驻披露（零条件可见），标签面不重复。
         React.createElement("div", { className: "sc-escalation-row" },
           React.createElement("label", { className: "sc-switch sc-escalation-switch" },
             React.createElement("input", {
@@ -2900,7 +2902,7 @@ globalThis.window?.__ModuleLoader__?.load({
               onChange: updateEscalation,
             }),
             React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试（默认开）"),
+            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试"),
           ),
           // #120 PX-013：首屏常驻披露（无触发条件、无失败事件即可见）——默认开/经全局代理重试/总闸可关含自有代理/改道可见。
           React.createElement("p", { className: "sc-escalation-disclosure", "data-role": "escalation-disclosure" },
