@@ -543,7 +543,8 @@ function pickPacRoute(directive) {
 // #120 P1-1/P1-2（sol-120b 口径）：可证「请求未写出」的建连相位判定——裸 code 表不可证：
 // undici 在响应等待期抛出同码错误（读相位超时 ETIMEDOUT syscall=read；池 socket reset
 // throwSocketErrorReset 抛 ECONNREFUSED；实录 read ETIMEDOUT 已写出 138 字节仍被改道，
-// 造成重复计费与「自有代理失败后」错报）。可证建连失败 ⇔ 下列之一（cause 链全链逐节点、
+// 造成重复计费与「自有代理失败后」错报）。可证建连失败 ⇔ 下列之一（cause 链全链 +
+// AggregateError.errors[] 扇出逐节点、
 // 各节点以自身 syscall/code 自证，不跨节点混用）：
 //   · code ∈ {ETIMEDOUT, ECONNREFUSED} 且该节点 syscall === "connect"（建连 syscall 本身失败）；
 //   · undici 建连超时（name === ConnectTimeoutError 或 code === UND_ERR_CONNECT_TIMEOUT）；
@@ -556,12 +557,25 @@ function pickPacRoute(directive) {
 const CONNECT_SYSCALL_CODES = new Set(["ETIMEDOUT", "ECONNREFUSED"]);
 
 function provableConnectPhase(err) {
-  for (let e = err, depth = 0; e && depth < 8; e = e.cause, depth += 1) {
+  if (!err || typeof err !== "object") return false;
+  // sol-120c：Node ≥22 autoSelectFamily 双栈（localhost）建连被拒产
+  // AggregateError{code}，根节点无 syscall，connect 明细在 errors[] 元素——
+  // 本地代理宕机最常见形态（PX-004 明文面）。遍历覆盖 cause 链 + AggregateError.errors[]
+  // 扇出（每节点/元素以自身 syscall/code 自证），seen 防环，节点预算封顶（超限按不可证）。
+  const seen = new Set();
+  const queue = [err];
+  let budget = 24;
+  while (queue.length > 0 && budget-- > 0) {
+    const e = queue.shift();
+    if (!e || typeof e !== "object" || seen.has(e)) continue;
+    seen.add(e);
     const code = typeof e.code === "string" ? e.code : "";
     if (code === "ENOTFOUND" || code.startsWith("EAI_")) return true;
     if (code === "UND_ERR_CONNECT_TIMEOUT" || e.name === "ConnectTimeoutError") return true;
     if (CONNECT_SYSCALL_CODES.has(code) && e.syscall === "connect") return true;
     if (/Proxy response \(\d{3}\).*when trying to connect/i.test(String(e.message ?? ""))) return true;
+    if (e.cause) queue.push(e.cause);
+    if (Array.isArray(e.errors)) for (const sub of e.errors) queue.push(sub);
   }
   return false;
 }
