@@ -251,36 +251,38 @@ test("第五批⑥：宿主消息回显本次 URL → 错误呈现脱敏（无 u
 });
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
-// 6) 第三批②：SET-008 钉死草稿缓存——改 A 钉死 → 转 B 编辑并保存 B → 重开 A 钉死不静默丢；
-//    保存 A 落盘 proxyPin；成功提交清 A 缓存（再重开回读落盘值）。
+// 6) 第三批②（#120 重钉：三态单选组退役 → 双态 retry-toggle）：SET-008 开关草稿缓存——
+//    改 A 开关（拨到关）转 B 编辑并保存 B → 重开 A 开关态不静默丢；保存 A 落盘 proxyPin=directOnly；
+//    成功提交清 A 缓存（再重开回读落盘值）。
 // ─────────────────────────────────────────────────────────────────────────────────────────
-test("第三批②：改 A 钉死转 B 保存 → A 草稿钉死保留并重开复原；保存 A 落盘 proxyPin", async () => {
+test("第三批②（#120 双态重钉）：改 A 开关转 B 保存 → A 草稿复原重开可见；保存 A 落盘 directOnly", async () => {
   const entries = [
     { id: "tavily-a", type: "tavily", name: "Tavily 主", enabled: true, credentialRef: "TAVILY_KEY_A" },
     { id: "exa-b", type: "exa", name: "Exa 备用", enabled: true },
   ];
   await withEnv(makeSettingsState({ user: { ...bingOnly, entries } }), async ({ fetchStub, state }) => {
     const { view, tree } = await openPanel("px-cross-6");
-    // 序列 1：编辑 A，钉死「仅直连」（未提交）。
+    // 序列 1：编辑 A，开关拨到关（未提交）。
     let next = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "tavily-a" }), "onClick"));
-    next = await act(view, () => fire(one(next, ROLE.pinDirect, { entryId: "tavily-a" }), "onChange"));
-    assert.equal(one(next, ROLE.pinDirect, { entryId: "tavily-a" }).props.checked, true, "A 钉死选中「仅直连」");
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "tavily-a" }).props.checked, true, "A 默认开（省略=开）");
+    next = await act(view, () => fire(one(next, ROLE.retryToggle, { entryId: "tavily-a" }), "onChange", { target: { checked: false } }));
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "tavily-a" }).props.checked, false, "A 草稿开关=关");
     // 序列 2：转 B 编辑并改名保存（A 草稿须随条目缓存留存）。
     next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     next = await act(view, () => fire(one(next, ROLE.field, { field: "name", entryId: "exa-b" }), "onChange", { target: { value: "Exa 备用改" } }));
     next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
     assert.equal(state.user.entries.find((e) => e.id === "exa-b").name, "Exa 备用改", "B 保存落盘");
     assert.equal(state.user.entries.find((e) => e.id === "tavily-a").proxyPin, undefined, "保存 B 不触及 A（A 草稿未落盘）");
-    // 序列 3：重开 A——钉死须复原为「仅直连」（缓存回填，不静默丢）。
+    // 序列 3：重开 A——开关草稿须复原为关（缓存回填，不静默丢）。
     next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "tavily-a" }), "onClick"));
-    assert.equal(one(next, ROLE.pinDirect, { entryId: "tavily-a" }).props.checked, true, "重开 A 钉死复原「仅直连」（SET-008 缓存）");
-    // 序列 4：保存 A → proxyPin 落盘。
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "tavily-a" }).props.checked, false, "重开 A 草稿复原「关」（SET-008 缓存）");
+    // 序列 4：保存 A → proxyPin=directOnly 落盘。
     next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
     const a = state.user.entries.find((e) => e.id === "tavily-a");
-    assert.equal(a.proxyPin, "directOnly", "A 钉死落盘 directOnly");
+    assert.equal(a.proxyPin, "directOnly", "A 关态落盘 directOnly（双态存储复用）");
     // 序列 5：成功提交清 A 缓存——再重开回读落盘值（无残留草稿覆盖）。
     next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "tavily-a" }), "onClick"));
-    assert.equal(one(next, ROLE.pinDirect, { entryId: "tavily-a" }).props.checked, true, "再重开 A 回读落盘 directOnly");
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "tavily-a" }).props.checked, false, "再重开 A 回读落盘关态");
     assert.ok(fetchStub.mutates().length >= 2, "B、A 各至少 1 次 mutate");
   });
 });
@@ -327,23 +329,22 @@ test("二次整改P0-B：双客户端陈旧快照并发首存 → ref 真唯一�
 // 8) 二次整改 P1-①：cancel 恢复 persisted 的 proxyPin（cancelEditor 遗漏面）——重开回读持久值，
 //    后续保存不把已取消的 pin 写穿到盘。
 // ─────────────────────────────────────────────────────────────────────────────────────────
-test("二次整改P1-①：取消后 pin 复原 persisted；后续保存不写穿已取消的钉死", async () => {
+test("二次整改P1-①（#120 双态重钉）：取消后开关复原 persisted；后续保存不写穿已取消的草稿", async () => {
   const entries = [{ id: "exa-1", type: "exa", name: "Exa 检索", enabled: true, credentialRef: "EXA_REF_1", proxyPin: "directOnly" }];
   await withEnv(makeSettingsState({ user: { ...bingOnly, entries } }), async ({ state }) => {
     const { view, tree } = await openPanel("px-cross-8");
     let next = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-1" }), "onClick"));
-    assert.equal(one(next, ROLE.pinDirect, { entryId: "exa-1" }).props.checked, true, "持久态：仅直连选中");
-    next = await act(view, () => fire(one(next, ROLE.pinProxy, { entryId: "exa-1" }), "onChange"));
-    assert.equal(one(next, ROLE.pinProxy, { entryId: "exa-1" }).props.checked, true, "草稿改选仅代理");
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "exa-1" }).props.checked, false, "持久态：directOnly 回读为关");
+    next = await act(view, () => fire(one(next, ROLE.retryToggle, { entryId: "exa-1" }), "onChange", { target: { checked: true } }));
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "exa-1" }).props.checked, true, "草稿拨到开");
     next = await act(view, () => fire(one(next, ROLE.editorCancel), "onClick"));
     next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "exa-1" }), "onClick"));
-    assert.equal(one(next, ROLE.pinDirect, { entryId: "exa-1" }).props.checked, true, "P1-①：取消后重开 pin 复原 persisted directOnly");
-    assert.equal(one(next, ROLE.pinProxy, { entryId: "exa-1" }).props.checked, false, "已取消的仅代理不进草稿");
+    assert.equal(one(next, ROLE.retryToggle, { entryId: "exa-1" }).props.checked, false, "P1-①：取消后重开关复原 persisted 关态");
     next = await act(view, () => fire(one(next, ROLE.field, { field: "name", entryId: "exa-1" }), "onChange", { target: { value: "Exa 检索改" } }));
     next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
     const saved = state.user.entries.find((e) => e.id === "exa-1");
     assert.equal(saved.name, "Exa 检索改", "改名落盘");
-    assert.equal(saved.proxyPin, "directOnly", "P1-①：已取消钉死不写穿，落盘仍 directOnly");
+    assert.equal(saved.proxyPin, "directOnly", "P1-①：已取消草稿不写穿，落盘仍 directOnly");
   });
 });
 

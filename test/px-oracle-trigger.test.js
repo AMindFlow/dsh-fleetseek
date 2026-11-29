@@ -1,5 +1,7 @@
 // PX-004 「直连失败」触发定义与分类边界 + lead 显式用例 A（未知兜底触发）/B（响应相位反例）。
-// Oracle 骨架（工作包 #88）：实现前跑红属预期；两条单元钉为现状语义回归钉（当前应绿）。
+// #120 二轮重钉：触发前置由「开关显式开」改为「无键=默认开」（基线组）；「开关 OFF」前置相应改为显式 false。
+// 自有代理建连族（ENTRY_PROXY 全码，含 CONNECT 407——oracle 用例 B3 见 px-oracle-scope B 组）纳入触发表=第 12 行。
+// Oracle 骨架（工作包 #88 + #120）：新前置实现前跑红属预期；两条单元钉为现状语义回归钉（当前应绿）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stepSuccess, stepFail, stepHang } from "./helpers/fake-backend.js";
@@ -27,7 +29,8 @@ async function triggerHarness(t, steps, extraEntries = []) {
   return chainHarness(t, CLAUSES, {
     entries: [keyedEntry("e1", "tavily", "直连条目"), ...extraEntries],
     credentialRefs: { ...refsFor("e1"), [GLOBAL_REF]: GLOBAL_URL },
-    extraConfig: { proxyEscalation: true, globalProxy: GLOBAL_REF },
+    // #120 基线组重钉：省略 proxyEscalation 键 = 默认开（armed 四条件之一「总闸未显式关」）。
+    extraConfig: { globalProxy: GLOBAL_REF },
     useOfficialDeepSeekSearch: false,
     steps: { e1: steps },
   });
@@ -150,4 +153,32 @@ test(`${CLAUSES}：升级路由上再失败 → 总执行 ≤2、无第三次出
   assert.ok(opens.length <= 2, `transport.open 至多直连+升级两次，实际 ${opens.length}`);
   assertWebError(err, { code: CHAIN_CODES.UPSTREAM_FAILURES, attempts: [{ entryId: "e1", code: ENTRY_CODES.NETWORK }] });
   assert.equal(err.details.attempts.length, 1, "attempts 仍按条目一条（PX-007/008 设计决定）");
+});
+
+// ─── #120 基线等价钉：显式 true 与省略（默认开）行为一致（PX-001 要求「省略或 true=未显式关」）──
+
+test(`${CLAUSES}：总闸显式 true 与省略键对同一注入行为逐位一致（默认开等价钉：armed 判定只认「非显式 false」）`, async (t) => {
+  async function shape(withKey) {
+    const h = await chainHarness(t, CLAUSES, {
+      entries: [keyedEntry("e1", "tavily", "直连条目")],
+      credentialRefs: { ...refsFor("e1"), [GLOBAL_REF]: GLOBAL_URL },
+      extraConfig: withKey ? { proxyEscalation: true, globalProxy: GLOBAL_REF } : { globalProxy: GLOBAL_REF },
+      useOfficialDeepSeekSearch: false,
+      steps: {
+        e1: [
+          stepFail({ code: ENTRY_CODES.NETWORK, message: "合成 DNS 失败" }),
+          stepSuccess({ sources: [{ url: "https://synthetic-host.invalid/eq", title: "e", snippet: "s" }] }),
+        ],
+      },
+    });
+    const res = await h.runToValue(h.search());
+    return {
+      escalated: h.transport.handles.some((x) => x.entry.id === "e1" && routeIsGlobalUpgrade(x.opts)),
+      executions: h.executions().map((c) => ({ entryId: c.entryId, budgetMs: c.budgetMs })),
+      content: res.content,
+    };
+  }
+  const [explicit, omitted] = [await shape(true), await shape(false)];
+  assert.deepEqual(omitted, explicit, "省略键（默认开）与显式 true 行为逐位一致（PX-001 #120）");
+  assert.equal(explicit.escalated, true, "前置：显式 true 态确实改道一次");
 });
