@@ -34,7 +34,7 @@
 //   - CDATA 按文本保留（不做实体解码）；XML 声明 / 注释 / PI 消费跳过。
 //   - 解析错误只携带行号与（受名称字符集限制的）标签名，永不回显响应文本（CFG-003）。
 
-import { ENTRY_CODES, MAX_RESPONSE_BYTES, carriesPassthroughCode } from "../constants.js";
+import { ENTRY_CODES, MAX_RESPONSE_BYTES, carriesPassthroughCode, markPostConnectPhase } from "../constants.js";
 
 /** BING-001：端点精确为 https://www.bing.com/search。 */
 const BING_ENDPOINT = "https://www.bing.com/search";
@@ -116,10 +116,13 @@ async function search(ctx) {
     if (hostSignal) hostSignal.removeEventListener("abort", onHostAbort);
   };
 
+  // #120 P1-1（sol 终评）：状态行/头已确认送达——其后一切失败均为响应相位（查询已提交），
+  // 共同 catch 不得抹除该相位证据（原实现正文失败与建连失败同码同态，默认开后触发重复提交）。
+  let responseResolved = false;
   // 失败归类（FB-003/FB-005）：先保留已分类的条目错误；其余按「预算到期 → TIMEOUT，宿主取消 → 无码
   // AbortError，否则 → NETWORK」映射。text()/流读取的原始异常（如 terminated）只走这里，绝不裸出栈。
   const classify = (err) => {
-    if (err instanceof BingEntryError) return err;
+    if (err instanceof BingEntryError) return responseResolved ? markPostConnectPhase(err) : err;
     if (budgetExpired) {
       return new BingEntryError(
         ENTRY_CODES.TIMEOUT,
@@ -128,12 +131,13 @@ async function search(ctx) {
     }
     if (hostSignal?.aborted || linked.signal.aborted) return hostCancelledError();
     // P1-1：已带码的错误原样上抛（ENTRY_PROXY/CONFIG 码/TRANSPORT_RELEASED），不压成 ENTRY_NETWORK。
-    if (carriesPassthroughCode(err)) return err;
+    // #120 P1-1：响应已送达后的带码错误补相位标记（未知兜底不得吞已有响应相位证据）。
+    if (carriesPassthroughCode(err)) return responseResolved ? markPostConnectPhase(err) : err;
     if (isAbortError(err)) return hostCancelledError();
-    return new BingEntryError(
+    return markPostConnectPhase(new BingEntryError(
       ENTRY_CODES.NETWORK,
       "Bing RSS 直连网络失败：未取得上游响应，请检查条目网络与代理配置（FB-005）",
-    );
+    ));
   };
 
   // BING-001：一次 GET；q 为原查询（URL 编码往返），format=rss；免 key——ctx.key 全路径不使用，
@@ -143,6 +147,7 @@ async function search(ctx) {
   let sources;
   try {
     const response = await ctx.fetch(url, { method: "GET", signal: linked.signal });
+    responseResolved = true; // #120 P1-1：fetch 履约=状态行/头已收到，后续失败皆响应相位
     sources = await toSources(response, linked.signal);
   } catch (err) {
     throw classify(err);

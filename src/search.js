@@ -30,6 +30,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   PROXY_PINS,
   supplierOfToolType,
+  isPostConnectPhase,
 } from "./constants.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
@@ -732,7 +733,16 @@ export function createSearchChain(deps) {
         // R2（lead 裁决）+ #120 PX-004：触发码分路由——直连态 = NETWORK（raw 码，归因契约与 v0.2.0
         // 触发逐位相同）；自有固定代理条 = PROXY 建连族（PX-003；响应相位 4xx/5xx 永不触发）。
         // 已武装（armed 四条件见主循环，钉死路径无钩子）→ 从本 candidate 处经全局代理改道重试一次。
-        if (escalation && code === escalation.triggerCode && escMeta === null && routeOpts === undefined) {
+        // #120 P1-1（sol 终评）：码判定之外加相位证据门——post-connect/不可证相位（transport 归因层、
+        // exa/bing 正文读取处标记）永不触发：改道语义=「查询未提交供应商时的备路」，
+        // 已提交查询绝不重复提交（PX-003/004 + FB-001/POOL-004 上位红线）。
+        if (
+          escalation
+          && code === escalation.triggerCode
+          && !isPostConnectPhase(res.error)
+          && escMeta === null
+          && routeOpts === undefined
+        ) {
           const remNow = budgetMs - (clock.now() - entryStartAt);
           if (remNow <= 0) {
             escMeta = { state: "no-budget" };

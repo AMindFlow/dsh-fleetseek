@@ -17,7 +17,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { carriesPassthroughCode, readBoundedText } from "./constants.js";
+import { carriesPassthroughCode, readBoundedText, markPostConnectPhase } from "./constants.js";
 
 const PAC_CODES = Object.freeze({
   FETCH_FAILED: "PAC_FETCH_FAILED",
@@ -540,6 +540,30 @@ function pickPacRoute(directive) {
  * @param {{ fetch: (url: string, init: object) => Promise<any>, clock?: { now?: () => number }, log?: (level: string, message: string) => void, spawnProcess?: typeof spawn }} deps
  * @returns {{ fetch: (url: string, init?: object) => Promise<any>, close: () => void, closeAll: () => void }}
  */
+// #120 P1-1：可证「请求未写出」的建连相位集合——undici/OS 层 cause code（DNS 失败、
+// TCP connect 被拒/超时、连接池 connect 超时）+ undici ProxyAgent CONNECT 建隧失败的
+// 消息形态（含 407 代理认证失败：隧道未建立，请求必未写出）。ETIMEDOUT 收录=TCP 建连超时
+// （响应相位超时在 undici 有独立码 UND_ERR_HEADERS_TIMEOUT/BODY_TIMEOUT，不在此列）。
+const CONNECT_NOT_WRITTEN_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
+  "EADDRNOTAVAIL",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+function provableConnectPhase(err) {
+  for (let e = err, depth = 0; e && depth < 8; e = e.cause, depth += 1) {
+    if (typeof e.code === "string" && CONNECT_NOT_WRITTEN_CODES.has(e.code)) return true;
+    if (/Proxy response \(\d{3}\).*when trying to connect/i.test(String(e.message ?? ""))) return true;
+  }
+  return false;
+}
+
 export function createEntryTransport(entry, deps = {}) {
   const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt } = deps;
   if (typeof fetchFn !== "function") throw new TypeError("createEntryTransport 需要注入 fetch");
@@ -912,6 +936,13 @@ export function createEntryTransport(entry, deps = {}) {
     return route;
   }
 
+  // #120 P1-1（sol 终评 · PR #126）根因面收敛：原实现把**所有** fetch reject 按路由一律赋
+  // ENTRY_PROXY/ENTRY_NETWORK——隧道已建、供应商已收完整请求后的 reset 也被赋可改道码，
+  // 默认开后构成对已提交查询的重复提交（违反 PX-003/004 + FB-001/POOL-004）。
+  // 现按 cause 链分层：仅「可证请求未写出」的建连族保持可改道（归因码与文案零变化）；
+  // 其余相位（含不可证）标记 post-connect——PX-004 fail-closed：拿不准=不升级。
+  const phaseMarked = (te, raw) => (provableConnectPhase(raw) ? te : markPostConnectPhase(te));
+
   function mapFetchError(err, route) {
     if (err instanceof TransportError) return err;
     // P1-1：已带归因/程序码的错误原样上抛，不压成 ENTRY_NETWORK（代理故障须与直连网络区分）。
@@ -919,13 +950,16 @@ export function createEntryTransport(entry, deps = {}) {
     const reason = safeReason(err);
     if (route.kind === "direct") {
       const via = route.viaPac ? "（PAC 直连）" : "";
-      return raise(new TransportError(ENTRY_NETWORK_CODE, `条目${label}直连请求失败${via}（${reason}）`));
+      return raise(phaseMarked(new TransportError(ENTRY_NETWORK_CODE, `条目${label}直连请求失败${via}（${reason}）`), err));
     }
     const via = route.viaPac ? "PAC 代理" : route.viaGlobal ? "全局代理" : "代理";
     return raise(
-      new TransportError(
-        route.viaGlobal ? ENTRY_NETWORK_CODE : ENTRY_PROXY_CODE,
-        `条目${label}经${via} ${endpointOf(route.proxyUrl)} 请求失败（${reason}）`,
+      phaseMarked(
+        new TransportError(
+          route.viaGlobal ? ENTRY_NETWORK_CODE : ENTRY_PROXY_CODE,
+          `条目${label}经${via} ${endpointOf(route.proxyUrl)} 请求失败（${reason}）`,
+        ),
+        err,
       ),
     );
   }

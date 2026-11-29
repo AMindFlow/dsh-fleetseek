@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
 import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES } from "./constants.js";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
@@ -263,6 +263,9 @@ export function createProductionFetch() {
       // 不得在已清空/已关闭的池上再造新 agent 逃逸于管理之外。CFG-001 红线：绝不静默改走直连。
       if (closed) {
         const err = new Error("插件已卸载，代理出站不可用");
+        // #120 P1-1：池已释放——请求确未写出，但改道重试走同一已关闭的 agent 池无意义且
+        // 逃逸于卸载清理，标记剥夺改道资格（fail-closed，不新增公开码）。
+        markPostConnectPhase(err);
         // 复用既有 ENTRY_PROXY 阶段码（不新增公开码）：mapFetchError 经 carriesPassthroughCode
         // 原样透传，编排按 FB-005 归代理阶段（attempts 原码 ENTRY_PROXY）。
         err.code = ENTRY_CODES.PROXY;
