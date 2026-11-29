@@ -1106,6 +1106,8 @@ globalThis.window?.__ModuleLoader__?.load({
       /* V5-2：原 .sc-picker/.sc-picker-item/-title/-billing 规则随 picker 控件废止整体移除（SPC-025 目标面废止）。 */
       .sc-editor-title { margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
       .sc-editor-actions, .sc-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+      /* #110：编辑器（flex column）内启用开关按内容收敛——label 包裹区不随 align stretch 铺满整行。 */
+      .sc-editor .sc-switch { align-self: flex-start; }
       .sc-field { display: flex; flex-direction: column; gap: 6px; margin-block: 0; }
       .sc-field-label { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
       .sc-error { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-error-primary); }
@@ -2586,6 +2588,21 @@ globalThis.window?.__ModuleLoader__?.load({
             )),
           ),
           editorPinOwnProxy ? React.createElement("p", { className: "sc-official-hint" }, "已配置自有代理，钉死不适用。") : null,
+        ),
+        // #110（A-025/A-034，SPC-011/SPC-017）：disabled 三档的开关档（track+label .5、cursor default）此前在
+        // 编辑器提交窗口内无承载——表单内没有开关，锁定态无 disabled 开关形态。启用开关在编辑态表单内同步在场
+        // （新建表单豁免：无持久条目，离散提交无从落笔）；窗内 disabled=locked（busy||editorBusy），
+        // 窗外与卡片行开关同一条 enabledToggleChange 离散提交路径，零新增写语义。
+        // 零新增用户文案（V5-4 同构：无障碍名在 input aria-label，label 为空 span）。
+        editorIsCreate ? null : React.createElement("label", { className: "sc-switch sc-editor-enabled" },
+          React.createElement("input", {
+            className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorEntry.enabled,
+            "aria-label": `启用 ${editorEntry.name || (CATALOG_UI.find((x) => x[0] === editorEntry.type)?.[1] ?? editorEntry.type)}`,
+            checked: editorEntry.enabled === true, disabled: locked,
+            onChange: (ev) => enabledToggleChange(editorEntry.id, ev),
+          }),
+          React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+          React.createElement("span", { className: "sc-switch-label" }),
         ),
         editorProblem ? React.createElement("p", {
           className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
