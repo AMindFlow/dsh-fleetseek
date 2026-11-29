@@ -510,7 +510,7 @@ async function openSettings() {
   for (let i = 0; i < 20 && !(await hasPanel()); i++) await wait(500);
   if (await hasPanel()) return;
   // 设置抽屉按节渲染：点「网页搜索链」导航行。
-  if (!(await navClick("千帆 FleetSeek"))) { await wait(2000); if (!(await navClick("千帆 FleetSeek"))) skipAll("设置抽屉导航无「网页搜索链」分区，被测面板不可达。"); }
+  if (!((await navClick("FleetSeek")) || (await navClick("千帆")) || (await navClick("千帆 FleetSeek")))) { await wait(2000); if (!((await navClick("FleetSeek")) || (await navClick("千帆")) || (await navClick("千帆 FleetSeek")))) skipAll("设置抽屉导航无「网页搜索链」分区，被测面板不可达。"); }
   await pageWait(`() => !!document.querySelector('${ROOT}')`, "search-chain 设置面板", 90);
 }
 async function reloadAndReopen() {
@@ -636,13 +636,13 @@ async function mountProbe() {
 async function sectionSwitchProbe() {
   // 载体候选 A：分区切换三观测（O-1 正式取证面，非抛出）。
   const pre = await mountProbe();
-  const clicked = await evaluate(`() => { const ours = /^(千帆 FleetSeek|Web\s*Search\s*Chain)$/i; const items = [...document.querySelectorAll('button,[role="tab"],[role="menuitem"],a,li')];
+  const clicked = await evaluate(`() => { const ours = /^(千帆 FleetSeek|千帆|FleetSeek|Web\s*Search\s*Chain)$/i; const items = [...document.querySelectorAll('button,[role="tab"],[role="menuitem"],a,li')];
     const other = items.find((n) => !ours.test((n.innerText || '').trim()) && (n.innerText || '').trim().length <= 24);
     if (!other) return false; (other.closest('button,[role="tab"],[role="menuitem"],li') || other).click(); return true; }`, 30000);
   await wait(800);
   const during = await mountProbe();
   let back = false;
-  for (let i = 0; i < 3 && !back; i++) { back = await navClick("千帆 FleetSeek"); if (!back) await wait(600); }
+  for (let i = 0; i < 3 && !back; i++) { back = ((await navClick("FleetSeek")) || (await navClick("千帆")) || (await navClick("千帆 FleetSeek"))); if (!back) await wait(600); }
   await wait(700);
   const post = await mountProbe();
   return { navClicked: clicked, pre, duringPresent: during.present, post, unmounted: !during.present };
@@ -713,7 +713,7 @@ async function officialSectionShots() {
     await wait(1600);
     officialShotState.models = (await sectionShotByText(["模型"], "official-models.png")) || (await smallestContainerShot("模型", "official-models.png"));
   }
-  if (!(await navClick("千帆 FleetSeek"))) await wait(800);
+  if (!(((await navClick("FleetSeek")) || (await navClick("千帆")) || (await navClick("千帆 FleetSeek"))))) await wait(800);
   await pageWait(`() => !!document.querySelector('${ROOT}')`, "返回我方分区", 30);
   // 本构建的官方「网页搜索」配置位于 内置插件 分区（「网页搜索与获取」卡片，probe 实证）。
   const builtin = await navClick("内置插件");
@@ -721,7 +721,7 @@ async function officialSectionShots() {
     await wait(1600);
     officialShotState.web = (await sectionShotByText(["内置插件", "网页搜索与获取"], "official-web-search.png")) || (await smallestContainerShot("网页搜索与获取", "official-web-search.png"));
   }
-  await navClick("千帆 FleetSeek");
+  ((await navClick("FleetSeek")) || (await navClick("千帆")) || (await navClick("千帆 FleetSeek")));
   await pageWait(`() => !!document.querySelector('${ROOT}')`, "返回我方分区", 30);
   if (!officialShotState.models) officialShotState.note += "官方「模型」分区截图不可达；";
   if (!officialShotState.web) officialShotState.note += "官方「网页搜索与获取」配置截图不可达（取证缺口，不影响 A/B 断言）；";

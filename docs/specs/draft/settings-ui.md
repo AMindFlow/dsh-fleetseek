@@ -8,6 +8,7 @@
 - **来源** [用户提供的模型设置截图和新版设置面板要求 R9](../../project/requirements.md)。
 - **验收** 从 DSH 设置进入「网页搜索链」。验证空状态、添加入口和首张卡片。切换宿主主题，核对标签、开关和状态可读，且能辨别缺少 key 与已关闭。
 - 修订注（草案，裁决日期 2026-11-29）：本区域的显示名（`src/settings/catalog.js` 的 `SECTION_TITLE`）经 #102 gate-1 用户裁决（PR #106 审阅评论，用户三裁＋lead 五裁）由「网页搜索链」改为「千帆 FleetSeek」（组合展示口径，以通顺取舍并留痕；见 [naming-copy.md](naming-copy.md) NAM-003 术语统一与 NAM-005 冲突裁决记录，O-7）。区域 `id`、配置命名空间与槽名原样不动（NAM-002 红线）；oracle 导航匹配串仅按该裁决最小同步豁免，逐处 diff 见实施 PR（Refs #102）。原条文保持原文可读，本注为该区域现行显示名的唯一解释；验证见 test/settings-panel-v02.test.js 与 test/settings-client-wire.test.js 的 SET-001 用例。
+- 修订注②（草案，日期 2026-11-29，用户反馈 Refs #118）：sidebar 导航条目位的品牌按宿主语言分语言——设置抽屉左侧本区条目（`settings.section` 的 `label`）中文环境显示「千帆」、非中文显示「FleetSeek」（条目位窄空间，组合名挤占行宽）；**面板内标题位仍为组合名「千帆 FleetSeek」不动**（O-2 组合展示裁决继续有效）。区域 `id`/命名空间/槽名原样（NAM-002 红线）；语言源＝宿主语言面 `ctx.locale`（`inject: ["slots","locale"]`，`@deepseek-ai/dsh-client-locale`，live 服务目录在列、随 client tree 恒挂载），不造第二套语言状态，语言面缺席退化组合名。契约：语言切换由 registrant 携新文本重注册产生 ledger bump（宿主 ui-settings `contract/slots.ts` 原文）。oracle 导航匹配串按 O-7 同域再豁免最小同步（五处 `navClick` 串三形态顺序尝试＋锚定正则加「千帆|FleetSeek」两精确字面分支、不新增 `\s`；逐处 diff 见实施 PR，FT-009#6 哈希重钉）；验证见 test/settings-brand-locale-118.test.js 两语言分支钉。
 
 ## SET-002 增加、编辑与停用
 

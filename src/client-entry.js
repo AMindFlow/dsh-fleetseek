@@ -96,7 +96,20 @@ const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallba
 // toOps 不得对其 unset，防搜索面保存清掉已保存的全局代理配置（与 fetch 三键对称）。
 const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation"];
 
-const sectionLabel = () => SECTION_TITLE;
+// #118（用户反馈）：sidebar 条目位窄空间品牌分语言——中文「千帆」/其余「FleetSeek」；
+// 面板内标题位仍用组合名 SECTION_TITLE（O-2 决议有效，本行只影响 settings.section label）。
+// 语言源 = 宿主语言面 ctx.locale（@deepseek-ai/dsh-client-locale：getSnapshot().active 为
+// 已解析偏好；不造第二套语言状态）。语言面缺席（旧装载面/测试 harness）退化组合名——
+// 与既有钉「label=千帆 FleetSeek」的无 locale 语义一致。
+const BRAND_ZH = "千帆";
+const BRAND_OTHER = "FleetSeek";
+const sectionLabel = (ctx) => {
+  const face = ctx && ctx.locale;
+  if (!face || typeof face.getSnapshot !== "function") return SECTION_TITLE;
+  const snapshot = face.getSnapshot() || {};
+  const active = String(snapshot.active == null ? "" : snapshot.active).toLowerCase();
+  return active.startsWith("zh") ? BRAND_ZH : BRAND_OTHER;
+};
 
 /** 已挂载的 ctx.slots 幂等键；卸载 cleanup 清除。 */
 const mounted = new WeakMap();
@@ -2895,13 +2908,18 @@ globalThis.window?.__ModuleLoader__?.load({
 
 
     return {
-      inject: ["slots"],
+      inject: ["slots", "locale"], // #118：locale 为宿主语言面（live 服务目录在列，README 例证 inject ['locale']）
       /**
        * 挂载「千帆 FleetSeek」设置区（SET-001）——配置入口唯一。
+       * sidebar 导航行品牌分语言（#118）：label 经 ctx.locale 取当前语言。
        * @param {{
        *   slots: {
        *     inject(slot: string, factory: () => (() => void)): () => void,
        *     register(registration: object, Component: (props: object) => unknown): () => void,
+       *   },
+       *   locale?: {
+       *     getSnapshot(): { active: string },
+       *     subscribe(fn: () => void): () => void,
        *   },
        *   effect(fn: () => (() => void)): void,
        * }} ctx
@@ -2911,12 +2929,29 @@ globalThis.window?.__ModuleLoader__?.load({
         if (mounted.has(key)) return; // 幂等：重复 apply 不双 inject
         mounted.set(key, true);
 
-        const offSection = ctx.slots.inject(SECTION_SLOT, () =>
+        // #118 契约（ui-settings contract/slots.ts 原文）：label 是 registrant-local 显示文本，
+        // 「the registrant re-registers with fresh text on locale change, so the shell never
+        // subscribes locale state; the ledger bump doubles as the shell's re-render trigger」
+        // ——语言切换时注销+重注册制造 ledger bump；label 同时保持函数形读当前值，双通道幂等。
+        const registerSection = () =>
           ctx.slots.register(
-            { name: SECTION_SLOT, id: PROVIDER_ID, order: SECTION_ORDER, label: sectionLabel },
+            { name: SECTION_SLOT, id: PROVIDER_ID, order: SECTION_ORDER, label: () => sectionLabel(ctx) },
             SettingsPanel,
-          ),
-        );
+          );
+        const offSection = ctx.slots.inject(SECTION_SLOT, () => {
+          let offRegister = registerSection();
+          const offLocale =
+            ctx.locale && typeof ctx.locale.subscribe === "function"
+              ? ctx.locale.subscribe(() => {
+                  offRegister();
+                  offRegister = registerSection();
+                })
+              : null;
+          return () => {
+            if (offLocale) offLocale();
+            offRegister();
+          };
+        });
 
         // 卸载语义（DSH-001）：撤销懒挂载并清除幂等键；重复调用无副作用。
         ctx.effect(() => () => {

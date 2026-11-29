@@ -38,8 +38,11 @@
 //        → 本区取 order 30（追加在既有区之后）。
 //   [L3] Client 平台服务目录：layout / locale / sessions / slots / theme / timer / uiWorkspace /
 //        workspaces —— 无 configEditor、无 credentials。factory 产物 inject 声明缺席服务 → 模块
-//        整体不激活（references/practices.md）。故 inject 恰为 ["slots"]，多一个都红——真机定案
+//        整体不激活（references/practices.md）。基线 inject 恰为 ["slots"]，多一个幻影都红——真机定案
 //        （#46）："host" 亦幻影（声明 → pending waiting for service: host；见 PHANTOM_SERVICES 注）。
+//        #118 翻新：sidebar 品牌分语言取宿主语言面，"locale" 为目录内真服务（dsh-client-locale
+//        「activates with the client tree」恒挂载；README 外部插件例证 inject ['locale']，0.2.2-rc.5
+//        安装实测），inject 扩为 ["slots","locale"]；幻影面禁令原样有效。
 //   [L4] host web 服务对 client 仅 @Remote listProviders —— v0.1 无「客户端编辑宿主配置」桥。
 //
 // ─── v0.1 范围裁决（docs/specs/draft/settings-ui.md 设计决定 / settings-ui.md:37）─────────
@@ -345,7 +348,7 @@ test("node import 面保留：无 window（DOM 陷阱）下 import 零抛、impo
 // 3. factory 面（[M1][M2]）：factory(fakeRequire) → { inject:["slots"], apply }
 // ────────────────────────────────────────────────────────────────────────────────────────
 
-test("factory 面：factory(fakeRequire) 返回 {inject:[\"slots\"],apply}；fakeRequire 记 spec 'react'；幻影服务=红（[M1][M2][L3]）", async () => {
+test("factory 面：factory(fakeRequire) 返回 {inject:[\"slots\",\"locale\"],apply}（#118 语言面）；fakeRequire 记 spec 'react'；幻影服务=红（[M1][M2][L3]）", async () => {
   const registrations = await importSelfRegister("factory");
   if (registrations.length !== 1) {
     assert.fail(
@@ -370,8 +373,8 @@ test("factory 面：factory(fakeRequire) 返回 {inject:[\"slots\"],apply}；fak
   }
   assert.deepEqual(
     [...product.inject].sort(),
-    ["slots"],
-    `factory 产物 inject 须恰为 ["slots"]；live client 服务目录 = ${CLIENT_SERVICE_CATALOG.join("/")}`,
+    ["locale", "slots"],
+    `factory 产物 inject 须恰为 ["locale","slots"]（#118 sidebar 品牌分语言经宿主 locale 语言面，live 服务目录在列）；live client 服务目录 = ${CLIENT_SERVICE_CATALOG.join("/")}`,
   );
   assert.equal(typeof product.apply, "function", "产物 apply 须为函数");
   assert.ok(

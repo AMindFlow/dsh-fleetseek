@@ -198,9 +198,15 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // `labels["cancelEnabledlight"]`（与写侧 :1540 `labels["cancelEnabled"+theme]`@editorPhase("light")
   // 实拼键同键；闭包内无 theme 变量故取字面），行内附根因注释，判定语义、期望值与其余字节零变化。
   // A-057 同族 busyEdit 驼峰笔误本包不动（恒 SKIP 语义可容忍，0.3.1 队列单评时序稳定性）。
+  // 再推进（Refs #118，lead 派单指名 O-7 同域豁免）：相对 d010c31a… 的唯一差异＝sidebar 品牌分
+  // 语言后的导航匹配串最小同步——sectionSwitchProbe 锚定正则加「千帆|FleetSeek」两精确字面分支
+  // （遵 #102 教训：evaluate 模板内不新增任何 `\s` 转义；既有 Web\s* 分支字节原样）＋五处
+  // navClick("千帆 FleetSeek") 调用串同步为三形态顺序尝试（FleetSeek→千帆→组合名兜底；navClick
+  // 系 innerText 全等匹配，label 语言化后单串在两语言下必失配，顺序尝试为豁免内最小实现，
+  // navClick 实现与判定语义零改动）。断言逻辑、CATALOG_TEXT、skipAll 消息与其余字节零变化。
   // FT-009 内容红线（CATALOG_TEXT 不混入 fetch 目录）继续由 FT-009#6b 独立钉合。
-  assert.equal(sha, "d010c31af8efbbdb01be0f7472b1699f7acff67ed4210651ffd6299f64911418",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正（逐处 diff 见 PR，Refs #102/#110）");
+  assert.equal(sha, "3c822c0c4cf32c84e0ddf591e5d825e44981bab2f355647be6c46986ae86e5c5",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步（逐处 diff 见 PR，Refs #102/#110/#118）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
