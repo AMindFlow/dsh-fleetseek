@@ -376,14 +376,14 @@ export function createSearchChain(deps) {
               recordFailure(
                 entry,
                 ENTRY_CODES.TIMEOUT,
-                `直连失败；经全局代理升级（${esc.target}）${esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`}（已取消）`,
+                `直连失败；经全局代理重试（${esc.target}）${esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`}（已取消）`,
                 poolOf(outcome),
-                "升级失败",
+                "重试失败",
               );
               continue;
             }
             // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）。
-            recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理升级", poolOf(outcome));
+            recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理重试", poolOf(outcome));
             continue;
           }
           recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
@@ -410,15 +410,15 @@ export function createSearchChain(deps) {
             const esc = outcome.esc;
             if (esc.state === "no-budget") {
               // PX-005：剩余 ≤0 零升级出站（含 resolve 前/后两次预算复查的同一文案）。
-              recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理升级", poolOf(outcome));
+              recordFailure(entry, ENTRY_CODES.NETWORK, "直连失败；剩余预算不足，未执行全局代理重试", poolOf(outcome));
             } else if (esc.state === "unresolved") {
               // PX-002 验收2：引用不可读/缺失/竞速过期——零升级出站，文案逐字同旧（可操作指引保留）。
               const escReason =
                 esc.kind === "expired"
-                  ? "直连失败；剩余预算不足，未执行全局代理升级"
+                  ? "直连失败；剩余预算不足，未执行全局代理重试"
                   : esc.kind === "unreadable"
-                    ? "直连失败；全局升级已开启，全局代理凭据不可读，未执行升级（请在设置中重新保存全局代理地址）"
-                    : "直连失败；全局升级已开启，全局代理未配置或不可读，未执行升级（请在设置中重新保存全局代理地址）";
+                    ? "直连失败；全局代理重试已开启，全局代理凭据不可读，未执行重试（请在设置中重新保存全局代理地址）"
+                    : "直连失败；全局代理重试已开启，全局代理未配置或不可读，未执行重试（请在设置中重新保存全局代理地址）";
               recordFailure(entry, ENTRY_CODES.NETWORK, escReason, poolOf(outcome));
             } else if (esc.timeout) {
               // PX-005 验收3：升级在途条目预算到期 → TIMEOUT 归因 +「升级失败」要素（issues 通道），池明细不丢（R1）。
@@ -426,9 +426,9 @@ export function createSearchChain(deps) {
               recordFailure(
                 entry,
                 ENTRY_CODES.TIMEOUT,
-                `直连失败；经全局代理升级（${esc.target}）在途时条目预算到期（已取消）`,
+                `直连失败；经全局代理重试（${esc.target}）在途时条目预算到期（已取消）`,
                 poolOf(outcome),
-                "升级失败",
+                "重试失败",
               );
             } else if (esc.continued) {
               // sol 收敛轮案1（lead 裁决）+ sol 终局 P1-②（终局归因明裁）：升级失败 code2 ∈ 轮替集 → 池已
@@ -445,9 +445,9 @@ export function createSearchChain(deps) {
               recordFailure(
                 entry,
                 code,
-                `${poolPart}；经全局代理升级（${esc.target}）仍失败（失败阶段：${escPhase}）`,
+                `${poolPart}；经全局代理重试（${esc.target}）仍失败（失败阶段：${escPhase}）`,
                 poolOf(outcome),
-                "升级失败",
+                "重试失败",
               );
             } else {
               // PX-008：升级仍失败 → NETWORK 归因 + 失败阶段要素 +「升级失败」要素；池明细不丢（R1）。
@@ -456,9 +456,9 @@ export function createSearchChain(deps) {
               recordFailure(
                 entry,
                 ENTRY_CODES.NETWORK,
-                `直连失败；经全局代理升级仍失败（${esc.target}，失败阶段：${reportedPhase}）`,
+                `直连失败；经全局代理重试仍失败（${esc.target}，失败阶段：${reportedPhase}）`,
                 poolOf(outcome),
-                "升级失败",
+                "重试失败",
               );
             }
             // FB-001/FB-005：终止类不降级——升级腿 code2 或（续轮分支的）末次候选码任一为 CONTENT_POLICY 即断链。
@@ -492,7 +492,7 @@ export function createSearchChain(deps) {
           issues.push({
             kind: "escalated-empty",
             name: entry.name,
-            issueSummary: `升级路径返回空结果（经全局代理 ${outcome.escalationTarget} 出站未返回来源）`,
+            issueSummary: `重试路径返回空结果（经全局代理 ${outcome.escalationTarget} 出站未返回来源）`,
           });
           escalatedEmptyFacts.push({ entryId: entry.id, type: entry.type, target: outcome.escalationTarget });
         }
@@ -569,7 +569,7 @@ export function createSearchChain(deps) {
         );
       }
       // #88 第三批①：升级实际出站且失败终态带「升级失败」要素（仅呈现面）；OFF 态 escalationFailed 恒 false，逐字 legacy。
-      const escNote = escalationFailed ? "，含经全局代理升级仍失败条目" : "";
+      const escNote = escalationFailed ? "，含经全局代理重试仍失败条目" : "";
       if (stoppedByBudget) {
         return Promise.reject(
           new WebError(
@@ -1034,7 +1034,7 @@ function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget
         ? `「${it.name}」缺少凭据（${it.envName}）`
         : `「${it.name}」${it.issueSummary ?? ISSUE_DESC[it.code]}`,
     );
-    const viaClause = escalationTarget ? `经全局代理升级出站（${escalationTarget}）` : "";
+    const viaClause = escalationTarget ? `经全局代理重试出站（${escalationTarget}）` : "";
     const issueClause = parts.length > 0 ? `（此前${parts.join("；")}）` : "";
     const marker = `已由「${entry.name}」${viaClause}返回结果${issueClause}`;
     content = adapterContent ? `${marker}\n${adapterContent}` : marker;

@@ -40,7 +40,7 @@ test(`${CLAUSES}：引用缺失 + 直连网络失败 → 零升级出站、失�
   assertWebError(err, { code: CHAIN_CODES.UPSTREAM_FAILURES, attempts: [{ entryId: "e1", code: ENTRY_CODES.NETWORK }] });
   assert.match(
     err.details.attempts[0].reason,
-    /全局升级已开启.*全局代理.*(未配置|不可读).*未执行升级|未配置或不可读，未执行升级/,
+    /全局代理重试已开启.*全局代理.*(未配置|不可读).*未执行重试|未配置或不可读，未执行重试/,
     `reason 必须明示升级未执行原因（PX-002 验收2），实际：${err.details.attempts[0].reason}`,
   );
   assert.match(err.details.attempts[0].reason, /(设置|重新保存).*(全局代理|代理地址)/, "须给可操作指引");
@@ -70,7 +70,7 @@ test(`${CLAUSES}：凭据服务对引用抛错（不可读形）→ 零升级出
   };
   const err = await h.runToError(h.search());
   assert.equal(escalationObserved(h, "e1"), false, "解析抛错时不得升级出站");
-  assert.match(err.details.attempts[0].reason, /未配置或不可读|不可读.*未执行升级/, "文案区分「不可读」要素");
+  assert.match(err.details.attempts[0].reason, /未配置或不可读|不可读.*未执行重试/, "文案区分「不可读」要素");
   assert.ok(!JSON.stringify(err).includes("syn-pass"), "错误面零秘密（CFG-003）");
 });
 
