@@ -462,6 +462,20 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
     fetchDeps,
   });
 
+  // #119（Refs #119）：前向合规声明——详情页「页面策略」子级注入（宿主官方样板形态）。
+  // 宿主 0.2.2-rc.5 实证：详情页不通用投影 Config schema（三槽注册制，本插件零注册），
+  // 故此声明现状零画面变化；configure({ auto: false }) 声明「本插件不自配自动生成」，
+  // 宿主消费该声明的将来版本落地前即为合规占位。约束：configure 对同 fiber 重复注册抛
+  // → 子级恰一次；经 child.effect 挂 disposer 随卸载释放。能力探测：child.settings 缺席
+  // （旧宿主/无该面）静默跳过，零副作用。顶层 export const inject 为装载包列表（[M4]），
+  // 与本声明无关，原样零动。
+  if (typeof ctx.inject === "function") {
+    ctx.inject(["settings"], (child) => {
+      if (child.settings?.configure === undefined) return;
+      child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+    });
+  }
+
   return ctx.effect(() => {
     const unregisters = [ctx.web.registerSearchProvider(provider)];
     // 能力探测注册：宿主 fetch 缝（registerFetchProvider）在场才注册 fetch provider；
