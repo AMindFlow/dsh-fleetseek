@@ -59,6 +59,14 @@ export const ENTRY_CODES = Object.freeze({
   CONTENT_POLICY: "ENTRY_CONTENT_POLICY",
 });
 
+/**
+ * #87 fetch 面条目级码（不入 ENTRY_CODES：FB-005 钉搜索链条目级分类恰八类，P1-3 深比对同值面）。
+ * 条目级预供应商闸拒绝（字面段/dns 命中；loopback 族允许官方腿兜底，其余不兜底）。
+ */
+export const FETCH_ENTRY_CODES = Object.freeze({
+  BLOCKED_URL: "ENTRY_BLOCKED_URL",
+});
+
 /** FB-001 跳过诊断标记（非失败分类）。 */
 export const SKIPPED_NO_KEY = "SKIPPED_NO_KEY";
 
@@ -83,8 +91,42 @@ export const CONFIG_CODES = Object.freeze({
   ROW_UNAVAILABLE: "CONFIG_ROW_UNAVAILABLE",
 });
 
+// ─── fetch 接管面（#87，FT-001..FT-009）──────────────────────────────────────────────
+// 常量三镜同步：本文件（运行时）↔ test/helpers/contract.js（oracle 镜像）↔ src/client-entry.js（浏览器镜像）。
+
+/** FT-009 首期 fetch 类型（OQ-O8 命名由 oracle 骨架锁定：FETCH_TOOL_TYPES）。 */
+export const FETCH_TOOL_TYPES = Object.freeze(["tavily-extract"]);
+
+/** CFG-002 fetch 面：类型 → 凭据环境变量（与 tavily 搜索共用 TAVILY_API_KEY，已在 TRUSTED_ENV_KEYS 白名单内）。 */
+export const FETCH_KEY_ENV_BY_TYPE = Object.freeze({ "tavily-extract": "TAVILY_API_KEY" });
+
+/** FT-003 三键：缺省即默认（normalizeConfig 内存补齐；writeConfig 懒持久化，仅输入触碰 fetch 面才落盘）。 */
+export const FETCH_CONFIG_KEYS = Object.freeze(["fetchTakeover", "fetchEntries", "fetchOfficialFallback"]);
+
+/** FT-002#4/FT-004 面终码（OQ-O5；「全部条目禁用」按 FB-004 口径复用 CHAIN_CODES.NOT_CONFIGURED，不另设码）。 */
+export const FETCH_CODES = Object.freeze({
+  NO_ENTRIES: "FETCH_NO_ENTRIES", // fetchEntries 为空（开关开但无任何条目）
+  KEY_MISSING: "FETCH_KEY_MISSING", // 存在启用条目但全链无可解析 key
+  CONFIG: "FETCH_CONFIG", // 执行期发现 fetch 面形状非法
+});
+
+/** 宿主 WebError 终码族（PR #104 gate2 分族；先例 = dsh-web / dsh-web-fetch-http policy 实证）。 */
+export const WEB_CODES = Object.freeze({
+  INVALID_URL: "WEB_INVALID_URL", // 形态错误族：空 host / parse 失败 / 超长 >2048
+  BLOCKED_URL: "WEB_BLOCKED_URL", // 策略拒绝族：非 http(s) scheme / SSRF 段 / 内嵌凭据
+  FETCH_TIMEOUT: "WEB_FETCH_TIMEOUT", // 总预算超时唯一码（OQ-O4 裁决 = 宿主先例码）
+  ABORTED: "WEB_ABORTED", // 宿主取消
+  PROVIDER_ERROR: "WEB_PROVIDER_ERROR", // 官方腿网络/协议失败（asar provider.ts 实证码）
+});
+
+/** 宿主首 URL 预闸（dsh-web-fetch-http policy 实证 WEB_FETCH_MAX_URL_LENGTH）。 */
+export const FETCH_URL_MAX_LENGTH = 2048;
+
+/** 宿主官方 WEB_FETCH_MAX_BODY_CHARS 实证值：正文字符上限（截断，truncated 置位）。 */
+export const FETCH_MAX_BODY_CHARS = 100_000;
+
 /**
- * 响应体字节上限（PAC 下载与六家供应商正文的跨模块单源；BING-002 先例同值 2MiB）。
+ * 响应体字节上限（PAC 下载、六家供应商正文与 fetch 面提取商响应的跨模块单源；BING-002 先例同值 2MiB）。
  * 超限即 reader.cancel 早停，不读满全量（见下方 readBoundedText）。修改须同步 test/body-size-cap.test.js 的 MAX_EXPECTED。
  */
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -190,7 +232,7 @@ function utf8ByteLength(text) {
 // 两镜像 stripSecrets 全部引用同一判定）：
 //  ① legacy secret 八名族（#86 stripSecrets 注册点，CFG-W-003，POOL 侧确认「闭集无需新增字段名」）；
 //  ② globalProxy 字段名族（#88 全局代理明文；唯一豁免 = 精确键 globalProxy 持 POSIX 引用名）。
-// 扩展点：#87 fetch key 明文族注册为同名单元（追加正则）。
+// #87 fetch key 明文族（§7-①）：fetchEntries 条目的 apiKey/api_key/key/secret/token/password/auth/authorization 字段与 legacy 八名族正则完全同形——注册为单位①的同名单元，无需追加正则；client-entry 两镜像 isSecretClosureKey 同步判定（零 import 约束下的镜像义务）。
 const SECRET_KEY_LEGACY = /^(apikey|api_key|key|secret|token|password|auth|authorization)$/i;
 const GLOBAL_PROXY_KEY = /^globalproxy/i;
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;

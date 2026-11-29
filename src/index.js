@@ -6,12 +6,14 @@ import { createRequire } from "node:module";
 // Issue #61：代理出站 dispatcher 由 undici 承载（规格 config-network.md 运输段「插件自己的 undici dispatcher」，
 // 本版本交付可用代理：直连维持 globalThis.fetch，代理路由经 ProxyAgent 隧道；直连不另建 undici Agent 的
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
+import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES } from "./constants.js";
-import { ConfigError, readConfig } from "./config.js";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES } from "./constants.js";
+import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
+import { createFetchProvider } from "./fetch/provider.js";
 import { bingBackend } from "./backends/bing.js";
 import { braveBackend } from "./backends/brave.js";
 import { deepseekBackends } from "./backends/deepseek.js";
@@ -97,6 +99,18 @@ const ENTRY = z
   })
   .required();
 
+/** #87 fetch 面条目（FT-007 钉：type 封闭 tavily-extract；深校验归 config.js normalizeFetchEntry）。 */
+const FETCH_ENTRY = z
+  .object({
+    id: z.string().required(),
+    type: z.union(FETCH_TOOL_TYPES.map((t) => z.const(t))).required(),
+    name: z.string(),
+    enabled: z.boolean(),
+    credentialRef: z.string().role("credential-ref"),
+    proxy: z.union([z.string(), z.object({ pac: z.string() })]),
+  })
+  .required();
+
 export const Config = z
   .object({
     entries: z.array(ENTRY).volatile(),
@@ -104,6 +118,21 @@ export const Config = z
     timeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).volatile(),
     proxyEscalation: z.boolean().volatile(),
     globalProxy: z.string().volatile(),
+
+    // #87 fetch 接管三键（Refs #87）：volatile，与既有面同口径（默认归 normalizeConfig，不在此补值）。
+    // meta.description = 无自建面板形态下唯一宿主可渲染的「开关旁」面（FT-004 披露，sol 终评口径）：
+    // 四要素摘要 + 文档指引 + 钉死依赖一句话；文案纪律 NAM-003（不引入「链/链路」字样）。
+    fetchTakeover: z
+      .boolean()
+      .volatile()
+      .description(
+        "开启后 web_fetch 经提取商出网（首期仅 Tavily Extract，需 key，按次计费）：URL 随该条目鉴权头与选定网络路径（直连/代理/PAC）发送，宿主凭据与 Cookie 不携带；重定向逐 hop 过闸，localhost/私网拒绝；失败时回落宿主官方抓取。总预算复用 timeoutMs（默认 25s，宿主官方直连默认 30s）。须同时将宿主 web.fetchProvider 钉为 search-chain，未钉死将报 WEB_PROVIDER_AMBIGUOUS；回退须关本开关且撤钉死两步都做。详见 docs/user/fetch-takeover.md。",
+      ),
+    fetchEntries: z.array(FETCH_ENTRY).volatile(),
+    fetchOfficialFallback: z
+      .boolean()
+      .volatile()
+      .description("提取路径失败时回落宿主官方匿名抓取（默认开；官方闸不含 localhost/私网限制，与官方「可访问内网和本机」语义一致）。"),
   })
   .required();
 
@@ -113,7 +142,19 @@ export const Config = z
  * 此处只保留输入中已存在的键，缺键不进入 value。仅改 validate 的输出对象，schema 节点本身不变。
  * 实现为节点上的不可枚举自有 ~standard（toJSON 的 refs 序列化不受影响）。
  */
-const CONFIG_OWN_KEYS = ["entries", "useOfficialDeepSeekSearch", "timeoutMs", "proxyEscalation", "globalProxy"];
+const CONFIG_OWN_KEYS = [
+  "entries",
+  "useOfficialDeepSeekSearch",
+  "timeoutMs",
+  // #88（Refs #88）：全局代理自适应两键。
+  "proxyEscalation",
+  "globalProxy",
+  // #87（Refs #87）：fetch 三键同受「缺键不进 value / null 拒绝」写闸约束，
+  // 否则 dsh-config-schema 缺键回显断言（deepEqual plainValue(result.value), before）被 volatile 注入破坏。
+  "fetchTakeover",
+  "fetchEntries",
+  "fetchOfficialFallback",
+];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
   configurable: true,
@@ -131,6 +172,18 @@ Object.defineProperty(Config, "~standard", {
         else if (input[key] === null) {
           return { issues: [{ message: `${key} 不得为 null（缺省请省略该键）`, path: [key] }] };
         }
+      }
+      // P0-3（sol-87 实锤）：fetch 专属校验织入**真实 schema validate 缝**（写闸=读闸）。原仅 writeConfig
+      // 跑 checkFetchWriteGate，宿主真实编辑路径 Config['~standard'].validate 不跑：明文 apiKey 字段经松散
+      // schema 过闸落盘、credentialRef="" 的免 key 形态亦过（role≠gate）。现与 writeConfig 同一判据源
+      // （SECRET_FIELD key 名 / 免 key 非法 / 深检），零漂移；明文/免 key 反例在此必须被拒。
+      try {
+        checkFetchWriteGate(input);
+      } catch (err) {
+        if (err instanceof ConfigError) {
+          return { issues: [{ message: err.message, path: ["fetchEntries"] }] };
+        }
+        throw err;
       }
       return result;
     },
@@ -271,6 +324,16 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
   });
 }
 
+/** 生产 DNS 预解析面（FT-005 R4）：best-effort，ENOTFOUND 等错误由闸内吞掉放行（S-42 口径）。 */
+function productionDns() {
+  return {
+    lookup: async (host) => {
+      const res = await dnsLookupAll(host, { all: true });
+      return (Array.isArray(res) ? res : [res]).map((r) => r?.address).filter(Boolean);
+    },
+  };
+}
+
 /** B1′ 装配映射：配置端口的行不可用（ConfigError ROW_UNAVAILABLE）上抛为 WebError 终态，code 保留。 */
 function mapRowUnavailable(err) {
   if (err instanceof ConfigError && err.code === CONFIG_CODES.ROW_UNAVAILABLE) {
@@ -360,6 +423,11 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   const clock = testDeps.clock ?? SYSTEM_CLOCK;
   // 每装载实例一份生产出站（代理连接池随本实例释放，不跨实例共享，CFG-004）。
   const fetchFn = testDeps.fetch ?? createProductionFetch();
+  // P1-2（sol-87 待 lead 裁决）：生产 log 缺省 NOOP_LOG——dsh checkout 实证插件 ctx 无日志服务
+  //（fake-host ctx = web/configEditor/fiber/effect/on/get；asar 内 registerFetchProvider 不暴露 ctx.log），
+  // 搜索侧生产亦同 NOOP_LOG（既有模式）。注入日志面（testDeps.log / fetchDeps.log）为可观测/测试面
+  //（FT-006#3 经 harness 注入 createLogCapture 已工作）。不发明 console；宿主日志通道契约待 lead 另裁
+  //（#88 warn 事件面同此，不在 #87 侧扩）。
   const log = testDeps.log ?? NOOP_LOG;
   const settings = createSettingsPort(ctx);
   // getConfig(raw)：raw 缺省时自读（链独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
@@ -375,14 +443,46 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
     officialRouteId: testDeps.officialRouteId,
   });
 
+  // #87（Refs #87）：fetch provider 装配（D1 注入面 testDeps.fetchDeps；生产缺省全生产实现）。
+  // dns 语义：显式注入优先；fetchDeps 整体缺省（生产）= 生产 DNS 预解析（FT-005 R4）；
+  // fetchDeps 在场而 dns 省略（测试面）= 无预解析能力 —— CI 零真实 DNS 红线（G 闸口径）。
+  const fd = testDeps.fetchDeps;
+  const fetchDeps = {
+    transport: fd?.transport ?? { open: (entry, opts) => ({ opts, fetch: fetchFn, close() {} }) },
+    clock: fd?.clock ?? clock,
+    credentials: fd?.credentials ?? hostCredentials(ctx),
+    env: fd?.env ?? (globalThis.process?.env ?? {}),
+    log: fd?.log ?? log,
+    dns: fd?.dns ?? (fd ? undefined : productionDns()),
+    officialFetchProvider: fd?.officialFetchProvider,
+  };
+  const fetchRef = createFetchProvider({
+    getSwitch: () => liveOwnConfig(ctx).fetchTakeover,
+    getConfig,
+    fetchDeps,
+  });
+
   return ctx.effect(() => {
-    const unregister = ctx.web.registerSearchProvider(provider);
+    const unregisters = [ctx.web.registerSearchProvider(provider)];
+    // 能力探测注册：宿主 fetch 缝（registerFetchProvider）在场才注册 fetch provider；
+    // 旧宿主静默跳过（search 侧不受影响）。重复 id 由宿主抛 WEB_DUPLICATE_PROVIDER（FT-001 钉）。
+    if (typeof ctx.web.registerFetchProvider === "function") {
+      unregisters.push(ctx.web.registerFetchProvider(fetchRef.provider));
+    }
     return () => {
-      try {
-        unregister();
-      } finally {
-        provider.release();
+      for (const u of unregisters) {
+        try {
+          u();
+        } catch {
+          // 单个反注册失败不阻塞其余释放
+        }
       }
+      try {
+        provider.release();
+      } catch {}
+      try {
+        fetchRef.chain.release();
+      } catch {}
       // CFG-004：卸载随释放代理出站连接池（closeAll 幂等；测试替身 fetch 无 closeAll 时安全跳过）。
       return fetchFn.closeAll?.();
     };

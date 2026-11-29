@@ -75,11 +75,26 @@ const PIN_OPTIONS = Object.freeze([
   [PROXY_PINS.PROXY_ONLY, "仅代理：强制经全局代理绝不直连", "pin-proxy"],
 ]);
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
+// P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
+// 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
+// （零 import 约束下镜像单表达式；search entry L133 与 fetch entry L167 两闸共用本谓词、零漂移）。
 const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"];
+// sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（镜像 src/config.js 同形；改一处须同步另一处）——
+// HANDLED = fetch 条目接纳字段（D-FT1：不含搜索条目的池/pin）；
+// SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
+const FETCH_ENTRY_HANDLED_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "proxy"];
+const FETCH_ENTRY_SIBLING_FIELDS = ["proxyPin", "credentialRefs"];
 /** 表单管理的条目子字段（合并时覆盖；其余字段保留既有值）。 */
 const MANAGED_ENTRY_KEYS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxyPin"];
 /** 表单管理的顶层键：保存时恒产出 set（即便值未变）。 */
 const MANAGED_TOP_KEYS = ["useOfficialDeepSeekSearch", "timeoutMs"];
+// #87（Refs #87）：fetch 面常量镜像（与 src/constants.js 同值；同步义务见 transport.js 头注口径）。
+const FETCH_TOOL_TYPES = ["tavily-extract"];
+/** fetch 面三键（本面板不管理其草稿值；toOps 不得对其 unset，防搜索面保存清掉 fetch 配置）。 */
+const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallback"];
+// §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，
+// toOps 不得对其 unset，防搜索面保存清掉已保存的全局代理配置（与 fetch 三键对称）。
+const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation"];
 
 const sectionLabel = () => SECTION_TITLE;
 
@@ -112,32 +127,34 @@ globalThis.window?.__ModuleLoader__?.load({
       return e;
     };
 
-    function assertHttpUrl(text, where) {
+    function assertHttpUrl(text, where, family) {
       let u;
       try {
         u = new URL(text);
       } catch {
-        throw invalid(`${where} 必须是绝对 HTTP(S) URL`);
+        throw invalid(`${where} 必须是绝对 HTTP(S) URL`, family);
       }
-      if (u.protocol !== "http:" && u.protocol !== "https:") throw invalid(`${where} 必须是 HTTP(S) URL`);
+      if (u.protocol !== "http:" && u.protocol !== "https:") throw invalid(`${where} 必须是 HTTP(S) URL`, family);
     }
 
-    function normalizeProxy(raw, where) {
+    /** 镜像 src/config.js normalizeProxy。family（可选）：违规打字段族标（sol-87b 批2②：
+     * fetch 条目传 "fetch" → validate 分叉走新契约 throw 形）。 */
+    function normalizeProxy(raw, where, family) {
       const w = where ? `${where}.proxy` : "proxy";
       if (raw === undefined || raw === null) return undefined;
       if (typeof raw === "string") {
         const s = raw.trim();
         if (s === "") return undefined;
-        assertHttpUrl(s, w);
+        assertHttpUrl(s, w, family);
         return s;
       }
       if (isPlainObject(raw) && Object.keys(raw).length === 1 && typeof raw.pac === "string") {
         const pac = raw.pac.trim();
-        if (pac === "") throw invalid(`${w}.pac 不得为空白`);
-        assertHttpUrl(pac, `${w}.pac`);
+        if (pac === "") throw invalid(`${w}.pac 不得为空白`, family);
+        assertHttpUrl(pac, `${w}.pac`, family);
         return { pac };
       }
-      throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`);
+      throw invalid(`${w} 形态非法（须为代理 URL 字符串或 { pac }）`, family);
     }
 
     // POOL-001/003/010（#86）凭据池双闸写侧：与 src/config.js normalizeCredentialRefs 逐字同形
@@ -224,6 +241,47 @@ globalThis.window?.__ModuleLoader__?.load({
       return out;
     }
 
+    /** #87 FT-009 fetch 条目规范化（与 src/config.js normalizeFetchEntry 同形；fieldFamily="fetch" 标记供
+     * validate 分叉）。未知字段面（sol-87b 案2/批3③ lead 裁决）：兄弟族键（搜索条目专用）显式拒；
+     * 其余未知字段整键丢弃（两闸同形，不建第三形态）；合法引用豁免族不受影响。 */
+    function normalizeFetchEntry(raw, index) {
+      const where = `fetchEntries[${index}]`;
+      const fail = (message) => { throw invalid(message, "fetch"); };
+      if (!isPlainObject(raw)) fail(`${where} 必须是对象`);
+      if (typeof raw.id !== "string" || raw.id.trim() === "") fail(`${where}.id 必须是非空字符串`);
+      if (typeof raw.type !== "string" || !FETCH_TOOL_TYPES.includes(raw.type)) {
+        fail(`${where}.type 不是已知 fetch 类型（首期仅 ${FETCH_TOOL_TYPES.join(" / ")}）`);
+      }
+      const name = raw.name === undefined ? raw.type : raw.name;
+      if (typeof name !== "string") fail(`${where}.name 必须是字符串`);
+      const enabled = raw.enabled === undefined ? true : raw.enabled;
+      if (typeof enabled !== "boolean") fail(`${where}.enabled 必须是布尔值`);
+      const out = { id: raw.id.trim(), type: raw.type, name, enabled };
+      if (raw.credentialRef !== undefined && raw.credentialRef !== null && raw.credentialRef !== "") {
+        if (typeof raw.credentialRef !== "string" || raw.credentialRef.trim() === "") {
+          fail(`${where}.credentialRef 非法`);
+        }
+        out.credentialRef = raw.credentialRef.trim();
+      }
+      const proxy = normalizeProxy(raw.proxy, where, "fetch");
+      if (proxy !== undefined) out.proxy = proxy;
+      // sol-87b 批3③（lead 裁决）：兄弟族键（搜索条目专用，D-FT1 冻结分离——fetch 条目不收
+      // pin/pool，非缺陷仅显式化）显式拒——安全意图字段永不静默吞（不得整键丢弃）。
+      for (const k of FETCH_ENTRY_SIBLING_FIELDS) {
+        if (Object.hasOwn(raw, k)) {
+          fail(`${where}.${k} 是搜索条目专用字段，fetch 条目不接受（D-FT1：fetch 条目不收 pin/pool 键）`);
+        }
+      }
+      // sol-87b 案2（lead 裁决）：未知字段整键丢弃（scalar/对象/数组均不透传，与读闸同形，
+      // 不建第三形态）；合法引用豁免族不受影响（唯一合法形态 = 精确键 globalProxy 持 POSIX
+      // 凭据引用名——引用是数据非明文，round-trip 零留存）。
+      for (const [k, v] of Object.entries(raw)) {
+        if (FETCH_ENTRY_HANDLED_FIELDS.includes(k)) continue;
+        if (isSecretClosureKey(k) && isLegitGlobalProxyRefValue(k, v)) out[k] = v;
+      }
+      return out;
+    }
+
     function normalizeConfig(raw) {
       if (raw === undefined || raw === null) raw = {};
       if (!isPlainObject(raw)) throw invalid("配置必须是对象");
@@ -249,8 +307,31 @@ globalThis.window?.__ModuleLoader__?.load({
       if (proxyEscalation === true && globalProxy === undefined) {
         throw invalid("proxyEscalation 开启前请先配置并保存全局代理地址", "proxyEscalation");
       }
-      const out = { entries, useOfficialDeepSeekSearch: useOfficial, timeoutMs, proxyEscalation };
+      // #87（Refs #87）：fetch 面三键默认补齐（与 src/config.js 同形——两闸等价钉要求输出键集一致）。
+      const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
+      if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值", "fetch");
+      const rawFetchEntries = raw.fetchEntries === undefined ? [] : raw.fetchEntries;
+      if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组", "fetch");
+      const fetchEntries = rawFetchEntries.map((e, i) => normalizeFetchEntry(e, i));
+      const seenFetch = new Set();
+      for (const e of fetchEntries) {
+        if (seenFetch.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`, "fetch");
+        seenFetch.add(e.id);
+      }
+      const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
+      if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
+      // #87 条件输出（与 src/config.js 同形——两闸等价钉要求输出键集一致）：输入未携带的 fetch 键
+      // 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
+      const out = {
+        entries,
+        useOfficialDeepSeekSearch: useOfficial,
+        timeoutMs,
+        proxyEscalation,
+      };
       if (globalProxy !== undefined) out.globalProxy = globalProxy;
+      if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
+      if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
+      if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
       return out;
     }
 
@@ -282,13 +363,14 @@ globalThis.window?.__ModuleLoader__?.load({
       try {
         normalized = normalizeConfig(raw);
       } catch (e) {
-        // #86/#88 统一分叉规则（§7 合同③，以 #86 包装为底）：新契约字段族违规 = 预检抛错，
+        // #86/#88/#87 统一分叉规则（§7 合同②③，以 #86 包装为底）：新契约字段族违规 = 预检抛错，
         // 写闸预检面（preCheck/commit 预检）直接 catch 呈现；legacy 字段违规维持返回形态 { ok:false, code, issues }。
         // 抛错文案逐字来自读闸（normalizeCredentialRefs / normalizeConfig 全局代理族）——双向等价由
         // pool-oracle-gates / px-oracle-gates 两闸钉。
         // sol 第三轮（Refs #88）：分叉判据 = 结构化标记 e.fieldFamily（invalid(message, family) 打标，
         // 镜像 src/config.js ConfigError.fieldFamily）——禁用文案关键词 includes（反例：合法条目
         // id="proxyPin" 使 legacy 重复 id 文案撞族名而误分叉）。
+        // #87 fetch 字段族（fetchTakeover/fetchEntries/fetchOfficialFallback）违规同走该分叉（invalid(..., "fetch") 打标 fieldFamily="fetch"）。
         if (e && typeof e.fieldFamily === "string") throw e;
         return {
           ok: false,
@@ -458,7 +540,12 @@ globalThis.window?.__ModuleLoader__?.load({
       };
       const nxt = isPlainObject(next) ? next : {};
       for (const key of Object.keys(state)) {
-        if (key !== "entries" && !(key in nxt)) emit({ op: "unset", path: [key] });
+        // §7 合同③（Refs #87）：三方对称——fetch 三键归 fetch 面、全局代理三键归全局代理面板
+        //（均懒持久化），搜索面板草稿不含它们——不得 unset，否则搜索面保存会清掉
+        // 已保存的 fetch/全局代理配置（CFG-W-003 同族数据保护）。
+        if (key !== "entries" && !(key in nxt) && !FETCH_CONFIG_KEYS.includes(key) && !GLOBAL_PROXY_KEYS.includes(key)) {
+          emit({ op: "unset", path: [key] });
+        }
       }
       for (const key of Object.keys(nxt)) {
         if (key === "entries") continue;
@@ -531,18 +618,10 @@ globalThis.window?.__ModuleLoader__?.load({
       return true;
     }
 
-    /** 为 user.entries[*] 上残留的明文密钥字段产出 unset 补丁（CFG-W-003）。 */
-    function secretCleanupOps(userLayer, skipIndex = -1) {
-      const entries = isPlainObject(userLayer) && Array.isArray(userLayer.entries) ? userLayer.entries : [];
-      const ops = [];
-      for (let i = 0; i < entries.length; i++) {
-        if (i === skipIndex || !isPlainObject(entries[i])) continue;
-        for (const k of Object.keys(entries[i])) {
-          if (SECRET_FIELD.test(k)) ops.push({ op: "unset", path: ["entries", String(i), k] });
-        }
-      }
-      return ops;
-    }
+    // §7 合同①（Refs #87）：fetchEntries 明文密钥清理已由 #88 单源闭集 secretClosureCleanupOps 承担
+    // （secretClosurePaths 递归整层 userLayer，含 fetchEntries；判据 = isSecretClosureKey 统一闭集）。
+    // 原 sol-87 P0-4 本地复刻清单（secretCleanupOps，判据 SECRET_FIELD）已删——fetch key 明文族
+    // 与 legacy 八名族同名单元（constants.js SECRET_KEY_CLOSURE 单源），无新增正则、无本地清单。
 
     /** 二轮修复：权威快照乐观更新——把本轮成功 ops 应用到 user 层克隆（与宿主 mutate 同形；随后读回仍为权威）。 */
     function applyOpsToLayer(layer, ops) {

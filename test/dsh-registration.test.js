@@ -54,8 +54,9 @@ test("DSH-001/DSH-003：apply 注册唯一 search-chain provider，且不越界�
   assert.equal(typeof provider.search, "function");
   assert.equal(typeof provider.available, "function");
 
-  // 只注册搜索 provider（DSH-001）；不回流宿主搜索 seam（dsh-integration 设计决定）
-  assert.equal(host.traps.fetchProviderRegistrations, 0, "不得注册 fetch provider");
+  // 搜索 provider（DSH-001）+ fetch provider（#87 fetch 接管注册面；DSH-001 修订注，Refs #87）；
+  // 不回流宿主搜索 seam（dsh-integration 设计决定）
+  assert.equal(host.traps.fetchProviderRegistrations, 1, "fetch 接管：恰好注册一个 fetch provider（Refs #87）");
   assert.equal(host.traps.toolRegistrations, 0, "不得注册工具");
   assert.equal(host.traps.webSearch, 0);
   // DSH-003：安装=注册。不自动保存、不写行外设置、不发搜索

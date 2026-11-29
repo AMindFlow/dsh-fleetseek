@@ -32,3 +32,4 @@
 | 多 key 池轮替 | [key-pool.md](draft/key-pool.md) |
 
 | 全局 proxy 升级与条目钉死 | [proxy-escalation.md](draft/proxy-escalation.md) |
+| fetch 接管与 SSRF 边界 | [fetch-takeover.md](draft/fetch-takeover.md) |

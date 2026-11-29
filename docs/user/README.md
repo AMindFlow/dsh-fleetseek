@@ -4,6 +4,7 @@
 
 - [快速开始](getting-started.md)：安装与启用、设置面板、配置条目的字段含义、凭据来源与优先级、DeepSeek 官方分支、`maxResults` 语义，以及当前已知限制（含代理/PAC 实际链路与响应体 2 MiB 上限）。
 - [排错指南](troubleshooting.md)：按错误码查看现象和可操作的处理办法，并说明如何读取 `details.attempts`。
+- [web_fetch 接管](fetch-takeover.md)：出网披露要素（提取商、随 URL 并发内容、不携带项）、SSRF 逐跳边界与兜底语义，以及宿主 `fetchProvider` 钉死办法、`WEB_PROVIDER_AMBIGUOUS` 显性状态与手工 patch 备份。
 - [升级指南](upgrade.md)：从 0.x 开发版升级到本版时的变化、影响和手动检查清单。
 - [evidence/](evidence/)：文档结论的本地复测材料。[proxy-retest-v0.1.mjs](evidence/proxy-retest-v0.1.mjs) 是只连回环地址的 headless fixture，[proxy-retest-v0.1.log](evidence/proxy-retest-v0.1.log) 是其输出（代理零出站、PAC 直连下载、2 MiB 上限、指令选择）。
 - [项目文档](../README.md)：规格、路线图和开发协作规则（面向维护者）。
