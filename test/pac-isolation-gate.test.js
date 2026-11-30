@@ -300,17 +300,20 @@ test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信�
       ),
       "短标签为独立 sc-field-label（与自动全局代理行同构）",
     );
-    // #161 二轮几何钉（隔离实例几何探针实测归因）：行全宽 + ? 贴列右缘——340px 气泡挂列右缘恒在列内。
-    assert.deepEqual(pacRow.props.style, { width: "100%" }, "#161 二轮：行占满设置列（探针实证内容宽 145px=越列根因）");
-    const pacAnchor = allNodes(pacRow).find((n) => n.props?.className === "sc-tip-anchor");
-    assert.ok(pacAnchor, "? 挂 .sc-tip-anchor");
-    assert.deepEqual(pacAnchor.props.style, { marginLeft: "auto" }, "#161 二轮：? 贴列右缘（气泡 [col.r-340, col.r] 恒在列内）");
+    // #161 三轮几何钉：逐字复刻官方「全局代理」标题行——标签→? 紧贴（气泡类默认 left:0，零内联覆盖），
+    // 开关 margin-left:auto 独行右缘；行全宽。DOM 序 = field-label → tip-anchor → switch。
+    assert.deepEqual(pacRow.props.style, { width: "100%" }, "行占满设置列");
+    const kids = allNodes(pacRow).filter((n) => ["sc-field-label", "sc-tip-anchor", "sc-pin-retry-switch"].includes(n.props?.className));
+    assert.deepEqual(kids.map((n) => n.props.className), ["sc-field-label", "sc-tip-anchor", "sc-pin-retry-switch"],
+      "#161 三轮：DOM 序=标签→?→开关（官方标题行同款锚点在左，气泡向右展开）");
+    const pacSwitch = kids[2];
+    assert.deepEqual(pacSwitch.props.style, { marginLeft: "auto" }, "开关贴行右缘");
     assert.equal(byRole(tree, "pac-unsandboxed-help").length, 0, "气泡默认不渲染（常驻段退役）");
     await act(view, () => fire(helpBtn, "onMouseEnter"));
     const hovered = await settle(view);
     const bubble = one(hovered, "pac-unsandboxed-help");
     assert.equal(bubble.props.role, "tooltip");
-    assert.deepEqual(bubble.props.style, { left: "auto", right: 0 }, "#161：气泡右缘锚定向左展开（不越设置列右缘）");
+    assert.equal(bubble.props.style, undefined, "#161 三轮：气泡零内联覆盖——与官方「全局代理」标题气泡同一套类规则（left:0 贴?右下展开）");
     // harness vdom：文本在节点 children 数组（非 props.children）。
     const bubbleText = [].concat(bubble.children ?? []).filter((c) => typeof c === "string").join("");
     assert.match(bubbleText, /OSB-004/, "气泡全文含风险口径与规格指引");
