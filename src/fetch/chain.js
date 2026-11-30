@@ -227,7 +227,7 @@ export function createFetchChain(deps) {
     }
   };
 
-  async function attemptEntry(entry, { url, signal, enabledLeft, attempts, budgetMs, deadline }) {
+  async function attemptEntry(entry, { url, signal, enabledLeft, attempts, budgetMs, deadline, allowUnsandboxedPac }) {
     // P0-7（sol-87 实锤）：条目 URL 政策裁决**先于** key 遍历——原序 key-skip 先于闸，无 key 时
     // 10.0.0.1 竟以「缺 key 跳过」绕过闸、终态无 gateStage 旗标 → 兜底腿真实拨号（私网 SSRF 实开）。
     // 现无论有无 key 都先过政策闸；条目级拒绝零出站。loopback 族（环回/localhost）允许官方腿兜底
@@ -270,6 +270,8 @@ export function createFetchChain(deps) {
         clock,
         log: (level, message) => emit(level, message),
         spawnProcess,
+        // OSB-004（Refs #152）：与搜索面同闸——逐尝试透传（链单例不得固化，读旧值即违闸语义）。
+        allowUnsandboxedPac,
       });
       const body = JSON.stringify({ urls: [url] });
       // 预算竞速由 run() 层统一包裹（含 key 解析面）；此处不再二次竞速。
@@ -352,7 +354,7 @@ export function createFetchChain(deps) {
     }
   }
 
-  async function run({ url, entries, budgetMs, deadline, signal }) {
+  async function run({ url, entries, budgetMs, deadline, signal, allowUnsandboxedPac }) {
     if (released) throw new FetchWebError(CHAIN_CODES.NOT_CONFIGURED, "fetch 已释放，提取路径不可用", []);
     if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消", []);
     const enabled = entries.filter((e) => e.enabled !== false);
@@ -399,6 +401,7 @@ export function createFetchChain(deps) {
             attempts,
             budgetMs: perEntry * enabledLeft,
             deadline: totalDeadline,
+            allowUnsandboxedPac,
           }),
           perEntry,
           clock,

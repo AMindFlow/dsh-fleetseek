@@ -102,7 +102,15 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
     }
 
     try {
-      const outcome = await chain.run({ url, entries, budgetMs, deadline: t0 + budgetMs, signal });
+      const outcome = await chain.run({
+        url,
+        entries,
+        budgetMs,
+        deadline: t0 + budgetMs,
+        signal,
+        // OSB-004（Refs #152）：per-fetch 配置快照读取（链单例不固化），显式 true 才放行。
+        allowUnsandboxedPac: cfg.allowUnsandboxedPac === true,
+      });
       return toWebFetchResult(outcome);
     } catch (err) {
       if (err?.code === WEB_CODES.ABORTED) throw err; // 取消直通，不兜底

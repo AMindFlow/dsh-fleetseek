@@ -97,7 +97,33 @@ const FETCH_TOOL_TYPES = ["tavily-extract"];
 const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallback"];
 // §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，
 // toOps 不得对其 unset，防搜索面保存清掉已保存的全局代理配置（与 fetch 三键对称）。
-const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation"];
+// OSB-004（Refs #152）：allowUnsandboxedPac 同族并入——本面板全局区块单键管理、懒持久，搜索草稿不含。
+const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPac"];
+/** OSB-004 有效值读面：user 层显式键优先（懒持久语义），否则 base；缺省 = false（默认拒）。
+ * 自足判形（模块级先于 isPlainObject 定义点使用，零 TDZ 依赖）。 */
+const effAllowUnsandboxedPac = (proj) => {
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const u = plain(proj && proj.user) ? proj.user : {};
+  const b = plain(proj && proj.base) ? proj.base : {};
+  return (Object.hasOwn(u, "allowUnsandboxedPac") ? u.allowUnsandboxedPac : b.allowUnsandboxedPac) === true;
+};
+/** OSB-004 徽标平台旗标（仅披露面，裁决权在宿主探测）：客户端 navigator 形似 darwin 则不显徽标；
+ *  navigator 缺席（测试 harness/远程浏览器）保守读作非 darwin——多显徽标不缺显。 */
+const clientPlatformLooksDarwin = () => {
+  try {
+    const n = typeof navigator !== "undefined" ? navigator : null;
+    const p = (n && ((n.userAgentData && n.userAgentData.platform) || n.platform)) || "";
+    return /mac|iphone|ipad/i.test(String(p));
+  } catch {
+    return false;
+  }
+};
+/** OSB-004（Refs #152）：全局区块开关的常驻披露（NAM-003 纪律）。 */
+const PAC_UNSANDBOXED_HELP_TEXT =
+  "默认关闭：无 OS 级隔离的环境（Linux/Windows，或 macOS 系统沙箱不可用）下，远程 PAC 脚本不下载、不求值，" +
+  "相关条目显式失败并给出路（直连/固定代理）。开启 = 知情接受远程 PAC 仅受进程内防线约束" +
+  "（密封求值、24 MiB 内存上限、2 秒超时），无 OS 级硬边界；此时 PAC 条目卡片常显徽标。" +
+  "macOS 系统沙箱可用时始终走沙箱、本开关不参与。语义见规格 OSB-004。";
 
 // #118（用户反馈）：sidebar 条目位窄空间品牌分语言——中文「千帆」/其余「FleetSeek」；
 // 面板内标题位仍用组合名 SECTION_TITLE（O-2 决议有效，本行只影响 settings.section label）。
@@ -345,6 +371,10 @@ globalThis.window?.__ModuleLoader__?.load({
       }
       const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
       if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
+      // OSB-004（Refs #152）：与 src/config.js 同形镜像（两闸等价钉）——非布尔拒绝、显式布尔才进输出。
+      if (raw.allowUnsandboxedPac !== undefined && typeof raw.allowUnsandboxedPac !== "boolean") {
+        throw invalid("allowUnsandboxedPac 必须是布尔值", "allowUnsandboxedPac");
+      }
       // #87 条件输出（与 src/config.js 同形——两闸等价钉要求输出键集一致）：输入未携带的 fetch 键
       // 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
       const out = {
@@ -357,6 +387,7 @@ globalThis.window?.__ModuleLoader__?.load({
       if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
       if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
       if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
+      if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
       return out;
     }
 
@@ -1325,6 +1356,8 @@ globalThis.window?.__ModuleLoader__?.load({
         globalProxyText: "",
         // PX-011：全局代理重试区块内错误槽（role=alert；与节级成功提示互斥）。
         escalationError: null,
+        // OSB-004（Refs #152）：无隔离远程 PAC 放行态（每次读回自 base∪user 重导出；缺省 false）。
+        pacUnlocked: false,
         // V5-7（Issue #58）：代理输入明文缓冲（entryId → 文本），与 keys 同生命周期——
         // 仅用户触碰输入后建档（键存在=已触碰）；成功提交/显式取消清除。
         // 只写不回显：渲染 value 只读本缓冲；条目已持久 proxy 绝不写入任何 DOM。
@@ -1544,6 +1577,7 @@ globalThis.window?.__ModuleLoader__?.load({
               base: proj.base,
               user: proj.user,
               revision: proj.revision,
+              pacUnlocked: effAllowUnsandboxedPac(proj),
               draft,
               keys: nextKeys,
               poolKeys: nextPoolKeys,
@@ -1975,6 +2009,47 @@ globalThis.window?.__ModuleLoader__?.load({
             if (!alive.current) return false;
             const message = safeMsg(String((err && err.message) || err || "配置未通过校验"));
             return fail(`保存失败：${message}`);
+          }
+        });
+      };
+      // OSB-004（Refs #152）：全局区块双态开关——拨动即单键落盘（globalProxy 凭据族零触碰；
+      // finalizeOps 终态校验与乐观位回滚复用 escalation 同款骨架：drainReads→snap→mutate→读回）。
+      const commitPacUnsandboxed = (next) => {
+        const m0 = model;
+        if (lockRef.current || m0.phase !== "ready" || typeof m0.revision !== "number") return Promise.resolve(false);
+        const value = next === true;
+        return enqueueCommit(async () => {
+          const fail = (message) => {
+            setModel((m) => ({ ...m, busy: false, pacUnlocked: !value, escalationError: { text: message }, savedNotice: null, sectionError: null }));
+            return false;
+          };
+          try {
+            if (!alive.current) return false;
+            await drainReads();
+            if (!alive.current) return false;
+            const snap = latestRef.current;
+            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            const baseOps = [{ op: "set", path: ["allowUnsandboxedPac"], value }];
+            const fin = finalizeOps(snap, baseOps);
+            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
+            const ops = fin.ops;
+            setModel((m) => ({ ...m, busy: true, pacUnlocked: value, savedNotice: null, sectionError: null, escalationError: null }));
+            if (ops.length === 0) {
+              setModel((m) => ({ ...m, busy: false, savedNotice: null }));
+              return true;
+            }
+            const response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
+            const result = unwrap(response);
+            if (!alive.current) return false;
+            if (!result.ok) return fail(`保存失败：${result.message || "宿主拒绝该请求"}`);
+            try { latestRef.current = { ...snap, user: applyOpsToLayer(snap.user, ops) }; } catch { /* 失败由读回纠正 */ }
+            setModel((m) => ({ ...m, busy: false, savedNotice: { text: "已保存设置。" } }));
+            selfCommitPending = true;
+            await load(true);
+            return true;
+          } catch (err) {
+            if (!alive.current) return false;
+            return fail(`保存失败：${String((err && err.message) || err || "配置未通过校验")}`);
           }
         });
       };
@@ -2758,6 +2833,11 @@ globalThis.window?.__ModuleLoader__?.load({
               (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
                 ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pin-badge", "data-entry-id": entry.id }, entry.proxyPin === PROXY_PINS.DIRECT_ONLY ? "不全局重试" : "经全局代理")
                 : null,
+              // OSB-004（Refs #152）：放行态 × 条目远程 PAC × 客户端平台形似非 darwin → 常显徽标
+              // （子序：既有徽标之后、状态点之前，oracle A-061 兼容）；裁决权在宿主探测，本徽标纯披露。
+              model.pacUnlocked && !clientPlatformLooksDarwin() && entry.proxy && typeof entry.proxy === "object" && entry.proxy.pac
+                ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pac-unsandboxed-badge", "data-entry-id": entry.id }, "无 OS 隔离 · 经用户确认运行")
+                : null,
               // R2：徽标纯点——data-role/data-state/role=img/aria-label/title 全部落在点自身；空文本、无 aria-live、无 wrapper。
               React.createElement("span", {
                 className: "sc-status-dot", "data-role": "card-status", "data-entry-id": entry.id,
@@ -2941,6 +3021,21 @@ globalThis.window?.__ModuleLoader__?.load({
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
           }, model.escalationError.text) : null,
+          // OSB-004（Refs #152）：无隔离远程 PAC 放行开关——常驻双态行；DOM 在官方行之后
+          // （oracle A-021..026 首匹配 = 官方行开关，不受本行影响）；错误复用区块 escalationError 槽。
+          React.createElement("div", { className: "sc-pac-unsandboxed" },
+            React.createElement("label", { className: "sc-switch" },
+              React.createElement("input", {
+                className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
+                "aria-label": "无 OS 隔离时放行远程 PAC 求值", "data-role": "pac-unsandboxed-toggle", disabled: locked,
+                checked: model.pacUnlocked,
+                onChange: (ev) => commitPacUnsandboxed(ev.target.checked),
+              }),
+              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+              React.createElement("span", { className: "sc-switch-label" }, "无 OS 隔离时放行远程 PAC 求值"),
+            ),
+            React.createElement("p", { className: "sc-official-hint", "data-role": "pac-unsandboxed-help" }, PAC_UNSANDBOXED_HELP_TEXT),
+          ),
         ),
         // v3 用户反馈（V3-1 无占位行）：空状态判据=已持久条目视图（有效列表）——新建编辑器开启期间
         // 草稿含幽灵行，但持久视图仍空 → 空状态与新建编辑器同屏呈现（列表恒等于持久视图）。

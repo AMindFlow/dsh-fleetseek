@@ -14,7 +14,7 @@
 **怎么读 `CHAIN_UPSTREAM_FAILURES` 的 attempts**：
 
 1. 列表顺序就是尝试顺序，也就是启用条目的列表顺序。
-2. 每一项对应一个条目。从上往下看，哪一项的 `code` 是 `ENTRY_*` 或 `CONFIG_*`（含 `PAC_*`），说明该条目被尝试过并以该原因失败；按该码修复这一个条目即可。注意并非每种码都意味着真的向供应商发出了请求：`PAC_FETCH_FAILED`、`PAC_EVAL_FAILED`、`PAC_ROUTE_FAILED` 和 `ENTRY_PROXY`（v0.1，见下文）在出站前或出站未成功时就已失败。
+2. 每一项对应一个条目。从上往下看，哪一项的 `code` 是 `ENTRY_*` 或 `CONFIG_*`（含 `PAC_*`），说明该条目被尝试过并以该原因失败；按该码修复这一个条目即可。注意并非每种码都意味着真的向供应商发出了请求：`PAC_FETCH_FAILED`、`PAC_EVAL_FAILED`、`PAC_ROUTE_FAILED`、`PAC_ISOLATION_REQUIRED`（0.3.2 起，无 OS 隔离求值闸，连 PAC 都未下载）和 `ENTRY_PROXY`（v0.1，见下文）在出站前或出站未成功时就已失败。
 3. `SKIPPED_NO_KEY` 不是上游故障，只表示该条目没有 key，没有发出请求。
 4. 一个启用条目如果没有出现在 attempts 中，通常是因为总预算已经用完，没有时间再发出请求（这种情况不记录），或者千帆在它之前已经成功返回。
 5. 修复一个条目后，后面的条目仍会按顺序尝试。
@@ -65,6 +65,8 @@
 **PAC_EVAL_FAILED**：PAC 脚本无法解析、运行出错、缺少 `FindProxyForURL`，或求值超过 500 毫秒的 CPU 护栏（脚本顶层执行与每次 `FindProxyForURL` 调用各限 500 毫秒）。排查项：脚本是否使用了**未提供的助手**——沙箱只注入 `isPlainHostName`、`dnsDomainIs`、`shExpMatch` 三个助手（`src/transport.js` 的 `evaluatePac`），`isInNet`、`dnsResolve` 等其他常见助手是未定义的，用到即求值失败；再检查 `FindProxyForURL` 是否存在、是否依赖被禁用的代码生成（`eval` 和 `Function`）。
 
 **PAC_ROUTE_FAILED**：PAC 的返回值不是字符串，或者其中没有受支持的指令（按顺序取第一个可用指令；当前支持 `DIRECT`、`PROXY host:port`、`HTTPS host:port`，`SOCKS` 等被跳过）。可操作：确保 PAC 对目标地址返回 `DIRECT`，或者受支持的代理指令。注意命中代理的结果在 v0.1 仍会以 `ENTRY_PROXY` 失败（见上文）。
+
+**PAC_ISOLATION_REQUIRED**（0.3.2 起）：当前运行环境拿不到 OS 级隔离（如 Linux/Windows，或 macOS 系统沙箱探测失败），为保护出网边界，该条目的远程 PAC **没有下载也没有求值**，条目止步于此——不是网络故障。可操作：三选一——① 该条目改用直连或固定代理（`host:port`）；② 在「千帆 FleetSeek」设置 → 全局代理区块开启「无 OS 隔离时放行远程 PAC 求值」（知情接受仅进程内防线约束，开启后 PAC 条目卡片常显徽标）；③ 停用该条目。该码不会触发全局代理自动改道。详见[升级指南](upgrade.md)与规格 OSB-004。
 
 **CONFIG_ROW_UNAVAILABLE**：搜索开始时插件在宿主中找不到自己的配置行，或者宿主配置端口不可用。这是整次搜索直接失败的终态，没有 attempts。通常是插件未启用、未挂载或已卸载。可操作：在插件设置中确认 dsh-fleetseek 处于启用状态；如果仍然失败，重新安装该插件后在新会话中验证。
 

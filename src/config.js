@@ -344,6 +344,11 @@ export function normalizeConfig(raw) {
   }
   const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
   if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
+  // OSB-004（Refs #152）：无隔离远程 PAC 求值放行——fetchTakeover 同族懒持久（缺省不落盘，存量配置形状
+  // 不变）；内存缺省 = false（默认拒），显式布尔才进输出，非布尔 CONFIG_INVALID。
+  if (raw.allowUnsandboxedPac !== undefined && typeof raw.allowUnsandboxedPac !== "boolean") {
+    throw invalid("allowUnsandboxedPac 必须是布尔值", "allowUnsandboxedPac");
+  }
   const out = {
     entries,
     useOfficialDeepSeekSearch: useOfficial,
@@ -354,6 +359,7 @@ export function normalizeConfig(raw) {
   if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
   if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
   if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
+  if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
   return out;
 }
 
