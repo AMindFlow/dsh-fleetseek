@@ -12,7 +12,7 @@
 import net from "node:net";
 import http from "node:http";
 import { once } from "node:events";
-import { chainHarness, keyedEntry, refsFor } from "./test/helpers/search-oracle.js";
+import { chainHarness, keyedEntry, refsFor } from "../test/helpers/search-oracle.js";
 
 const GLOBAL_REF = "search_chain_global_proxy";
 const t = { diagnostic: () => {}, skip: () => {}, todo: () => {} };
@@ -66,8 +66,8 @@ async function startTunnel({ pacDeadHost } = {}) {
   };
 }
 
-const indexMod = await import("./src/index.js");
-const transportMod = await import("./src/transport.js");
+const indexMod = await import("../src/index.js");
+const transportMod = await import("../src/transport.js");
 
 function echoBackend(originUrl) {
   return {
@@ -85,8 +85,9 @@ function echoBackend(originUrl) {
   };
 }
 
-async function runScenario(label, { globalProxyRefUrl, entryProxyUrl }) {
-  const entries = [keyedEntry("vd1", "tavily", "验证件", { proxy: entryProxyUrl })];
+async function runScenario(label, { globalProxyRefUrl, entryProxyUrl, entryProxy, pin }) {
+  const extra = { ...(entryProxy !== undefined ? { proxy: entryProxy } : { proxy: entryProxyUrl }), ...(pin ? { proxyPin: pin } : {}) };
+  const entries = [keyedEntry("vd1", "tavily", "验证件", extra)];
   const h = await chainHarness(t, `0.3.1验收/${label}`, {
     entries,
     credentialRefs: { ...refsFor("vd1"), [GLOBAL_REF]: globalProxyRefUrl },
@@ -154,8 +155,63 @@ const results = {};
   await pf.closeAll(); await fx.close();
 }
 
+// ── 场景 C（#142）：真实 PAC → PAC_ROUTE_FAILED（建连族）→ 开关开 → 改道隧道代理 → 成功 ──
+{
+  const fx = await startTunnel();
+  const pacDead = await closedPort();
+  const fx2 = await startTunnel({ pacDeadHost: `127.0.0.1:${pacDead}` }); // pac 下载走 fx2.origin（direct 相位）
+  const h = await runScenario("C-PAC开态", {
+    globalProxyRefUrl: fx.proxyUrl,
+    entryProxy: { pac: `${fx2.originUrl}/proxy.pac` },
+  });
+  const pf = await wireReal("C", h, fx2); // echo origin 同 fx2（POST /echo 由隧道转发到 fx2.origin）
+  const r = await settle(h.search({ query: "verify-C" }));
+  const content = r.ok ? (r.v?.content ?? "") : String(r.e?.message ?? "");
+  const text = JSON.stringify(r.ok ? { content, sources: r.v?.sources } : { code: r.e?.code, details: r.e?.details }) + h.logCapture.text();
+  results.C = {
+    success: r.ok === true && (r.v?.sources?.length ?? 0) > 0,
+    connects: fx.state.connects.length, connectTarget: fx.state.connects[0]?.target,
+    pacDownloads: fx2.state.pacDownloads,
+    echoPosts: fx2.state.requests.filter((x) => x.url === "/echo").length,
+    visible: content.includes("自有代理失败后") && content.includes("经全局代理重试"),
+    errCode: r.ok ? null : (r.e?.code ?? String(r.e?.message).slice(0, 80)),
+    expectHost: fx2.originHost,
+  };
+  await pf.closeAll(); await fx.close(); await fx2.close();
+}
+
+// ── 场景 D（#142 关态）：directOnly+PAC（合法组合）→ 零改道、原码落定、reason 无重试字样 ──
+{
+  const fx = await startTunnel();
+  const pacDead = await closedPort();
+  const fx2 = await startTunnel({ pacDeadHost: `127.0.0.1:${pacDead}` });
+  const h = await runScenario("D-PAC关态", {
+    globalProxyRefUrl: fx.proxyUrl,
+    entryProxy: { pac: `${fx2.originUrl}/proxy.pac` },
+    pin: "directOnly",
+  });
+  const pf = await wireReal("D", h, fx2);
+  const r = await settle(h.search({ query: "verify-D" }));
+  const attempts = r.ok ? [] : (r.e?.details?.attempts ?? []);
+  const att0 = attempts[0] ?? {};
+  const attText = JSON.stringify(att0);
+  results.D = {
+    terminalFail: r.ok === false,
+    pacCode: ["PAC_ROUTE_FAILED", "PAC_FETCH_FAILED", "PAC_EVAL_FAILED", "ENTRY_PROXY"].includes(att0.code),
+    zeroEscalation: fx.state.connects.length === 0,
+    pacDownloads: fx2.state.pacDownloads,
+    echoPosts: fx2.state.requests.filter((x) => x.url === "/echo").length,
+    cleanReason: !/重试|全局代理/.test(att0.reason ?? ""),
+    errCode: r.ok ? null : (r.e?.code ?? String(r.e?.message).slice(0, 80)),
+    attCode: att0.code,
+  };
+  await pf.closeAll(); await fx.close(); await fx2.close();
+}
+
 console.log("VERIFY " + JSON.stringify(results, null, 1));
-const a = results.A, b = results.B;
+const a = results.A, b = results.B, c = results.C, d = results.D;
 const pass = a.success && a.connects === 1 && a.connectTarget === a.expectHost && a.forwards === 1 && a.visible && a.evidence
-  && b.terminalFail && b.attemptsText && b.originTouched === 0;
+  && b.terminalFail && b.attemptsText && b.originTouched === 0
+  && c.success && c.connects === 1 && c.connectTarget === c.expectHost && c.pacDownloads === 1 && c.echoPosts === 1 && c.visible
+  && d.terminalFail && d.pacCode && d.zeroEscalation && d.pacDownloads === 1 && d.echoPosts === 0 && d.cleanReason;
 process.exit(pass ? 0 : 1);

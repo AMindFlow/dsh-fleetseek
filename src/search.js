@@ -372,10 +372,11 @@ export function createSearchChain(deps) {
             ? {
                 // PX-004 触发码族分路由（#142 修订注②）：直连态 = ENTRY_NETWORK（含无阶段无码未知兜底，
                 // 限直连态——自有代理条目的未知兜底 NETWORK 不改道，保守面）；自有固定代理 = ENTRY_PROXY
-                // 建连族；PAC = PAC_FETCH/PAC_EVAL/PAC_ROUTE（均先于查询提交供应商，post-connect 相位
-                // 证据门原样适用）。
+                // 建连族；PAC = PAC_FETCH/PAC_EVAL/PAC_ROUTE（脚本获取/求值/路由解析，均先于查询提交
+                // 供应商）∪ ENTRY_PROXY（PAC 派生代理的建连失败在出口层归 ENTRY_PROXY——0.3.1 验收台架
+                // 场景 C 实证，post-connect 相位证据门原样适用）。
                 triggerCodes: ownPacProxy
-                  ? [CONFIG_CODES.PAC_FETCH_FAILED, CONFIG_CODES.PAC_EVAL_FAILED, CONFIG_CODES.PAC_ROUTE_FAILED]
+                  ? [CONFIG_CODES.PAC_FETCH_FAILED, CONFIG_CODES.PAC_EVAL_FAILED, CONFIG_CODES.PAC_ROUTE_FAILED, ENTRY_CODES.PROXY]
                   : ownFixedProxy
                     ? [ENTRY_CODES.PROXY]
                     : [ENTRY_CODES.NETWORK],
