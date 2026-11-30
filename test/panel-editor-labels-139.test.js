@@ -93,7 +93,7 @@ test("#142② retry-help：hover/聚焦呈现 disclosure（四要素全文=无�
     const dis = byRole(t, DISCLOSURE_ROLE);
     assert.equal(dis.length, 1, "②：hover（onMouseEnter）disclosure 恰一枚");
     const dtext = visibleText(dis[0]);
-    assert.match(dtext, /自有代理[^。；]{0,10}优先/, "②要素1：自有代理（含 PAC）或直连优先");
+    assert.match(dtext, /自有代理（含 PAC）或直连优先/, "②要素1：自有代理（含 PAC）或直连优先——#142 净室评审 P2-1 收紧字面钉");
     assert.match(dtext, /仅建连失败/, "②要素2：仅建连失败才改道（查询未发出前）");
     assert.match(dtext, /重试一次/, "②要素2b：经全局代理重试一次（仅一次）");
     assert.match(dtext, /全局代理[^。；]{0,8}已配置|未配置[^。；]{0,6}不改道/, "②要素3：全局代理需已配置");

@@ -3,7 +3,7 @@
 // 自有代理失败也不借道全局）。"proxyOnly" 值域读兼容保留（强制经全局代理绝不直连、不受总闸影响），新写停用。
 // F 组（施工图）：proxyPin ∈ {省略, inherit, directOnly, proxyOnly} × 总闸 ∈ {省略, false} ×
 // 条目路由 ∈ {直连, 自有 proxy, PAC} 有效格（矛盾格 directOnly/proxyOnly+自有 proxy 的闸层判定见
-// px-oracle-gates；PAC+pin 两值闸层维持拒）。行为格判据对照 PX-006/PX-009 七态矩阵。
+// px-oracle-gates；#142 后 PAC+proxyOnly 闸层拒、PAC+directOnly 合法=assertBothAccept 双闸钉）。行为格判据对照 PX-006/PX-009 七态矩阵。
 // 闸层拒绝矩阵见 px-oracle-gates.test.js。
 import test from "node:test";
 import assert from "node:assert/strict";

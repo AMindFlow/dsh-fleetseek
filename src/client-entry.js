@@ -69,10 +69,10 @@ function makeUniqueGlobalProxyRef() {
 }
 // PX-012（Refs #88）：编辑器钉死单选选项（值/文案/data-role）。
 // #120 PX-012：三态「继承/仅直连/仅代理」控件与字样整体退役（双态开关 + 问号 tooltip）。
-// proxyOnly 仅存读兼容（进不出）；「继承」字样零呈现。tooltip 四要素=触发面/仅一次/关闭=仅当前路径/总闸默认开。
+// proxyOnly 仅存读兼容（进不出）；「继承」字样零呈现。帮助四要素（#142 起 hover/focus 呈现）=触发面/仅一次/关闭=仅当前路径/前提=全局代理已配置。
 // #120 PX-012 四要素（sol 终评非阻塞①补全）：自有代理优先（建连成功后业务失败绝不改道，
 // 与 P1-1 相位收敛一致）／建连失败按开关重试一次／置备前提=全局代理已配置／逐事件可见。
-const RETRY_HELP_TEXT = "条目自有代理或直连优先；仅建连失败（查询尚未发给供应商）时，按本开关自动经全局代理重试一次；"
+const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时，按本开关自动经全局代理重试一次；"
   + "建连成功后的供应商侧业务失败绝不改道；全局代理需已配置，未配置不改道；"
   + "每一次改道在结果与诊断可见；关闭=仅当前路径。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
@@ -852,12 +852,11 @@ globalThis.window?.__ModuleLoader__?.load({
         useOfficial: config.useOfficialDeepSeekSearch !== false,
         timeoutText: config.timeoutMs === undefined ? "" : String(config.timeoutMs),
         // PX-011/#120（Refs #88）：全局代理重试开关态与全局代理引用名（引用名非机密，可回读呈现；明文永不回显）。
-        escalationOn: config.proxyEscalation !== false, // #120 PX-001：缺键=默认开，仅显式 false 呈关
         globalProxyRef: typeof config.globalProxy === "string" ? config.globalProxy : "",
       };
     }
 
-    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", escalationOn: true, globalProxyRef: "" });
+    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", globalProxyRef: "" });
     const IDLE = Object.freeze({ kind: "idle", text: "", issues: [] });
 
     /** settings.section 完整设置面板（第二参）。所有配置读写均经同源 Remote API。 */
@@ -1309,7 +1308,7 @@ globalThis.window?.__ModuleLoader__?.load({
         base: {},
         user: {},
         revision: undefined,
-        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), escalationOn: true, globalProxyRef: "" },
+        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), globalProxyRef: "" },
         keys: {},
         // #86 POOL-009：池槽位 key 缓冲（entryId → 槽位值数组）——仅在编辑 keyed 条目且触碰
         // key 区（输入/增槽/删槽）后建档；成功提交/显式取消清除。只写不回显（CFG-002 同政策）。
