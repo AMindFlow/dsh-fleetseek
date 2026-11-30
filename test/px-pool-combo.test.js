@@ -155,8 +155,8 @@ function visibleText(node) {
 
 async function commitEscalationError(url, tag) {
   const { view, tree } = await openPanel(tag);
-  let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-  next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: url } }));
+  // #142：总闸开关退役——区块保存由地址输入驱动（无地址变更零 mutate）。
+  let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: url } }));
   next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
   return byRole(next, ROLE.saveError).map(visibleText).join(" ");
 }

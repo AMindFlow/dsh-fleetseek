@@ -68,10 +68,11 @@ const bingOnly = {
 };
 
 // ────────────────────────────────────────────────────────────────────────────────────────
-// 1) 首批 P0①：switch-only 保存 + 两族存量残留（top 层 globalProxyUrl + 条目级 apiKey）→
-//    单次 mutate 同时清两族；合法引用（globalProxy=REF）豁免不清；请求体零明文。
+// 1) 首批 P0①（#142 重钉：总闸 UI 退役，改由新地址保存驱动）+ 两族存量残留（top 层
+//    globalProxyUrl + 条目级 apiKey）→ 单次 mutate 同时清两族；ops 恒零 proxyEscalation
+//    （面板对该键零写，存量 false 不动）；请求体零明文。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("首批P0①：switch-only 保存一并清两族存量（top 全局代理明文 + 条目 legacy secret），合法引用豁免", async () => {
+test("首批P0①（#142）：新地址保存一并清两族存量（top 全局代理明文 + 条目 legacy secret），ops 恒零 proxyEscalation、存量 false 不动", async () => {
   const state = makeSettingsState({
     user: {
       ...bingOnly,
@@ -84,21 +85,22 @@ test("首批P0①：switch-only 保存一并清两族存量（top 全局代理�
   await withEnv(state, async ({ fetchStub, state: st }) => {
     const { view, tree } = await openPanel("px-cross-1");
     expect_ref_status(tree, SYN_GLOBAL_REF);
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const mutes = fetchStub.mutates();
-    assert.equal(mutes.length, 1, "switch-only 恰 1 次 mutate");
+    assert.equal(mutes.length, 1, "新地址保存恰 1 次 mutate");
     const ops = opsOf(mutes[0]);
-    assert.ok(ops.some((op) => op.op === "set" && op.path.join("/") === "proxyEscalation" && op.value === true), "开关落盘 op 在场");
-    assert.ok(ops.some((op) => op.op === "unset" && op.path.join("/") === "globalProxyUrl"), "top 层全局代理明文 unset 在场（switch-only 路径必带）");
+    assert.ok(!ops.some((op) => op.path.join("/") === "proxyEscalation"), "#142：面板保存 ops 恒零 proxyEscalation（总闸 UI 退役零写）");
+    assert.ok(ops.some((op) => op.op === "unset" && op.path.join("/") === "globalProxyUrl"), "top 层全局代理明文 unset 在场（本区块保存路径必带）");
     assert.ok(ops.some((op) => op.op === "unset" && op.path.join("/") === "entries/0/apiKey"), "条目级 legacy secret unset 在场");
-    assert.ok(!ops.some((op) => op.op === "unset" && op.path.join("/") === "globalProxy"), "合法引用 globalProxy=REF 不得被清理 unset 豁免误伤");
+    const newRef = ops.find((op) => op.op === "set" && op.path.join("/") === "globalProxy")?.value;
+    assert.ok(NEXT_REF_UNIQUE.test(String(newRef)), "set 落新唯一引用");
     const mutStrings = collectStrings(mutes[0].body);
     assert.ok(!mutStrings.some((s) => s.includes("stock-pass") || s.includes("sk-STOCK-1")), "mutate 请求体零明文");
-    assert.equal(st.user.globalProxy, SYN_GLOBAL_REF, "合法引用原样保留");
+    assert.equal(st.user.globalProxy, newRef, "路由切至新引用");
     assert.equal(st.user.globalProxyUrl, undefined, "top 层明文清零");
     assert.equal(st.user.entries[0].apiKey, undefined, "条目级 legacy secret 清零");
-    assert.equal(st.user.proxyEscalation, true, "开关落盘 true");
+    assert.equal(st.user.proxyEscalation, false, "#142：存量显式 false 持久保留（隐藏兼容读面仍生效）");
     assert.equal(leaksIn(next, "stock-pass").length, 0, "渲染树零明文");
   });
 });
@@ -119,8 +121,7 @@ test("首批P0②：明文同键 + 新地址 → set(新唯一 ref) 不被后置
   await withEnv(state, async ({ fetchStub, state: st }) => {
     const { view, tree } = await openPanel("px-cross-2");
     assert.ok(!visibleText(one(tree, ROLE.globalProxyStatus)).includes("syn-pass"), "状态面不呈存量明文");
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const sets = fetchStub.credentialSets();
     assert.equal(sets.length, 1, "凭据恰写入 1 次");
@@ -137,7 +138,6 @@ test("首批P0②：明文同键 + 新地址 → set(新唯一 ref) 不被后置
     const mutStrings = collectStrings(mutes[0].body);
     assert.ok(!mutStrings.some((s) => s.includes("syn-pass") || s.includes("next-pass")), "mutate 请求体零两代明文");
     assert.equal(st.user.globalProxy, newRef, "实际终态 globalProxy = 新唯一引用（不是归空）");
-    assert.equal(st.user.proxyEscalation, true, "开关落盘 true");
     assert.equal(st.credentials[newRef]?.configured, true, "新引用在凭据服务已配置");
     assert.equal(one(next, ROLE.globalProxyInput).props.value, "", "保存成功输入框清空");
   });
@@ -185,8 +185,7 @@ test("第四批P0：凭据成功 + mutate 冲突 → 旧 ref/开关不变、草�
   await withEnv(state, async ({ fetchStub, state: st }) => {
     const { view, tree } = await openPanel("px-cross-4");
     expect_ref_status(tree, SYN_GLOBAL_REF);
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const sets = fetchStub.credentialSets();
     assert.equal(sets.length, 1, "凭据先写 1 次（次序：先凭据后 mutate）");
@@ -201,7 +200,7 @@ test("第四批P0：凭据成功 + mutate 冲突 → 旧 ref/开关不变、草�
     assert.ok(errText.length > 0, "失败锚点（role=alert）在场");
     assert.equal(byRole(next, ROLE.saveStatus).length, 0, "无成功提示（与错误互斥）");
     assert.equal(one(next, ROLE.globalProxyInput).props.value, NEXT_URL, "草稿（地址输入）保留");
-    assert.equal(one(next, ROLE.escalationToggle).props.checked, true, "草稿（开关态）保留");
+    assert.ok(!fetchStub.mutates().some((m) => opsOf(m).some((op) => op.path.join("/") === "proxyEscalation")), "#142：冲突路径 ops 亦恒零 proxyEscalation");
   });
 });
 
@@ -218,8 +217,7 @@ test("第五批⑥：宿主消息回显本次 URL → 错误呈现脱敏（无 u
     }),
     async ({ fetchStub, state }) => {
       const { view, tree } = await openPanel("px-cross-5a");
-      let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-      next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
       next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
       const errText = byRole(next, ROLE.saveError).map(visibleText).join(" ");
       assert.ok(errText.includes("next-proxy.invalid:9998"), "错误呈现保留脱敏目标 scheme://host:port");
@@ -239,8 +237,7 @@ test("第五批⑥：宿主消息回显本次 URL → 错误呈现脱敏（无 u
     }),
     async ({ fetchStub }) => {
       const { view, tree } = await openPanel("px-cross-5b");
-      let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-      next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
       next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
       const errText = byRole(next, ROLE.saveError).map(visibleText).join(" ");
       assert.ok(errText.includes("fetch failed"), "凭据网络异常以可读错误呈现");
@@ -299,8 +296,7 @@ test("二次整改P0-B：双客户端陈旧快照并发首存 → ref 真唯一�
     const b = await loadSection("px-cross-7b");
     const treeB = await settle(b);
     // A 首存 URL_A。
-    let nextA = await act(a, () => fire(one(treeA, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    nextA = await act(a, () => fire(one(nextA, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let nextA = await act(a, () => fire(one(treeA, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     nextA = await act(a, () => fire(one(nextA, ROLE.escalationSave), "onClick"));
     const setsA = fetchStub.credentialSets();
     assert.equal(setsA.length, 1, "A 首存凭据恰写 1 次");
@@ -308,8 +304,7 @@ test("二次整改P0-B：双客户端陈旧快照并发首存 → ref 真唯一�
     assert.match(refA, /^search_chain_global_proxy_[a-f0-9]{32}$/, "首存亦真唯一 ref（uuid-32hex，不写默认名）");
     assert.equal(st.revision, 4, "A mutate 推进 revision 至 4");
     // B（陈旧快照、从未重载）首存 URL_B。
-    let nextB = await act(b, () => fire(one(treeB, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    nextB = await act(b, () => fire(one(nextB, ROLE.globalProxyInput), "onChange", { target: { value: "http://b-user:b-pass@b-proxy.invalid:7777" } }));
+    let nextB = await act(b, () => fire(one(treeB, ROLE.globalProxyInput), "onChange", { target: { value: "http://b-user:b-pass@b-proxy.invalid:7777" } }));
     nextB = await act(b, () => fire(one(nextB, ROLE.escalationSave), "onClick"));
     const sets = fetchStub.credentialSets();
     assert.equal(sets.length, 2, "B 陈旧首存仍写自己的凭据 ref");
@@ -360,8 +355,7 @@ test("二次整改P1-③：safeMsg 全 URL 归一——query-only / 完整形回
     user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
   }), async ({ fetchStub, state: st }) => {
     const { view, tree } = await openPanel("px-cross-9a");
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const err1 = byRole(next, ROLE.saveError).map(visibleText).join(" ");
     assert.ok(err1.includes("http://next-proxy.invalid:9998"), "归一后保留裸 host");
@@ -377,8 +371,7 @@ test("二次整改P1-③：safeMsg 全 URL 归一——query-only / 完整形回
     user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
   }), async () => {
     const { view, tree } = await openPanel("px-cross-9b");
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const err2 = byRole(next, ROLE.saveError).map(visibleText).join(" ");
     assert.ok(err2.includes("https://other-host.invalid:8443"), "规范化回显保留 protocol//host");
@@ -390,8 +383,7 @@ test("二次整改P1-③：safeMsg 全 URL 归一——query-only / 完整形回
     user: { ...bingOnly, globalProxy: SYN_GLOBAL_REF, proxyEscalation: false },
   }), async ({ fetchStub }) => {
     const { view, tree } = await openPanel("px-cross-9c");
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    next = await act(view, () => fire(one(next, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
+    let next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: NEXT_URL } }));
     next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
     const err3 = byRole(next, ROLE.saveError).map(visibleText).join(" ");
     assert.ok(err3.includes("http://next-proxy.invalid:9998"), "throw 回显归一为裸 host");

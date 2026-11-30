@@ -191,20 +191,27 @@ test(`${CLAUSES}：proxyOnly + 自有 proxy（字符串形）维持两闸同拒�
   );
 });
 
-test(`${CLAUSES}：pin+PAC 条目组合维持两闸同拒（directOnly 与 proxyOnly 两值；PX-012 验收4：PAC 保存永不生成该字段，合法配置域不可达，读闸保守不收）`, async () => {
-  const gates = await gatePair("px006-pac-reject");
-  for (const pin of ["directOnly", "proxyOnly"]) {
-    assertBothReject(
-      gates,
-      {
-        entries: [{ id: "a", type: "bing", name: "A", enabled: true, proxy: structuredClone(PAC_FORM), proxyPin: pin }],
-        useOfficialDeepSeekSearch: true,
-        timeoutMs: 25000,
-      },
-      `pin=${pin}+PAC`,
-      /entries\[0\]\.proxyPin/,
-    );
-  }
+test(`${CLAUSES}：pin+PAC 组合按 #142 收敛——directOnly+PAC 两闸同受（PAC 纳入改道面，「关」态合法）；proxyOnly+PAC 两闸同拒（强制全局与自有代理矛盾保留）`, async () => {
+  const gates = await gatePair("px006-pac-mixed");
+  assertBothAccept(
+    gates,
+    {
+      entries: [{ id: "a", type: "bing", name: "A", enabled: true, proxy: structuredClone(PAC_FORM), proxyPin: "directOnly" }],
+      useOfficialDeepSeekSearch: true,
+      timeoutMs: 25000,
+    },
+    "directOnly+PAC（#142 合法化：PAC 条目开关「关」态）",
+  );
+  assertBothReject(
+    gates,
+    {
+      entries: [{ id: "a", type: "bing", name: "A", enabled: true, proxy: structuredClone(PAC_FORM), proxyPin: "proxyOnly" }],
+      useOfficialDeepSeekSearch: true,
+      timeoutMs: 25000,
+    },
+    "proxyOnly+PAC",
+    /entries\[0\]\.proxyPin/,
+  );
 });
 
 test(`${CLAUSES}：显式 proxyPin="inherit" + 自有 proxy 必须两闸同受（不得过度收紧，CFG-W-001 双向等价）`, async () => {

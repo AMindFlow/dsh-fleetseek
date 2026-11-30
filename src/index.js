@@ -100,7 +100,7 @@ const ENTRY = z
     proxyPin: z
       .union(PROXY_PIN_VALUES.map((p) => z.const(p)))
       .description(
-        "条目级「失败后经全局代理重试」开关：省略=跟随全局总闸（默认开）；directOnly=关闭（仅当前路径）。proxyOnly 为存量兼容值，面板不再写入。",
+        "条目级「自动全局代理」开关（#142）：省略=开（建连失败自动经全局代理重试一次，含 PAC 形态条目）；directOnly=关闭（仅当前路径）。proxyOnly 为存量兼容值，面板不再写入。",
       ),
   })
   .required();
@@ -125,7 +125,7 @@ export const Config = z
     // #120 PX-001：形状零变化（volatile），description 按 #117 口径同步——「全局代理」「失败自动重试」表述，
     // 零「升级」字眼；无自建面板形态下本 description 是宿主可渲染的唯一开关旁面（#87 同款逻辑）。
     proxyEscalation: z.boolean().volatile().description(
-      "失败后经全局代理重试（默认开）：直连或自有代理条目建连失败后，自动经全局代理重试一次；地址在设置「全局代理」区块配置（只写不回显）。显式 false=全局总闸关闭，全池不再自动经全局代理重试。",
+      "全局代理重试（默认开；#142 起为存量兼容键）：直连或自有代理（含 PAC）条目建连失败后自动经全局代理重试一次，实际生效由各条目「自动全局代理」开关决定；面板不再提供本键开关、保存零写入。显式 false 仍全局生效：全池不再自动经全局代理重试。地址在设置「全局代理」区块配置（只写不回显）。",
     ),
     globalProxy: z.string().volatile(),
 

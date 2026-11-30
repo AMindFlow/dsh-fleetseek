@@ -45,37 +45,23 @@ function visibleText(node) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────
-// 1) PX-011#1（#120 翻转重钉）：全新安装开关呈开（省略=默认开、不实体化）；拨开关不配地址保存 →
-//    成功落盘显式 true（组合拒绝废止，PX-002 a 态合法）、零凭据、零出站、状态仍呈「未配置」。
+// 1) PX-011#1（#142 收敛重钉）：全局代理区块=输入框+保存+状态+说明——总闸开关控件退役
+//    （面板零 proxyEscalation 写，含空保存）；零凭据、零出站、状态仍呈「未配置」。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("PX-011#1（#120 翻转）：全新安装开关呈 ON（省略=开）；拨开关不配地址保存=成功、显式 true 落盘、零凭据零出站、状态「未配置」", async () => {
+test("PX-011#1（#142）：全局区块无总闸开关控件；空地址保存=零 mutate 零错误、proxyEscalation 零写入、零凭据零出站、状态「未配置」", async () => {
   await withEnv(makeSettingsState(), async ({ fetchStub, state }) => {
     const { view, tree } = await openPanel("px-panel-1");
-    const toggle = one(tree, ROLE.escalationToggle);
-    assert.equal(toggle.props.checked, true, "全新安装（无键）开关须呈开（#120 默认翻转，原「须 OFF」断言废止）");
+    assert.equal(byRole(tree, ROLE.escalationToggle).length, 0, "#142：总闸开关控件退役（全局区块不含开关）");
     assert.equal(state.user.proxyEscalation, undefined, "宿主存量无键=默认开，读取不实体化");
     assert.ok(visibleText(one(tree, ROLE.globalProxyStatus)).includes("未配置"), "全局代理状态须呈「未配置」");
-    assert.ok(byRole(tree, ROLE.saveError).length === 0, "初始无错误节点（旧「拨到开即 alert」阻断面废止）");
-    // OQ-5 定稿钉（Refs #117，lead 裁）：面板 switch 用户可见标签零括注=「失败后经全局代理重试」；
-    // 「默认开」语义只保留在无障碍名（aria-label 全句）与 PX-013 首屏常驻披露两处，标签面不重复。
-    const switchWrap = allNodes(tree).find((n) => String(n.props?.className ?? "").split(" ").includes("sc-escalation-switch"));
-    assert.ok(switchWrap, "须有全局代理开关包裹节点（.sc-escalation-switch）");
-    assert.equal(textOf(switchWrap), "失败后经全局代理重试", "OQ-5：可见标签字面零括注（不带「（默认开）」）");
-    assert.ok(!/默认开/.test(textOf(switchWrap)), "OQ-5：标签面零「默认开」字样（默认信息归 aria-label 与常驻披露）");
-    assert.equal(toggle.props["aria-label"], "失败后经全局代理重试（默认开）", "OQ-5：aria-label 维持全句（可访问面完整描述）");
-    let next = await act(view, () => fire(toggle, "onChange", { target: { checked: false } }));
-    next = await act(view, () => fire(one(next, ROLE.escalationToggle), "onChange", { target: { checked: true } }));
-    assert.equal(one(next, ROLE.escalationToggle).props.checked, true, "开关为草稿字段：拨动即反映");
-    next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
-    assert.equal(byRole(next, ROLE.saveError).length, 0, "拨到开不配地址=合法保存（组合拒绝废止，PX-002 a 态），零错误节点");
+    assert.ok(byRole(tree, ROLE.saveError).length === 0, "初始无错误节点");
+    // #142（用户复验裁决）：区块仅「输入框+保存+状态+说明」；旧总闸标签字面全面板零残留。
+    const sectionText = visibleText(allNodes(tree));
+    assert.ok(!sectionText.includes("失败后经全局代理重试"), "#142：总闸标签字面「失败后经全局代理重试」零残留");
+    const next = await act(view, () => fire(one(tree, ROLE.escalationSave), "onClick"));
+    assert.equal(byRole(next, ROLE.saveError).length, 0, "空地址保存=合法保存（PX-002 a 态），零错误节点");
     const mutes = fetchStub.mutates();
-    assert.ok(mutes.length >= 1, "用户拨动过开关即显式落盘（PX-001 验收6：本区块保存写显式布尔键）");
-    const ops = opsOf(mutes[mutes.length - 1]);
-    assert.ok(
-      ops.some((op) => op.op === "set" && op.path.join("/") === "proxyEscalation" && op.value === true),
-      "拨到开保存须落盘显式 true（禁止「拨到开却省略」的歧义形态）",
-    );
-    assert.equal(state.user.proxyEscalation, true, "宿主 user 层开关显式落 true");
+    assert.equal(mutes.length, 0, "#142：无地址变更的空保存零 settings/mutate（面板对 proxyEscalation 零写）");
     assert.equal(fetchStub.credentialSets().length, 0, "零地址零 credentials/set");
     assert.equal(fetchStub.outbound.filter((u) => u.includes("syn-proxy")).length, 0, "面板对代理零连通性探测（PX-011#5）");
     assert.ok(visibleText(one(next, ROLE.globalProxyStatus)).includes("未配置"), "保存后状态仍呈「未配置」+指引语义（b 态呈现面）");
@@ -137,31 +123,28 @@ test("PX-011#3：非 HTTP(S) 输入拒绝保存——错误定位「全局代理
 });
 
 // ────────────────────────────────────────────────────────────────────────────────────────
-// 3b) PX-011#4（#120 新增）：拨总闸到关保存 → 显式 false 落盘；关态区块呈 kill-switch 范围句
-//     （含「自有代理的条目」要素）；重开回读 OFF。
+// 3b) PX-011#4（#142 收敛重钉）：总闸开关退役——存量显式 false 为隐藏兼容读面：
+//     区块无开关控件；保存地址只动 globalProxy/凭据，绝不写 proxyEscalation（false 仍生效）。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("PX-011#4（#120）：总闸拨到关保存 → 显式 false 落盘、重开回读 OFF、区块呈 kill-switch 范围句（含自有代理条目要素）", async () => {
-  const state = makeSettingsState({ user: { entries: [], useOfficialDeepSeekSearch: true, timeoutMs: 25000, proxyEscalation: true, globalProxy: SYN_GLOBAL_REF } });
-  await withEnv(state, async ({ fetchStub }) => {
+test("PX-011#4（#142）：存量 proxyEscalation=false——区块无总闸控件；保存新地址 ops 零 proxyEscalation、false 持久", async () => {
+  const state = makeSettingsState({ user: { entries: [], useOfficialDeepSeekSearch: true, timeoutMs: 25000, proxyEscalation: false, globalProxy: SYN_GLOBAL_REF } });
+  await withEnv(state, async ({ fetchStub, state: st }) => {
     const { view, tree } = await openPanel("px-panel-3b");
-    assert.equal(one(tree, ROLE.escalationToggle).props.checked, true, "预置 true 回读开");
-    let next = await act(view, () => fire(one(tree, ROLE.escalationToggle), "onChange", { target: { checked: false } }));
-    next = await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
-    const ops = opsOf(fetchStub.mutates().at(-1));
-    assert.ok(
-      ops.some((op) => op.op === "set" && op.path.join("/") === "proxyEscalation" && op.value === false),
-      "关态保存须显式 false 落盘（kill-switch 显式可审计）",
-    );
-    assert.ok(
-      !ops.some((op) => op.path.join("/").includes("globalProxy")),
-      "关总闸不得动 globalProxy 引用（kill-switch 保留地址，重开即用）",
-    );
-    const sectionText = visibleText(allNodes(next));
-    assert.match(sectionText, /关闭后.*(不|均不)(自动)?.*经全局代理重试/, "须呈 kill-switch 范围句（PX-013 常驻要素）");
-    assert.match(sectionText, /自有代理/, "范围句须含「含配了自有代理的条目」要素（#120 语义）");
+    assert.equal(byRole(tree, ROLE.escalationToggle).length, 0, "#142：存量 false 也不渲染总闸控件（隐藏兼容读面，不呈可回拨态）");
+    const next = await act(view, () => fire(one(tree, ROLE.globalProxyInput), "onChange", { target: { value: SYN_GLOBAL_URL } }));
+    await act(view, () => fire(one(next, ROLE.escalationSave), "onClick"));
+    const mutes = fetchStub.mutates();
+    assert.ok(mutes.length >= 1, "新地址保存发生 mutate");
+    for (const m of mutes) {
+      assert.ok(
+        !opsOf(m).some((op) => op.path.join("/") === "proxyEscalation"),
+        "#142：面板保存 ops 恒零 proxyEscalation（存量 false 不得被改写）",
+      );
+    }
+    assert.equal(st.user.proxyEscalation, false, "存量 false 持久保留（隐藏兼容读面仍生效）");
     const view2 = await loadSection("px-panel-3b2");
     const tree2 = await settle(view2);
-    assert.equal(one(tree2, ROLE.escalationToggle).props.checked, false, "重开回读 OFF（显式 false 持久）");
+    assert.equal(byRole(tree2, ROLE.escalationToggle).length, 0, "重开亦无总闸控件");
   });
 });
 
@@ -223,33 +206,47 @@ test("PX-012#1（#120 重钉）：新建条目开关默认开、保存不落盘 
 
 // ────────────────────────────────────────────────────────────────────────────────────────
 // 6) PX-012#2（#120 翻转）：自有代理条目开关可用（默认可拨、关=directOnly 合法落盘）；
-//    PAC 条目开关禁用 + 「PAC 路由自治，本开关不适用」；两者默认保存均不生成 proxyPin。
+//    PAC 条目开关同样可用（#142 推翻「PAC 路由自治」不适用注记）；默认（开）保存零 proxyPin 产出。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("PX-012#2（#120 翻转）：自有代理条目开关可用可关（关=directOnly 合法）；PAC 条目禁用+自治提示；默认保存零 proxyPin", async () => {
+test("PX-012#2（#142 翻转）：自有代理与 PAC 条目开关均可用可关（关=directOnly 合法）；标签=「自动全局代理」；默认保存零 proxyPin", async () => {
   const entries = [
     { id: "exa-prox", type: "exa", name: "Exa 代理", enabled: true, proxy: OWN_PROXY },
     { id: "bing-pac", type: "bing", name: "Bing PAC", enabled: true, proxy: { pac: "http://syn-pac.invalid:8765/a.pac" } },
   ];
   await withEnv(makeSettingsState({ user: { entries, useOfficialDeepSeekSearch: true, timeoutMs: 25000 } }), async ({ state }) => {
     const { view, tree } = await openPanel("px-panel-6");
-    // 自有代理条目：开关在场且可用（原「钉死控件禁用+钉死不适用」断言废止——#120 PX-012 验收3 反转）。
+    // 自有代理条目：开关在场且可用；#142 标签更名「自动全局代理」。
     let next = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-prox" }), "onClick"));
     const sw = one(next, ROLE.retryToggle, { entryId: "exa-prox" });
-    assert.ok(!sw.props.disabled, "自有代理条目「经全局代理重试」开关必须可用（#120 反转：自有代理失败可改道）");
+    assert.ok(!sw.props.disabled, "自有代理条目「自动全局代理」开关必须可用");
     assert.equal(sw.props.checked, true, "自有代理条目默认开");
+    assert.ok(String(sw.props["aria-label"] ?? "").startsWith("自动全局代理"), "#142：无障碍名以「自动全局代理」起头");
+    const editorText1 = visibleText(one(next, ROLE.editor));
+    assert.match(editorText1, /自动全局代理/, "#142：条目开关可见标签字面=「自动全局代理」");
+    assert.ok(!editorText1.includes("失败后经全局代理重试"), "#142：编辑器内旧标签字面零残留");
     next = await act(view, () => fire(one(next, ROLE.retryToggle, { entryId: "exa-prox" }), "onChange", { target: { checked: false } }));
     next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
     const savedOwn = state.user.entries.find((e) => e.id === "exa-prox");
     assert.equal(savedOwn.proxyPin, "directOnly", "自有代理+directOnly=「关」态合法落盘（PX-006 要求2 合法化）");
-    // PAC 条目：禁用 + 自治提示 + 保存零 proxyPin。
+    // PAC 条目（#142 翻转）：开关可用、无「自治/不适用」提示；拨关保存 directOnly；默认保存零 proxyPin。
     next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "bing-pac" }), "onClick"));
     const pacSw = one(next, ROLE.retryToggle, { entryId: "bing-pac" });
-    assert.equal(pacSw.props.disabled, true, "PAC 条目开关禁用（PAC 自治，PX-012 验收4）");
-    assert.match(visibleText(one(next, ROLE.editor)), /PAC.*(自治|不适用)/, "PAC 条目提示「PAC 路由自治，本开关不适用」");
+    assert.ok(!pacSw.props.disabled, "#142：PAC 条目开关可用（推翻一轮「PAC 自治禁用」）");
+    assert.equal(pacSw.props.checked, true, "PAC 条目默认开");
+    const pacEditor = visibleText(one(next, ROLE.editor));
+    assert.ok(!/PAC.*(自治|不适用)/.test(pacEditor), "#142：「PAC 路由自治，本开关不适用」注记退役");
+    // 默认态改名保存：零 proxyPin 产出（开=省略键不实体化）。
     next = await act(view, () => fire(one(next, ROLE.field, { field: "name", entryId: "bing-pac" }), "onChange", { target: { value: "Bing PAC 改" } }));
     next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
     const savedPac = state.user.entries.find((e) => e.id === "bing-pac");
-    assert.ok(!Object.prototype.hasOwnProperty.call(savedPac, "proxyPin"), "PAC 保存永不生成 proxyPin 字段（PX-012 验收4）");
+    assert.ok(!Object.prototype.hasOwnProperty.call(savedPac, "proxyPin"), "默认（开）保存零 proxyPin 产出（省略=开，不实体化）");
+    // 拨关保存：directOnly 落盘（PAC+directOnly 合法化）。
+    next = await act(view, () => fire(one(next, ROLE.edit, { entryId: "bing-pac" }), "onClick"));
+    next = await act(view, () => fire(one(next, ROLE.retryToggle, { entryId: "bing-pac" }), "onChange", { target: { checked: false } }));
+    next = await act(view, () => fire(one(next, ROLE.editorSubmit), "onClick"));
+    const savedPacOff = state.user.entries.find((e) => e.id === "bing-pac");
+    assert.equal(savedPacOff.proxyPin, "directOnly", "#142：PAC+directOnly=「关」态合法落盘（写域与普通条目一致）");
+    assert.equal(byRole(next, ROLE.saveError).length, 0, "PAC+directOnly 两闸接受（写闸不再整面拒绝 PAC 钉值）");
   });
 });
 
@@ -354,9 +351,9 @@ test("T1（#120）：retry-help 问号键盘聚焦可达（ROLE=button 形态）
     assert.match(a11y, /直连.*自有代理|自有代理.*直连/, "要素1：触发面=直连或自有代理建连失败");
     assert.match(a11y, /重试一次/, "要素2：经全局代理重试一次（一次为限）");
     assert.match(a11y, /关闭.{0,4}(=|即|表示)?.{0,4}仅当前路径|仅当前路径/, "要素3：关闭=仅当前路径");
-    assert.match(a11y, /(全局|总闸).{0,12}(默认开|设置)|默认开/, "要素4：全局开关说明（默认开）");
+    assert.ok(!/总闸|默认开/.test(a11y), "#142：帮助文案精简——总闸句退役（总闸 UI 已退役，默认语义归 PX-013 常驻披露）");
     // 规格 PX-012 四要素同步（sol 终评非阻塞①）：条目自身代理优先／全局代理需已配置／逐事件可见。
-    assert.match(a11y, /自有代理[^。；]{0,10}优先/, "要素5（PX-012）：条目自身代理优先");
+    assert.match(a11y, /自有代理（含 PAC）或直连优先/, "要素5（PX-012/#142）：自有代理（含 PAC）或直连优先——P2-1 收紧字面钉");
     assert.match(a11y, /建连成功[^。；]{0,20}业务失败[^。；]{0,8}绝不改道|业务失败[^。；]{0,8}绝不改道/, "要素6（PX-003/P1-1）：建连成功后的供应商侧业务失败绝不改道");
     assert.match(a11y, /全局代理[^。；]{0,8}已配置|已配置[^。；]{0,10}才[^。；]{0,6}改道/, "要素7（PX-002 置备前提）：全局代理需已配置");
     assert.match(a11y, /(改道|重试)[^。；]{0,12}可见/, "要素8（PX-007）：每次改道在结果与诊断可见");

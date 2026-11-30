@@ -3,7 +3,7 @@
 // 自有代理失败也不借道全局）。"proxyOnly" 值域读兼容保留（强制经全局代理绝不直连、不受总闸影响），新写停用。
 // F 组（施工图）：proxyPin ∈ {省略, inherit, directOnly, proxyOnly} × 总闸 ∈ {省略, false} ×
 // 条目路由 ∈ {直连, 自有 proxy, PAC} 有效格（矛盾格 directOnly/proxyOnly+自有 proxy 的闸层判定见
-// px-oracle-gates；PAC+pin 两值闸层维持拒）。行为格判据对照 PX-006/PX-009 七态矩阵。
+// px-oracle-gates；#142 后 PAC+proxyOnly 闸层拒、PAC+directOnly 合法=assertBothAccept 双闸钉）。行为格判据对照 PX-006/PX-009 七态矩阵。
 // 闸层拒绝矩阵见 px-oracle-gates.test.js。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -52,12 +52,14 @@ function harness(t, pin, steps, { gate = "omit", cred = {}, extraEntry = {} } = 
 const F_NETWORK = stepFail({ code: ENTRY_CODES.NETWORK, message: "合成 DNS 失败（直连建连族）" });
 const F_PROXY_CONNECT = stepFail({ code: ENTRY_CODES.PROXY, message: "合成自有代理建连失败（ENTRY_PROXY 族）" });
 const F_PAC = stepFail({ code: CONFIG_CODES.PAC_FETCH_FAILED, message: "PAC 桩不可达" });
+// #142：PAC 纳入改道面——armed 格改道腿需第二步（改道后仍失败注入）。
+const F_PAC_ESC = [F_PAC, stepFail({ code: ENTRY_CODES.NETWORK, message: "经全局代理重试仍失败" })];
 
 const F_CELLS = [
   // [标题, pin, 总闸格, 路由格, 注入步, 预期改道次数, 备注]
   ["省略×省略×直连", null, "omit", "direct", F_NETWORK, 1, "默认开 armed：改道恰一次（G1 矩阵格）"],
   ["省略×省略×自有proxy", null, "omit", "own", F_PROXY_CONNECT, 1, "建连族默认改道（PX-003 反转矩阵格）"],
-  ["省略×省略×PAC", null, "omit", "pac", F_PAC, 0, "PAC 自治恒零（PX-003 要求2）"],
+  ["省略×省略×PAC", null, "omit", "pac", F_PAC_ESC, 1, "#142：PAC_* 建连族纳入触发码族，改道恰一次"],
   ["省略×false×直连", null, "false", "direct", F_NETWORK, 0, "kill-switch 零改道"],
   ["省略×false×自有proxy", null, "false", "own", F_PROXY_CONNECT, 0, "kill-switch 零改道（自有腿）"],
   ["省略×false×PAC", null, "false", "pac", F_PAC, 0, "kill-switch+PAC 恒零"],
@@ -73,13 +75,16 @@ const F_CELLS = [
 for (const [label, pin, gate, route, step, escExpected, note] of F_CELLS) {
   test(`${CLAUSES} F组 ${label}：可升级建连失败注入 → 改道出站恰 ${escExpected} 次、失败按原码落定、零「升级」字样（${note}）`, async (t) => {
     const extraEntry = route === "own" ? { proxy: OWN_PROXY } : route === "pac" ? { proxy: { pac: PAC } } : {};
-    const h = await harness(t, pin, [step], { gate, extraEntry });
+    const h = await harness(t, pin, Array.isArray(step) ? step : [step], { gate, extraEntry });
     const err = await h.runToError(h.search());
     assert.equal(globalOpens(h, "e1").length, escExpected, `${label}：全局路由 transport.open 次数须=${escExpected}（armed 四条件判定，PX-001 要求2）`);
     assert.equal(h.executionCount("e1"), 1 + escExpected, `${label}：执行次数=自有路径 1 + 改道 ${escExpected}`);
     assert.equal(err.details.attempts.length, 1, "attempts 按条目一条");
-    if (route === "pac") {
-      assert.equal(err.details.attempts[0].code, CONFIG_CODES.PAC_FETCH_FAILED, "PAC 格维持原码降级面（FB-006）");
+    if (route === "pac" && escExpected === 0) {
+      assert.equal(err.details.attempts[0].code, CONFIG_CODES.PAC_FETCH_FAILED, "PAC 零改道格维持原码降级面（FB-006）");
+    } else if (route === "pac") {
+      assert.equal(err.details.attempts[0].code, ENTRY_CODES.NETWORK, "#142：PAC armed 格终码=改道腿注入码（PAC_FETCH 段在 reason 双段中可见）");
+      assert.match(err.details.attempts[0].reason, /自有代理/, "#142：来源路径字样=自有代理");
     } else {
       assert.equal(typeof err.details.attempts[0].reason, "string", "attempts 携 reason 文本");
       assert.ok(!/升级/.test(err.details.attempts[0].reason), `reason 零「升级」字样（#117）：${err.details.attempts[0].reason}`);
