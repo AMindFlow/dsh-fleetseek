@@ -287,11 +287,25 @@ test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信�
     assert.match(sw.props["aria-label"], /信任所有 PAC/, "#156：无障碍标签含短标签名");
     // #156：常驻段退役——气泡默认不渲染；hover 展开全文；leave 收起（独立状态位）。
     const helpBtn = one(tree, "pac-help");
+    // #161（Refs #161）：行=复刻重试行的 .sc-pin-row 三段式；短标签独立 sc-field-label。
+    const pacRow = allNodes(tree).find(
+      (n) => n.props?.className === "sc-pin-row"
+        && allNodes(n).some((c) => c.props?.["data-role"] === "pac-unsandboxed-toggle"),
+    );
+    assert.ok(pacRow, "#161：开关行复用 .sc-pin-row（开关·短标签·? 三段式）");
+    assert.ok(
+      allNodes(pacRow).some(
+        (n) => n.props?.className === "sc-field-label"
+          && [].concat(n.children ?? []).includes("信任所有 PAC"),
+      ),
+      "短标签为独立 sc-field-label（与自动全局代理行同构）",
+    );
     assert.equal(byRole(tree, "pac-unsandboxed-help").length, 0, "气泡默认不渲染（常驻段退役）");
     await act(view, () => fire(helpBtn, "onMouseEnter"));
     const hovered = await settle(view);
     const bubble = one(hovered, "pac-unsandboxed-help");
     assert.equal(bubble.props.role, "tooltip");
+    assert.deepEqual(bubble.props.style, { left: "auto", right: 0 }, "#161：气泡右缘锚定向左展开（不越设置列右缘）");
     // harness vdom：文本在节点 children 数组（非 props.children）。
     const bubbleText = [].concat(bubble.children ?? []).filter((c) => typeof c === "string").join("");
     assert.match(bubbleText, /OSB-004/, "气泡全文含风险口径与规格指引");
