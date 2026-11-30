@@ -4,6 +4,13 @@
 export const BUNDLE_NAME = "dsh-fleetseek";
 export const PROVIDER_ID = "search-chain";
 
+/**
+ * #151：宿主 provider 选择器的注册 displayName（NAM-001「注册 displayName」治理面；组合展示名
+ * 「千帆 FleetSeek」= naming-copy O-7 裁决）。宿主 WebSearchProvider 契约为 title 缺省显示 id，
+ * 本字段缺省即退化为裸 id——id 是永久不变量（NAM-002），品牌承载只允许走 title。
+ */
+export const PROVIDER_TITLE = "千帆 FleetSeek";
+
 /** dsh 宿主官方 DeepSeek Messages 搜索路由 id（inspect `web` 服务实证）。 */
 export const OFFICIAL_ROUTE_ID = "deepseek-official";
 /** 账号模式路由 id：DSH-005 要求走自定义链。 */

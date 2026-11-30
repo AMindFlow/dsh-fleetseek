@@ -51,6 +51,8 @@ test("DSH-001/DSH-003：apply 注册唯一 search-chain provider，且不越界�
   assert.deepEqual(host.providerIds(), [C.PROVIDER_ID]);
   const provider = host.searchRegistrations()[0];
   assert.equal(provider.id, C.PROVIDER_ID);
+  // #151（Refs #151）：宿主选择器显示 title ?? id（dsh-web WebSearchProvider 契约）——缺 title 即回退裸 id。
+  assert.equal(provider.title, "千帆 FleetSeek", "注册 displayName 必须为 O-7 组合展示名（NAM-001）");
   assert.equal(typeof provider.search, "function");
   assert.equal(typeof provider.available, "function");
 

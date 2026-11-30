@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
 import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { deriveHostLog } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
@@ -393,6 +393,9 @@ export function createSearchProvider(deps) {
 
   return {
     id: PROVIDER_ID,
+    // #151（Refs #151）：宿主「搜索提供方」选择器显示 title ?? id（dsh-web types 契约）；
+    // 缺省 title 即回退裸 id。id 永久 = search-chain（NAM-002 红线），品牌只挂 title（NAM-001/O-7）。
+    title: PROVIDER_TITLE,
     // DSH-002：同步布尔，无网络。初始化完成即接受搜索；空配置由编排以 FB-004 终态报告。
     available() {
       return true;
