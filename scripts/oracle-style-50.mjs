@@ -100,6 +100,14 @@ if (typeof WebSocket !== "function") skipAll("Node 全局 WebSocket 不可用；
 // 环境纠偏（harness 自证范围内）：0.2.2-rc.5 runtime/bin/node 是依赖 DSH_DESKTOP_NODE_EXECUTABLE 的 wrapper，
 // 直接 spawn 报 `exec: : not found`；以本进程 Node（engines>=24）驱动 pnpm。
 const NODE_BIN = process.execPath;
+// 看门狗（lead 指令 2026-11-30，Refs #142 PR 记录）：全量超 ORACLE_MAX_MIN（默认 25 分钟）直接止损退出，
+// 绝不允许再次出现小时级挂起；TIMEOUT=exit 2 不可视为通过。二段兜底 30s 强退。
+const MAX_MIN = Number(process.env.ORACLE_MAX_MIN ?? 25);
+setTimeout(() => {
+  try { finish(2, "TIMEOUT — 看门狗到点（不可视为通过）", `超过 ${MAX_MIN} 分钟上限（历史形状=CDP 无应答挂起，驱动已加逐命令硬超时）`); }
+  catch { process.exit(2); }
+  setTimeout(() => process.exit(2), 30000).unref?.();
+}, MAX_MIN * 60000);
 
 mkdirSync(PROFILE, { recursive: true });
 mkdirSync(CHROME_DATA, { recursive: true });
@@ -160,19 +168,40 @@ if (!version) skipAll("120 秒内 CDP 未就绪。");
 const isolated = guiEnv.DSH_HOME === DSH_HOME && DSH_HOME.startsWith(home) &&
   child.spawnargs.includes(`--user-data-dir=${CHROME_DATA}`) && CHROME_DATA.startsWith(home) && CHROME_DATA !== DSH_HOME;
 if (!isolated) skipAll("无法证明 DSH_HOME 与 Chromium user-data-dir 均指向本次独立临时目录；停止以避免触碰正式配置。");
-const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-const page = targets.find((x) => x.type === "page" && x.webSocketDebuggerUrl);
-if (!page) skipAll("CDP 未返回 page target。");
+// run-acc12 实证修复（lead 裁决，Refs #142 PR 记录）：page target 就绪与 CDP version 就绪存在启动竞态
+// ——CDP 已应答时窗口可能尚未创建（连续两次整轮 SKIP「CDP 未返回 page target」实证）。轮询至多 60s，
+// 失败时枚举 targets 供归因；断言语义与判据零改动（驱动取数面健壮性，非目录层）。
+let page = null; let lastTargets = [];
+for (let i = 0; i < 60; i++) {
+  if (child.exitCode !== null) skipAll(`隔离 GUI 提前退出（${child.exitCode}）。`);
+  try {
+    lastTargets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    page = lastTargets.find((x) => x.type === "page" && x.webSocketDebuggerUrl);
+    if (page) break;
+  } catch { /* 瞬态网络失败=继续轮询 */ }
+  await wait(1000);
+}
+if (!page) skipAll(`60 秒内 CDP 未返回 page target（targets=${JSON.stringify(lastTargets.map((x) => `${x.type}:${(x.url || "").slice(0, 60)}`)).slice(0, 6)}）。`);
 ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error("CDP WebSocket 连接失败")); });
 let seq = 0; const pending = new Map();
 const cdpEvents = []; // CDP 事件泵（Input.dragIntercepted 依赖；lead 修复项 14）
 ws.onmessage = (ev) => { const msg = JSON.parse(ev.data); if (msg.method) { if (msg.method === "Input.dragIntercepted") cdpEvents.push(msg.params); return; } if (!msg.id || !pending.has(msg.id)) return; const p = pending.get(msg.id); pending.delete(msg.id); msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result); };
-function cdp(method, params = {}) { const id = ++seq; return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); }); }
+function cdp(method, params = {}, ms = 45000) {
+  // run-acc13 实证修复（lead 裁决，Refs #142 PR 记录）：无应答 CDP 命令（captureScreenshot 合成侧
+  // wedged 形状——侧路会话 Runtime.evaluate 正常而截图永挂）曾致整轮 3.5h 挂起。所有命令加硬超时，
+  // 拒错后素材面按「截图失败」降级，判定面语义零改动。
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error(`CDP ${method} 无应答（>${Math.round(ms / 1000)}s，疑似合成/渲染侧 wedged）`)); } }, ms);
+    pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
 async function evaluate(fn, timeout = 120000) {
   // 兼容三种调用形态：真实函数（toString 包裹）、`() => ...` 箭头串（包裹调用）、`(() => {...})()` 自执行 IIFE 串（原样传递）。
   const raw = typeof fn === "function" ? `(${fn.toString()})()` : String(fn).trim().endsWith(")()") ? String(fn) : `(${String(fn)})()`;
-  const r = await cdp("Runtime.evaluate", { expression: raw, returnByValue: true, awaitPromise: true, timeout });
+  const r = await cdp("Runtime.evaluate", { expression: raw, returnByValue: true, awaitPromise: true, timeout }, timeout + 15000);
   if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text || "page evaluation failed").slice(0, 400));
   return r.result.value;
 }
@@ -591,7 +620,8 @@ async function shot(name, clipSel) {
 async function unionShot(name, selA, selB) {
   const box = await evaluate(`(() => { const bs = [${JSON.stringify(selA)}, ${JSON.stringify(selB)}].map((s) => document.querySelector(s)).filter(Boolean); if (!bs.length) return null; const rs = bs.map((el) => el.getBoundingClientRect()); const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y)); const right = Math.max(...rs.map((r) => r.right)), bottom = Math.max(...rs.map((r) => r.bottom)); return { x: Math.max(0, x + scrollX - 8), y: Math.max(0, y + scrollY - 8), width: Math.min(right - x + 16, 1290), height: Math.min(bottom - y + 16, 6000) }; })()`, 30000);
   if (!box) return false;
-  const img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale: 1 } });
+  let img; try { img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale: 1 } }); }
+  catch (e) { console.log(`[oracle-style-50] 素材截图放弃 ${name}: ${String(e.message).slice(0, 80)}`); return false; }
   writeFileSync(join(ART_DIR, name), Buffer.from(img.data, "base64"));
   shots.push(name);
   return true;
@@ -609,7 +639,8 @@ async function sectionShotByText(texts, fileName) {
     return null;
   })()`, 30000);
   if (!found) return false;
-  const img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...found, scale: 1 } });
+  let img; try { img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...found, scale: 1 } }); }
+  catch (e) { console.log(`[oracle-style-50] 素材截图放弃 ${fileName}: ${String(e.message).slice(0, 80)}`); return false; }
   writeFileSync(join(ART_DIR, fileName), Buffer.from(img.data, "base64"));
   shots.push(fileName);
   return true;
@@ -700,7 +731,8 @@ async function smallestContainerShot(needle, fileName) {
     return { x: Math.max(0, r.x + scrollX - 8), y: Math.max(0, r.y + scrollY - 8), width: Math.min(r.width + 16, 1290), height: Math.min(r.height + 16, 6000) };
   })()`, 30000);
   if (!box) return false;
-  const img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale: 1 } });
+  let img; try { img = await cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale: 1 } }); }
+  catch (e) { console.log(`[oracle-style-50] 素材截图放弃 ${fileName}: ${String(e.message).slice(0, 80)}`); return false; }
   writeFileSync(join(ART_DIR, fileName), Buffer.from(img.data, "base64"));
   shots.push(fileName);
   return true;

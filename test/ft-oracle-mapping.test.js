@@ -214,8 +214,16 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // 不动…」→「已由 #134 修复；相位序限制另见 backlog issue」——纯注释文字，判定零变化。
   // 判据、期望值、CATALOG_TEXT、skipAll 消息、骨架相位与其余字节零变化。
   // FT-009 内容红线（CATALOG_TEXT 不混入 fetch 目录）继续由 FT-009#6b 独立钉合。
-  assert.equal(sha, "2b6b7fb56ce78af6ca95eccfc436d1ec05bc6e5c30d680bb14492b6658f4a30b",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账（逐处 diff 见 PR，Refs #102/#110/#118/#134）");
+  // 再推进（Refs #142，lead 裁定照 #110/#134 先例重钉；用户 2026-11-30 明示「oracle 超半小时直接杀」）：
+  // 相对 2b6b7fb5… 的唯一差异=驱动取数面三处止损，断言语义/判据/期望值/CATALOG_TEXT/skipAll 消息零变化——
+  // ① page target 启动竞态：CDP version 就绪后单次查询改轮询 60s+失败枚举 targets（连续两次整轮 SKIP 实证）；
+  // ② cdp() 逐命令硬超时（默认 45s，evaluate=页面 timeout+15s 对齐）+unionShot/sectionShot 等素材截图
+  //    无应答降级 return false——run-acc13 定案形状：captureScreenshot 合成侧 wedged 永无回包整轮挂 3.5h
+  //    （侧路 CDP 会话 Runtime.evaluate 正常、DOM 存活，渲染 JS 无恙=纯合成侧 wedged）；
+  // ③ 看门狗：全量超 ORACLE_MAX_MIN（默认 25 分钟）finish(2, TIMEOUT) 止损，二段 30s 强退兜底。
+  // 本批三处均为驱动传输/生命周期层，无任何断言移动、无判定语义变化（逐处 diff 见 PR #143）。
+  assert.equal(sha, "6cc95854e98e498a6cc5c0905ecf9dab8d86739b7fab6b2fc4d1980355ef23e2",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层三处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
