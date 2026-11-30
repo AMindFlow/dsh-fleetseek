@@ -220,10 +220,14 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // ② cdp() 逐命令硬超时（默认 45s，evaluate=页面 timeout+15s 对齐）+unionShot/sectionShot 等素材截图
   //    无应答降级 return false——run-acc13 定案形状：captureScreenshot 合成侧 wedged 永无回包整轮挂 3.5h
   //    （侧路 CDP 会话 Runtime.evaluate 正常、DOM 存活，渲染 JS 无恙=纯合成侧 wedged）；
-  // ③ 看门狗：全量超 ORACLE_MAX_MIN（默认 25 分钟）finish(2, TIMEOUT) 止损，二段 30s 强退兜底。
+  // ③ 看门狗：全量超 ORACLE_MAX_MIN（默认 25 分钟）finish(2, TIMEOUT) 止损，二段 30s 强退兜底；
+  // ④ run-acc14（真跑实证 A-034 light 误判 FAIL 后 lead 裁决）：a034Phase switchLabel 档改走目录
+  //    failPolicy 内建 state-unreachable=SKIP gap 语义——编辑器 switch 家族 .sc-switch-label 成员已因
+  //    V5-4（A-026 note 先例）与 #142 用户直令结构性消亡；其余四档（button/action/input/track）仍全部
+  //    实测通过才可豁免，switchLabel 若未来重现则判据原样生效。判据/期望值仍零变化。
   // 本批三处均为驱动传输/生命周期层，无任何断言移动、无判定语义变化（逐处 diff 见 PR #143）。
-  assert.equal(sha, "6cc95854e98e498a6cc5c0905ecf9dab8d86739b7fab6b2fc4d1980355ef23e2",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层三处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142）");
+  assert.equal(sha, "9688eb272b5ae55b7501bc016e09fb7803dc3c7acda03d99027f964055baf00f",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {

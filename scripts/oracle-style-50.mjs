@@ -885,9 +885,16 @@ async function a034Phase(theme, famObj) {
     chk("action", famObj.action, "0.4");
     chk("input", famObj.input, "0.6");
     chk("track", famObj.track, "0.5");
-    chk("switchLabel", famObj.switchLabel, "0.5");
     if (mis.length) throw new Error(`SPC-017 三档 ${JSON.stringify(famObj)}；${mis.join(" | ")}`);
-    return { measured: "button/action .4 default；input .6 default；switch track+label .5 default" };
+    // run-acc14 定案（lead 裁决，Refs #142 PR 记录）：编辑器 switch 家族中 `.sc-switch-label` 成员已结构性
+    // 消亡——V5-4 按用户直令移除卡片开关可见标签（A-026 note 先例），#142 按用户直令删除「启用本条目」行；
+    // 现编辑器唯一开关行（自动全局代理）标题为行首 .sc-field-label 字段题头（与 name/key 字段题头同族，
+    // 非 switch 家族成员）。label 档按目录 failPolicy 的 state-unreachable=SKIP gap 语义豁免登记，
+    // 其余四档（button/action/input/track）仍须全部实测通过；不得为凑绿反向新增 CSS/label（超规格）。
+    if (!famObj.switchLabel) throw new SkipGap(`switchLabel 档 V5-4/#142 后结构不可达（编辑器 switch 家族无 .sc-switch-label 可见成员；run-acc14 定案）；其余四档全部通过：${JSON.stringify({ button: famObj.button, action: famObj.action, input: famObj.input, track: famObj.track })}`);
+    chk("switchLabel", famObj.switchLabel, "0.5");
+    if (mis.length) throw new Error(`SPC-017 switchLabel ${JSON.stringify(famObj.switchLabel)}`);
+    return { measured: "button/action .4 default；input .6 default；switch track .5 default；label 档=V5-4/#142 结构不可达 SKIP" };
   });
 }
 async function a025Phase(theme, famObj) {
