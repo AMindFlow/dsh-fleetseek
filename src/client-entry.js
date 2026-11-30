@@ -2651,7 +2651,9 @@ globalThis.window?.__ModuleLoader__?.load({
         // （新建默认开=省略）；自有代理（含 PAC）与直连条目同域可用。问号帮助三代表演进：title-only
         // （#120）→ 点击展开（#139）→ 悬停/聚焦展开（#142 用户裁定 hover 非 click）——
         // mouseenter/focus 展开、mouseleave/blur 收起；button 不再携 aria-expanded/aria-controls
-        // （按需 disclosure 非受控折叠态）；title 保留为原生增益，aria-label=RETRY_HELP_TEXT 全句。
+        // （按需 disclosure 非受控折叠态）；aria-label=RETRY_HELP_TEXT 全句。
+        // #148（round-3，用户复验实见）：原生 title 悬浮窗与自定义 tooltip 重叠——title 退役，全文唯一
+        // 呈现承载=悬浮气泡+aria-label（无障碍名不变）；读屏与键盘面零损失。
         // 判定/默认/写语义零变化。
         React.createElement("div", { className: "sc-pin-row" },
           React.createElement("label", { className: "sc-pin-retry-switch" },
@@ -2669,7 +2671,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("button", {
               className: "sc-retry-help", type: "button",
               "data-role": "retry-help", "data-entry-id": editorEntry.id,
-              "aria-label": RETRY_HELP_TEXT, title: RETRY_HELP_TEXT, tabIndex: 0,
+              "aria-label": RETRY_HELP_TEXT, tabIndex: 0,
               "aria-describedby": model.editorHelpOpen ? "sc-retry-help-disclosure" : undefined,
               // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
               // #145 修订注二①：载体=悬浮 tooltip（.sc-tip-bubble，absolute 零布局位移），触发面零动。
@@ -2907,7 +2909,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("span", { className: "sc-tip-anchor" },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "global-proxy-help", tabIndex: 0,
-                "aria-label": GLOBAL_PROXY_HELP_TEXT, title: GLOBAL_PROXY_HELP_TEXT,
+                "aria-label": GLOBAL_PROXY_HELP_TEXT,
                 "aria-describedby": model.globalHelpOpen ? "sc-global-proxy-disclosure" : undefined,
                 onMouseEnter: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
                 onMouseLeave: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
