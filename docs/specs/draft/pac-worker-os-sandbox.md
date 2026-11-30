@@ -31,7 +31,7 @@
 
 ## OSB-004 无 OS 隔离时远程 PAC 默认拒绝与用户显式放行
 
-- **要求** 远程 PAC 分支（含 PAC 脚本下载——下载与求值同闸，不得先下载后再判闸）必须以 OSB-001 能力探测通过（`sandboxed: true`）为前提。能力不可用（非 `darwin`、`sandbox-exec` 缺失、profile 构造失败、探测失败）且全局配置键 `allowUnsandboxedPac`（布尔，默认 `false`，缺省不落盘——存量配置形状不变）未显式为 `true` 时：PAC 条目必须以 `CONFIG_CODES.PAC_ISOLATION_REQUIRED` 终态止步，零 PAC 下载、零 worker spawn、零求值；reason 文案必须同时含拒绝原因（当前运行环境无 OS 级隔离）与出路指引（改用直连或固定代理，或在「千帆 FleetSeek」设置面板显式放行）。该码为零尝试码，不得触发全局代理自动改道（不入 PX 族 triggerCodes）。`allowUnsandboxedPac === true` 时闸门放行，worker 按直 spawn 运行（OSB-002/003 资源边界照常），求值行为必须与修订前的直 spawn 基线逐字节一致。探测通过（现状 macOS 真机）时本闸透明，包裹行为与 OSB-001/002/003 逐字节一致。设置面：全局代理区块必须提供本闸的双态开关（拨动即落盘、共享状态行）与常驻披露；条目配置了远程 PAC 且处于放行态时，条目卡片必须显示持久徽标「无 OS 隔离 · 经用户确认运行」。执行与拒绝的权威裁决始终是宿主侧探测结果，面板徽标与开关属披露与授权面，不作裁决。
+- **要求** 远程 PAC 分支（含 PAC 脚本下载——下载与求值同闸，不得先下载后再判闸）必须以 OSB-001 能力探测通过（`sandboxed: true`）为前提。能力不可用（非 `darwin`、`sandbox-exec` 缺失、profile 构造失败、探测失败）且全局配置键 `allowUnsandboxedPac`（布尔，默认 `false`，缺省不落盘——存量配置形状不变）未显式为 `true` 时：PAC 条目必须以 `CONFIG_CODES.PAC_ISOLATION_REQUIRED` 终态止步，零 PAC 下载、零 worker spawn、零求值；reason 文案必须同时含拒绝原因（当前运行环境无 OS 级隔离）与出路指引（改用直连或固定代理，或在「千帆 FleetSeek」设置面板显式放行）。该码为零尝试码，不得触发全局代理自动改道（不入 PX 族 triggerCodes）。`allowUnsandboxedPac === true` 时闸门放行，worker 按直 spawn 运行（OSB-002/003 资源边界照常），求值行为必须与修订前的直 spawn 基线逐字节一致。探测通过（现状 macOS 真机）时本闸透明，包裹行为与 OSB-001/002/003 逐字节一致。设置面：全局代理区块必须提供本闸的双态开关（短标签「信任所有 PAC」，#156 用户直令；拨动即落盘、共享状态行）与「?」悬浮 tooltip 披露（复用 #145 `.sc-tip-anchor/.sc-tip-bubble`，hover/focus 呈现全文，常驻长段退役；aria-label 保留完整语义）；条目配置了远程 PAC 且处于放行态时，条目卡片必须显示持久徽标「无 OS 隔离 · 经用户确认运行」。执行与拒绝的权威裁决始终是宿主侧探测结果，面板徽标与开关属披露与授权面，不作裁决。
 - **来源** [#152](https://github.com/AMindFlow/dsh-fleetseek/issues/152)——dshopen 索引 maintainer [polang233/dsh-plugin-index#830 追评](https://github.com/polang233/dsh-plugin-index/issues/830#issuecomment-7276017588)产品口径，用户 2026-11-30 拍板采纳「默认拒 + 显式解锁」折中；变更基线记入 [升级指南](../../user/upgrade.md)。多平台硬隔离后续件：[#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153)。
 - **验收**
   1. 探测不可用 + 未放行：对 PAC 条目发起搜索（注入 fetch/spawn 记录桩）——终态 attempts 带 `PAC_ISOLATION_REQUIRED` 原码，PAC 下载请求为零、spawn 为零；reason 同时含「无 OS 级隔离」与出路两要素。
@@ -39,7 +39,7 @@
   3. 探测通过：闸门透明，OSB-001 验收 1 的包裹分支与路由结果逐字节不变（`test/pac-sandbox.test.js` T13 系列零回归）。
   4. 码同步与改道排除：`PAC_ISOLATION_REQUIRED` 与既有 `PAC_*` 同入 `CONFIG_CODES`、test 契约镜像与 attempts 白名单；px scope 族钉该码零改道，保持绿。
   5. 配置键懒持久：未触碰该键的保存回显全等（absent 仍 absent）；显式布尔落盘；搜索面保存的 unset 保护名单不得顺带清除该键。
-  6. 面板：全局区块存在开关与披露（DOM 位于官方行之后，命名避开 oracle 禁形）；徽标按「条目远程 PAC × 放行态 × 客户端平台旗标（形似 darwin 则不显）」渲染——旗标取客户端披露面，不作裁决（见设计决定）。
+  6. 面板：全局区块存在开关（短标签「信任所有 PAC」）与「?」tooltip 披露（默认不渲染、hover/focus 展开收起零布局位移；DOM 位于官方行之后，命名避开 oracle 禁形）；徽标按「条目远程 PAC × 放行态 × 客户端平台旗标（形似 darwin 则不显）」渲染——旗标取客户端披露面，不作裁决（见设计决定）。
 
 ## 设计决定
 
