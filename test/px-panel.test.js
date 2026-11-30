@@ -365,18 +365,27 @@ test("T1（#120）：retry-help 问号键盘聚焦可达（ROLE=button 形态）
 // 10) PX-013（#120 新增）：全局区常驻披露——无需任何触发条件/失败事件/重开会话，初始渲染即含
 //     默认开、经全局代理重试、总闸可关范围（含自有代理条目）、改道可见四要素；零「升级」。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("PX-013（#120）：全局区首屏常驻披露=四要素齐备（默认开/经全局代理重试/总闸可关范围含自有代理/改道可见），零「升级」", async () => {
+test("PX-013（#120，#145 修订注二②翻钉：常驻披露→悬浮 tooltip）：全局代理标题化，披露全文=global-proxy-help 无障碍名同串、四要素齐备，零「升级」", async () => {
   await withEnv(makeSettingsState(), async () => {
     const { tree } = await openPanel("px-panel-13");
     const text = visibleText(allNodes(tree));
-    assert.match(text, /默认开/, "要素1：默认开（#120 翻转）");
-    assert.match(text, /经全局代理重试/, "要素2：「经全局代理重试」事件语义");
-    assert.match(text, /(总闸|全局开关|关闭后).*(自有代理|可关)|可关/, "要素3：总闸可关且范围含自有代理条目");
-    assert.match(text, /(重试|改道).{0,16}(可见|状态行|诊断)|可见/, "要素4：改道事件在结果与诊断可见");
-    // 规格 PX-011 常驻披露四要素同步（sol 终评非阻塞①）：自有代理优先／置备前提／业务失败不改道。
-    assert.match(text, /优先走自有代理|自有代理[^。；]{0,12}优先/, "要素5（PX-011）：自有代理优先");
-    assert.match(text, /建连成功[^。；]{0,24}业务失败[^。；]{0,8}绝不改道|业务失败[^。；]{0,8}绝不改道/, "要素6（PX-003/P1-1）：业务失败绝不改道");
-    assert.match(text, /全局代理地址[^。；]{0,8}已配置|未配置[^。；]{0,6}不改道/, "要素7（PX-002 置备前提）：全局代理已配置方可改道");
-    assert.ok(!/升级/.test(text), "全局区零「升级」字样（#117 全量重钉）");
+    // #145（用户复验 round-2 裁决②）：首屏标题化=「全局代理」；PX-013 全文逐字迁入悬浮 tooltip
+    // （data-role=escalation-disclosure 随气泡迁移，hover/focus 呈现），列位内长文零呈现——
+    // 全文的可判定承载=「?」触发器 aria-label（与条目 retry-help 同口径：无障碍名=全文同串）。
+    assert.match(text, /全局代理/, "标题化：「全局代理」标题首屏在场");
+    assert.ok(!text.includes("全局代理重试默认开启"), "#145：列位内长文零呈现（常驻 <p> 退役，展开零布局位移）");
+    const help = allNodes(tree).find((n) => n && n.props && n.props["data-role"] === "global-proxy-help");
+    assert.ok(help, "#145：全局代理标题须带「?」触发器（data-role=global-proxy-help）");
+    const full = String(help.props["aria-label"] ?? "");
+    assert.equal(full, String(help.props.title ?? ""), "无障碍名与 title 同串（与条目 retry-help 同口径）");
+    assert.match(full, /默认开/, "要素1：默认开（#120 翻转）");
+    assert.match(full, /经全局代理重试/, "要素2：「经全局代理重试」事件语义");
+    assert.match(full, /条目可在编辑器单独关闭/, "要素3（#142 口径，总闸 UI 退役后）：条目开关可关");
+    assert.match(full, /(重试|改道).{0,16}(可见|状态行|诊断)|可见/, "要素4：改道事件在结果与诊断可见");
+    // 规格 PX-011 披露四要素同步（sol 终评非阻塞①）：自有代理优先／置备前提／业务失败不改道。
+    assert.match(full, /优先走自有代理|自有代理[^。；]{0,12}优先/, "要素5（PX-011）：自有代理优先");
+    assert.match(full, /建连成功[^。；]{0,24}业务失败[^。；]{0,8}绝不改道|业务失败[^。；]{0,8}绝不改道/, "要素6（PX-003/P1-1）：业务失败绝不改道");
+    assert.match(full, /全局代理地址[^。；]{0,8}已配置|未配置[^。；]{0,6}不改道/, "要素7（PX-002 置备前提）：全局代理已配置方可改道");
+    assert.ok(!/升级/.test(text + full), "全局区零「升级」字样（#117 全量重钉 + #145 tooltip 全文同纳网）");
   });
 });
