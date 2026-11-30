@@ -279,15 +279,26 @@ function withNavigator(platform, fn) {
   return out && typeof out.then === "function" ? out.then((v) => { restore(); return v; }, (e) => { restore(); throw e; }) : (restore(), out);
 }
 
-test("OSB-004 验收6：开关缺省关 + 常驻披露；放行态卡片徽标（PAC×放行）；拨动单键落盘", async () => {
+test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信任所有 PAC」）；放行态卡片徽标（PAC×放行）；拨动单键落盘", async () => {
   await withNavigator("Linux x86_64", () => withEnv(pacPanelState(), async ({ fetchStub }) => {
     const { view, tree } = await openPanel("osb4-default-off");
     const sw = one(tree, "pac-unsandboxed-toggle");
     assert.equal(sw.props.checked, false, "缺省 = 关（默认拒）");
-    assert.ok(
-      byRole(tree, "pac-unsandboxed-help").length === 1,
-      "常驻披露文案存在",
-    );
+    assert.match(sw.props["aria-label"], /信任所有 PAC/, "#156：无障碍标签含短标签名");
+    // #156：常驻段退役——气泡默认不渲染；hover 展开全文；leave 收起（独立状态位）。
+    const helpBtn = one(tree, "pac-help");
+    assert.equal(byRole(tree, "pac-unsandboxed-help").length, 0, "气泡默认不渲染（常驻段退役）");
+    await act(view, () => fire(helpBtn, "onMouseEnter"));
+    const hovered = await settle(view);
+    const bubble = one(hovered, "pac-unsandboxed-help");
+    assert.equal(bubble.props.role, "tooltip");
+    // harness vdom：文本在节点 children 数组（非 props.children）。
+    const bubbleText = [].concat(bubble.children ?? []).filter((c) => typeof c === "string").join("");
+    assert.match(bubbleText, /OSB-004/, "气泡全文含风险口径与规格指引");
+    assert.match(bubbleText, /24 MiB/, "气泡含进程内防线细节");
+    await act(view, () => fire(one(hovered, "pac-help"), "onMouseLeave"));
+    const collapsed = await settle(view);
+    assert.equal(byRole(collapsed, "pac-unsandboxed-help").length, 0, "leave 收起零残留");
     const badgeNodes = byRole(tree, "pac-unsandboxed-badge");
     assert.equal(badgeNodes.length, 0, "未放行 → 零徽标");
     // 拨到开：单键 ops + revision + 成功读回后徽标出现。

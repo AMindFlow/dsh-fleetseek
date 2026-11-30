@@ -118,7 +118,7 @@ const clientPlatformLooksDarwin = () => {
     return false;
   }
 };
-/** OSB-004（Refs #152）：全局区块开关的常驻披露（NAM-003 纪律）。 */
+/** OSB-004（Refs #152）+ #156：「信任所有 PAC」? 悬浮 tooltip 全文（NAM-003 纪律；常驻段落退役入气泡）。 */
 const PAC_UNSANDBOXED_HELP_TEXT =
   "默认关闭：无 OS 级隔离的环境（Linux/Windows，或 macOS 系统沙箱不可用）下，远程 PAC 脚本不下载、不求值，" +
   "相关条目显式失败并给出路（直连/固定代理）。开启 = 知情接受远程 PAC 仅受进程内防线约束" +
@@ -1375,6 +1375,8 @@ globalThis.window?.__ModuleLoader__?.load({
         editorHelpOpen: false,
         // #145 修订注二②：全局代理标题 tooltip 悬浮态（hover/focus 呈现，零持久零配置键，随组件态销毁）。
         globalHelpOpen: false,
+        // #156（Refs #156）：「信任所有 PAC」? 气泡独立状态位（与编辑器/全局代理气泡互不串台）。
+        pacHelpOpen: false,
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
         pendingHandleFocus: null,
       });
@@ -3021,20 +3023,35 @@ globalThis.window?.__ModuleLoader__?.load({
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
           }, model.escalationError.text) : null,
-          // OSB-004（Refs #152）：无隔离远程 PAC 放行开关——常驻双态行；DOM 在官方行之后
-          // （oracle A-021..026 首匹配 = 官方行开关，不受本行影响）；错误复用区块 escalationError 槽。
+          // OSB-004（Refs #152）+ #156（Refs #156 用户直令）：放行开关短标签「信任所有 PAC」；
+          // 风险全文迁入「?」悬浮 tooltip（#145 同款 .sc-tip-anchor/.sc-tip-bubble，hover/focus，
+          // 零新 CSS、零布局位移；aria-label 保留完整语义）。DOM 仍在官方行之后（oracle 首匹配不受影响）。
           React.createElement("div", { className: "sc-pac-unsandboxed" },
             React.createElement("label", { className: "sc-switch" },
               React.createElement("input", {
                 className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
-                "aria-label": "无 OS 隔离时放行远程 PAC 求值", "data-role": "pac-unsandboxed-toggle", disabled: locked,
+                "aria-label": "信任所有 PAC：无 OS 级隔离时也求值远程 PAC 脚本", "data-role": "pac-unsandboxed-toggle", disabled: locked,
                 checked: model.pacUnlocked,
                 onChange: (ev) => commitPacUnsandboxed(ev.target.checked),
               }),
               React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-              React.createElement("span", { className: "sc-switch-label" }, "无 OS 隔离时放行远程 PAC 求值"),
+              React.createElement("span", { className: "sc-switch-label" }, "信任所有 PAC"),
             ),
-            React.createElement("p", { className: "sc-official-hint", "data-role": "pac-unsandboxed-help" }, PAC_UNSANDBOXED_HELP_TEXT),
+            React.createElement("span", { className: "sc-tip-anchor" },
+              React.createElement("button", {
+                className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
+                "aria-label": PAC_UNSANDBOXED_HELP_TEXT,
+                "aria-describedby": model.pacHelpOpen ? "sc-pac-unsandboxed-disclosure" : undefined,
+                onMouseEnter: () => setModel((m) => ({ ...m, pacHelpOpen: true })),
+                onMouseLeave: () => setModel((m) => ({ ...m, pacHelpOpen: false })),
+                onFocus: () => setModel((m) => ({ ...m, pacHelpOpen: true })),
+                onBlur: () => setModel((m) => ({ ...m, pacHelpOpen: false })),
+              }, "?"),
+              model.pacHelpOpen ? React.createElement("span", {
+                className: "sc-tip-bubble", role: "tooltip",
+                "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
+              }, PAC_UNSANDBOXED_HELP_TEXT) : null,
+            ),
           ),
         ),
         // v3 用户反馈（V3-1 无占位行）：空状态判据=已持久条目视图（有效列表）——新建编辑器开启期间
