@@ -38,7 +38,7 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 
 ## 已知限制
 
-worker 内存目前是用户态两层边界，OS 级配额在 [#64](https://github.com/AMindFlow/dsh-fleetseek/issues/64)；npm 裸名已被无关包占用，安装请走 Git 钉 commit。
+worker 内存为用户态两层边界 + macOS `sandbox-exec` OS 级包裹（远程 PAC 求值进程）；无系统沙箱的平台默认拒绝远程 PAC 求值、需面板显式放行（见[升级指南](docs/user/upgrade.md)），Linux/Windows 硬隔离跟进在 [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153)。安装三渠道皆可：npm `dsh-fleetseek`、自建市场索引、Git 钉 commit（见 [INSTALL.md](INSTALL.md)）。
 
 ## 测试（维护者）
 
