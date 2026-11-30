@@ -75,6 +75,8 @@ function makeUniqueGlobalProxyRef() {
 const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时，按本开关自动经全局代理重试一次；"
   + "建连成功后的供应商侧业务失败绝不改道；全局代理需已配置，未配置不改道；"
   + "每一次改道在结果与诊断可见；关闭=仅当前路径。";
+// #145 修订注二②（Refs #145）：PX-013 常驻披露全文迁入全局代理标题 tooltip——文本逐字保留，仅载体换层。
+const GLOBAL_PROXY_HELP_TEXT = "全局代理重试默认开启：条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败绝不改道；改道以全局代理地址已配置为前提——未配置不改道、失败原因会明示；每一次改道在结果首行与诊断中可见。条目可在编辑器单独关闭。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
@@ -1173,11 +1175,10 @@ globalThis.window?.__ModuleLoader__?.load({
         background-size: 12px 12px;
       }
       .sc-billing-hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
-      /* V5-7（Issue #58）：编辑器高级区（<details> 原生折叠，无 display/visibility 隐藏机制；复用既有字号档 12/18）。
+      /* V5-7（Issue #58）+ #145 修订注二③（Refs #145）：编辑器高级区=常开普通容器（details/summary 折叠退役；复用既有字号档 12/18）。
          说明行专用 .sc-proxy-hint（不复用 .sc-billing-hint——V5-6 判据钉「编辑路径零 sc-billing-hint 节点」，
          换类即零迁移；视觉同档 12/18 tertiary）。 */
       .sc-advanced { margin: 0; }
-      .sc-advanced summary { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary); cursor: pointer; }
       .sc-advanced > .sc-field { margin-top: 8px; }
       .sc-proxy-input-row { display: flex; align-items: center; gap: 8px; }
       .sc-proxy-input-row .sc-input { flex: 1 1 auto; min-width: 0; }
@@ -1186,8 +1187,8 @@ globalThis.window?.__ModuleLoader__?.load({
       /* #116 巡检：出网路径钉死单选组零规则——标签/选项/提示行距为 0、三选项横排无间隙且单选钮与文字相贴。
          补节奏：行内列距 6px（.sc-field 同档）、选项间 16px（横）/4px（换行行距）、钮与文字 6px；
          选项文字 12/18 次级色沿用字段标签字阶。纯版式，零行为零文案。 */
-      .sc-pin-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-      .sc-pin-options { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+      /* #145 修订注二④：重试行并排=开关→标题→tooltip（列改行）；.sc-pin-options 承载层注销（零选择器残留）。 */
+      .sc-pin-row { display: flex; flex-direction: row; align-items: center; gap: 8px; }
       .sc-pin-option { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
       .sc-status-node { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       .sc-status-node[data-state="saved"] { color: var(--dsw-alias-state-success-primary); }
@@ -1207,9 +1208,13 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-escalation-proxy .sc-input { flex: 1 1 240px; min-width: 0; }
       .sc-escalation-proxy .sc-button { flex: none; }
       .sc-escalation-status { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
-      .sc-escalation-disclosure { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .sc-escalation-title { display: flex; align-items: center; gap: 8px; }
       .sc-pin-retry-switch { max-width: 100%; white-space: normal; }
       .sc-retry-help { flex: none; width: 18px; height: 18px; padding: 0; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-full, 50%); background: none; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; cursor: help; }
+      /* #145 修订注二①/②（Refs #145）：悬浮 tooltip——absolute 挂 .sc-tip-anchor，展开/收起零布局位移
+         （消除内联披露致按钮跳动，用户复验直令）；pointer-events:none 防悬浮窗抢焦点/hover 抖动。 */
+      .sc-tip-anchor { position: relative; display: inline-flex; }
+      .sc-tip-bubble { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; width: max-content; max-width: 340px; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-l, 12px); background: var(--dsw-alias-settings-card-fill); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-secondary); white-space: normal; text-align: left; pointer-events: none; }
       /* #142：编辑器启用行退役——其专属样式规则随之注销（零选择器残留，钉在 139④ 翻钉测试）。 */
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
@@ -1335,6 +1340,8 @@ globalThis.window?.__ModuleLoader__?.load({
         // 不持久、零配置键；editingId 的任一变化（切条目/收起/取消/提交成功/移除/新建）即重置 false，
         // 面板卸载随组件态自然销毁——重开编辑器恒收起初态。
         editorHelpOpen: false,
+        // #145 修订注二②：全局代理标题 tooltip 悬浮态（hover/focus 呈现，零持久零配置键，随组件态销毁）。
+        globalHelpOpen: false,
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
         pendingHandleFocus: null,
       });
@@ -2611,8 +2618,7 @@ globalThis.window?.__ModuleLoader__?.load({
         // V5-7（Issue #58）：高级区——条目级网络代理三态输入（新建/编辑两条路径同一形态，折叠 details）。
         // 只写不回显（CFG-002 类 key 政策）：value 恒为明文缓冲（未触碰=空串），已配置时 placeholder 提示
         // 已配置态；既有 proxy 值（含 user:pass 认证参数）绝不写入任何 DOM 文本/属性。
-        React.createElement("details", { className: "sc-advanced", "data-role": "proxy-advanced" },
-          React.createElement("summary", null, "网络代理（高级）"),
+        React.createElement("div", { className: "sc-advanced", "data-role": "proxy-advanced" },
           React.createElement("div", { className: "sc-field" },
             React.createElement("label", { className: "sc-field-label", htmlFor: "sc-proxy-input" }, "代理"),
             React.createElement("div", { className: "sc-proxy-input-row" },
@@ -2648,36 +2654,36 @@ globalThis.window?.__ModuleLoader__?.load({
         // （按需 disclosure 非受控折叠态）；title 保留为原生增益，aria-label=RETRY_HELP_TEXT 全句。
         // 判定/默认/写语义零变化。
         React.createElement("div", { className: "sc-pin-row" },
+          React.createElement("label", { className: "sc-pin-retry-switch" },
+            React.createElement("input", {
+              className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorRetryOn,
+              "aria-label": `自动全局代理 ${editorEntry.name || editorEntry.type}`,
+              "data-role": "retry-toggle", "data-entry-id": editorEntry.id,
+              checked: editorRetryOn, disabled: locked || model.busy || model.editorBusy,
+              onChange: (ev) => updateEditorPin(editorEntry.id, ev.target.checked ? PROXY_PINS.INHERIT : PROXY_PINS.DIRECT_ONLY),
+            }),
+            React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+          ),
           React.createElement("span", { className: "sc-field-label" }, "自动全局代理"),
-          React.createElement("div", { className: "sc-pin-options" },
-            React.createElement("label", { className: "sc-pin-retry-switch" },
-              React.createElement("input", {
-                className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorRetryOn,
-                "aria-label": `自动全局代理 ${editorEntry.name || editorEntry.type}`,
-                "data-role": "retry-toggle", "data-entry-id": editorEntry.id,
-                checked: editorRetryOn, disabled: locked || model.busy || model.editorBusy,
-                onChange: (ev) => updateEditorPin(editorEntry.id, ev.target.checked ? PROXY_PINS.INHERIT : PROXY_PINS.DIRECT_ONLY),
-              }),
-              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-            ),
+          React.createElement("span", { className: "sc-tip-anchor" },
             React.createElement("button", {
               className: "sc-retry-help", type: "button",
               "data-role": "retry-help", "data-entry-id": editorEntry.id,
               "aria-label": RETRY_HELP_TEXT, title: RETRY_HELP_TEXT, tabIndex: 0,
+              "aria-describedby": model.editorHelpOpen ? "sc-retry-help-disclosure" : undefined,
               // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
+              // #145 修订注二①：载体=悬浮 tooltip（.sc-tip-bubble，absolute 零布局位移），触发面零动。
               onMouseEnter: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
               onMouseLeave: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
               onFocus: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
               onBlur: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
             }, "?"),
+            model.editorHelpOpen ? React.createElement("span", {
+              className: "sc-tip-bubble", role: "tooltip",
+              "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
+            }, RETRY_HELP_TEXT) : null,
           ),
         ),
-        // #142：hover/focus 呈现的内联说明（sc-pin-row 下方）——全文按需可见；class 走既有
-        // sc-official-hint 族（12/18 tertiary、margin 0），零新增样式。title-only（#120）与 click
-        // （#139）两代呈现问题的最终形态，非新语义。
-        editorHelpOpen ? React.createElement("p", {
-          className: "sc-official-hint", "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
-        }, RETRY_HELP_TEXT) : null,
         // #142（PX-012/SPC-011/SPC-017 修订注，用户复验裁决）：编辑器「启用本条目」开关行退役——
         // 与卡片行启用开关重复，enabled 唯一写面=卡片行开关（离散提交路径唯一化，SPC-011/017 承载
         // 收敛卡片行域）。#110 由本行承担的「编辑器提交窗 disabled 开关档」（A-025：
@@ -2894,11 +2900,26 @@ globalThis.window?.__ModuleLoader__?.load({
         // PX-013 常驻披露文本。总闸开关退役：面板对 proxyEscalation 零写；存量显式 false 为隐藏兼容
         // 读面、仍全局生效（PR 记录在册风险）。面板对代理零连通性探测。
         React.createElement("div", { className: "sc-escalation-row" },
-          // #120 PX-013 + #142：首屏常驻披露（无触发条件、无失败事件即可见）——默认开/按条目开关经
-          // 全局代理重试/建连成功业务失败绝不改道/前提=地址已配置（含 PAC 形态改道面）/改道可见/
-          // 条目可关。总闸句随开关退役。
-          React.createElement("p", { className: "sc-escalation-disclosure", "data-role": "escalation-disclosure" },
-            "全局代理重试默认开启：条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败绝不改道；改道以全局代理地址已配置为前提——未配置不改道、失败原因会明示；每一次改道在结果首行与诊断中可见。条目可在编辑器单独关闭。"),
+          // #120 PX-013 + #142 + #145 修订注二②：区块首行=「全局代理」标题+「?」；披露全文逐字迁入
+          // 悬浮 tooltip（hover/focus 呈现，零布局位移），列位内长文取消；其余零动。
+          React.createElement("div", { className: "sc-escalation-title" },
+            React.createElement("span", { className: "sc-field-label" }, "全局代理"),
+            React.createElement("span", { className: "sc-tip-anchor" },
+              React.createElement("button", {
+                className: "sc-retry-help", type: "button", "data-role": "global-proxy-help", tabIndex: 0,
+                "aria-label": GLOBAL_PROXY_HELP_TEXT, title: GLOBAL_PROXY_HELP_TEXT,
+                "aria-describedby": model.globalHelpOpen ? "sc-global-proxy-disclosure" : undefined,
+                onMouseEnter: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
+                onMouseLeave: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
+                onFocus: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
+                onBlur: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
+              }, "?"),
+              model.globalHelpOpen ? React.createElement("span", {
+                className: "sc-tip-bubble", role: "tooltip",
+                "data-role": "escalation-disclosure", id: "sc-global-proxy-disclosure",
+              }, GLOBAL_PROXY_HELP_TEXT) : null,
+            ),
+          ),
           React.createElement("div", { className: "sc-escalation-proxy" },
             React.createElement("input", {
               className: "sc-input", type: "text", inputMode: "url", autoComplete: "off", spellCheck: false,

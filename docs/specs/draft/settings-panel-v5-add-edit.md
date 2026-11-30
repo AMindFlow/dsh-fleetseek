@@ -78,3 +78,14 @@
 ## 修订注（草案，日期 2026-11-30，用户复验裁决 Refs #142）
 
 条目编辑器内「启用本条目」开关行（#110 锁定态承载件、#139 注①可见标签/无障碍名两面）**整行退役**——与条目卡片自带启用开关功能重复（用户复验实见）。`enabled` 仅经卡片行开关离散提交（V5-4 零可见文案域与卡片行为零动）；#110 的编辑器承载域随之退役，风格锁定 v2 SPC-011/SPC-017 三档 disabled 判据的开关承载收敛回卡片行域，其余承载面（拖拽、确认移除、官方行）不受影响。本注为该开关在编辑器内是否存在面的唯一解释；测试面同 PR 翻钉。
+
+## 修订注二（草案，日期 2026-11-30，用户复验裁决 Refs #145，承 #142 round-1）
+
+四项呈现层裁决（本注为该四面唯一解释源；行为、判定、写语义零变化；两段帮助全文逐字保留，仅载体换层）：
+
+1. **帮助「?」= 悬浮 tooltip**：编辑器 `retry-help` 的说明不再以内联 `<p>` 占列位展开（实见致按钮跳动）；改挂 `.sc-tip-anchor`（relative）内 `.sc-tip-bubble`（absolute，`top:calc(100%+6px); left:0; max-width:340px; pointer-events:none`，卡片 fill/stroke token 同族）——展开/收起零布局位移。触发面不变=hover/focus 展开、mouseleave/blur 收起、零 click；`role="tooltip"`，`data-role="retry-help-disclosure"` 与 `id="sc-retry-help-disclosure"` 随气泡迁移，展开时按钮携 `aria-describedby`。
+2. **全局代理区块标题化**：区块首行=「全局代理」标题（`.sc-field-label` 同档）+「?」（`.sc-retry-help` 同款钮，`data-role="global-proxy-help"`）；PX-013 常驻披露**全文逐字**迁入其 tooltip 气泡（`data-role="escalation-disclosure"`、`id="sc-global-proxy-disclosure"` 随迁），列位内长文取消；其余（输入+保存+状态面+错误槽）零动。
+3. **网络代理高级区常开**：`details/summary`（「网络代理（高级）」折叠）退役，高级区=常开 `.sc-advanced` 容器（`data-role="proxy-advanced"` 保留），区内三态代理输入与提示行零动。
+4. **重试行并排**：`.sc-pin-row` 由列改行（`align-items:center; gap:8px`），自左至右=开关（`.sc-pin-retry-switch`）、「自动全局代理」标题、tooltip「?」；`.sc-pin-options` 承载层随之注销（零选择器残留）。
+
+新增样式类=既有 token 组合（`settings-card-fill/stroke`、`border-l3` 描边、12/18 字阶、`radius-l`），零新数值发明；`.sc-escalation-disclosure` 规则注销、`.sc-escalation-title` 新增（flex row gap 8）。测试面同 PR 翻钉；oracle 目录零涉（无 pinned 行涉及①-④四面）。

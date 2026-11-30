@@ -38,23 +38,24 @@ function visibleText(node) {
   return visibleText(node.children);
 }
 
-/** 编辑器内「网络代理（高级）」折叠区与代理输入框（不存在时返回 undefined）。 */
+/** 编辑器内网络代理高级区（#145 修订注二③：常开 <div>，details/summary 折叠退役）与代理输入框。 */
 function advancedOf(tree) {
   const ed = one(tree, ROLE.editor);
-  const det = descendants(ed).find((n) => n && n.type === "details" && n.props?.className === "sc-advanced");
+  const adv = descendants(ed).find((n) => n && n.props?.className === "sc-advanced");
   const input = byRole(tree, "proxy-field", { field: "proxy" })[0];
-  return { details: det, input };
+  return { adv, input };
 }
 
 /** 断言编辑器高级区在场且形态齐全（两路径共用）。 */
 function assertAdvanced(tree, entryId, { configured }) {
-  const { details, input } = advancedOf(tree);
-  assert.ok(details, "编辑器须存在高级折叠区 <details class=\"sc-advanced\">");
+  const { adv, input } = advancedOf(tree);
+  assert.ok(adv && adv.type === "div", "编辑器须存在常开高级区 <div class=\"sc-advanced\">（#145：details/summary 折叠退役）");
+  assert.ok(!descendants(adv).some((n) => n && (n.type === "details" || n.type === "summary")), "#145：折叠机制零残留（details/summary 零节点）");
+  assert.ok(!visibleText(adv).includes("网络代理（高级）"), "#145：折叠标题字样零呈现（常开区无折叠标题）");
   assert.ok(input, "高级区须存在代理输入框 data-role=\"proxy-field\" data-field=\"proxy\"");
   assert.equal(input.props["data-entry-id"], entryId, "代理输入框须绑定当前编辑条目 id");
-  assert.equal(visibleText(details.children.find((c) => c && c.type === "summary")), "网络代理（高级）", "折叠区 summary 须为「网络代理（高级）」");
-  assert.ok(visibleText(details).includes("留空=直连"), "高级区须含三态说明小字（留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…）");
-  assert.ok(visibleText(details).includes("pac:"), "说明小字须含 PAC 填写形态（pac: 前缀）");
+  assert.ok(visibleText(adv).includes("留空=直连"), "高级区须含三态说明小字（留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…）");
+  assert.ok(visibleText(adv).includes("pac:"), "说明小字须含 PAC 填写形态（pac: 前缀）");
   const configuredFlag = Object.prototype.hasOwnProperty.call(input.props, "data-configured");
   if (configured) {
     assert.equal(input.props.value, "", "已配置条目重开编辑器：代理输入框 value 必须为空字符串（只写不回显）");
