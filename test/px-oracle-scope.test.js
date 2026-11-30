@@ -1,8 +1,9 @@
 // PX-003 作用域（#120 二轮反转重钉 + 施工图 G1/G2/S1 组）。
 // 新模型：条目默认经自有路径出站（自有代理优先且强制）；自有路径**建连相位类**失败后，按条目开关
 // 与全局总闸自动经全局代理重试一次（armed 四条件齐备；每次改道可见=PX-007/008，绝不静默红线由事件承担）。
-// 推翻一轮「自有代理条目绝不改道」相应条款（spec #120 二轮修订记录②）；保留：PAC 整体自治零改道、
-// 自有代理成功与响应相位失败绝不改道、绝不静默回退直连、一次为限不回退原路径。
+// 推翻一轮「自有代理条目绝不改道」相应条款（spec #120 二轮修订记录②）；#142 再推翻「PAC 整体自治
+// 零改道」（PAC_* 建连族纳入触发码族，来源呈现=自有代理）；保留：自有代理（含 PAC）建连成功与响应
+// 相位业务失败绝不改道、绝不静默回退直连、一次为限不回退原路径。
 // 施工图组：G1 三类条目场景（自有代理例为反转钉）、G2 零打扰、S1 开关关两态零改道。
 // 观测面：O5 出站路由（A-PX-1：改道出站 route.viaGlobal===true 或 route.proxyUrl 命中全局代理）、O7/O8。
 import test from "node:test";
@@ -49,14 +50,14 @@ function allConnectFailSteps() {
       stepFail({ code: ENTRY_CODES.PROXY, message: "合成代理 TCP 连接被拒（建连相位）", cause: Object.assign(new Error("synthetic connect ECONNREFUSED via own proxy"), { code: "ECONNREFUSED" }) }),
       stepFail({ code: ENTRY_CODES.NETWORK, message: "经全局代理重试仍失败" }),
     ],
-    e3: [stepFail({ code: CONFIG_CODES.PAC_FETCH_FAILED, message: "PAC 桩不可达（下载失败）" })],
+    e3: [stepFail({ code: CONFIG_CODES.PAC_FETCH_FAILED, message: "PAC 桩不可达（下载失败）" }), stepFail({ code: ENTRY_CODES.NETWORK, message: "经全局代理重试仍失败" })],
     e4: [stepFail({ code: ENTRY_CODES.NETWORK, message: "兜底也失败" }), stepFail({ code: ENTRY_CODES.NETWORK, message: "兜底改道仍失败" })],
   };
 }
 
 // ─── G1（PX-003 验收1 反转钉）：无键+引用——三类条目各自建连失败 ───────────────────────
 
-test(`${CLAUSES} G1：无键（默认开）+引用在场，直连与固定自有代理条目各自建连失败 → 两类各改道恰一次且改道腿实收；PAC 恒零全局请求；总闸显式 false 两态零改道（PX-003 验收1/4 反转钉）`, async (t) => {
+test(`${CLAUSES} G1（#142 重钉）：无键（默认开）+引用在场，直连/固定自有代理/PAC 三类条目各自建连失败 → 三类各改道恰一次且改道腿实收；总闸显式 false 态零改道（PX-003 验收1/4 #142 重钉）`, async (t) => {
   const h = await chainHarness(t, CLAUSES, {
     entries: threeKindEntries(),
     credentialRefs: { ...refsFor("e1", "e2", "e4"), [GLOBAL_REF]: GLOBAL_URL },
@@ -69,9 +70,11 @@ test(`${CLAUSES} G1：无键（默认开）+引用在场，直连与固定自有
   assert.equal(escalationObserved(h, "e1"), true, "E1 改道腿须实收（出站可观察）");
   assert.equal(globalOpensOf(h, "e2").length, 1, "固定自有代理 E2 建连族失败必须改道恰一次（PX-003 验收1 #120 反转钉：推翻一轮「零请求」断言）");
   assert.equal(escalationObserved(h, "e2"), true, "E2 改道腿须实收（自有代理失败后经全局代理重试）");
-  assert.equal(escalationObserved(h, "e3"), false, "PAC 条目对全局代理恒零请求（PX-003 要求1 保留、设计决定 PAC 自治）");
+  assert.equal(globalOpensOf(h, "e3").length, 1, "#142：PAC 条目 PAC_* 建连族失败必须改道恰一次（推翻一轮「PAC 自治零请求」）");
+  assert.equal(escalationObserved(h, "e3"), true, "#142：E3 改道腿须实收（自有代理=含 PAC 形态统一呈现）");
   assert.equal(h.executionCount("e1"), 2, "E1 直连一次+改道一次，无第三次");
   assert.equal(h.executionCount("e2"), 2, "E2 自有代理一次+改道一次，无第三次（一次为限）");
+  assert.equal(h.executionCount("e3"), 2, "#142：E3 PAC 一次+改道一次，无第三次（一次为限）");
 });
 
 test(`${CLAUSES} G1 对照：总闸显式 false（kill-switch）同注入 → 直连/自有代理两类条目零改道、各基线逐位（PX-003 验收4）`, async (t) => {
@@ -184,26 +187,40 @@ test(`${CLAUSES} B4：自有代理建连失败后经全局代理重试再失败 
   assert.ok(!JSON.stringify(err).includes(OWN_PROXY.replace(/^http:\/\//, "")), "错误面零自有代理 URL 明文");
 });
 
-// ─── PAC 自治保留：失败按 FB-001/FB-006 降级、错误无重试文案 ─────────────────────────
+// ─── #142：PAC 纳入改道面——建连族失败按开关改道；关态零改道、reason 纯自有路径 ─────────
 
-test(`${CLAUSES}：PAC 条目失败（PAC_*）按 FB-001/FB-006 降级下一条、错误无重试文案、零全局请求（PX-003 验收2/3 保留面，一轮 e2 半边已按 #120 反转拆出）`, async (t) => {
-  const h = await chainHarness(t, CLAUSES, {
+test(`${CLAUSES}（#142）：PAC 条目 PAC_ROUTE_FAILED（建连族）+开关开 → 改道恰一次、来源呈现=自有代理、重试仍失败终态双段、零全局代理明文；开关关（directOnly+PAC）→ 零改道、单次执行、reason 无重试字样`, async (t) => {
+  // 开态：改道恰一次并可见。
+  const on = await chainHarness(t, CLAUSES, {
     entries: [keyedEntry("e3", "bing", "PAC条目", { proxy: { pac: PAC } })],
+    credentialRefs: { [GLOBAL_REF]: GLOBAL_URL },
+    extraConfig: { globalProxy: GLOBAL_REF },
+    useOfficialDeepSeekSearch: false,
+    steps: { e3: [stepFail({ code: CONFIG_CODES.PAC_ROUTE_FAILED }), stepFail({ code: ENTRY_CODES.NETWORK, message: "经全局代理重试仍失败" })] },
+  });
+  const errOn = await on.runToError(on.search());
+  assert.equal(globalOpensOf(on, "e3").length, 1, "#142：PAC 建连族失败改道恰一次（PX-003 #142 修订）");
+  assert.equal(on.executionCount("e3"), 2, "PAC 一次+改道一次，无第三次（一次为限）");
+  assert.match(JSON.stringify(errOn.details.attempts), /自有代理/, "来源路径字样=「自有代理」（PAC 归自有代理口径呈现，#142）");
+  assert.match(JSON.stringify(errOn.details.attempts), /重试/, "reason 含重试段（PX-007/008 改道可见，绝不静默）");
+  assert.ok(!JSON.stringify(errOn).includes(GLOBAL_URL), "错误面零全局代理明文（CFG-003）");
+  assert.ok(!JSON.stringify(errOn).includes("升级"), "零「升级」字样（#117 口径）");
+  // 关态：directOnly+PAC（#142 合法化组合）零改道。
+  const off = await chainHarness(t, CLAUSES, {
+    entries: [keyedEntry("e3", "bing", "PAC条目", { proxy: { pac: PAC }, proxyPin: "directOnly" })],
     credentialRefs: { [GLOBAL_REF]: GLOBAL_URL },
     extraConfig: { globalProxy: GLOBAL_REF },
     useOfficialDeepSeekSearch: false,
     steps: { e3: [stepFail({ code: CONFIG_CODES.PAC_ROUTE_FAILED })] },
   });
-  const err = await h.runToError(h.search());
-  assertWebError(err, {
+  const errOff = await off.runToError(off.search());
+  assertWebError(errOff, {
     code: CHAIN_CODES.UPSTREAM_FAILURES,
     attempts: [{ entryId: "e3", code: CONFIG_CODES.PAC_ROUTE_FAILED }],
   });
-  for (const a of err.details.attempts) {
-    assert.ok(!/升级|全局代理|重试/.test(a.reason), `${a.entryId} PAC 错误文本不得含改道文案（PX-003 验收2）：${a.reason}`);
-  }
-  assert.equal(escalationObserved(h, "e3"), false, "PAC 零改道（PX-003 要求2）");
-  assert.ok(!JSON.stringify(err).includes(GLOBAL_URL), "错误面零全局代理明文（CFG-003）");
+  assert.equal(escalationObserved(off, "e3"), false, "directOnly+PAC 绝不借道全局代理（PX-006 双态「关」语义，#142 写域一致）");
+  assert.equal(off.executionCount("e3"), 1, "关态单次执行");
+  assert.ok(!/重试|全局代理/.test(errOff.details.attempts[0].reason), `关态 reason 纯自有路径形态：${errOff.details.attempts[0].reason}`);
 });
 
 // ─── 开关关两态（S1）：directOnly 直连/自有代理各零改道、基线逐位 ─────────────────────
