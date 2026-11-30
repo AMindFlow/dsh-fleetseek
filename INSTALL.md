@@ -1,6 +1,6 @@
 # 安装与更新（dsh-fleetseek）
 
-面向仓库协作者与试用者。安装走 Git 固定提交，与同仓库生态（dsh-auto-retitle）一致；npm 包名 `dsh-fleetseek` 已被无关包占用，请勿尝试 npm 渠道。
+面向仓库协作者与试用者。两条官方渠道：**发布渠道**——npm 包 `dsh-fleetseek`（即本包，latest 即最新版）与自建市场索引 `AMindFlow/dsh-plugin-index`（桌面插件页「实验性 → 自定义插件索引」贴 raw URL 后按名安装）；**Git 固定提交**——下面方式 A/B/C，锁定精确版本、可复现，与同仓库生态（dsh-auto-retitle）一致。
 
 ## 前提（一次性）
 
@@ -15,7 +15,7 @@
 
 ```bash
 git ls-remote --tags https://github.com/AMindFlow/dsh-fleetseek.git
-# 取最新 refs/tags/v0.1.*^{} 那一行的 40 位 SHA（^{} 解引用后的 commit，不是 tag 对象本身）
+# 取最新 release tag（如 refs/tags/v0.3.1）的 ^{} 行：40 位 SHA 是解引用后的 commit，不是 tag 对象本身
 ```
 
 **方式 A · 交给你的 DSH 装**（推荐，桌面版/网页版皆可）——把这句话发给 DeepSeek Harness（Standard 模式，它会用插件管理器安装并要求你确认）：
@@ -63,4 +63,4 @@ profile 不存在会自动创建；成功后 `<profile>/package.json` 的 depend
 
 ## 更新
 
-重复安装步骤，`<SHA>` 换成新发布 tag 解引用后的 commit。回退：插件页卸载本插件并重启，再把 `web.searchProvider` 改回原值。
+重复安装步骤，`<SHA>` 换成新发布 tag 解引用后的 commit。走发布渠道（npm/市场索引）的副本：重新安装即取 latest。回退：插件页卸载本插件并重启，再把 `web.searchProvider` 改回原值。
