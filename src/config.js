@@ -196,15 +196,15 @@ function normalizeEntry(raw, index) {
     }
     proxyPin = raw.proxyPin;
   }
-  // #120 PX-006 双态演化：开=inherit/省略（输出省略该键）、关=directOnly；proxyOnly 退役为读兼容
-  // 存量值（不再由 UI 写入）。组合裁决：directOnly + 自有固定 proxy 合法化（关态=仅走自有路径）；
-  // proxyOnly + 自有 proxy 维持互斥（强制全局与自有矛盾格）；PAC 路由自治（PX-004）——PAC 条目
-  // 的任何显式钉值维持拒绝（PX-012 验收4：合法配置域不可达，读闸保守不收）。
+  // #120 PX-006 双态演化 + #142 修订注②：开=inherit/省略（输出省略该键）、关=directOnly；proxyOnly
+  // 退役为读兼容存量值（不再由 UI 写入）。组合裁决：directOnly + 自有 proxy（固定字符串形与 PAC 对象形
+  // 同域，#142 推翻「PAC 拒绝任何显式钉值」）合法化（关态=仅走自有路径）；proxyOnly + 自有 proxy
+  // 维持互斥（强制全局与自有矛盾格，含 PAC）。
   if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
-    const legal = proxyPin === PROXY_PINS.DIRECT_ONLY && typeof proxy === "string";
+    const legal = proxyPin === PROXY_PINS.DIRECT_ONLY;
     if (!legal) {
       throw invalid(
-        `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾，PAC 路由自治不接受钉值）`,
+        `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目（含 PAC 形）仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾）`,
         "proxyPin",
       );
     }

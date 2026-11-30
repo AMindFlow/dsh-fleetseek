@@ -271,12 +271,15 @@ export function createSearchChain(deps) {
           typeof entry.proxy === "string"
             ? entry.proxy.trim() !== ""
             : Boolean(entry.proxy && typeof entry.proxy === "object");
-        // #120（PX-003/PX-004）：自有「固定」代理（字符串形）是 P1 可改道路由——仅其建连相位失败
-        // （ENTRY_PROXY，适配器赋码面，查询未提交供应商）进入改道触发；PAC 条目整体自治（PX-004
-        // 设计决定）不置备。双态「关」= proxyPin 显式 directOnly/proxyOnly（PX-006）。
+        // #120（PX-003/PX-004）+ #142（PX-003/PX-004 修订注）：自有代理两种形态（固定字符串代理与
+        // PAC 对象形）均为可改道路由——固定代理触发族=ENTRY_PROXY（建连相位，查询未提交供应商）；
+        // PAC 触发族=PAC_FETCH/PAC_EVAL/PAC_ROUTE（三者均先于查询提交供应商）。双态「关」= proxyPin
+        // 显式 directOnly/proxyOnly（PX-006；#142 起 PAC+directOnly 合法、PAC+proxyOnly 仍拒）。
         const ownFixedProxy = typeof entry.proxy === "string" && entry.proxy.trim() !== "";
+        const ownPacProxy = Boolean(entry.proxy && typeof entry.proxy === "object" && typeof entry.proxy.pac === "string" && entry.proxy.pac.trim() !== "");
         const entryRetryOn = entry.proxyPin !== PROXY_PINS.DIRECT_ONLY && entry.proxyPin !== PROXY_PINS.PROXY_ONLY;
-        const sourceWord = ownFixedProxy ? "自有代理" : "直连";
+        // #142：来源呈现口径统一——自有代理（含 PAC 形态）=「自有代理」，直连=「直连」。
+        const sourceWord = hasOwnProxy ? "自有代理" : "直连";
         const pin =
           !hasOwnProxy && (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
             ? entry.proxyPin
@@ -348,15 +351,16 @@ export function createSearchChain(deps) {
           continue;
         }
 
-        // R1/R2（lead 裁决）+ #120 二轮 PX-001/PX-003：armed 四条件——条目开关开（省略/inherit）、
-        // 总闸未显式关、globalProxy 引用名字段在场、条目路由具备可改道形态（直连态或自有固定代理；
-        // PAC 不置备）。钉死路径（legacy proxyOnly）永不武装，与全局改道正交；解析竞速仍在原时点执行。
+        // R1/R2（lead 裁决）+ #120 二轮 PX-001/PX-003 + #142 修订注②：armed 四条件——条目开关开
+        // （省略/inherit）、总闸未显式关、globalProxy 引用名字段在场、条目路由具备可改道形态（直连态、
+        // 自有固定代理或 PAC——#142 推翻一轮「PAC 不置备」）。钉死路径（legacy proxyOnly）永不武装，
+        // 与全局改道正交；解析竞速仍在原时点执行。
         const escalationArmed =
           entryRetryOn &&
           pin === PROXY_PINS.INHERIT &&
           escalationEnabled &&
           Boolean(globalProxyRef) &&
-          (!hasOwnProxy || ownFixedProxy);
+          (!hasOwnProxy || ownFixedProxy || ownPacProxy);
         const outcome = await runEntryPool(entry, {
           query,
           maxResults,
@@ -366,9 +370,15 @@ export function createSearchChain(deps) {
           state,
           escalation: escalationArmed
             ? {
-                // PX-004 触发码分路由：直连态 = ENTRY_NETWORK（含无阶段无码未知兜底，限直连态——
-                // 自有代理条目的未知兜底 NETWORK 不改道，保守面）；自有固定代理 = ENTRY_PROXY 建连族。
-                triggerCode: ownFixedProxy ? ENTRY_CODES.PROXY : ENTRY_CODES.NETWORK,
+                // PX-004 触发码族分路由（#142 修订注②）：直连态 = ENTRY_NETWORK（含无阶段无码未知兜底，
+                // 限直连态——自有代理条目的未知兜底 NETWORK 不改道，保守面）；自有固定代理 = ENTRY_PROXY
+                // 建连族；PAC = PAC_FETCH/PAC_EVAL/PAC_ROUTE（均先于查询提交供应商，post-connect 相位
+                // 证据门原样适用）。
+                triggerCodes: ownPacProxy
+                  ? [CONFIG_CODES.PAC_FETCH_FAILED, CONFIG_CODES.PAC_EVAL_FAILED, CONFIG_CODES.PAC_ROUTE_FAILED]
+                  : ownFixedProxy
+                    ? [ENTRY_CODES.PROXY]
+                    : [ENTRY_CODES.NETWORK],
                 source: sourceWord,
                 resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, externalSignal),
               }
@@ -460,9 +470,10 @@ export function createSearchChain(deps) {
               const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
               const baseReason = FAILURE_REASON[code](entry, budgetMs);
               const poolPart = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
-              // #120 PX-008 双段扩面：自有代理条目的续轮终局记录冠来源路径字样（直连态维持 v0.3.0
-              // 形态逐位不变——池前缀+baseReason 为 #88 钉面）；重试段（脱敏 target+code2）沿 sol 终局追加钉。
-              const srcPrefix = ownFixedProxy ? `${sourceWord}失败；` : "";
+              // #120 PX-008 双段扩面 + #142：自有代理条目（固定代理与 PAC 形态，hasOwnProxy 面）的续轮
+              // 终局记录冠来源路径字样（直连态维持 v0.3.0 形态逐位不变——池前缀+baseReason 为 #88 钉面）；
+              // 重试段（脱敏 target+code2）沿 sol 终局追加钉。
+              const srcPrefix = hasOwnProxy ? `${sourceWord}失败；` : "";
               recordFailure(
                 entry,
                 code,
@@ -730,15 +741,17 @@ export function createSearchChain(deps) {
           return { kind: "error", error: res.error, ...(escMeta ? { esc: escMeta } : {}) };
         }
         triedList.push({ index: cand.index, code });
-        // R2（lead 裁决）+ #120 PX-004：触发码分路由——直连态 = NETWORK（raw 码，归因契约与 v0.2.0
-        // 触发逐位相同）；自有固定代理条 = PROXY 建连族（PX-003；响应相位 4xx/5xx 永不触发）。
-        // 已武装（armed 四条件见主循环，钉死路径无钩子）→ 从本 candidate 处经全局代理改道重试一次。
+        // R2（lead 裁决）+ #120 PX-004 + #142 修订注②：触发码族分路由——直连态 = [NETWORK]（raw 码，
+        // 归因契约与 v0.2.0 触发逐位相同）；自有固定代理条 = [PROXY] 建连族（PX-003；响应相位 4xx/5xx
+        // 永不触发）；PAC 条 = [PAC_FETCH/PAC_EVAL/PAC_ROUTE]（均先于查询提交供应商，#142 推翻一轮
+        // 「PAC 整体不置备」）。已武装（armed 四条件见主循环，钉死路径无钩子）→ 从本 candidate 处经
+        // 全局代理改道重试一次。
         // #120 P1-1（sol 终评）：码判定之外加相位证据门——post-connect/不可证相位（transport 归因层、
         // exa/bing 正文读取处标记）永不触发：改道语义=「查询未提交供应商时的备路」，
         // 已提交查询绝不重复提交（PX-003/004 + FB-001/POOL-004 上位红线）。
         if (
           escalation
-          && code === escalation.triggerCode
+          && escalation.triggerCodes.includes(code)
           && !isPostConnectPhase(res.error)
           && escMeta === null
           && routeOpts === undefined

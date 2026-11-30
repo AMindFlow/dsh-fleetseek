@@ -109,9 +109,10 @@ test("#142② retry-help：hover/聚焦呈现 disclosure（四要素全文=无�
     assert.equal(byRole(t, DISCLOSURE_ROLE).length, 1, "②：onFocus 呈现（无 hover 环境的可达性同路）");
     t = await act(view, () => fire(one(t, ROLE.retryHelp, { entryId: "exa-b" }), "onBlur"));
     assert.equal(byRole(t, DISCLOSURE_ROLE).length, 0, "②：onBlur 收起");
-    // click 不再切换
-    t = await act(view, () => fire(one(t, ROLE.retryHelp, { entryId: "exa-b" }), "onClick"));
-    assert.equal(byRole(t, DISCLOSURE_ROLE).length, 0, "②：click 不展开（点击展开形态退役，Refs #142）");
+    // click 不再切换（#142：click 语义整体退役——button 上不存在 onClick 回调，非「回调在但无效」）
+    const helpAfter = one(t, ROLE.retryHelp, { entryId: "exa-b" });
+    assert.equal(helpAfter.props.onClick, undefined, "②：button 无 onClick 回调（点击展开形态退役，Refs #142）");
+    assert.equal(byRole(t, DISCLOSURE_ROLE).length, 0, "②：非 hover/非 focus 态 disclosure 不在场");
   });
 });
 

@@ -3,6 +3,12 @@
 //   =可证建连失败）→ 改道全局代理（本地 CONNECT 隧道代理，真实 undici 走隧道）→ 本地 origin 成功。
 //   判据：结果成功+首行含「自有代理失败后…经全局代理重试」+隧道 CONNECT 恰 1 次且目标=origin+转发恰 1 次（无二提）。
 // 场景 B（终态失败形态）：自有死端口 + 全局也死端口 → 终态失败且 attempts 携带改道失败要素（禁静默）。
+// 场景 C（#142 修订面，真实 PAC）：条目 proxy={pac: 本地 pac 脚本}，脚本返回 PROXY 死端口
+//   → PAC_ROUTE_FAILED（建连族，查询未提交供应商）→ 开关开 → 改道全局隧道代理 → origin 成功。
+//   判据：成功+首行「自有代理失败后…经全局代理重试」（#142 来源字样=自有代理，含 PAC）+CONNECT 恰 1+
+//   echo POST 恰 1（经隧道）+pac 下载恰 1（direct 相位）。
+// 场景 D（#142 关态）：同 C 但条目开关关（proxyPin=directOnly+PAC——#142 合法组合）
+//   → 零 CONNECT 零改道、终态 attempts=PAC_ROUTE_FAILED、reason 无重试/全局代理字样。
 import net from "node:net";
 import http from "node:http";
 import { once } from "node:events";
@@ -19,9 +25,16 @@ async function closedPort() {
 }
 
 // 真实 CONNECT 隧道代理（复刻 proxy-outbound fixture 判据：计数+转发记录）
-async function startTunnel() {
-  const state = { connects: [], requests: [] };
+// pacDeadHost（#142 场景 C/D）：在场时 origin 兼营 /proxy.pac——FindProxyForURL 恒返回 PROXY 该死端口。
+async function startTunnel({ pacDeadHost } = {}) {
+  const state = { connects: [], requests: [], pacDownloads: 0 };
   const origin = http.createServer((req, res) => {
+    if (pacDeadHost && req.url && req.url.endsWith(".pac")) {
+      state.pacDownloads += 1;
+      res.writeHead(200, { "content-type": "application/x-ns-proxy-autoconfig" });
+      res.end(`function FindProxyForURL(u, h) { return "PROXY ${pacDeadHost}"; }`);
+      return;
+    }
     const chunks = []; req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       state.requests.push({ method: req.method, url: req.url, body: Buffer.concat(chunks).toString("utf8") });

@@ -72,10 +72,9 @@ function makeUniqueGlobalProxyRef() {
 // proxyOnly 仅存读兼容（进不出）；「继承」字样零呈现。tooltip 四要素=触发面/仅一次/关闭=仅当前路径/总闸默认开。
 // #120 PX-012 四要素（sol 终评非阻塞①补全）：自有代理优先（建连成功后业务失败绝不改道，
 // 与 P1-1 相位收敛一致）／建连失败按开关重试一次／置备前提=全局代理已配置／逐事件可见。
-const RETRY_HELP_TEXT = "条目自有代理优先，建连成功后的供应商侧业务失败绝不改道；"
-  + "仅其建连失败或直连失败后，按本开关自动经全局代理重试一次（仅一次，不回退原路径）；"
-  + "全局代理已配置是改道前提（未配置不改道，失败原因会明示）；每一次改道在结果与诊断中可见；"
-  + "关闭=仅当前路径，不再借道全局代理；全局总闸默认开，可在设置「全局代理」区关闭。";
+const RETRY_HELP_TEXT = "条目自有代理或直连优先；仅建连失败（查询尚未发给供应商）时，按本开关自动经全局代理重试一次；"
+  + "建连成功后的供应商侧业务失败绝不改道；全局代理需已配置，未配置不改道；"
+  + "每一次改道在结果与诊断可见；关闭=仅当前路径。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
@@ -235,8 +234,8 @@ globalThis.window?.__ModuleLoader__?.load({
       const proxy = normalizeProxy(raw.proxy, where);
       if (proxy !== undefined) out.proxy = proxy;
       // PX-012（Refs #88）+ #120 PX-006 双态演化（与读闸 src/config.js 同形镜像，CFG-W-001 等价钉）：
-      // 开=inherit/省略（输出省略键）、关=directOnly；proxyOnly 读兼容存量值。directOnly+自有固定
-      // proxy 合法化；proxyOnly+自有 proxy 维持互斥；PAC 条目任何显式钉值维持拒绝（PX-012 验收4）。
+      // 开=inherit/省略（输出省略键）、关=directOnly；proxyOnly 读兼容存量值。directOnly+自有 proxy
+      // （固定形与 PAC 形同域，#142）合法化；proxyOnly+自有 proxy 维持互斥（含 PAC）。
       let proxyPin = PROXY_PINS.INHERIT;
       if (raw.proxyPin !== undefined) {
         if (typeof raw.proxyPin !== "string" || !PROXY_PIN_VALUES.includes(raw.proxyPin)) {
@@ -245,10 +244,10 @@ globalThis.window?.__ModuleLoader__?.load({
         proxyPin = raw.proxyPin;
       }
       if (proxy !== undefined && proxyPin !== PROXY_PINS.INHERIT) {
-        const legal = proxyPin === PROXY_PINS.DIRECT_ONLY && typeof proxy === "string";
+        const legal = proxyPin === PROXY_PINS.DIRECT_ONLY;
         if (!legal) {
           throw invalid(
-            `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾，PAC 路由自治不接受钉值）`,
+            `${where}.proxyPin 与条目自有 proxy 互斥（自有代理条目（含 PAC 形）仅允许 inherit 或 directOnly；proxyOnly 强制全局与自有代理矛盾）`,
             "proxyPin",
           );
         }
@@ -1212,12 +1211,7 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-escalation-disclosure { margin: 0; flex-basis: 100%; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       .sc-pin-retry-switch { max-width: 100%; white-space: normal; }
       .sc-retry-help { flex: none; width: 18px; height: 18px; padding: 0; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-full, 50%); background: none; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; cursor: help; }
-      /* #139（用户实见 0.3.1：启用行与上方重试行视觉粘连）：.sc-editor-enabled 此前零规则——同为开关行
-         仅靠 .sc-editor 14px 行距分隔。补块向 margin-top 8px（.sc-advanced > .sc-field 的 margin-top: 8px
-         同档，承 #122 间距判据「复用既有节奏值」先例）使启用行独立一行；行宽按内容收敛由
-         .sc-editor .sc-switch 的 align-self: flex-start 承担，行内标签↔轨道 8px 与文字 14/22 次级色
-         由 .sc-switch/.sc-switch-label 族（既有档）承担。零新数值、零新 token，亮/暗两主题同顺。纯版式。 */
-      .sc-editor-enabled { margin-top: 8px; }
+      /* #142：编辑器启用行退役——其专属样式规则随之注销（零选择器残留，钉在 139④ 翻钉测试）。 */
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
         .sc-card-row { align-items: flex-start; flex-direction: column; }
@@ -1857,10 +1851,8 @@ globalThis.window?.__ModuleLoader__?.load({
       // 语法门（SET-004 违规零出站）→ 写闸预检（CFG-W-004，先于凭据写）→ credentials/set（仅录入新址时，先写凭据）→ settings/mutate。
       // 全局代理明文只写不回显：输入缓冲不进配置、任何 DOM 值永不含已存地址；状态面只呈脱敏 scheme://host:port。
       const globalProxyRedacted = React.useRef({}); // 引用名 → 脱敏目标（会话内记忆，不落盘不读回）
-      const updateEscalation = (ev) => {
-        if (lockRef.current) return;
-        setModel((m) => ({ ...m, escalationError: null, sectionError: null, savedNotice: null, draft: { ...m.draft, escalationOn: Boolean(ev.target && ev.target.checked) } }));
-      };
+      // #142（PX-011 修订注③）：总闸开关 UI 退役——updateEscalation 随之退役；面板对 proxyEscalation
+      // 零写（保存 ops 恒零该键），存量显式 false 为隐藏兼容读面、仍全局生效。
       const updateGlobalProxyText = (ev) => {
         if (lockRef.current) return;
         setModel((m) => ({ ...m, escalationError: null, sectionError: null, globalProxyText: String(ev.target?.value ?? "") }));
@@ -1925,7 +1917,6 @@ globalThis.window?.__ModuleLoader__?.load({
               if (target.protocol !== "http:" && target.protocol !== "https:") return fail("全局代理地址须为 HTTP(S) URL");
               maskedTarget = `${target.protocol}//${target.host}`;
             }
-            const targetEsc = model.draft.escalationOn === true;
             const prevRef = typeof eff.globalProxy === "string" && eff.globalProxy !== "" ? eff.globalProxy : undefined;
             // #88 第四批 P0 + 二次整改 P0-B（Refs #88）：新地址（含首存）恒生成真唯一 ref（UUID hex，见
             // makeUniqueGlobalProxyRef）——凭据成功而 mutate 冲突/拒绝时，配置层旧 ref/value/活路由全部不变
@@ -1934,11 +1925,8 @@ globalThis.window?.__ModuleLoader__?.load({
             // 统一 ops builder（#88 首批 P0）：baseOps 意图 diff → 终层清理闭集（两族）→ 实际终态预检——
             // 构造/清理/终态 validate 全部先于 credentials/set（第四批 P0 次序；CFG-W-004 先于凭据写预检）。
             const baseOps = [];
-            // #120 PX-001 验收6 / PX-011#1：本区块每次保存恒把开关写成显式布尔——即便值等于默认（开）
-            // 也显式落 true，杜绝「拨到开却省略」歧义形；关=显式 false（kill-switch 可审计）且不动 globalProxy 引用。
-            const effEsc = eff.proxyEscalation !== false;
-            const escExplicit = typeof eff.proxyEscalation === "boolean";
-            if (targetEsc !== effEsc || !escExplicit) baseOps.push({ op: "set", path: ["proxyEscalation"], value: targetEsc });
+            // #142（PX-011 修订注③）：本区块对 proxyEscalation 零写——ops 恒零该键（既不实体化 true
+            // 也不抹除 false）；存量显式 false 保留为隐藏兼容读面，仍全局生效。
             if (nextRef !== undefined && nextRef !== prevRef) baseOps.push({ op: "set", path: ["globalProxy"], value: nextRef });
                         const fin = finalizeOps(snap, baseOps);
             if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
@@ -1994,7 +1982,7 @@ globalThis.window?.__ModuleLoader__?.load({
       };
       const hasOwnProxyValue = (p) => (typeof p === "string" ? p.trim() !== "" : Boolean(p && typeof p === "object"));
       // #120 PX-012 验收4：PAC 路由自治判据——PAC 在场（意图或持久值）时条目级开关不适用、保存零 proxyPin。
-      const isPacProxyForm = (p) => Boolean(p && typeof p === "object" && typeof p.pac === "string" && p.pac.trim() !== "");
+      // #142：isPacProxyForm 退役——PAC 与其他路由形态同域，编辑器/写闸零形态特判。
 
       // 卡片启用开关：onChange 即离散提交（仅自身 enabled 键；未提交的新条目无持久化变更）。
       // 五轮修复（codex 复审 P2·继承条目的离散动作不落盘）：以有效持久列表起算——继承条目（base 层、
@@ -2178,15 +2166,13 @@ globalThis.window?.__ModuleLoader__?.load({
         if (credForm && credForm.kind === "single" && typeof credForm.ref === "string" && credForm.ref !== "") patch.credentialRef = credForm.ref;
         if (credForm && credForm.kind === "pool" && Array.isArray(credForm.refs) && credForm.refs.length > 0) patch.credentialRefs = credForm.refs.slice();
         if (proxyIntent && proxyIntent.proxy !== undefined) patch.proxy = proxyIntent.proxy;
-        // #120 PX-006/PX-012 双态落盘（三态显式 inherit 键废止）：开=inherit=默认值不落盘——存量显式值
-        // 拨回开时显式退钉（键 unset）；关=directOnly 落盘（自有固定 proxy 下合法）；proxyOnly 存量读兼容
-        // 原样保留（新写停用）。验收4：PAC 路由自治——任何保存路径恒零 proxyPin 产出。
+        // #120 PX-006/PX-012 双态落盘（三态显式 inherit 键废止）+ #142 修订注②：开=inherit=默认值不落盘
+        // ——存量显式值拨回开时显式退钉（键 unset）；关=directOnly 落盘（自有代理两种形态——固定 proxy 与
+        // PAC——同域合法）；proxyOnly 存量读兼容原样保留（新写停用）。#142 推翻「PAC 保存恒零 proxyPin
+        // 产出」：PAC 条目与其余形态同写域（directOnly 合法写、拨回开显式 unset）。
         const patchRetryDraft = entry.proxyPin ?? PROXY_PINS.INHERIT;
-        const patchPacForm = proxyIntent && proxyIntent.proxy !== undefined
-          ? isPacProxyForm(proxyIntent.proxy)
-          : !(proxyIntent && proxyIntent.removeProxy) && isPacProxyForm(matched?.proxy);
-        if (!patchPacForm && patchRetryDraft !== PROXY_PINS.INHERIT) patch.proxyPin = entry.proxyPin;
-        const patchUnpin = !patchPacForm && patchRetryDraft === PROXY_PINS.INHERIT;
+        if (patchRetryDraft !== PROXY_PINS.INHERIT) patch.proxyPin = entry.proxyPin;
+        const patchUnpin = patchRetryDraft === PROXY_PINS.INHERIT;
         const dropCredentialKeys = (out) => {
           const keepRef = !!(credForm && credForm.kind === "single" && out.credentialRef);
           const keepPool = !!(credForm && credForm.kind === "pool" && out.credentialRefs);
@@ -2552,15 +2538,9 @@ globalThis.window?.__ModuleLoader__?.load({
       const editorPinValue = editorEntry && typeof editorEntry.proxyPin === "string" && PROXY_PIN_VALUES.includes(editorEntry.proxyPin)
         ? editorEntry.proxyPin
         : PROXY_PINS.INHERIT;
-      // #120 PX-012：双态开关呈现——开=inherit 或 legacy proxyOnly（读兼容呈开）；关=directOnly。
-      // PAC 在场（输入意图或持久值）→ 开关禁用 + 自治注记（验收4）。
+      // #120 PX-012 + #142 修订注②：双态开关呈现——开=inherit 或 legacy proxyOnly（读兼容呈开）；
+      // 关=directOnly。PAC 与其他路由形态同域可用（推翻一轮「PAC 禁用+自治注记」）。
       const editorRetryOn = editorPinValue !== PROXY_PINS.DIRECT_ONLY;
-      const editorPacForm = editorEntry ? (() => {
-        const intent = proxyIntentOf(editorEntry.id);
-        if (intent && intent.proxy !== undefined) return isPacProxyForm(intent.proxy);
-        if (intent && intent.removeProxy) return false;
-        return isPacProxyForm(editorEntry.proxy);
-      })() : false;
       // #139（Refs #139）：问号内联说明展开态（编辑器局部草稿态，见 model 注释）——button 与
       // disclosure 同源读取；ESC 不做（用户裁定），button 原生 Enter/Space 即键盘可达。
       const editorHelpOpen = model.editorHelpOpen === true;
@@ -2662,20 +2642,21 @@ globalThis.window?.__ModuleLoader__?.load({
               : "留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…") + remotePacWarn,
           ),
         ),
-        // #120 PX-012：条目级「失败后经全局代理重试」双态开关（新建默认开=省略）；自有代理条目可用
-        // （#120 反转），PAC 禁用+自治注记。#139（Refs #139）：问号帮助由 title-only tooltip 改为
-        // 可展开内联说明——宿主实见原生 title 无呈现（用户实机），button 携 aria-expanded/aria-controls，
-        // 点击（button 原生 Enter/Space 键盘同路）在 sc-pin-row 下方切换 RETRY_HELP_TEXT 全文段；
-        // title 保留为增益，无障碍名全句零动。判定/默认/写语义零变化。
+        // #120 PX-012 + #142 修订注①（用户复验裁决 Refs #142）：条目级「自动全局代理」双态开关
+        // （新建默认开=省略）；自有代理（含 PAC）与直连条目同域可用。问号帮助三代表演进：title-only
+        // （#120）→ 点击展开（#139）→ 悬停/聚焦展开（#142 用户裁定 hover 非 click）——
+        // mouseenter/focus 展开、mouseleave/blur 收起；button 不再携 aria-expanded/aria-controls
+        // （按需 disclosure 非受控折叠态）；title 保留为原生增益，aria-label=RETRY_HELP_TEXT 全句。
+        // 判定/默认/写语义零变化。
         React.createElement("div", { className: "sc-pin-row" },
-          React.createElement("span", { className: "sc-field-label" }, "失败后经全局代理重试"),
+          React.createElement("span", { className: "sc-field-label" }, "自动全局代理"),
           React.createElement("div", { className: "sc-pin-options" },
             React.createElement("label", { className: "sc-pin-retry-switch" },
               React.createElement("input", {
                 className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorRetryOn,
-                "aria-label": `失败后经全局代理重试 ${editorEntry.name || editorEntry.type}`,
+                "aria-label": `自动全局代理 ${editorEntry.name || editorEntry.type}`,
                 "data-role": "retry-toggle", "data-entry-id": editorEntry.id,
-                checked: editorRetryOn, disabled: locked || model.busy || model.editorBusy || editorPacForm,
+                checked: editorRetryOn, disabled: locked || model.busy || model.editorBusy,
                 onChange: (ev) => updateEditorPin(editorEntry.id, ev.target.checked ? PROXY_PINS.INHERIT : PROXY_PINS.DIRECT_ONLY),
               }),
               React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
@@ -2684,36 +2665,26 @@ globalThis.window?.__ModuleLoader__?.load({
               className: "sc-retry-help", type: "button",
               "data-role": "retry-help", "data-entry-id": editorEntry.id,
               "aria-label": RETRY_HELP_TEXT, title: RETRY_HELP_TEXT, tabIndex: 0,
-              // #139：展开态 ARIA 同步（aria-expanded 恒为布尔；aria-controls 指向 disclosure 节点 id）。
-              "aria-expanded": editorHelpOpen, "aria-controls": "sc-retry-help-disclosure",
-              onClick: () => setModel((m) => ({ ...m, editorHelpOpen: !(m.editorHelpOpen === true) })),
+              // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
+              onMouseEnter: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
+              onMouseLeave: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
+              onFocus: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
+              onBlur: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
             }, "?"),
           ),
-          editorPacForm ? React.createElement("p", { className: "sc-official-hint" }, "PAC 路由自治，本开关不适用（不会自动改经全局代理）。") : null,
         ),
-        // #139（Refs #139）：可展开内联说明（sc-pin-row 下方）——四要素全文按需可见；class 走既有
-        // sc-official-hint 族（12/18 tertiary、margin 0），零新增样式；键盘焦点归还按钮可再按收起
-        // （button 原生）。title-only 时代（#120）呈现不可靠的修复，非新语义。
+        // #142：hover/focus 呈现的内联说明（sc-pin-row 下方）——全文按需可见；class 走既有
+        // sc-official-hint 族（12/18 tertiary、margin 0），零新增样式。title-only（#120）与 click
+        // （#139）两代呈现问题的最终形态，非新语义。
         editorHelpOpen ? React.createElement("p", {
           className: "sc-official-hint", "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
         }, RETRY_HELP_TEXT) : null,
-        // #110（A-025/A-034，SPC-011/SPC-017）：disabled 三档的开关档（track+label .5、cursor default）此前在
-        // 编辑器提交窗口内无承载——表单内没有开关，锁定态无 disabled 开关形态。启用开关在编辑态表单内同步在场
-        // （新建表单豁免：无持久条目，离散提交无从落笔）；窗内 disabled=locked（busy||editorBusy），
-        // 窗外与卡片行开关同一条 enabledToggleChange 离散提交路径，零新增写语义。
-        // #139（Refs #139，用户裁定推翻 V5-4 对本处的零文案豁免）：可见标签「启用本条目」与无障碍名
-        // （input aria-label 全句「启用 <name>」）两面齐备——原「零新增用户文案（V5-4 同构：label 为空
-        // span）」论断在本处废止；卡片行开关的 V5-4 零可见文案域（B-037）不受本改动影响。
-        editorIsCreate ? null : React.createElement("label", { className: "sc-switch sc-editor-enabled" },
-          React.createElement("input", {
-            className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorEntry.enabled,
-            "aria-label": `启用 ${editorEntry.name || (CATALOG_UI.find((x) => x[0] === editorEntry.type)?.[1] ?? editorEntry.type)}`,
-            checked: editorEntry.enabled === true, disabled: locked,
-            onChange: (ev) => enabledToggleChange(editorEntry.id, ev),
-          }),
-          React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-          React.createElement("span", { className: "sc-switch-label" }, "启用本条目"),
-        ),
+        // #142（PX-012/SPC-011/SPC-017 修订注，用户复验裁决）：编辑器「启用本条目」开关行退役——
+        // 与卡片行启用开关重复，enabled 唯一写面=卡片行开关（离散提交路径唯一化，SPC-011/017 承载
+        // 收敛卡片行域）。#110 由本行承担的「编辑器提交窗 disabled 开关档」（A-025：
+        // .sc-switch-input:disabled + .sc-switch-track）职责迁移到上方「自动全局代理」开关——窗内
+        // disabled=locked，同 CSS 族零新增规则。patch 恒透传 enabled：卡片行 enabledToggleChange
+        // 仍为唯一写者，零新增写语义。
         editorProblem ? React.createElement("p", {
           className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
         }, editorProblem.text, ...(editorProblem.issues ?? []).map((issue, i) => React.createElement("span", { key: `issue-${i}`, style: secondaryTextStyle }, ` ${issue}`))) : null,
@@ -2919,27 +2890,16 @@ globalThis.window?.__ModuleLoader__?.load({
           }),
           React.createElement("p", { className: "sc-official-hint" }, "单次搜索的共享总预算；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。"),
         ),
-        // PX-011（Refs #88）：全局代理重试区块——开关为草稿字段；「保存」= 唯一保存路径（语法门→写闸预检→凭据先写→mutate）。
-        // 面板对代理零连通性探测；地址明文只写不回显，状态面仅呈脱敏 scheme://host:port。
-        // OQ-5（Refs #117 风格收尾，lead 裁）：可见标签零括注，默认开语义两处齐备——
-        // aria-label 全句（无障碍读取）+ PX-013 首屏常驻披露（零条件可见），标签面不重复。
+        // PX-011（Refs #88）+ #142 修订注③（用户复验裁决）：全局代理区块=地址输入（只写不回显）+
+        // 「保存」唯一路径（语法门→写闸预检→凭据先写→mutate）+ 状态面（仅脱敏 scheme://host:port）+
+        // PX-013 常驻披露文本。总闸开关退役：面板对 proxyEscalation 零写；存量显式 false 为隐藏兼容
+        // 读面、仍全局生效（PR 记录在册风险）。面板对代理零连通性探测。
         React.createElement("div", { className: "sc-escalation-row" },
-          React.createElement("label", { className: "sc-switch sc-escalation-switch" },
-            React.createElement("input", {
-              className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.escalationOn === true,
-              "aria-label": "失败后经全局代理重试（默认开）", "data-role": "escalation-toggle", disabled: locked,
-              checked: model.draft.escalationOn === true,
-              onChange: updateEscalation,
-            }),
-            React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-            React.createElement("span", { className: "sc-switch-label" }, "失败后经全局代理重试"),
-          ),
-          // #120 PX-013：首屏常驻披露（无触发条件、无失败事件即可见）——默认开/经全局代理重试/总闸可关含自有代理/改道可见。
+          // #120 PX-013 + #142：首屏常驻披露（无触发条件、无失败事件即可见）——默认开/按条目开关经
+          // 全局代理重试/建连成功业务失败绝不改道/前提=地址已配置（含 PAC 形态改道面）/改道可见/
+          // 条目可关。总闸句随开关退役。
           React.createElement("p", { className: "sc-escalation-disclosure", "data-role": "escalation-disclosure" },
-            "配了自有代理的条目优先走自有代理——建连成功后的供应商侧业务失败绝不改道；仅其建连失败或直连失败后，按条目开关自动经全局代理重试一次（仅一次，不回退原路径）。改道以全局代理地址已配置为前提：未配置不改道、失败原因会明示；全局总闸为默认开，可关，关闭范围含配了自有代理的条目；每一次改道在结果首行与诊断中可见。"),
-          model.draft.escalationOn === false ? React.createElement("p", {
-            className: "sc-escalation-disclosure", "data-role": "escalation-off-scope",
-          }, "关闭后，所有条目（含配了自有代理的条目）失败均不再自动经全局代理重试；已标注「经全局代理」的存量钉死条目仍强制经全局代理，不受本总闸影响。") : null,
+            "全局代理重试默认开启：条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败绝不改道；改道以全局代理地址已配置为前提——未配置不改道、失败原因会明示；每一次改道在结果首行与诊断中可见。条目可在编辑器单独关闭。"),
           React.createElement("div", { className: "sc-escalation-proxy" },
             React.createElement("input", {
               className: "sc-input", type: "text", inputMode: "url", autoComplete: "off", spellCheck: false,
