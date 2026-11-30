@@ -143,6 +143,16 @@ export const Config = z
       .boolean()
       .volatile()
       .description("提取路径失败时回落宿主官方匿名抓取（默认开；官方闸不含 localhost/私网限制，与官方「可访问内网和本机」语义一致）。"),
+    // OSB-004（Refs #152）：无隔离远程 PAC 求值放行——缺省 false = 默认拒；懒持久（缺省不落盘）。
+    allowUnsandboxedPac: z
+      .boolean()
+      .volatile()
+      .description(
+        "无 OS 级隔离时放行远程 PAC 求值（默认关）：Linux/Windows 或 macOS 系统沙箱不可用时，远程 PAC 脚本默认不下载、不求值，" +
+          "相关条目显式失败并给出路（直连/固定代理）。开启 = 知情接受远程脚本仅受进程内防线约束（密封求值/24 MiB 内存上限/2 秒超时，" +
+          "无 OS 级硬边界），条目卡片将常显「无 OS 隔离 · 经用户确认运行」徽标；macOS 系统沙箱可用时本开关不参与（始终走沙箱）。" +
+          "语义见规格 OSB-004 与升级指南。",
+      ),
   })
   .required();
 
@@ -164,6 +174,8 @@ const CONFIG_OWN_KEYS = [
   "fetchTakeover",
   "fetchEntries",
   "fetchOfficialFallback",
+  // OSB-004（Refs #152）：同受缺键回显全等约束（volatile 注入防御面同族）。
+  "allowUnsandboxedPac",
 ];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
@@ -330,7 +342,18 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
   return createSearchChain({
     getConfig,
     backends: productionBackends(),
-    transport: { open: (entry, routeOpts) => createEntryTransport(entry, { fetch: fetchFn, clock, log, routeOverride: routeOpts }) },
+    transport: {
+      // OSB-004（Refs #152）：第三参 gateOpts = { allowUnsandboxedPac }（search.js 每查询快照读取，
+      // 本门面不再读配置行——读一次原则不破）；缺省未收 = 默认拒。
+      open: (entry, routeOpts, gateOpts) =>
+        createEntryTransport(entry, {
+          fetch: fetchFn,
+          clock,
+          log,
+          routeOverride: routeOpts,
+          allowUnsandboxedPac: gateOpts?.allowUnsandboxedPac === true,
+        }),
+    },
     credentials: hostCredentials(ctx),
     env: globalThis.process?.env ?? {},
     clock,

@@ -94,6 +94,8 @@ export const CONFIG_CODES = Object.freeze({
   PAC_FETCH_FAILED: "PAC_FETCH_FAILED",
   PAC_EVAL_FAILED: "PAC_EVAL_FAILED",
   PAC_ROUTE_FAILED: "PAC_ROUTE_FAILED",
+  // OSB-004（Refs #152）：无 OS 级隔离时远程 PAC 默认拒——零尝试码（零下载零 spawn），不入 PX triggerCodes。
+  PAC_ISOLATION_REQUIRED: "PAC_ISOLATION_REQUIRED",
   // B1′：宿主配置端口不可用或本行不在活行中——显式失败，禁止回退装载快照（回退即恢复 B1）。
   ROW_UNAVAILABLE: "CONFIG_ROW_UNAVAILABLE",
 });

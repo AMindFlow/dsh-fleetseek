@@ -278,7 +278,8 @@ test("#12 PAC 下载上限：8MB 无限流须 ≤上限+余量处早停，PAC_FE
 
   const transport = createEntryTransport(
     { id: "cap-pac", type: "bing", name: "PAC 体积上限", proxy: { pac: `http://127.0.0.1:${port}/proxy.pac` } },
-    { fetch: productionFetch, log: () => {} },
+    // OSB-004（Refs #152）：放行态——本例钉下载体积早停，须先过求值闸（闸在下载前）。
+    { fetch: productionFetch, log: () => {}, allowUnsandboxedPac: true },
   );
 
   const t0 = performance.now();

@@ -103,7 +103,15 @@ function openTransport(mod, entry, opts = {}) {
   const clock = createControlledClock({ now: opts.now });
   const fetchFn = createFakeFetch({ default: "never", clock });
   const logCapture = createLogCapture();
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, clock, log: logCapture.log });
+  const transport = mod.createEntryTransport(entry, {
+    fetch: fetchFn,
+    clock,
+    log: logCapture.log,
+    // OSB-004（Refs #152）：本文件钉 PAC 求值/路由/降级语义，与求值闸解耦——统一放行态
+    // （mac 探测通过时闸透明、此旗标不参与；Linux CI 直 spawn 态靠它维持既有基线）。
+    // 闸门自身验收入 pac-isolation-gate.test.js。
+    allowUnsandboxedPac: true,
+  });
   assert.equal(typeof transport?.fetch, "function", "createEntryTransport 必须返回 fetch(url, init)（A4）");
   assert.equal(typeof transport.close, "function", "必须返回 close()（A4/CFG-004）");
   assert.equal(typeof transport.closeAll, "function", "必须返回 closeAll()（A4/CFG-004）");

@@ -24,6 +24,8 @@
 // 契约接缝（与 test/network-contract.test.js 相同）：
 //   createEntryTransport(entry, { fetch }) → { fetch(url, init), close(), closeAll() }
 //   注入 fetch = helpers/fake-fetch.js 的 createFakeFetch（default:"never"：未声明出站即抛）。
+//   OSB-004（Refs #152）注：本文件全体构造点统一注入 allowUnsandboxedPac: true（放行态）——本文件钉
+//   worker/沙箱/资源边界机制本身，与求值闸解耦；闸门的默认拒/放行/透明三态验收入 pac-isolation-gate.test.js。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -235,7 +237,7 @@ function openTransport(mod, entry) {
     "src/transport.js 必须导出 createEntryTransport(entry, { fetch })（A4）",
   );
   const fetchFn = createFakeFetch({ default: "never" });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true });
   assert.equal(typeof transport?.fetch, "function", "createEntryTransport 必须返回 fetch(url, init)（A4）");
   return { fetchFn, transport };
 }
@@ -636,7 +638,7 @@ function runPacInSubprocess(script) {
     'const target = "https://api.tavily.invalid/pac-sandbox?q=synthetic";',
     'const fetchFn = createFakeFetch({ default: "never" });',
     'const entry = C.makeEntry({ id: "e-pac-subproc", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });',
-    'const transport = createEntryTransport(entry, { fetch: fetchFn });',
+    'const transport = createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true });',
     `fetchFn.when(SYNTHETIC_PAC).responds({ status: 200, body: ${JSON.stringify(script)}, headers: { "content-type": "application/x-ns-proxy-autoconfig" } });`,
     'fetchFn.when(target).responds({ status: 200, body: { ok: true } });',
     'try {',
@@ -784,7 +786,7 @@ test("T5-5 结果缓存：deps.spawnProcess 计数，同 transport 同 URL 两�
   };
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-result-cache", type: "openai", proxy: { pac: SYNTHETIC_PAC } });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: countingSpawn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: countingSpawn });
   declarePac(fetchFn, `function FindProxyForURL(u, h) { return "PROXY ${BEHAVIOR_PROXY}"; }`);
   fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -813,7 +815,7 @@ test("T5-6 求值中 closeAll() → 在飞 promise 以运行出错落定、子�
   };
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-closeall-inflight", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: spySpawn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: spySpawn });
   declarePac(fetchFn, 'Object.defineProperty(this, "FindProxyForURL", { get() { while (true) {} } });');
   fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -1065,7 +1067,7 @@ test("T8-3 缓存存解析结果：同 URL 两次 fetch 只 spawn 一次 worker 
   };
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-t8-cache-route", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: countingSpawn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: countingSpawn });
   declarePac(fetchFn, `function FindProxyForURL(u, h) { return "PROXY ${BEHAVIOR_PROXY}; DIRECT"; }`);
   fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -1210,7 +1212,7 @@ test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 
   };
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-t10-oom", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: spySpawn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: spySpawn });
   declarePac(fetchFn, 'function FindProxyForURL(u,h){var a=[];while(true){a.push("x".repeat(1<<20));}}');
   fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -1268,7 +1270,7 @@ test("T10-2 全局在飞闸：两个独立 transport 并发求值 PAC → worker
   fetchA.when(TARGET).responds({ status: 200, body: { ok: true } });
   const transportA = mod.createEntryTransport(
     C.makeEntry({ id: "e-pac-t10-gate-a", type: "tavily", proxy: { pac: pacA } }),
-    { fetch: fetchA, spawnProcess: recordingSpawn },
+    { fetch: fetchA, allowUnsandboxedPac: true, spawnProcess: recordingSpawn },
   );
 
   const fetchB = createFakeFetch({ default: "never" });
@@ -1276,7 +1278,7 @@ test("T10-2 全局在飞闸：两个独立 transport 并发求值 PAC → worker
   fetchB.when(TARGET).responds({ status: 200, body: { ok: true } });
   const transportB = mod.createEntryTransport(
     C.makeEntry({ id: "e-pac-t10-gate-b", type: "openai", proxy: { pac: pacB } }),
-    { fetch: fetchB, spawnProcess: recordingSpawn },
+    { fetch: fetchB, allowUnsandboxedPac: true, spawnProcess: recordingSpawn },
   );
 
   const [outA, outB] = await Promise.all([captureFetch(transportA), captureFetch(transportB)]);
@@ -1327,7 +1329,7 @@ test("T10-3 abort 排队者：transport1 占住槽位时 transport2 abort → Ab
     });
     fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
     const transport = mod.createEntryTransport(C.makeEntry({ id, type: "tavily", proxy: { pac: pacUrl } }), {
-      fetch: fetchFn,
+      fetch: fetchFn, allowUnsandboxedPac: true,
       spawnProcess,
     });
     return { fetchFn, transport };
@@ -1393,7 +1395,7 @@ test("T10-3b 排队中 closeAll() → 等待者以运行出错落定、不影响
     });
     fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
     const transport = mod.createEntryTransport(C.makeEntry({ id, type: "tavily", proxy: { pac: pacUrl } }), {
-      fetch: fetchFn,
+      fetch: fetchFn, allowUnsandboxedPac: true,
       spawnProcess,
     });
     return { fetchFn, transport };
@@ -1560,7 +1562,7 @@ test("T12-3 RSS 看门狗端到端：有限分配 >144MiB 子进程（1s 内自�
 
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-t12-rss-watchdog", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: rssProbeSpawn });
+  const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: rssProbeSpawn });
   declarePac(fetchFn, 'function FindProxyForURL(u,h){return "DIRECT";}');
   fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -1673,7 +1675,7 @@ test("T12-4 语义回归：常规路由与助手重定义照常，repeat/JSON.pa
     };
     const fetchFn = createFakeFetch({ default: "never" });
     const entry = C.makeEntry({ id: "e-pac-t12-json-oom", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-    const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: spySpawn });
+    const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: spySpawn });
     declarePac(
       fetchFn,
       'function FindProxyForURL(u,h){var a=[];var s=JSON.stringify("x".repeat(1<<20));while(true){a.push(JSON.parse(s));}}',
@@ -1735,7 +1737,7 @@ test("T13-1 命令形态（OSB-001/002）：darwin 且探测通过时以 /usr/bi
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-t13-cmd", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
   const transport = mod.createEntryTransport(entry, {
-    fetch: fetchFn,
+    fetch: fetchFn, allowUnsandboxedPac: true,
     spawnProcess: stubSpawn,
     sandbox: {
       platform: "darwin",
@@ -1784,7 +1786,7 @@ test("T13-2 能力探测缓存（OSB-001）：连续多次未命中缓存求值�
     const fetchFn = createFakeFetch({ default: "never" });
     const entry = C.makeEntry({ id: `e-pac-t13-cache-${suffix}`, type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
     const transport = mod.createEntryTransport(entry, {
-      fetch: fetchFn,
+      fetch: fetchFn, allowUnsandboxedPac: true,
       spawnProcess: stubSpawn,
       sandbox: {
         platform: "darwin",
@@ -1818,7 +1820,7 @@ test("T13-3 非 darwin 平台回退（OSB-001）：跳过探测并直 spawn proc
   const fetchFn = createFakeFetch({ default: "never" });
   const entry = C.makeEntry({ id: "e-pac-t13-linux", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
   const transport = mod.createEntryTransport(entry, {
-    fetch: fetchFn,
+    fetch: fetchFn, allowUnsandboxedPac: true,
     spawnProcess: stubSpawn,
     sandbox: {
       platform: "linux",
@@ -1858,7 +1860,7 @@ test("T13-4 探测失败/缺失/抛错回退（OSB-001）：回退现状直 spaw
       const fetchFn = createFakeFetch({ default: "never" });
       const entry = C.makeEntry({ id: `e-pac-t13-fb-false-${seq}`, type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
       const transport = mod.createEntryTransport(entry, {
-        fetch: fetchFn,
+        fetch: fetchFn, allowUnsandboxedPac: true,
         spawnProcess: stubSpawn,
         sandbox: {
           platform: "darwin",
@@ -1891,7 +1893,7 @@ test("T13-4 探测失败/缺失/抛错回退（OSB-001）：回退现状直 spaw
     const fetchFn = createFakeFetch({ default: "never" });
     const entry = C.makeEntry({ id: "e-pac-t13-fb-throw", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
     const transport = mod.createEntryTransport(entry, {
-      fetch: fetchFn,
+      fetch: fetchFn, allowUnsandboxedPac: true,
       spawnProcess: stubSpawn,
       sandbox: {
         platform: "darwin",
@@ -1918,7 +1920,7 @@ test("T13-4 探测失败/缺失/抛错回退（OSB-001）：回退现状直 spaw
     const fetchFn = createFakeFetch({ default: "never" });
     const entry = C.makeEntry({ id: "e-pac-t13-fb-missing", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
     const transport = mod.createEntryTransport(entry, {
-      fetch: fetchFn,
+      fetch: fetchFn, allowUnsandboxedPac: true,
       spawnProcess: stubSpawn,
       sandbox: {
         platform: "darwin",
@@ -2045,7 +2047,7 @@ test(
 
       const fetchFn = createFakeFetch({ default: "never" });
       const entry = C.makeEntry({ id: "e-pac-t13-poc", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-      const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: pocSpawn });
+      const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: pocSpawn });
       declarePac(fetchFn, 'function FindProxyForURL() { return "DIRECT"; }');
       fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
 
@@ -2081,7 +2083,7 @@ test(
     };
     const fetchFn = createFakeFetch({ default: "never" });
     const entry = C.makeEntry({ id: "e-pac-t13-legal-darwin", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
-    const transport = mod.createEntryTransport(entry, { fetch: fetchFn, spawnProcess: spySpawn });
+    const transport = mod.createEntryTransport(entry, { fetch: fetchFn, allowUnsandboxedPac: true, spawnProcess: spySpawn });
     declarePac(
       fetchFn,
       "function FindProxyForURL(url, host) {" +

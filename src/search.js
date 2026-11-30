@@ -64,6 +64,7 @@ const CONFIG_PHASE_DESC = {
   [CONFIG_CODES.PAC_FETCH_FAILED]: "PAC 获取失败",
   [CONFIG_CODES.PAC_EVAL_FAILED]: "PAC 求值失败",
   [CONFIG_CODES.PAC_ROUTE_FAILED]: "PAC 路由/建连失败",
+  [CONFIG_CODES.PAC_ISOLATION_REQUIRED]: "远程 PAC 未求值",
   [CONFIG_CODES.ROW_UNAVAILABLE]: "配置行不可用",
 };
 
@@ -97,6 +98,11 @@ for (const [code, desc] of Object.entries(CONFIG_PHASE_DESC)) {
   FAILURE_REASON[code] = (entry) =>
     `${desc}（${code}）：请检查条目「${entry.name}」的配置项（条目执行期失败，已降级到下一条目，原码保留于 attempts）`;
 }
+// OSB-004（Refs #152）：本码不走上方通用模板——条目配置本身没错，reason 必须同时含
+// 拒绝原因（无 OS 级隔离）与出路（直连/固定代理/面板显式放行），OSB-004 验收 1。
+FAILURE_REASON[CONFIG_CODES.PAC_ISOLATION_REQUIRED] = (entry) =>
+  `远程 PAC 未求值（${CONFIG_CODES.PAC_ISOLATION_REQUIRED}）：当前运行环境无 OS 级隔离，` +
+  `条目「${entry.name}」已降级到下一条目；可改用直连或固定代理，或在「千帆 FleetSeek」设置 → 全局区块显式放行无隔离求值（风险自负）`;
 
 /** FB-002 接管提示里对前序条目的一字概括（脱敏）。 */
 const ISSUE_DESC = {
@@ -189,6 +195,9 @@ export function createSearchChain(deps) {
     // #120 PX-001（二轮）：省略即默认开——消费面把省略读作开；显式 false 为 kill-switch。
     const escalationEnabled = rawConfig.proxyEscalation !== false;
     const globalProxyRef = typeof rawConfig.globalProxy === "string" ? rawConfig.globalProxy.trim() : "";
+    // OSB-004（Refs #152）：无隔离远程 PAC 求值放行开关——与路由派生同一份快照读取（每查询一次原则不变）；
+    // 显式 true 才放行（缺省 = 默认拒），透传经 transport.open 第三参（不改 routeOpts 改道描述符语义）。
+    const allowUnsandboxedPac = rawConfig.allowUnsandboxedPac === true;
     const startAt = clock.now();
 
     const query = request?.query;
@@ -316,6 +325,7 @@ export function createSearchChain(deps) {
             externalSignal,
             state,
             routeOpts: { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true },
+            allowUnsandboxedPac,
           });
           if (outcome.kind === "cancelled") throw abortError(externalSignal);
           if (outcome.kind === "timeout") {
@@ -384,6 +394,7 @@ export function createSearchChain(deps) {
                 resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, externalSignal),
               }
             : undefined,
+        allowUnsandboxedPac,
         });
 
         if (outcome.kind === "cancelled") {
@@ -638,7 +649,7 @@ export function createSearchChain(deps) {
      *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
      *                  |{kind:"cancelled"}>}
      */
-    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation }) {
+    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation, allowUnsandboxedPac }) {
       // §7（Refs #88 #86）：routeOpts 与 key 轮替正交——钉死 PROXY_ONLY 路由下每把 key 复用同一全局代理路由出站（缺省 undefined = 直连）。
       // sol 第三轮 R2（lead 裁决·升级不重放）：escalation = { resolveRoute(remainingMs) }——候选直连被网络族拒绝时，
       // 从失败 candidate 处经全局代理对该 candidate 改道重试**一次**（已用 key 状态保留，A 已拒永不二提）；
@@ -669,7 +680,11 @@ export function createSearchChain(deps) {
         const entryAc = new AbortController();
         let handle;
         try {
-          handle = route !== undefined ? transport.open(entry, route) : transport.open(entry);
+          // OSB-004（Refs #152）：第三参 = PAC 闸门放行旗标（open 契约的可选扩展，桩实现向后兼容——
+          // 缺省不收旗标即默认拒）。route 分支形态与既有钉逐字保持。
+          handle = route !== undefined
+            ? transport.open(entry, route, { allowUnsandboxedPac })
+            : transport.open(entry, undefined, { allowUnsandboxedPac });
         } catch (error) {
           // A6 seam 前：open 失败时尚无句柄、适配器未触及。open 错误不是换 key 的触发集
           // （传输/代理/配置问题与 key 无关）——带码按本 key 失败归因后整条终结，

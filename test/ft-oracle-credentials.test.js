@@ -28,6 +28,9 @@ async function gate(t, { entries, env = {}, credentials, fetchTakeover = true, f
     fetchTakeover,
     fetchEntries: entries ?? [fetchEntry()],
     ...(fetchOfficialFallback !== undefined ? { fetchOfficialFallback } : {}),
+    // OSB-004（Refs #152）：放行态注入——fetch 面 PAC 条目经真实 createEntryTransport，Linux CI
+    // 无 OS 隔离时默认拒会挡死下载断言；闸门三态验收在 pac-isolation-gate.test.js。
+    allowUnsandboxedPac: true,
   });
   const m = await mountFetch(res.module, config, {
     fetchDeps: {

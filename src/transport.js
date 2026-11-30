@@ -23,6 +23,7 @@ const PAC_CODES = Object.freeze({
   FETCH_FAILED: "PAC_FETCH_FAILED",
   EVAL_FAILED: "PAC_EVAL_FAILED",
   ROUTE_FAILED: "PAC_ROUTE_FAILED",
+  ISOLATION_REQUIRED: "PAC_ISOLATION_REQUIRED",
 });
 const CONFIG_INVALID = "CONFIG_INVALID";
 /** FB-005 条目级传输归因提示（分类由 WP5 决定，这里只标注路由类别）。 */
@@ -581,7 +582,7 @@ function provableConnectPhase(err) {
 }
 
 export function createEntryTransport(entry, deps = {}) {
-  const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt } = deps;
+  const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt, allowUnsandboxedPac } = deps;
   if (typeof fetchFn !== "function") throw new TypeError("createEntryTransport 需要注入 fetch");
 
   const label = describeEntry(entry);
@@ -929,6 +930,17 @@ export function createEntryTransport(entry, deps = {}) {
       return mode.viaGlobal
         ? { kind: mode.kind, proxyUrl: mode.proxyUrl, viaGlobal: true }
         : { kind: mode.kind, proxyUrl: mode.proxyUrl };
+    }
+    // OSB-004（Refs #152）：无 OS 隔离默认拒闸——下载与求值同闸，此处是唯一 PAC 下载触发点，
+    // 闸在其前。判据 = 能力探测结论（模块级缓存，前置调用零额外成本；非 darwin 即时返回不探测），
+    // 不挂平台名——mac 上 sandbox-exec 未来移除时探测自动落拒，无静默窗口。
+    // allowUnsandboxedPac === true（用户在面板显式放行）才按 OSB-001 直 spawn 求值。
+    if (!resolvePacWorkerSpawnSpec(sandboxOpt).sandboxed && allowUnsandboxedPac !== true) {
+      throw new TransportError(
+        PAC_CODES.ISOLATION_REQUIRED,
+        `条目${label}的远程 PAC 未求值：当前运行环境无 OS 级隔离（探测不可用）。` +
+          "可改用直连或固定代理，或在「千帆 FleetSeek」设置 → 全局区块显式放行无隔离求值（风险自负，卡片将常显徽标）",
+      );
     }
     const pac = await loadPacFor(signal);
     if (signal?.aborted) throw abortError();

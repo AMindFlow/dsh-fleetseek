@@ -20,7 +20,7 @@
 | 要素 | 内容 |
 | --- | --- |
 | 提取商 | 首期仅 **Tavily Extract**（`tavily-extract`，需 key；其余提取商不在首期） |
-| 随 URL 并发的内容 | 该 fetch 条目的**鉴权头**（Bearer key）与该条目**选定的网络路径**（直连 / `host:port` 代理 / `pac:` PAC，与搜索条目同形）；**宿主凭据、宿主 Cookie 一律不携带**，key 只经宿主凭据服务按引用解析，GUI 不回显明文 |
+| 随 URL 并发的内容 | 该 fetch 条目的**鉴权头**（Bearer key）与该条目**选定的网络路径**（直连 / `host:port` 代理 / `pac:` PAC，与搜索条目同形；无 OS 级隔离且未显式放行时，`pac:` 路由在零下载零出站即败于 `PAC_ISOLATION_REQUIRED`，见[升级指南](upgrade.md)）；**宿主凭据、宿主 Cookie 一律不携带**，key 只经宿主凭据服务按引用解析，GUI 不回显明文 |
 | SSRF 边界 | 发出前过闸，**重定向每一跳都过闸**（含回报 hop 与最终 URL）；`localhost`/私网/环回/link-local/组播/保留段拒绝，原因脱敏可见，被拒路径零出站（详见第 3 节） |
 | 兜底语义 | 提取路径终态失败时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）；官方闸不含内网限制，与官方「可访问内网和本机」一致（详见第 4 节） |
 

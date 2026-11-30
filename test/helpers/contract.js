@@ -174,6 +174,7 @@ export const CONFIG_CODES = Object.freeze({
   PAC_FETCH_FAILED: "PAC_FETCH_FAILED", // CFG-005：下载阶段
   PAC_EVAL_FAILED: "PAC_EVAL_FAILED", // CFG-005：求值阶段
   PAC_ROUTE_FAILED: "PAC_ROUTE_FAILED", // CFG-005：路由/建连阶段
+  PAC_ISOLATION_REQUIRED: "PAC_ISOLATION_REQUIRED", // OSB-004（Refs #152）：无 OS 隔离默认拒——零尝试码，不入 PX triggerCodes
   ROW_UNAVAILABLE: "CONFIG_ROW_UNAVAILABLE", // 宿主行不可得（configuration() 无我行）——CFG-004 生产接线面
 });
 
