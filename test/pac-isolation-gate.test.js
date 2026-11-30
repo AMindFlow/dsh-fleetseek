@@ -300,6 +300,11 @@ test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信�
       ),
       "短标签为独立 sc-field-label（与自动全局代理行同构）",
     );
+    // #161 二轮几何钉（隔离实例几何探针实测归因）：行全宽 + ? 贴列右缘——340px 气泡挂列右缘恒在列内。
+    assert.deepEqual(pacRow.props.style, { width: "100%" }, "#161 二轮：行占满设置列（探针实证内容宽 145px=越列根因）");
+    const pacAnchor = allNodes(pacRow).find((n) => n.props?.className === "sc-tip-anchor");
+    assert.ok(pacAnchor, "? 挂 .sc-tip-anchor");
+    assert.deepEqual(pacAnchor.props.style, { marginLeft: "auto" }, "#161 二轮：? 贴列右缘（气泡 [col.r-340, col.r] 恒在列内）");
     assert.equal(byRole(tree, "pac-unsandboxed-help").length, 0, "气泡默认不渲染（常驻段退役）");
     await act(view, () => fire(helpBtn, "onMouseEnter"));
     const hovered = await settle(view);

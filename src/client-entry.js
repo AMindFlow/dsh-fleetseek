@@ -3023,10 +3023,12 @@ globalThis.window?.__ModuleLoader__?.load({
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
           }, model.escalationError.text) : null,
-          // OSB-004（Refs #152）+ #156（Refs #156）+ #161 修复（Refs #161）：行结构复刻 #145 重试行原版
-          // 三段式 `.sc-pin-row`（开关·短标签·?，gap 节奏同款），气泡内联右缘锚定（left:auto/right:0，
-          // 向左展开不越设置列；.sc-tip-bubble 视觉规则原样，零新增 CSS）。
-          React.createElement("div", { className: "sc-pin-row" },
+          // OSB-004（Refs #152）+ #156（Refs #156）+ #161 二轮修复（Refs #161，几何探针实测数据驱动）：
+          // 一版右缘锚定仍溢出——探针实证 pin-row 被 flex-start 父列压成内容宽 145px，340px 气泡左开
+          // 必越列 195px（撞宿主 dialog overflow-x:hidden 裁字）、右开必越 177px。定解：行占满列宽 +
+          // ? 以 margin-left:auto 贴列右缘 + 气泡挂列右缘 [col.r-340, col.r]——列宽≥340 时恒成立
+          // （实测列宽 564，1300/860 两形态一致）。块内其余行本就全宽，节奏同步归一。
+          React.createElement("div", { className: "sc-pin-row", style: { width: "100%" } },
             React.createElement("label", { className: "sc-pin-retry-switch" },
               React.createElement("input", {
                 className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
@@ -3037,7 +3039,7 @@ globalThis.window?.__ModuleLoader__?.load({
               React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
             ),
             React.createElement("span", { className: "sc-field-label" }, "信任所有 PAC"),
-            React.createElement("span", { className: "sc-tip-anchor" },
+            React.createElement("span", { className: "sc-tip-anchor", style: { marginLeft: "auto" } },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
                 "aria-label": PAC_UNSANDBOXED_HELP_TEXT,
@@ -3049,7 +3051,7 @@ globalThis.window?.__ModuleLoader__?.load({
               }, "?"),
               model.pacHelpOpen ? React.createElement("span", {
                 className: "sc-tip-bubble", role: "tooltip",
-                // #161：? 位于行右半，气泡右缘锚定向左展开（内联覆盖 left，类与其余规则零动）。
+                // #161 二轮：? 已贴列右缘（行全宽），气泡右缘锚定=气泡恒挂列右缘内。
                 style: { left: "auto", right: 0 },
                 "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
               }, PAC_UNSANDBOXED_HELP_TEXT) : null,
