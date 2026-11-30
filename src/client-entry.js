@@ -1981,8 +1981,8 @@ globalThis.window?.__ModuleLoader__?.load({
         if (entry) syncEntryCache(model, id, { ...entry, proxyPin: value }, (model.keys && model.keys[id]) ?? "");
       };
       const hasOwnProxyValue = (p) => (typeof p === "string" ? p.trim() !== "" : Boolean(p && typeof p === "object"));
-      // #120 PX-012 验收4：PAC 路由自治判据——PAC 在场（意图或持久值）时条目级开关不适用、保存零 proxyPin。
-      // #142：isPacProxyForm 退役——PAC 与其他路由形态同域，编辑器/写闸零形态特判。
+      // #142：isPacProxyForm 退役——PAC 与其他路由形态同域，编辑器/写闸零形态特判（原 #120 验收4
+      // 「PAC 自治零 proxyPin」判据随用户复验裁决废止）。
 
       // 卡片启用开关：onChange 即离散提交（仅自身 enabled 键；未提交的新条目无持久化变更）。
       // 五轮修复（codex 复审 P2·继承条目的离散动作不落盘）：以有效持久列表起算——继承条目（base 层、
