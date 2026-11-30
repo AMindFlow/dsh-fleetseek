@@ -3023,11 +3023,11 @@ globalThis.window?.__ModuleLoader__?.load({
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
           }, model.escalationError.text) : null,
-          // OSB-004（Refs #152）+ #156（Refs #156 用户直令）：放行开关短标签「信任所有 PAC」；
-          // 风险全文迁入「?」悬浮 tooltip（#145 同款 .sc-tip-anchor/.sc-tip-bubble，hover/focus，
-          // 零新 CSS、零布局位移；aria-label 保留完整语义）。DOM 仍在官方行之后（oracle 首匹配不受影响）。
-          React.createElement("div", { className: "sc-pac-unsandboxed" },
-            React.createElement("label", { className: "sc-switch" },
+          // OSB-004（Refs #152）+ #156（Refs #156）+ #161 修复（Refs #161）：行结构复刻 #145 重试行原版
+          // 三段式 `.sc-pin-row`（开关·短标签·?，gap 节奏同款），气泡内联右缘锚定（left:auto/right:0，
+          // 向左展开不越设置列；.sc-tip-bubble 视觉规则原样，零新增 CSS）。
+          React.createElement("div", { className: "sc-pin-row" },
+            React.createElement("label", { className: "sc-pin-retry-switch" },
               React.createElement("input", {
                 className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
                 "aria-label": "信任所有 PAC：无 OS 级隔离时也求值远程 PAC 脚本", "data-role": "pac-unsandboxed-toggle", disabled: locked,
@@ -3035,8 +3035,8 @@ globalThis.window?.__ModuleLoader__?.load({
                 onChange: (ev) => commitPacUnsandboxed(ev.target.checked),
               }),
               React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-              React.createElement("span", { className: "sc-switch-label" }, "信任所有 PAC"),
             ),
+            React.createElement("span", { className: "sc-field-label" }, "信任所有 PAC"),
             React.createElement("span", { className: "sc-tip-anchor" },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
@@ -3049,6 +3049,8 @@ globalThis.window?.__ModuleLoader__?.load({
               }, "?"),
               model.pacHelpOpen ? React.createElement("span", {
                 className: "sc-tip-bubble", role: "tooltip",
+                // #161：? 位于行右半，气泡右缘锚定向左展开（内联覆盖 left，类与其余规则零动）。
+                style: { left: "auto", right: 0 },
                 "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
               }, PAC_UNSANDBOXED_HELP_TEXT) : null,
             ),
