@@ -89,3 +89,7 @@
 4. **重试行并排**：`.sc-pin-row` 由列改行（`align-items:center; gap:8px`），自左至右=开关（`.sc-pin-retry-switch`）、「自动全局代理」标题、tooltip「?」；`.sc-pin-options` 承载层随之注销（零选择器残留）。
 
 新增样式类=既有 token 组合（`settings-card-fill/stroke`、`border-l3` 描边、12/18 字阶、`radius-l`），零新数值发明；`.sc-escalation-disclosure` 规则注销、`.sc-escalation-title` 新增（flex row gap 8）。测试面同 PR 翻钉；oracle 目录零涉（无 pinned 行涉及①-④四面）。
+
+## 修订注三（草案，日期 2026-11-30，用户复验裁决 Refs #148，承修订注二）
+
+两处「?」触发器的**原生 `title` 属性退役**（用户复验实见：WebView 原生悬浮窗与 `.sc-tip-bubble` 同屏重叠）。全文唯一呈现承载=悬浮气泡（hover/focus）+ `aria-label`（无障碍名=全文同串不变）；读屏与键盘面零损失。除删除 `title` 属性外零改动——修订注二其余判定不变，round-2 四面经用户复验通过。

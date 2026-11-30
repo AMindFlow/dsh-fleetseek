@@ -84,8 +84,10 @@ test("#142② retry-help：hover/聚焦呈现 disclosure（四要素全文=无�
     let t = await openEditorFor(view, tree, "exa-b");
     let help = one(t, ROLE.retryHelp, { entryId: "exa-b" });
     assert.equal(byRole(t, DISCLOSURE_ROLE).length, 0, "②：初始不渲染 disclosure 节点");
-    assert.ok(typeof help.props.title === "string" && help.props.title.length > 0, "②：title 保留为增益");
-    assert.equal(help.props.title, help.props["aria-label"], "②：title 与无障碍名同串（全句不歧义）");
+    // #148（round-3 翻钉）：原生 title 退役——用户复验实见原生悬浮窗与自定义 tooltip 重叠；
+    // 全文唯一承载=aria-label（同串判据随迁 aria），title 属性零在场。
+    assert.ok(help.props.title === undefined, "②（#148）：原生 title 零在场（与自定义 tooltip 重叠退役）");
+    assert.ok(typeof help.props["aria-label"] === "string" && help.props["aria-label"].length > 0, "②：aria-label 全文承载（无障碍名不歧义）");
     assert.equal(help.props["aria-expanded"], undefined, "②：点击展开语义退役——零 aria-expanded 属性（Refs #142）");
     // hover 呈现
     t = await act(view, () => fire(one(t, ROLE.retryHelp, { entryId: "exa-b" }), "onMouseEnter"));

@@ -377,7 +377,7 @@ test("PX-013（#120，#145 修订注二②翻钉：常驻披露→悬浮 tooltip
     const help = allNodes(tree).find((n) => n && n.props && n.props["data-role"] === "global-proxy-help");
     assert.ok(help, "#145：全局代理标题须带「?」触发器（data-role=global-proxy-help）");
     const full = String(help.props["aria-label"] ?? "");
-    assert.equal(full, String(help.props.title ?? ""), "无障碍名与 title 同串（与条目 retry-help 同口径）");
+    assert.ok(help.props.title === undefined, "#148：全局代理「?」原生 title 零在场（重叠退役，与条目 retry-help 同口径）");
     assert.match(full, /默认开/, "要素1：默认开（#120 翻转）");
     assert.match(full, /经全局代理重试/, "要素2：「经全局代理重试」事件语义");
     assert.match(full, /条目可在编辑器单独关闭/, "要素3（#142 口径，总闸 UI 退役后）：条目开关可关");
