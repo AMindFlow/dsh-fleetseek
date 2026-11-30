@@ -300,20 +300,19 @@ test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信�
       ),
       "短标签为独立 sc-field-label（与自动全局代理行同构）",
     );
-    // #161 三轮几何钉：逐字复刻官方「全局代理」标题行——标签→? 紧贴（气泡类默认 left:0，零内联覆盖），
-    // 开关 margin-left:auto 独行右缘；行全宽。DOM 序 = field-label → tip-anchor → switch。
-    assert.deepEqual(pacRow.props.style, { width: "100%" }, "行占满设置列");
+    // #161 四轮定版（用户直令）：逐字复刻「自动全局代理」行三段式=开关·短标签·?；气泡零内联
+    // （类默认，与 retry-help-disclosure 同一套规则）；定位面提升到行（行 relative、锚点 static）。
+    assert.deepEqual(pacRow.props.style, { position: "relative" }, "行=气泡定位面（四版）");
     const kids = allNodes(pacRow).filter((n) => ["sc-field-label", "sc-tip-anchor", "sc-pin-retry-switch"].includes(n.props?.className));
-    assert.deepEqual(kids.map((n) => n.props.className), ["sc-field-label", "sc-tip-anchor", "sc-pin-retry-switch"],
-      "#161 三轮：DOM 序=标签→?→开关（官方标题行同款锚点在左，气泡向右展开）");
-    const pacSwitch = kids[2];
-    assert.deepEqual(pacSwitch.props.style, { marginLeft: "auto" }, "开关贴行右缘");
+    assert.deepEqual(kids.map((n) => n.props.className), ["sc-pin-retry-switch", "sc-field-label", "sc-tip-anchor"],
+      "三段式序=开关·文案·tooltip（用户直令，与编辑器「自动全局代理」行同款）");
+    assert.deepEqual(kids[2].props.style, { position: "static" }, "锚点转 static：气泡 left:0 解析到行左缘=列左缘");
     assert.equal(byRole(tree, "pac-unsandboxed-help").length, 0, "气泡默认不渲染（常驻段退役）");
     await act(view, () => fire(helpBtn, "onMouseEnter"));
     const hovered = await settle(view);
     const bubble = one(hovered, "pac-unsandboxed-help");
     assert.equal(bubble.props.role, "tooltip");
-    assert.equal(bubble.props.style, undefined, "#161 三轮：气泡零内联覆盖——与官方「全局代理」标题气泡同一套类规则（left:0 贴?右下展开）");
+    assert.equal(bubble.props.style, undefined, "气泡零内联——与 retry-help-disclosure 同用 .sc-tip-bubble 类默认（四版）");
     // harness vdom：文本在节点 children 数组（非 props.children）。
     const bubbleText = [].concat(bubble.children ?? []).filter((c) => typeof c === "string").join("");
     assert.match(bubbleText, /OSB-004/, "气泡全文含风险口径与规格指引");

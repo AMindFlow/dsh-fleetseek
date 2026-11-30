@@ -3023,14 +3023,24 @@ globalThis.window?.__ModuleLoader__?.load({
           model.escalationError ? React.createElement("p", {
             className: "sc-status-node", "data-role": "save-error", "data-state": "error", role: "alert",
           }, model.escalationError.text) : null,
-          // OSB-004（Refs #152）+ #156（Refs #156）+ #161 三轮（Refs #161）：逐字复刻官方「全局代理」标题行
-          // （.sc-escalation-title 同款 = sc-field-label + sc-tip-anchor 紧贴，气泡用类默认 left:0 贴「?」
-          // 下方向右展开，零内联覆盖）。行占满列宽，开关 margin-left:auto 独行右缘——锚点回到列左缘附近
-          // （距列缘≈标签宽），气泡右展阈值与官方 tooltip 同一条线（~458 vs 官方 ~430，实测列宽 564）。
-          // 两轮教训都在锚点顺序上：一版锚点距列缘 147px 右展越列；二版甩列右缘气泡飘离标签。
-          React.createElement("div", { className: "sc-pin-row", style: { width: "100%" } },
+          // OSB-004（Refs #152）+ #156 + #161 四轮（Refs #161，用户直令定版）：逐字复刻编辑器「自动全局
+          // 代理」行同款三段式=开关·短标签·?；气泡零内联（类默认 left:0/top:100%+6px），定位面提升到整行
+          // （行 position:relative、锚点转 static）→ 气泡恒挂 [列左缘, 列左缘+340]、顶边贴行下方 6px：
+          // 永不越列（下限 340px，优于官方标题气泡的 396px 下限）、不飘、不被遮（z-index 30 同官方）。
+          // 三轮弯路账：一版内容宽行锚点距列缘 147px 右展越列；二版 ? 甩列右缘气泡飘离标签；三版擅改
+          // 开关位序被否。顺序 = 用户口径：开关、文案、tooltip。
+          React.createElement("div", { className: "sc-pin-row", style: { position: "relative" } },
+            React.createElement("label", { className: "sc-pin-retry-switch" },
+              React.createElement("input", {
+                className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
+                "aria-label": "信任所有 PAC：无 OS 级隔离时也求值远程 PAC 脚本", "data-role": "pac-unsandboxed-toggle", disabled: locked,
+                checked: model.pacUnlocked,
+                onChange: (ev) => commitPacUnsandboxed(ev.target.checked),
+              }),
+              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+            ),
             React.createElement("span", { className: "sc-field-label" }, "信任所有 PAC"),
-            React.createElement("span", { className: "sc-tip-anchor" },
+            React.createElement("span", { className: "sc-tip-anchor", style: { position: "static" } },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
                 "aria-label": PAC_UNSANDBOXED_HELP_TEXT,
@@ -3044,15 +3054,6 @@ globalThis.window?.__ModuleLoader__?.load({
                 className: "sc-tip-bubble", role: "tooltip",
                 "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
               }, PAC_UNSANDBOXED_HELP_TEXT) : null,
-            ),
-            React.createElement("label", { className: "sc-pin-retry-switch", style: { marginLeft: "auto" } },
-              React.createElement("input", {
-                className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.pacUnlocked,
-                "aria-label": "信任所有 PAC：无 OS 级隔离时也求值远程 PAC 脚本", "data-role": "pac-unsandboxed-toggle", disabled: locked,
-                checked: model.pacUnlocked,
-                onChange: (ev) => commitPacUnsandboxed(ev.target.checked),
-              }),
-              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
             ),
           ),
         ),
