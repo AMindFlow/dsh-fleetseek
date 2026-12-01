@@ -11,8 +11,8 @@
 // 复用 scripts/verify-ui-48.mjs 模式：隔离 DSH_HOME + 独立 Chromium user-data-dir + 假模型越欢迎页 +
 // 原生 WebSocket CDP + fetch/XHR 插桩（跨 reload 经 sessionStorage 累加）。
 // 凭据仅合成 sk-TEST-oracle-* 值；断言表/日志/raw 证据零明文（B-003 自证）。不 push。
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, realpathSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,6 +49,44 @@ const KEY_B = "sk-TES…cle-b2";
 const KEY_C = "sk-TEST-oracle-v5-create";
 const FAKE_ENV = "synthetic-not-a-secret";
 const HOME_MARKER = "dsh-oracle-style50-";
+// Issue #165（#127 残留，用户 2026-11-30 直令）：启动前孤儿实例自检——纯观测，只报告不杀。
+// ①进程面：`ps -Axo pid,etime,args` 按 HOME_MARKER 过滤（历次崩溃孤儿的 --user-data-dir 即在该前缀
+// 临时目录下），banner 逐条输出 PID/存活时长/命令行摘要；②目录面：tmpdir 下同前缀残留目录列表
+// （只报路径，不清理不删除）。同内容写 ART_DIR/orphan-selfcheck.log（本轮 run 日志的孤儿自检段）。
+// 调用点必须早于本轮 mkdtempSync（防本轮自目录污染残留列表），天然早于 profile 安装与 Electron 启动。
+// 零 kill、零删除、零判定/exit 码改变；观测失败仅注记降级，绝不抛出。
+function orphanSelfCheck() {
+  const procLines = [];
+  let psNote = "";
+  try {
+    const ps = spawnSync("ps", ["-Axo", "pid,etime,args"], { encoding: "utf8", timeout: 15000 });
+    if (ps.error) psNote = `；ps 不可用（${ps.error.message}）`;
+    else if (ps.status !== 0) psNote = `；ps exit=${ps.status}（进程面可能不完整）`;
+    for (const raw of String(ps.stdout || "").split("\n")) {
+      if (!raw.includes(HOME_MARKER)) continue;
+      const m = raw.trim().match(/^(\d+)\s+(\S+)\s+(.+)$/);
+      if (!m || Number(m[1]) === process.pid) continue; // 排除自身，防本轮路径字样误报
+      procLines.push(`[oracle-style-50] ORPHAN-PROC PID=${m[1]} 存活=${m[2]} 命令行=${short(m[3].trim(), 200)}`);
+    }
+  } catch (e) { psNote = `；ps 异常（${String(e && e.message).slice(0, 200)}）`; }
+  const dirLines = [];
+  let dirNote = "";
+  try {
+    const tmp = tmpdir();
+    for (const d of readdirSync(tmp, { withFileTypes: true })) {
+      if (d.name.startsWith(HOME_MARKER) && d.isDirectory()) dirLines.push(`[oracle-style-50] ORPHAN-DIR 路径=${join(tmp, d.name)}`);
+    }
+  } catch (e) { dirNote = `；tmpdir 扫描失败（${String(e && e.message).slice(0, 200)}）`; }
+  const head = `含 ${HOME_MARKER} 进程=${procLines.length} 条（只报告不杀）${psNote}｜tmpdir 残留目录=${dirLines.length} 个${dirNote}｜零 kill、零删除、exit 码不受影响（Refs #165）`;
+  banner("ORPHAN-SELFCHECK", head);
+  const items = [...procLines, ...dirLines];
+  for (const line of items) console.log(line);
+  try {
+    mkdirSync(ART_DIR, { recursive: true });
+    writeFileSync(join(ART_DIR, "orphan-selfcheck.log"), `# oracle-style-50 启动前孤儿自检（Refs #165）@ ${new Date().toISOString()}\n[oracle-style-50] ORPHAN-SELFCHECK: ${head}\n${items.join("\n")}\n`);
+  } catch (e) { console.log(`[oracle-style-50] ORPHAN-SELFCHECK：run 日志写入失败（不影响运行）：${String(e && e.message).slice(0, 200)}`); }
+}
+orphanSelfCheck();
 const home = mkdtempSync(join(tmpdir(), HOME_MARKER));
 const DSH_HOME = join(home, "dsh-home");
 const PROFILE = join(DSH_HOME, "profiles", "desktop");

@@ -226,8 +226,17 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   //    V5-4（A-026 note 先例）与 #142 用户直令结构性消亡；其余四档（button/action/input/track）仍全部
   //    实测通过才可豁免，switchLabel 若未来重现则判据原样生效。判据/期望值仍零变化。
   // 本批三处均为驱动传输/生命周期层，无任何断言移动、无判定语义变化（逐处 diff 见 PR #143）。
-  assert.equal(sha, "9688eb272b5ae55b7501bc016e09fb7803dc3c7acda03d99027f964055baf00f",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142）");
+  // 再推进（Refs #165，#127 残留项，用户 2026-11-30 直令「提个 issue，下版本做」——本 issue 即骨架改动
+  // 裁决载体）：相对 9688eb27… 的唯一差异＝脚本入口、本轮 mkdtempSync 与隔离实例启动之前新增
+  // orphanSelfCheck() 两段纯观测自检（只报告不杀）：①`ps -Axo pid,etime,args` 按 dsh-oracle-style50-
+  // 前缀过滤，banner 逐条输出历次崩溃孤儿的 PID/存活时长/命令行摘要；②os.tmpdir() 下同前缀残留目录
+  // 列表只报路径；同内容写 ART_DIR/orphan-selfcheck.log（本轮 run 日志孤儿段）。两行 import 增
+  // spawnSync/readdirSync。零 kill、零删除、零判定与 exit 码改变（假孤儿实测：植入 2 进程+3 目录→
+  // 横幅进程 2 条+目录 5 条（含历史 2）且 run 日志同含、oracle 跑完植入进程仍存活；拔除后 0/0）；
+  // 断言语义、判据、期望值、CATALOG_TEXT（该行 sha256 前后一致 2a922e1b…）、skipAll 消息、
+  // 骨架相位与其余字节零变化。
+  assert.equal(sha, "7f64f7de72670f31e859463017575447abd0f046bc0a725a08caaa7c9e0d8137",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
