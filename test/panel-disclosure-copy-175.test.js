@@ -9,6 +9,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ROLE, one, allNodes, fire, act, loadSection, makeSettingsState, settle, withEnv } from "./helpers/settings-panel-v02.js";
+// #185（Refs #185）：本族格升双层断言——常量层（源码抽取：含 **加粗** 标记、零开发记号）+
+// 渲染层（aria-label/分行文本零 markdown 残留）。#175 事实钉（例外句、默认开、可关、零升级）逐字承旧。
+import { helpConstantText, DEV_MARKER_RE } from "./helpers/tooltip-copy-185.js";
 
 async function disclosureText(tag) {
   const state = makeSettingsState({
@@ -43,6 +46,11 @@ test("#175-5 正常承诺不回归：常规改道仍在结果首行与诊断可�
   assert.match(full, /默认(开启|开)/, "要素1（#120）默认开启不得被文案重写误伤");
   assert.match(full, /条目可在编辑器单独关闭/, "要素3（#142）可关语义不得被误伤");
   assert.ok(!/升级/.test(full), `零「升级」字样（#117）：${full}`);
+  // #185 双层断言（呈现面改版不破事实钉）：常量层含 **加粗**、零开发记号；渲染层（aria-label）零标记残留。
+  const rawGlobal = helpConstantText("GLOBAL_PROXY_HELP_TEXT");
+  assert.match(rawGlobal, /\*\*[^*]+\*\*/, "#185 常量层：GLOBAL_PROXY_HELP_TEXT 须含 **加粗** markdown 标记");
+  assert.ok(!DEV_MARKER_RE.test(rawGlobal), `#185 常量层：GLOBAL_PROXY_HELP_TEXT 零开发记号：${rawGlobal}`);
+  assert.ok(!full.includes("*") && !full.includes("\n"), "#185 渲染层：aria-label 零 markdown 残留零换行");
 });
 
 // ─── #175 条目5 lead 追加裁决（待裁决观察 1 → 同步收窄）：PX-012 retry-help 同形面 ────────
@@ -75,4 +83,9 @@ test("#175-5b PX-012 tooltip 同形面：已裁决例外在场且与 GLOBAL_PROX
   assert.match(help, /改道[^。；]{0,12}可见/, `正常可见性承诺不回归（px-panel:359/editor-labels:102 同款宽正则）：${help}`);
   assert.match(help, /关闭=仅当前路径/, "PX-012「关闭=仅当前路径」尾句不得被文案重写误伤");
   assert.ok(!/升级/.test(help), `零「升级」字样（#117）：${help}`);
+  // #185 双层断言（PX-012 同形面）：常量层含 **加粗**、零开发记号；渲染层（aria-label）零标记残留。
+  const rawRetry = helpConstantText("RETRY_HELP_TEXT");
+  assert.match(rawRetry, /\*\*[^*]+\*\*/, "#185 常量层：RETRY_HELP_TEXT 须含 **加粗** markdown 标记");
+  assert.ok(!DEV_MARKER_RE.test(rawRetry), `#185 常量层：RETRY_HELP_TEXT 零开发记号：${rawRetry}`);
+  assert.ok(!help.includes("*") && !help.includes("\n"), "#185 渲染层：aria-label 零 markdown 残留零换行");
 });

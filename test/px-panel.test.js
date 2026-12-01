@@ -5,6 +5,8 @@
 // 翻转要点：全新安装开关呈开（省略=开）；拨开关不配地址保存=成功（组合拒绝废止）；三态单选组退役改双态
 // retry-toggle；directOnly+自有 proxy 合法化（控件可用、保存受）；proxyOnly+自有 proxy 维持两闸拒。
 // 复用 test/helpers/settings-panel-v02.js 替身（A-PX-4 增补 retry-toggle/retry-help 键，不改既有键）。
+// #185（Refs #185）：T1/PX-013 两格升级为双层断言——常量层（源码抽取，须含 **加粗** 标记、零开发记号）+
+//   渲染层（aria-label/DOM 文本零 markdown 残留）；四要素/可关/默认开等语义钉逐字承旧（只加不减）。
 // 全程零真实网络、零真实定时器、合成凭据（syn-*.invalid）。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -23,6 +25,8 @@ import {
   act,
   withEnv,
 } from "./helpers/settings-panel-v02.js";
+// #185：tooltip 常量源码抽取 + 开发记号正则（双层断言之常量层）。
+import { helpConstantText, DEV_MARKER_RE } from "./helpers/tooltip-copy-185.js";
 
 const SYN_GLOBAL_URL = "http://syn-user:syn-pass@syn-proxy.invalid:8080";
 const SYN_GLOBAL_REF = "search_chain_global_proxy";
@@ -358,6 +362,12 @@ test("T1（#120）：retry-help 问号键盘聚焦可达（ROLE=button 形态）
     assert.match(a11y, /全局代理[^。；]{0,8}已配置|已配置[^。；]{0,10}才[^。；]{0,6}改道/, "要素7（PX-002 置备前提）：全局代理需已配置");
     assert.match(a11y, /(改道|重试)[^。；]{0,12}可见/, "要素8（PX-007）：每次改道在结果与诊断可见");
     assert.ok(!/升级/.test(a11y), `tooltip 零「升级」字样（#117）：${a11y}`);
+    // #185 双层断言——常量层：RETRY_HELP_TEXT 源文含 **加粗** 成对标记、零开发记号（用户面只讲业务）；
+    // 渲染层：无障碍名零 markdown 残留零星号（DOM 文本兼容红线，oracle copy 格探测面）。
+    const rawRetry = helpConstantText("RETRY_HELP_TEXT");
+    assert.match(rawRetry, /\*\*[^*]+\*\*/, "#185 常量层：RETRY_HELP_TEXT 须含 **加粗** markdown 标记");
+    assert.ok(!DEV_MARKER_RE.test(rawRetry), `#185 常量层：RETRY_HELP_TEXT 零开发记号：${rawRetry}`);
+    assert.ok(!a11y.includes("*"), `#185 渲染层：无障碍名零 markdown 标记残留：${a11y}`);
   });
 });
 
@@ -387,5 +397,11 @@ test("PX-013（#120，#145 修订注二②翻钉：常驻披露→悬浮 tooltip
     assert.match(full, /建连成功[^。；]{0,24}业务失败[^。；]{0,8}绝不改道|业务失败[^。；]{0,8}绝不改道/, "要素6（PX-003/P1-1）：业务失败绝不改道");
     assert.match(full, /全局代理地址[^。；]{0,8}已配置|未配置[^。；]{0,6}不改道/, "要素7（PX-002 置备前提）：全局代理已配置方可改道");
     assert.ok(!/升级/.test(text + full), "全局区零「升级」字样（#117 全量重钉 + #145 tooltip 全文同纳网）");
+    // #185 双层断言——常量层：GLOBAL_PROXY_HELP_TEXT 源文含 **加粗** 成对标记、零开发记号；
+    // 渲染层：aria-label 全文零 markdown 残留（分行渲染 textContent 拼接无缝，探测面零换行——新格另钉分行结构）。
+    const rawGlobal = helpConstantText("GLOBAL_PROXY_HELP_TEXT");
+    assert.match(rawGlobal, /\*\*[^*]+\*\*/, "#185 常量层：GLOBAL_PROXY_HELP_TEXT 须含 **加粗** markdown 标记");
+    assert.ok(!DEV_MARKER_RE.test(rawGlobal), `#185 常量层：GLOBAL_PROXY_HELP_TEXT 零开发记号：${rawGlobal}`);
+    assert.ok(!full.includes("*"), `#185 渲染层：aria-label 零 markdown 标记残留：${full}`);
   });
 });

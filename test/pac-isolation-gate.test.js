@@ -29,6 +29,9 @@ import {
   withEnv,
   loadSection,
 } from "./helpers/settings-panel-v02.js";
+// #185（Refs #185）：验收6 tooltip 格升双层断言（常量层含 **加粗** 零开发记号 / 渲染层分行+strong 零标记）；
+// DOM 文本提取改 textContent 等价单遍（分行嵌套结构下的逐字节兼容面）。
+import { domText, helpConstantText, DEV_MARKER_RE } from "./helpers/tooltip-copy-185.js";
 
 const TARGET = "https://api.bing.invalid/rss?q=synthetic";
 
@@ -313,10 +316,21 @@ test("OSB-004 验收6：开关缺省关 + tooltip 披露（#156 短标签「信�
     const bubble = one(hovered, "pac-unsandboxed-help");
     assert.equal(bubble.props.role, "tooltip");
     assert.equal(bubble.props.style, undefined, "气泡零内联——与 retry-help-disclosure 同用 .sc-tip-bubble 类默认（四版）");
-    // harness vdom：文本在节点 children 数组（非 props.children）。
-    const bubbleText = [].concat(bubble.children ?? []).filter((c) => typeof c === "string").join("");
-    assert.match(bubbleText, /OSB-004/, "气泡全文含风险口径与规格指引");
+    // #185（Refs #185）适配：气泡改「每句一行」分行渲染（children=span.sc-tip-line 行元素），
+    // 文本提取改 DOM textContent 等价单遍（旧平铺串结构同结果）。
+    const bubbleText = domText(bubble);
+    // #185 用户目检直令：用户面只讲业务——「语义见规格 OSB-004」开发记号句删除，规格指引翻为反向钉；
+    // 风险事实逐字保义（防线三数值、不下载不求值给出路仍在场）。
+    assert.doesNotMatch(bubbleText, DEV_MARKER_RE, `#185：气泡渲染文本零开发记号（规格指引退役入注释/测试）：${bubbleText}`);
     assert.match(bubbleText, /24 MiB/, "气泡含进程内防线细节");
+    assert.match(bubbleText, /不下载、不求值/, "默认拒语义（风险口径）在场");
+    // #185 双层断言——常量层：PAC 常量源文含 **加粗** 成对标记、零开发记号；行结构：每句一行 block 行元素。
+    const rawPac = helpConstantText("PAC_UNSANDBOXED_HELP_TEXT");
+    assert.match(rawPac, /\*\*[^*]+\*\*/, "#185 常量层：PAC_UNSANDBOXED_HELP_TEXT 须含 **加粗** markdown 标记");
+    assert.ok(!DEV_MARKER_RE.test(rawPac), `#185 常量层：PAC 常量零开发记号：${rawPac}`);
+    const bubbleLines = (bubble.children ?? []).filter((c) => c?.props?.className === "sc-tip-line");
+    assert.ok(bubbleLines.length >= 2, `#185 分行结构：气泡按「。；」分句每句一行（.sc-tip-line），实际行=${bubbleLines.length}`);
+    assert.ok(bubbleLines.some((l) => allNodes(l).some((n) => n?.type === "strong")), "#185 strong 渲染：至少一句含 <strong> 强调");
     await act(view, () => fire(one(hovered, "pac-help"), "onMouseLeave"));
     const collapsed = await settle(view);
     assert.equal(byRole(collapsed, "pac-unsandboxed-help").length, 0, "leave 收起零残留");
