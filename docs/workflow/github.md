@@ -6,6 +6,17 @@
 
 每个工作包对应一个 Issue、一个分支、一个 PR。打开 PR 时关联 Issue、规格编号和前置依赖，记录实际验证及缺口。评审基于当前提交，处理阻塞意见后默认 squash 合并，随后删除主题分支。完整兑现 Issue 时使用 `Closes #编号`，只完成部分时引用 Issue 并保留其后续工作。tag 和 Release 来自已验收的 `main` 提交。
 
+## 钉固测试（bug 修复 PR 门禁）
+
+本条由 [#176](https://github.com/AMindFlow/dsh-fleetseek/issues/176) 立，实证教训为 #120：当时只修被抓住的 bing/exa 两家，台架 `test/px-phase-attribution.test.js` 只装已装修的三家，此后两轮全量绿加专项复核均未发现 openai/gemini/deepseek 的同形缺陷，直到 2026-12-01 净室盲审才立为 [#174](https://github.com/AMindFlow/dsh-fleetseek/issues/174)。自动化全绿只覆盖被装进台架的实现，「修过＝没测到的都不存在」不成立。
+
+1. bug 修复 PR 必须新增**先红后绿的钉固测试**：先以修复前行为复现缺陷并留红态记录，修复后转绿；或在交付记录附红绿两态实证。只改实现不加测试的 bug 修复不得合入。
+2. 缺陷属「规则应对全体实现／写路／入口一致适用，实际部分缺失」类（如适配器矩阵、保存写路矩阵、触发码×路由矩阵）时，钉固测试必须把所有同形实现一并装架，覆盖**全矩阵**；未覆盖格显式 SKIP 并注明理由，不得在台架默默缺席。
+3. 钉固测试的命名或文件头注释标注来源 Issue 号（现行实例：`test/px-phase-attribution.test.js` 头行标 #120），使「哪条缺陷钉着哪格测试」可反查。
+4. bug 修复 PR 在交付记录模板（[.github/pull_request_template.md](../../.github/pull_request_template.md)）的「钉固测试/矩阵覆盖」栏写明：测试文件与反查编号、矩阵覆盖格清单、SKIP 理由、红绿实证；非 bug 修复 PR 该栏注明「不适用」。
+
+本条第一个执行案例为 [#174](https://github.com/AMindFlow/dsh-fleetseek/issues/174) 的修复（`px-phase-attribution` 台架补装 openai/gemini/deepseek-search/deepseek-agentic-search 四格并加反向钉，防过度收紧），红绿实证见其交付记录。此句是一次性存量自查记录，不对其他 PR 构成持续义务。
+
 ## Agent 协作
 
 1. 由 Qwen3.8 Flash High 担任 lead 并启动 agent 团队。Lead 只负责分工、审阅、跟踪阻塞和汇总交付。Oracle、实现和验证由所分派的 subagent 完成。
