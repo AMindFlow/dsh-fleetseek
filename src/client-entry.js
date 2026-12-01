@@ -75,14 +75,23 @@ function makeUniqueGlobalProxyRef() {
 // #175 条目5 lead 追加裁决（同步收窄，Refs #175）：与 GLOBAL_PROXY_HELP_TEXT 同口径——全称承诺
 // 「每一次改道…可见」与 FB-004 固定形裁决（改道腿失败后池内续轮命中：成功不携改道事实、仅脱敏
 // 日志可见，sol 收敛轮 lead 裁决）存在矩阵落差，同形面一致适用（#176 原则），零行为改动。
-const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时，按本开关自动经全局代理重试一次；"
-  + "建连成功后的供应商侧业务失败绝不改道；全局代理需已配置，未配置不改道；"
-  + "改道在结果与诊断可见——例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见；关闭=仅当前路径。";
+// #185（用户目检直令）：文案呈现改版——①每句「。」「；」在渲染层分行（常量仍单行，分行面见
+// splitHelpLines）；②关键业务承诺用 **加粗** 标记（render 经 parseHelpInline → <strong>，渲染只产节点、
+// 零 HTML 字符串注入）；
+// ③用户面零开发记号。内容事实逐字保义：#175 收窄的例外句、四要素、默认开/可关语义未动，只改呈现。
+const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；**仅建连失败（查询尚未发给供应商）时**，按本开关自动经全局代理重试一次；"
+  + "建连成功后的供应商侧业务失败**绝不改道**；全局代理需已配置，未配置不改道；"
+  + "改道在结果与诊断可见——**例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见**；关闭=仅当前路径。";
 // #145 修订注二②（Refs #145）：PX-013 常驻披露全文迁入全局代理标题 tooltip——文本逐字保留，仅载体换层。
 // #175 条目5（lead 裁决选 A·收窄文案，Refs #175）：原「每一次改道在结果首行与诊断中可见」为过度
 // 承诺——sol 收敛轮 lead 裁决（src/search.js escMeta 全路径传递注）明定改道腿失败后池内续轮命中时，
 // 成功返回形为 FB-004 固定形状不加键、该事实仅脱敏日志可见。文案如实反映该已裁决例外，零行为改动。
-const GLOBAL_PROXY_HELP_TEXT = "全局代理重试默认开启：条目自有代理（含 PAC）或直连优先；仅建连失败（查询尚未发给供应商）时按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败绝不改道；改道以全局代理地址已配置为前提——未配置不改道、失败原因会明示；改道在结果首行与诊断中可见——例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见。条目可在编辑器单独关闭。";
+// #185（用户目检直令）：同 RETRY_HELP_TEXT 口径——渲染层分行、**加粗** 标关键承诺、用户面零开发记号；
+// 事实（默认开启、#175 收窄例外句、可关语义）逐字保义。
+const GLOBAL_PROXY_HELP_TEXT = "全局代理重试**默认开启**：条目自有代理（含 PAC）或直连优先；"
+  + "**仅建连失败（查询尚未发给供应商）时**，按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败**绝不改道**；"
+  + "改道以全局代理地址已配置为前提——**未配置不改道**、失败原因会明示；"
+  + "改道在结果首行与诊断中可见——**例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见**。条目可在编辑器单独关闭。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
@@ -124,12 +133,50 @@ const clientPlatformLooksDarwin = () => {
     return false;
   }
 };
-/** OSB-004（Refs #152）+ #156：「信任所有 PAC」? 悬浮 tooltip 全文（NAM-003 纪律；常驻段落退役入气泡）。 */
+/** OSB-004（Refs #152）+ #156：「信任所有 PAC」? 悬浮 tooltip 全文（NAM-003 纪律；常驻段落退役入气泡）。
+ *  #185（用户目检直令）：渲染层分行、**加粗** 标关键承诺；「语义见规格 OSB-004」开发记号句删除（用户面
+ *  只讲业务）；风险事实（不下载不求值给出路、进程内防线三数值、无 OS 级硬边界、macOS 沙箱不参与）逐字保义。 */
 const PAC_UNSANDBOXED_HELP_TEXT =
-  "默认关闭：无 OS 级隔离的环境（Linux/Windows，或 macOS 系统沙箱不可用）下，远程 PAC 脚本不下载、不求值，" +
+  "默认关闭：无 OS 级隔离的环境（Linux/Windows，或 macOS 系统沙箱不可用）下，远程 PAC 脚本**不下载、不求值**，" +
   "相关条目显式失败并给出路（直连/固定代理）。开启 = 知情接受远程 PAC 仅受进程内防线约束" +
-  "（密封求值、24 MiB 内存上限、2 秒超时），无 OS 级硬边界；此时 PAC 条目卡片常显徽标。" +
-  "macOS 系统沙箱可用时始终走沙箱、本开关不参与。语义见规格 OSB-004。";
+  "（密封求值、24 MiB 内存上限、2 秒超时），**无 OS 级硬边界**；此时 PAC 条目卡片常显徽标。" +
+  "macOS 系统沙箱可用时始终走沙箱、本开关不参与。";
+
+// #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
+// test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
+const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT];
+/** #185 无障碍名/纯文本承载（aria-label 用）：仅剥 ** 加粗标记为纯文本——单行串，与渲染 textContent 拼接同串
+ *  （编辑器标签钉 #142②「disclosure 内容=无障碍名同串」判据随迁零破坏）。 */
+const helpPlainText = (text) => String(text).split("**").join("");
+/** #185 分行：每个句号「。」、分号「；」后换行（句末标点保留在本行尾）；句内逗号不拆。
+ *  行=block 行元素（.sc-tip-line）；textContent 拼接无缝零换行——oracle DOM 文本探测面零差异。 */
+const splitHelpLines = (text) => {
+  const lines = [];
+  let buf = "";
+  for (const ch of String(text)) {
+    buf += ch;
+    if (ch === "。" || ch === "；") { lines.push(buf); buf = ""; }
+  }
+  if (buf !== "") lines.push(buf); // 尾段无句末标点也成行（防御：文案演化不吞句）
+  return lines;
+};
+/** #185 轻量 markdown 极简解析：**只支持 **加粗****——段序列 [{bold,text}]，标记本身不出文本。
+ *  不产含标记的字符串、全程 DOM 节点构建、零 HTML 字符串注入（注入面零）；奇数个 ** 的孤标记按原文落段。 */
+const parseHelpInline = (line) => {
+  const segs = [];
+  let bold = false;
+  let rest = String(line);
+  for (;;) {
+    const i = rest.indexOf("**");
+    if (i === -1) {
+      if (rest !== "") segs.push({ bold, text: rest });
+      return segs;
+    }
+    if (i > 0) segs.push({ bold, text: rest.slice(0, i) });
+    bold = !bold;
+    rest = rest.slice(i + 2);
+  }
+};
 
 // #118（用户反馈）：sidebar 条目位窄空间品牌分语言——中文「千帆」/其余「FleetSeek」；
 // 面板内标题位仍用组合名 SECTION_TITLE（O-2 决议有效，本行只影响 settings.section label）。
@@ -1224,6 +1271,11 @@ globalThis.window?.__ModuleLoader__?.load({
          （消除内联披露致按钮跳动，用户复验直令）；pointer-events:none 防悬浮窗抢焦点/hover 抖动。 */
       .sc-tip-anchor { position: relative; display: inline-flex; }
       .sc-tip-bubble { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; width: max-content; max-width: 340px; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-l, 12px); background: var(--dsw-alias-settings-card-fill); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-secondary); white-space: normal; text-align: left; pointer-events: none; }
+      /* #185（用户目检直令）：气泡文案每句一行（.sc-tip-line=block 行元素，句末标点留行尾）；
+         关键业务承诺 <strong> 强调（500 档=label-primary 字阶同款，label-secondary 底上以主色区分）。
+         版式承 #161 定版——锚定/宽度/内联零动，只增行高；行距沿用气泡 12px/18px 档，零新数值。 */
+      .sc-tip-line { display: block; }
+      .sc-tip-bubble strong { color: var(--dsw-alias-label-primary); font-weight: 500; }
       /* #142：编辑器启用行退役——其专属样式规则随之注销（零选择器残留，钉在 139④ 翻钉测试）。 */
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
@@ -1236,6 +1288,16 @@ globalThis.window?.__ModuleLoader__?.load({
     const theme = (token, fallback = "inherit") => `var(--dsw-alias-${token}, ${fallback})`;
     const primaryTextStyle = { color: theme("label-primary") };
     const secondaryTextStyle = { color: theme("label-secondary") };
+
+    // #185（用户目检直令）：气泡渲染面——tooltip 文案按「。；」分句、每句一行 block 行元素（.sc-tip-line，
+    // span 嵌套合法、textContent 拼接无缝零换行），句内 **bold** 走 <strong>；全程 createElement 产节点、零 HTML 字符串注入。
+    // 气泡定位/几何承 #161 定版（贴列不越位、零内联跳动）——只增行高不改锚定，触发面/零内联样式约定零动。
+    const helpBubbleLines = (text) => splitHelpLines(text).map((line, i) => React.createElement(
+      "span", { className: "sc-tip-line", key: `L${i}` },
+      ...parseHelpInline(line).map((seg, j) => (seg.bold
+        ? React.createElement("strong", { key: `B${j}` }, seg.text)
+        : seg.text)),
+    ));
 
     function credentialRpc(method, args) {
       const body = {
@@ -2785,7 +2847,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("button", {
               className: "sc-retry-help", type: "button",
               "data-role": "retry-help", "data-entry-id": editorEntry.id,
-              "aria-label": RETRY_HELP_TEXT, tabIndex: 0,
+              "aria-label": helpPlainText(RETRY_HELP_TEXT), tabIndex: 0, // #185：无障碍名=剥标记纯文本（与渲染 textContent 同串）
               "aria-describedby": model.editorHelpOpen ? "sc-retry-help-disclosure" : undefined,
               // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
               // #145 修订注二①：载体=悬浮 tooltip（.sc-tip-bubble，absolute 零布局位移），触发面零动。
@@ -2797,7 +2859,7 @@ globalThis.window?.__ModuleLoader__?.load({
             model.editorHelpOpen ? React.createElement("span", {
               className: "sc-tip-bubble", role: "tooltip",
               "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
-            }, RETRY_HELP_TEXT) : null,
+            }, ...helpBubbleLines(RETRY_HELP_TEXT)) : null, // #185：每句一行 block 行 + **加粗**→strong（零 HTML 字符串注入）
           ),
         ),
         // #142（PX-012/SPC-011/SPC-017 修订注，用户复验裁决）：编辑器「启用本条目」开关行退役——
@@ -3028,7 +3090,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("span", { className: "sc-tip-anchor" },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "global-proxy-help", tabIndex: 0,
-                "aria-label": GLOBAL_PROXY_HELP_TEXT,
+                "aria-label": helpPlainText(GLOBAL_PROXY_HELP_TEXT), // #185：无障碍名=剥标记纯文本
                 "aria-describedby": model.globalHelpOpen ? "sc-global-proxy-disclosure" : undefined,
                 onMouseEnter: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
                 onMouseLeave: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
@@ -3038,7 +3100,7 @@ globalThis.window?.__ModuleLoader__?.load({
               model.globalHelpOpen ? React.createElement("span", {
                 className: "sc-tip-bubble", role: "tooltip",
                 "data-role": "escalation-disclosure", id: "sc-global-proxy-disclosure",
-              }, GLOBAL_PROXY_HELP_TEXT) : null,
+              }, ...helpBubbleLines(GLOBAL_PROXY_HELP_TEXT)) : null, // #185：每句一行 + **加粗**→strong
             ),
           ),
           React.createElement("div", { className: "sc-escalation-proxy" },
@@ -3080,7 +3142,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("span", { className: "sc-tip-anchor", style: { position: "static" } },
               React.createElement("button", {
                 className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
-                "aria-label": PAC_UNSANDBOXED_HELP_TEXT,
+                "aria-label": helpPlainText(PAC_UNSANDBOXED_HELP_TEXT), // #185：无障碍名=剥标记纯文本
                 "aria-describedby": model.pacHelpOpen ? "sc-pac-unsandboxed-disclosure" : undefined,
                 onMouseEnter: () => setModel((m) => ({ ...m, pacHelpOpen: true })),
                 onMouseLeave: () => setModel((m) => ({ ...m, pacHelpOpen: false })),
@@ -3090,7 +3152,7 @@ globalThis.window?.__ModuleLoader__?.load({
               model.pacHelpOpen ? React.createElement("span", {
                 className: "sc-tip-bubble", role: "tooltip",
                 "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
-              }, PAC_UNSANDBOXED_HELP_TEXT) : null,
+              }, ...helpBubbleLines(PAC_UNSANDBOXED_HELP_TEXT)) : null, // #185：每句一行 + **加粗**→strong
             ),
           ),
         ),

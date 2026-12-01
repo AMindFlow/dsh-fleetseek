@@ -21,6 +21,8 @@ import {
   withEnv,
   loadSection,
 } from "./helpers/settings-panel-v02.js";
+// #185：DOM textContent 等价单遍文本（分行嵌套结构防重复计数）+ 常量层抽取（双层断言用）。
+import { domText, helpConstantText } from "./helpers/tooltip-copy-185.js";
 
 const DISCLOSURE_ROLE = "retry-help-disclosure";
 
@@ -36,8 +38,11 @@ function textOf(node) {
   return textOf(node.children);
 }
 
+// #185（Refs #185）：气泡改「每句一行」嵌套结构（bubble→.sc-tip-line→strong）后，
+// textOf(allNodes()) 会把嵌套文本重复计数——改 DOM textContent 等价单遍递归。
+// 对旧平铺结构（气泡直接携全文串）两法逐字节同结果，既有断言原义承旧零翻案。
 function visibleText(node) {
-  return textOf(allNodes(node));
+  return domText(node);
 }
 
 function editorNode(tree) {
@@ -103,6 +108,11 @@ test("#142② retry-help：hover/聚焦呈现 disclosure（四要素全文=无�
     assert.match(dtext, /关闭=仅当前路径/, "②要素5：关闭语义");
     assert.ok(!/总闸|默认开|升级/.test(dtext), "②：文案精简——零总闸句、零「升级」字样（Refs #142/#117）");
     assert.equal(dtext, help.props["aria-label"], "②：disclosure 内容=RETRY_HELP_TEXT 全文（与无障碍名同串）");
+    // #185 双层断言——常量层：RETRY_HELP_TEXT 源文含 **加粗** 标记；渲染层：气泡 textContent 零标记残留
+    // （加粗只落 <strong> 节点，剥标记后与无障碍名同串——上行等值判据随迁零破坏）。
+    assert.match(helpConstantText("RETRY_HELP_TEXT"), /\*\*[^*]+\*\*/, "#185 常量层：RETRY_HELP_TEXT 须含 **加粗** markdown 标记");
+    assert.ok(!dtext.includes("*"), `#185 渲染层：气泡文本零 markdown 残留：${dtext}`);
+    assert.ok(!dtext.includes("\n"), "#185 渲染层：分行拼接零换行（DOM textContent 兼容红线）");
     // leave 收起
     t = await act(view, () => fire(one(t, ROLE.retryHelp, { entryId: "exa-b" }), "onMouseLeave"));
     assert.equal(byRole(t, DISCLOSURE_ROLE).length, 0, "②：onMouseLeave 收起——节点不渲染（非隐藏）");
