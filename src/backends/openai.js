@@ -15,7 +15,7 @@
 // 去留交协调（见 PR 交付记录「已接受假设」）。
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CONFIG_CODES, ENTRY_CODES, carriesPassthroughCode, readBoundedText, bodyTooLargeMessage } from "../constants.js";
+import { CONFIG_CODES, ENTRY_CODES, carriesPassthroughCode, markPostConnectPhase, readBoundedText, bodyTooLargeMessage } from "../constants.js";
 
 /** OAI-001：固定端点，无查询串；key 只进 Authorization 头（CFG-003）。 */
 const OPENAI_ENDPOINT = "https://api.openai.com/v1/responses";
@@ -200,6 +200,7 @@ async function roundTrip(ctx, clock, payload) {
   };
   signal?.addEventListener("abort", onHostAbort, { once: true });
   const timer = clock.setTimeout(onBudget, budgetMs);
+  let responseResolved = false;
   try {
     const res = await fetch(OPENAI_ENDPOINT, {
       method: "POST",
@@ -207,6 +208,7 @@ async function roundTrip(ctx, clock, payload) {
       body: payload,
       signal: ac.signal,
     });
+    responseResolved = true; // HTTP 状态行/头已收到：其后正文故障不得触发改道（#174/PX-004）。
     // 字节上限（MAX_RESPONSE_BYTES，流式早停）：超限 tooLarge，2xx 在 search 归 BAD_RESPONSE 带尺寸诊断。
     const body = await readBoundedText(res);
     return { status: res.status, ok: res.ok, text: body.text, tooLarge: body.tooLarge, limit: body.limit };
@@ -214,9 +216,10 @@ async function roundTrip(ctx, clock, payload) {
     if (cause === "host" || (cause === null && signal?.aborted)) throw hostCancelled();
     if (cause === "budget") throw coded(ENTRY_CODES.TIMEOUT, MESSAGES[ENTRY_CODES.TIMEOUT]);
     // P1-1：已带码的错误原样上抛（ENTRY_PROXY/CONFIG 码/TRANSPORT_RELEASED），不压成 ENTRY_NETWORK。
-    if (carriesPassthroughCode(err)) throw err;
+    if (carriesPassthroughCode(err)) throw responseResolved ? markPostConnectPhase(err) : err;
     // 网络层故障：不保留原始 error（可能含 key 或 cause 链），只输出分类后的脱敏错误。
-    throw await transportFailure();
+    const failure = await transportFailure();
+    throw responseResolved ? markPostConnectPhase(failure) : failure;
   } finally {
     clock.clearTimeout(timer);
     signal?.removeEventListener("abort", onHostAbort);
