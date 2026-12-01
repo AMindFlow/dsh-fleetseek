@@ -8,7 +8,7 @@
 // 红线：零出站（helpers 桩）；本文件只读呈现面。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROLE, one, allNodes, loadSection, makeSettingsState, settle, withEnv } from "./helpers/settings-panel-v02.js";
+import { ROLE, one, allNodes, fire, act, loadSection, makeSettingsState, settle, withEnv } from "./helpers/settings-panel-v02.js";
 
 async function disclosureText(tag) {
   const state = makeSettingsState({
@@ -55,8 +55,9 @@ async function retryHelpText(tag) {
   });
   return withEnv(state, async () => {
     const view = await loadSection(tag);
-    const tree = await settle(view);
-    // 条目卡问号（同 px-panel:352/panel-editor-labels:93 锚口径：ROLE.retryHelp {entryId}）。
+    let tree = await settle(view);
+    // retry-help 在条目编辑器网络设置区（editorEntry 上下文）——先开编辑（同 editor-labels 流）。
+    tree = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "tavily-a" }), "onClick"));
     const btn = one(tree, ROLE.retryHelp, { entryId: "tavily-a" });
     return String(btn.props["aria-label"] ?? "");
   });
