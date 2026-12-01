@@ -29,7 +29,7 @@
 //   重复造 skip 格——登记位置=骨架 SkipGap 断言（T6 钉其存在）+ 发布记录，非本文件沉默缺席。
 //
 // 范围红线（lead 裁定 2026-12-01）：本包零 oracle 骨架改动、零 CATALOG_TEXT 改动、不新增 SKIP 涂绿。
-// 哈希基线由 FT-009#6 单源钉（骨架没动→哈希自然不变，FT-009#6 直接验证）；本文件刻意不重复钉哈希，
+// 哈希基线由 FT-009#6 单源钉（#165 后骨架已新增 orphanSelfCheck，FT-009#6 已重钉新基线 7f64f7de…，旧 9688eb27… 作废）；本文件刻意不重复钉哈希，
 // 避免双源漂移。静态行序＝现单一主流程的执行序；骨架若改非线性调度，任何字节改动先触发 FT-009#6。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -58,26 +58,26 @@ function bodyRange(defLine, what) {
 const inBody = (ln, body, what) =>
   assert.ok(ln >= body.from && ln <= body.to, `「${what}」(行 ${ln}) 应位于函数体 行${body.from}-${body.to} 内——相位归属已变，翻转条件见文件头`);
 
-// ── 锚点（行号实录 2026-12-01 树，仅作注释；断言一律按语义锚，不钉裸行号）──
+// ── 锚点（行号实录 2026-12-01 树；rebase 到含 #165 的新基线后按当前树实测订正——orphanSelfCheck 定义 :58，其后各锚点整体 +38 行；仅作注释，断言一律按语义锚，不钉裸行号）──
 const RE = {
-  defEditorPhase: /^async function editorPhase\(theme, doShot\) \{$/,           // :1493
-  defCapture: /^async function captureDisabledFamilies\(theme = "light"\) \{$/, // :844
-  defSubmit: /^async function submitEditor\(kind\) \{$/,                         // :991
-  defFinishCreate: /^async function finishCreate\(name, key\) \{$/,              // :969
-  a057Exec: /^\s*await exec\("A-057", theme, async \(\) => \{$/,                 // :1580
-  busyRead: /const busyE = theme === "light" \? labels\.busyEditLight : labels\.busyEditDark; const busyC = labels\.createBusy;/, // :1583（#134 更正后读点）
-  skipGap: /^\s*if \(!busyE \|\| !busyC\) throw new SkipGap\(/,                  // :1591（行级 SKIP 登记）
-  callEditorLight: /^\s*await editorPhase\("light", true\);$/,                   // :2302
-  callEditorDark: /^\s*await editorPhase\("dark", false\);$/,                    // :2437
-  callCaptureLight: /fam = await captureDisabledFamilies\("light"\);/,           // :2309（afterSave 相）
-  callCaptureDark: /famDark = await captureDisabledFamilies\("dark"\);/,         // :2447（afterSave 相）
-  writeLight: /^\s*labels\.busyEditLight = fam \? fam\.busyLabel : null;$/,      // :2312
-  writeDark: /^\s*labels\.busyEditDark = famDark \? famDark\.busyLabel : null;$/, // :2450
-  busyLabelProducer: /^\s*busyLabel: btn \? \(btn\.textContent \|\| ''\)\.trim\(\) : null,$/, // :861（busy 样本唯一产地）
-  writeCreateBusy: /if \(kind === "create" && !labels\.createBusy\) labels\.createBusy = b;/, // :1004（kind 门唯一写点）
-  firstCreate: /^\s*await finishCreate\("Oracle Alpha", KEY_A\);$/,              // :2207（dataSetup，首个 create 提交）
-  a058Light: /^\s*await exec\("A-058", "light", async \(\) => \{$/,              // :2313（busy 窗可达性已由 afterSave 相 A-058 覆盖）
-  a058Dark: /^\s*await exec\("A-058", "dark", async \(\) => \{$/,                // :2451
+  defEditorPhase: /^async function editorPhase\(theme, doShot\) \{$/,           // :1531
+  defCapture: /^async function captureDisabledFamilies\(theme = "light"\) \{$/, // :882
+  defSubmit: /^async function submitEditor\(kind\) \{$/,                         // :1029
+  defFinishCreate: /^async function finishCreate\(name, key\) \{$/,              // :1007
+  a057Exec: /^\s*await exec\("A-057", theme, async \(\) => \{$/,                 // :1618
+  busyRead: /const busyE = theme === "light" \? labels\.busyEditLight : labels\.busyEditDark; const busyC = labels\.createBusy;/, // :1621（#134 更正后读点）
+  skipGap: /^\s*if \(!busyE \|\| !busyC\) throw new SkipGap\(/,                  // :1628（行级 SKIP 登记；旧注释 :1591 在旧树即差一线，随实测一并订正）
+  callEditorLight: /^\s*await editorPhase\("light", true\);$/,                   // :2340
+  callEditorDark: /^\s*await editorPhase\("dark", false\);$/,                    // :2475
+  callCaptureLight: /fam = await captureDisabledFamilies\("light"\);/,           // :2347（afterSave 相）
+  callCaptureDark: /famDark = await captureDisabledFamilies\("dark"\);/,         // :2485（afterSave 相）
+  writeLight: /^\s*labels\.busyEditLight = fam \? fam\.busyLabel : null;$/,      // :2350
+  writeDark: /^\s*labels\.busyEditDark = famDark \? famDark\.busyLabel : null;$/, // :2488
+  busyLabelProducer: /^\s*busyLabel: btn \? \(btn\.textContent \|\| ''\)\.trim\(\) : null,$/, // :899（busy 样本唯一产地）
+  writeCreateBusy: /if \(kind === "create" && !labels\.createBusy\) labels\.createBusy = b;/, // :1042（kind 门唯一写点）
+  firstCreate: /^\s*await finishCreate\("Oracle Alpha", KEY_A\);$/,              // :2245（dataSetup，首个 create 提交）
+  a058Light: /^\s*await exec\("A-058", "light", async \(\) => \{$/,              // :2351（busy 窗可达性已由 afterSave 相 A-058 覆盖）
+  a058Dark: /^\s*await exec\("A-058", "dark", async \(\) => \{$/,                // :2489
 };
 
 test("#135 钉 T1：A-057 相位序结构锚点存在且唯一 + 写点全量审计（骨架自卫，防锚点漂移致本格假绿）", () => {
