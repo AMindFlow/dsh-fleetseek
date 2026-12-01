@@ -128,6 +128,9 @@ export function makeSettingsState(overrides = {}) {
     deferMutate: false,
     mutateMode: "ok", // "ok" | "conflict" | "save-failed"
     credentialMode: "ok", // "ok" | "rejected" | "network"
+    // #175 条目2（Refs #175）：可选——非空时 settings/mutate 直接抛 TypeError（消息可为回显形），
+    // 模拟宿主 RPC 抛异常面（与 credentialThrow 同形；catch 面错误边界测试），默认关闭零影响。
+    mutateThrow: "",
     // #88 第五批⑥（Refs #88）：可选——非空时 save-failed/conflict 的宿主消息尾部回显该串（模拟宿主把本次 URL 明文
     // 原样塞进拒绝消息），供面板统一错误边界（safeMsg 脱敏）断言；默认空串 = 既有消息逐字不变（纯增补面）。
     errorEcho: "",
@@ -462,6 +465,9 @@ export function installSettingsFetch(state) {
       return jsonResponse({ ok: true, result: { writable: true, hasDocument: true, namespaces: [ns] } });
     }
     if (kind === "settings/mutate") {
+      // #175 条目2（Refs #175）：mutateThrow（可选注入字段，默认不启用）——模拟宿主 RPC 抛异常面
+      // （settings/mutate 的 throw 支错误边界，消息可携带被拒负载回显；与 credentialThrow 同形）。
+      if (typeof state.mutateThrow === "string" && state.mutateThrow !== "") throw new TypeError(state.mutateThrow);
       if (state.deferMutate) {
         await new Promise((resolve) => held.push(resolve));
       }
