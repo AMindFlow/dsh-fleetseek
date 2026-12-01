@@ -11,8 +11,7 @@
 //   - 触发点 src/search.js:731-755 只看错误码不看相位。
 // 危害：默认开后，对「已提交供应商的查询」重复提交（同 body 同 key 二提）——违反
 // PX-003/004 与 FB-001/POOL-004（单耗/防重复计费）上位红线。
-// 台架（TDD 钉）：真实 createSearchChain + 真实 createEntryTransport + 真实后端
-// （bing/exa/tavily），fetch 为合成桩——零真实网络（sol 实跑仅 127.0.0.1，本包用桩等价）。
+// 台架（TDD 钉）：真实 createSearchChain + 真实 createEntryTransport + 真实后端，fetch 为合成桩——零真实网络。
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -21,6 +20,11 @@ import { createEntryTransport } from "../src/transport.js";
 import { bingBackend } from "../src/backends/bing.js";
 import { exaBackend } from "../src/backends/exa.js";
 import { tavilyBackend } from "../src/backends/tavily.js";
+import { braveBackend } from "../src/backends/brave.js";
+import { openaiBackend } from "../src/backends/openai.js";
+import { createGeminiBackend } from "../src/backends/gemini.js";
+import { deepseekSearchBackend, deepseekAgenticSearchBackend } from "../src/backends/deepseek.js";
+import { isPostConnectPhase } from "../src/constants.js";
 
 import { createControlledClock } from "./helpers/clock.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
@@ -87,7 +91,7 @@ function runChain(chain) {
   );
 }
 
-function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, steps }) {
+function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, steps, phaseObservations = new Map() }) {
   const entries = [entry, ...extraEntries];
   const saved = makeSavedConfig(entries, {
     useOfficialDeepSeekSearch: false,
@@ -99,7 +103,20 @@ function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, s
   const fetch = makeFetchStub(steps);
   const chain = createSearchChain({
     getConfig: () => saved,
-    backends: new Map([bingBackend, exaBackend, tavilyBackend].map((b) => [b.type, b])),
+    backends: new Map([
+      bingBackend, exaBackend, tavilyBackend, braveBackend, openaiBackend,
+      createGeminiBackend(), deepseekSearchBackend, deepseekAgenticSearchBackend,
+    ].map((backend) => [backend.type, {
+      ...backend,
+      search: async (ctx) => {
+        try {
+          return await backend.search(ctx);
+        } catch (error) {
+          phaseObservations.set(entry.type, isPostConnectPhase(error));
+          throw error;
+        }
+      },
+    }])), 
     transport: {
       open: (entryArg, routeOpts) =>
         createEntryTransport(entryArg, {
@@ -337,6 +354,32 @@ test("P1-1-a2（Exa 钉）：200 后正文读取失败 → 单腿零改道、归
   assert.doesNotMatch(`${error?.message ?? ""}${JSON.stringify(error?.details ?? {})}`, /失败后|经全局代理/, "无来源错报/改道要素");
   assertNoEscalationVocabulary(logText);
 });
+
+// #174/#176 钉固：四个先前缺席的同形适配实现必须明确装入矩阵（含 DeepSeek 两种模式）。
+const postConnectCases174 = [
+  { entry: { id: "o174", type: "openai", name: "OpenAI #174", enabled: true, credentialRef: "o174" }, name: "OpenAI" },
+  { entry: { id: "g174", type: "gemini", name: "Gemini #174", enabled: true, credentialRef: "g174" }, name: "Gemini" },
+  { entry: { id: "ds174", type: "deepseek-search", name: "DeepSeek Search #174", enabled: true, credentialRef: "ds174" }, name: "DeepSeek Search" },
+  { entry: { id: "da174", type: "deepseek-agentic-search", name: "DeepSeek Agentic Search #174", enabled: true, credentialRef: "da174" }, name: "DeepSeek Agentic Search" },
+];
+for (const { entry, name } of postConnectCases174) {
+  test(`#174/#176 ${name}: HTTP 200 后正文读取抛错 → 只出站一次、正文相位归因、零改道`, async (t) => {
+    const phaseObservations = new Map();
+    const { chain, fetch } = realBench(t, {
+      entry,
+      credentialRefs: { [entry.id]: `synthetic-${entry.type}-key` },
+      steps: [{ response: () => brokenBodyResponse(`${entry.type} body read terminated`) }],
+      phaseObservations,
+    });
+    const { value, error } = await runChain(chain);
+    assert.equal(fetch.calls.length, 1, "收到 HTTP 200 后正文读取失败，绝不二次提交供应商");
+    assert.ok(fetch.calls.every((call) => call.route?.viaGlobal !== true), "零全局代理改道出站");
+    assert.equal(phaseObservations.get(entry.type), true, "后端失败归因必须保留 post-connect 正文相位标记");
+    assert.equal(value, null, "正文读取失败不可伪装为成功");
+    assert.ok(error !== null, "失败应落入条目失败终态");
+    assert.doesNotMatch(`${error.message}|${JSON.stringify(error.details ?? {})}`, /失败后|经全局代理/, "终态不得声称发生改道");
+  });
+}
 
 // ─────────────────────────────────────────────────────────────────────────────────────
 // b) origin 完整收到请求后销毁 socket（ECONNRESET/socket hang up——请求已写出、相位不可证）：
