@@ -87,6 +87,8 @@ import {
   leaksIn,
 } from "./helpers/settings-panel-v02.js";
 import { BILLING_KEYWORDS, OFFICIAL_HINT_KEYWORDS, KEYED_TYPES } from "./helpers/settings-oracle.js";
+// #175 条目4（Refs #175）：merge 自生产 contract 摘除后测试等价面（逐字复刻，SET-003 编码格脚手架）。
+import { merge as panelFormMerge } from "./helpers/panel-form-merge.js";
 
 // ────────────────────────────────────────────────────────────────────────────────────────
 // 公共步骤
@@ -681,7 +683,7 @@ test("SET-003 toOps 契约扩展：重排不得抛错；经权威 reducer 应用
   const contract = await loadSectionContract("contract-reorder");
   const current = { entries: fixtureEntries(), useOfficialDeepSeekSearch: true, timeoutMs: 25000 };
   const target = [fixtureEntries()[2], fixtureEntries()[0], fixtureEntries()[1]];
-  const merged = contract.merge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
+  const merged = panelFormMerge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
   let ops;
   try {
     ops = contract.toOps(clone(merged), clone(current));
@@ -696,7 +698,7 @@ test("SET-003 D-1 编码：重排的 ops 只触及位置变化的下标，且 se
   const contract = await loadSectionContract("encoding");
   const current = { entries: fixtureEntries(), useOfficialDeepSeekSearch: true, timeoutMs: 25000 };
   const target = [fixtureEntries()[0], fixtureEntries()[2], fixtureEntries()[1]]; // 仅 1、2 下标交换
-  const merged = contract.merge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
+  const merged = panelFormMerge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
   const ops = contract.toOps(clone(merged), clone(current));
   const touchedIndices = new Set(
     ops.filter((o) => o.path[0] === "entries" && o.path.length >= 2).map((o) => o.path[1]),
@@ -713,7 +715,7 @@ test("SET-003 D-1 代价（钉）：下标变化的条目残留的内联 apiKey 
   entries[1].apiKey = SYNTH_KEY; // 移动（下标 1 与 2 交换）
   const current = { entries, useOfficialDeepSeekSearch: true, timeoutMs: 25000 };
   const target = [entries[0], entries[2], entries[1]];
-  const merged = contract.merge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
+  const merged = panelFormMerge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
   const ops = contract.toOps(clone(merged), clone(current));
   const reduced = applyOps(current, ops);
   assert.equal(reduced.entries[0].apiKey, SYNTH_KEY, "未移动条目的残留 apiKey 不得被 ops 改动");
@@ -725,7 +727,7 @@ test("SET-003 字段级 diff 守卫：仅改名（无重排）时 ops 只触及�
   const current = { entries: fixtureEntries(), useOfficialDeepSeekSearch: true, timeoutMs: 25000 };
   const target = fixtureEntries();
   target[1].name = "Exa 改名";
-  const merged = contract.merge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
+  const merged = panelFormMerge({ entries: target, useOfficialDeepSeekSearch: true, timeoutMs: 25000 }, clone(current));
   const ops = contract.toOps(clone(merged), clone(current));
   for (const o of ops) {
     const p = o.path.join(".");
@@ -1973,7 +1975,7 @@ test("六轮(codex P2) 超时提示文案：如实描述单次搜索共享总预
 });
 
 // ────────────────────────────────────────────────────────────────────────────────────────
-// 辅助：设置区 contract（merge/toOps 内联纯函数；#80 后配置入口唯一，bundle 槽反回归钉）
+// 辅助：设置区 contract（toOps 等内联纯函数；#80 后配置入口唯一，bundle 槽反回归钉；#175 条目4 merge 已摘）
 // ────────────────────────────────────────────────────────────────────────────────────────
 
 async function loadSectionContract(tag) {
@@ -1995,7 +1997,9 @@ async function loadSectionContract(tag) {
   const rec = h.mountSlot(SECTION_SLOT);
   assert.ok(rec, `须经 ${SECTION_SLOT} 登记「千帆 FleetSeek」设置区（SET-001）`);
   const contract = rec.Component.contract;
-  assert.ok(contract && typeof contract.merge === "function" && typeof contract.toOps === "function", "组件须挂 Component.contract = { merge, validate, toOps }");
+  // #175 条目4（Refs #175）：merge 自 contract 摘除（死面，测试等价面在 helpers/panel-form-merge.js）；
+  // 在面收缩由 contract-deadface-175.test.js 钉，此处只钉 toOps/validate 在场。
+  assert.ok(contract && typeof contract.toOps === "function" && typeof contract.validate === "function", "组件须挂 Component.contract = { validate, toOps, … }");
   return contract;
 }
 

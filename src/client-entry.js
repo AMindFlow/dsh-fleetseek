@@ -87,8 +87,8 @@ const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", 
 // SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
 const FETCH_ENTRY_HANDLED_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "proxy"];
 const FETCH_ENTRY_SIBLING_FIELDS = ["proxyPin", "credentialRefs"];
-/** 表单管理的条目子字段（合并时覆盖；其余字段保留既有值）。 */
-const MANAGED_ENTRY_KEYS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxyPin"];
+// #175 条目4（Refs #175）：MANAGED_ENTRY_KEYS 随 merge/mergeEntry 死面同退（唯一调用方即 mergeEntry；
+// 测试等价面自带该常量于 test/helpers/panel-form-merge.js）。
 /** 表单管理的顶层键：保存时恒产出 set（即便值未变）。 */
 const MANAGED_TOP_KEYS = ["useOfficialDeepSeekSearch", "timeoutMs"];
 // #87（Refs #87）：fetch 面常量镜像（与 src/constants.js 同值；同步义务见 transport.js 头注口径）。
@@ -443,43 +443,13 @@ globalThis.window?.__ModuleLoader__?.load({
       return normalized;
     }
 
-    function mergeEntry(prior, formEntry) {
-      if (!isPlainObject(formEntry)) return formEntry; // 非对象原样交写闸拒绝
-      const saved = typeof formEntry.id === "string" ? prior.get(formEntry.id) : undefined;
-      // 草稿包含 effective entry 的完整配置，写 user 层时须 materialize base 条目；
-      // 仍保留 user 原有 secret/未知字段，再由草稿中的受支持值覆盖。
-      const next = saved ? { ...saved } : {};
-      for (const [k, value] of Object.entries(formEntry)) {
-        if (SECRET_FIELD.test(k)) continue;
-        if (MANAGED_ENTRY_KEYS.includes(k) || k === "proxy" || ["string", "number", "boolean"].includes(typeof value)) {
-          next[k] = value;
-        }
-      }
-      if (next.credentialRef === "") delete next.credentialRef;
-      return next;
-    }
-
-    /** 合并：表单管理字段覆盖 current；未知键与既有 apiKey 原样保留（merged 面）；表单明文字段忽略。 */
-    function merge(form, current) {
-      const base = isPlainObject(current) ? current : {};
-      const f = isPlainObject(form) ? form : {};
-      const out = { ...base };
-      if (f.entries !== undefined) {
-        if (Array.isArray(f.entries)) {
-          const prior = new Map();
-          if (Array.isArray(base.entries)) {
-            for (const e of base.entries) if (isPlainObject(e) && typeof e.id === "string") prior.set(e.id, e);
-          }
-          out.entries = f.entries.map((fe) => mergeEntry(prior, fe));
-        } else {
-          out.entries = f.entries; // 非数组原样交写闸
-        }
-      }
-      for (const k of MANAGED_TOP_KEYS) {
-        if (f[k] !== undefined) out[k] = f[k];
-      }
-      return out;
-    }
+    // #175 条目4（Refs #175）：merge()/mergeEntry 死面删除——v0.2 编辑器「整单合并」遗面，现行
+    // 三写路全部以 toOps 路径补丁直落、生产零调用方；其头注释「未知键与既有 apiKey 原样保留」
+    // 把保留明文的合并语义固化在生产契约面，与 constants.js SECRET_KEY_CLOSURE 明文闭集单一
+    // 事实源直接矛盾（生产写路秘密剥离权威唯一：stripSecrets/secretClosureCleanupOps）。测试侧
+    // 等价面迁至 test/helpers/panel-form-merge.js（SET-003 toOps 编码格语义零漂移）。
+    // 历史语义（供测试侧 helper 对照）：表单管理字段覆盖 current；未知键与既有 apiKey 原样保留
+    // （merged 面）；表单明文字段忽略——仅测试可见，明文键必须剥，禁止再接入生产写路。
 
     function deepEq(a, b) {
       if (a === b) return true;
@@ -789,7 +759,8 @@ globalThis.window?.__ModuleLoader__?.load({
       };
     }
     const contract = Object.freeze({
-      merge,
+      // #175 条目4（Refs #175）：merge 死面摘除（生产零调用方 + 与 constants.js 明文闭集矛盾，
+      // 定义上方注）；测试等价面 = test/helpers/panel-form-merge.js。
       validate,
       toOps,
       draftCacheApply,
@@ -884,7 +855,8 @@ globalThis.window?.__ModuleLoader__?.load({
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
         timeoutText: config.timeoutMs === undefined ? "" : String(config.timeoutMs),
-        // PX-011/#120（Refs #88）：全局代理重试开关态与全局代理引用名（引用名非机密，可回读呈现；明文永不回显）。
+        // PX-011/#120（Refs #88）+ #142 修订注③（#175 条目3 清洁）：全局代理引用名（引用名非机密，
+        // 可回读呈现；明文永不回显）。总闸开关态随 #142 总闸退役——草稿不再投影 proxyEscalation。
         globalProxyRef: typeof config.globalProxy === "string" ? config.globalProxy : "",
       };
     }
@@ -1699,6 +1671,90 @@ globalThis.window?.__ModuleLoader__?.load({
         return { ops, check };
       };
 
+      // ─────────────── #175 条目2（Refs #175）：同形写路共用错误呈现脱敏边界 ───────────────
+      // safeMsg 原只住在 commitEscalation（#88 第五批⑥），现提为同形写路共用：commitDiscrete /
+      // submitEditor / commitEscalation / commitPacUnsandboxed 四条写路的失败呈现入 role=alert 前
+      // 一律过本函数。红线同款：凭据与代理明文只写不回显——宿主拒绝消息可能原样回显被拒负载
+      // （全局代理 URL / 条目 proxy 明文含 userinfo）；commitDiscrete 路 ops 本就含条目 proxy
+      // 明文（继承条目整单具化 / 重排 / 移除），submitEditor 旧面只遮 key/pool 缓冲缺 URL-userinfo
+      // 与条目代理覆盖，commitDiscrete 旧面全无脱敏。
+      // 遮蔽次序（#88 批三案3 同根因）：先对本会话已知明文做整体字面遮蔽——userinfo 含引号等
+      // 原始字符时（合法 URL，new URL 接受）token 正则会劈断、残段泄 host/凭据片段；字面
+      // split/join 不依赖正则语义，完整原值先整段落定。再做通用 http(s) URL token 归一
+      // （scheme 大小写不敏感；解析成功仅留 protocol//host，userinfo/path/query/fragment 全剥；
+      // fail-closed：解析失败替换 [redacted URL]，绝不返回原文）——覆盖非本会话缓冲的 URL 回显。
+      // 不匹配 URL 前缀的普通文本不动，可操作原因面不受损。本地校验闸文案（invalid() 禁嵌值回显）
+      // 同样过境：统一接线不分叉。
+      const safeMsg = (msg) => {
+        let out = String((msg && msg.message) || msg || "");
+        // URL 形明文 → scheme://host 脱敏形（与状态面 globalProxyRedacted 同形，保留可操作性）；
+        // 解析失败 → [redacted URL]（fail-closed）。"pac:" 前缀缓冲去前缀后同判。
+        const maskUrlText = (raw) => {
+          const s = String(raw).startsWith("pac:") ? String(raw).slice(4) : String(raw);
+          try {
+            const u = new URL(s);
+            return u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : "[redacted]";
+          } catch {
+            return "[redacted URL]";
+          }
+        };
+        // key 形明文（key 缓冲 + 池槽位缓冲）→ [redacted]（#86 既有用语不变）。
+        const maskPairs = [];
+        const seenPlain = new Set();
+        const pushMask = (raw, masked) => {
+          const s = typeof raw === "string" ? raw.trim() : "";
+          if (s !== "" && !seenPlain.has(s)) {
+            seenPlain.add(s);
+            maskPairs.push([s, masked]);
+          }
+        };
+        pushMask(model.globalProxyText, maskUrlText(model.globalProxyText ?? "")); // PX-011 本次输入（原 safeMsg 第一步同款）
+        for (const v of Object.values(model.proxyTexts || {})) pushMask(v, maskUrlText(v ?? "")); // V5-7 条目代理只写缓冲
+        for (const v of Object.values(model.keys || {})) pushMask(v, "[redacted]"); // #86 legacy key 缓冲
+        for (const slots of Object.values(model.poolKeys || {})) {
+          if (!Array.isArray(slots)) continue;
+          // 槽位形状双态（string | {keptRef,value}）——旧 submitEditor 面漏裸 string 槽，本界补齐。
+          for (const slot of slots) {
+            if (typeof slot === "string") pushMask(slot, "[redacted]");
+            else if (slot && typeof slot.value === "string") pushMask(slot.value, "[redacted]");
+          }
+        }
+        // 持久配置中他条目 proxy 明文（回显面 = 负载面：整单具化/重排 ops 携带原值；本会话未
+        // 触碰过该条目时缓冲里没有它，必须从草稿/权威快照取原值做字面遮蔽）。
+        const collectPersistedProxy = (list) => {
+          if (!Array.isArray(list)) return;
+          for (const e of list) {
+            if (!isPlainObject(e)) continue;
+            const p = e.proxy;
+            if (typeof p === "string") pushMask(p, maskUrlText(p));
+            else if (isPlainObject(p) && typeof p.pac === "string") pushMask(p.pac, maskUrlText(p.pac));
+          }
+        };
+        collectPersistedProxy(model.draft && model.draft.entries);
+        const snapL = latestRef.current;
+        if (isPlainObject(snapL)) {
+          collectPersistedProxy(isPlainObject(snapL.user) ? snapL.user.entries : undefined);
+          collectPersistedProxy(isPlainObject(snapL.base) ? snapL.base.entries : undefined);
+        }
+        // 长值先遮：避免子串原值先替换把长原值劈开（同源残段教训）。
+        maskPairs.sort((a, b) => b[0].length - a[0].length);
+        for (const [plain, masked] of maskPairs) out = out.split(plain).join(masked);
+        // 通用 URL token 归一 + fail-closed（与 #88 二次整改 P1-③/sol 第三批逐字同款）。
+        out = out.replace(/https?:\/\/[^\s"'<>]+/gi, (token) => {
+          const m = token.match(/^(.*?)([\)\)】\]}>.,;:!?]*)$/);
+          const core = m[1];
+          const trail = m[2];
+          if (core === "") return "[redacted URL]" + trail;
+          try {
+            const u = new URL(core);
+            return (u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : "[redacted URL]") + trail;
+          } catch {
+            return "[redacted URL]" + trail;
+          }
+        });
+        return out;
+      };
+
       const commitDiscrete = (buildOps, successText, onGateReject) => {
         const m0 = model;
         if (lockRef.current || m0.phase !== "ready" || typeof m0.revision !== "number") return Promise.resolve(false);
@@ -1717,7 +1773,8 @@ globalThis.window?.__ModuleLoader__?.load({
             setModel((m) => ({
               ...m,
               savedNotice: null,
-              sectionError: { text: `无法保存：${String((err && err.message) || err || "配置未通过校验")}`, issues: [] },
+              // #175 条目2：buildOps throw 支过境共用边界（本支文案来自本地校验闸，统一接线不分叉）。
+              sectionError: { text: `无法保存：${safeMsg(String((err && err.message) || err || "配置未通过校验"))}`, issues: [] },
             }));
             return false;
           }
@@ -1733,7 +1790,8 @@ globalThis.window?.__ModuleLoader__?.load({
             setModel((m) => ({
               ...m,
               savedNotice: null,
-              sectionError: { text: "无法保存：配置未通过校验", issues: fin.check.issues.map((i) => i.message) },
+              // #175 条目2：终态闸 issues 过境共用边界（统一接线；闸文案禁嵌值回显，防未来文案漂移）。
+              sectionError: { text: "无法保存：配置未通过校验", issues: fin.check.issues.map((i) => safeMsg(i.message)) },
             }));
             return false;
           }
@@ -1745,13 +1803,15 @@ globalThis.window?.__ModuleLoader__?.load({
             response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
           } catch (err) {
             if (!alive.current) return false;
-            setModel((m) => ({ ...m, busy: false, sectionError: { text: `保存失败：${String((err && err.message) || err)}`, issues: [] } }));
+            // #175 条目2：RPC 抛异常面过境共用边界（宿主异常消息可回显被拒负载=条目 proxy 明文）。
+            setModel((m) => ({ ...m, busy: false, sectionError: { text: `保存失败：${safeMsg(String((err && err.message) || err))}`, issues: [] } }));
             return false;
           }
           if (!alive.current) return false;
           const result = unwrap(response);
           if (!result.ok) {
-            setModel((m) => ({ ...m, busy: false, sectionError: { text: `保存失败：${String(result.message || "宿主拒绝该请求")}`, issues: [] } }));
+            // #175 条目2：宿主拒绝回包过境共用边界（该路 ops 含继承条目整单具化的 proxy 明文）。
+            setModel((m) => ({ ...m, busy: false, sectionError: { text: `保存失败：${safeMsg(String(result.message || "宿主拒绝该请求"))}`, issues: [] } }));
             return false;
           }
           // (d) 乐观更新权威快照（读回失败时下一提交仍可按 op 后状态起算；读回最终为权威）。
@@ -1889,7 +1949,8 @@ globalThis.window?.__ModuleLoader__?.load({
       };
 
       // ─────────────── PX-011/PX-002（Refs #88）：全局代理重试区块 ───────────────
-      // 开关为草稿字段（onChange 不落盘——避免非法态零 mutate 或孤儿凭据写入）；区块内「保存」按钮为唯一保存路径：
+      // 地址输入为草稿字段（onChange 不落盘——避免非法态零 mutate 或孤儿凭据写入；#175 条目3：
+      // 原文「开关为草稿字段」随 #142 总闸开关 UI 退役改写，见下方修订注③）；区块内「保存」按钮为唯一保存路径：
       // 语法门（SET-004 违规零出站）→ 写闸预检（CFG-W-004，先于凭据写）→ credentials/set（仅录入新址时，先写凭据）→ settings/mutate。
       // 全局代理明文只写不回显：输入缓冲不进配置、任何 DOM 值永不含已存地址；状态面只呈脱敏 scheme://host:port。
       const globalProxyRedacted = React.useRef({}); // 引用名 → 脱敏目标（会话内记忆，不落盘不读回）
@@ -1907,46 +1968,14 @@ globalThis.window?.__ModuleLoader__?.load({
             setModel((m) => ({ ...m, busy: false, escalationError: { text: message }, savedNotice: null, sectionError: null }));
             return false;
           };
-          // #88 第五批⑥（Refs #88）：统一错误边界——宿主拒绝消息可能回显本次 URL 明文（含认证）——
-          // 呈现前把本次 URL（完整形）替换为脱敏形、页内既有 key 值全脱敏；另对任意 http(s) URL 剥 userinfo（不留 path/query）。
-          // text/target/maskedTarget/safeMsg 声明于 try 之外：catch 面（凭据/宿主 RPC 抛异常）必须可达 safeMsg，
-          // 否则 try 内块级 const 在 catch 中 ReferenceError 被提交链吞掉，busy 恒置位、错误永不呈现。
+          // #88 第五批⑥（Refs #88）+ #175 条目2（Refs #175）：统一错误边界已提为组件级共用 safeMsg
+          // （定义见 finalizeOps 下方——遮蔽次序、fail-closed 与本次 URL 整体遮蔽语义逐字保留，
+          // 并扩展条目代理明文覆盖）。text/target/maskedTarget 仍声明于 try 之外：catch 面
+          // （凭据/宿主 RPC 抛异常）必须可达，否则 try 内块级 const 在 catch 中 ReferenceError
+          // 被提交链吞掉，busy 恒置位、错误永不呈现。
           const text = String(model.globalProxyText ?? "").trim();
           let target = null;
           let maskedTarget = "";
-          const safeMsg = (msg) => {
-            let out = String((msg && msg.message) || msg || "");
-            // sol 收敛轮案3（lead 裁决·兜底遮蔽补全）：第一步先对本次完整原始 text 整体遮蔽——
-            // userinfo 含引号等原始字符时（new URL 接受并编码，是合法 URL）token 正则会劈断，残段泄
-            // path/query/凭据片段；字面 split/join（完整原值 → maskedTarget；原值未解析成功 → [redacted URL]）
-            // 不依赖正则语义，完整形先整段落定。第二步才通用 token 归一 + fail-closed（覆盖非本次原值回显）。
-            if (text !== "") {
-              out = out.split(text).join(maskedTarget !== "" ? maskedTarget : "[redacted URL]");
-            }
-            // #88 第五批⑥ + 二次整改 P1-③ + sol 第三批（Refs #88）：统一错误边界——识别消息内**所有**
-            // HTTP(S) URL token（scheme 大小写不敏感 /i：大写 scheme 合法，new URL 接受并归一小写），
-            // 解析后仅留 protocol//host：userinfo/path/query/fragment 一律剥除。
-            // fail-closed（sol 第三批 lead 裁决）：疑似 URL token（已匹配 http(s):// 前缀）解析失败
-            // 必须替换 [redacted URL]——绝不返回原文（token 可能承载认证明文）；不匹配该前缀的普通文本
-            // 不动，可操作原因面不受损。解析前剥离常见尾部标点（)/】}>.,;:!?）再回贴——相邻收尾标点
-            // 不入解析核、但保留于输出（原文可读性不损）；核剥空即按 fail-closed 处置。
-            out = out.replace(/https?:\/\/[^\s"'<>]+/gi, (token) => {
-              const m = token.match(/^(.*?)([\)\)】\]}>.,;:!?]*)$/);
-              const core = m[1];
-              const trail = m[2];
-              if (core === "") return "[redacted URL]" + trail;
-              try {
-                const u = new URL(core);
-                return (u.protocol === "http:" || u.protocol === "https:" ? `${u.protocol}//${u.host}` : "[redacted URL]") + trail;
-              } catch {
-                return "[redacted URL]" + trail;
-              }
-            });
-            for (const secret of Object.values(model.keys)) {
-              if (typeof secret === "string" && secret.trim()) out = out.split(secret.trim()).join("[redacted]");
-            }
-            return out;
-          };
           try {
             if (!alive.current) return false;
             await drainReads();
@@ -1971,7 +2000,7 @@ globalThis.window?.__ModuleLoader__?.load({
             // 也不抹除 false）；存量显式 false 保留为隐藏兼容读面，仍全局生效。
             if (nextRef !== undefined && nextRef !== prevRef) baseOps.push({ op: "set", path: ["globalProxy"], value: nextRef });
                         const fin = finalizeOps(snap, baseOps);
-            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
+            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => safeMsg(i.message)).join("；")}`);
             const ops = fin.ops;
             setModel((m) => ({ ...m, busy: true, savedNotice: null, sectionError: null, escalationError: null }));
             const persist = async () => {
@@ -2033,7 +2062,9 @@ globalThis.window?.__ModuleLoader__?.load({
             if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
             const baseOps = [{ op: "set", path: ["allowUnsandboxedPac"], value }];
             const fin = finalizeOps(snap, baseOps);
-            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => i.message).join("；")}`);
+            // #175 条目2（Refs #175）：OSB 同形第四写路——三处失败呈现全部过境共用 safeMsg（与
+            // commitEscalation 同款骨架同款边界；宿主拒绝消息可回显负载含条目 proxy 明文）。
+            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => safeMsg(i.message)).join("；")}`);
             const ops = fin.ops;
             setModel((m) => ({ ...m, busy: true, pacUnlocked: value, savedNotice: null, sectionError: null, escalationError: null }));
             if (ops.length === 0) {
@@ -2043,7 +2074,7 @@ globalThis.window?.__ModuleLoader__?.load({
             const response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
             const result = unwrap(response);
             if (!alive.current) return false;
-            if (!result.ok) return fail(`保存失败：${result.message || "宿主拒绝该请求"}`);
+            if (!result.ok) return fail(safeMsg(`保存失败：${result.message || "宿主拒绝该请求"}`));
             try { latestRef.current = { ...snap, user: applyOpsToLayer(snap.user, ops) }; } catch { /* 失败由读回纠正 */ }
             setModel((m) => ({ ...m, busy: false, savedNotice: { text: "已保存设置。" } }));
             selfCommitPending = true;
@@ -2051,11 +2082,12 @@ globalThis.window?.__ModuleLoader__?.load({
             return true;
           } catch (err) {
             if (!alive.current) return false;
-            return fail(`保存失败：${String((err && err.message) || err || "配置未通过校验")}`);
+            return fail(`保存失败：${safeMsg(String((err && err.message) || err || "配置未通过校验"))}`);
           }
         });
       };
-      // PX-012（Refs #88）：编辑器钉死三态变更（草稿字段；提交经条目级保存落盘）。
+      // PX-012（Refs #88）+ #120 二轮（#175 条目3 清洁）：编辑器钉死双态开关变更（草稿字段；
+      // 提交经条目级保存落盘）。原「三态」字样随 #120 三态控件退役（见文件头 :71 注）。
       const updateEditorPin = (id, value) => {
         if (lockRef.current) return;
         const entry = model.draft.entries.find((e) => e.id === id);
@@ -2388,12 +2420,11 @@ globalThis.window?.__ModuleLoader__?.load({
             await load(true); // 单写者：读回必须在队列内下一提交构建 ops 前落定
           } catch (err) {
             if (!alive.current) return;
-            // #86：错误文案脱敏面含全部槽位明文（不只单 key 缓冲）；失败不触碰任何已持久路由/池值。
-            let message = String((err && err.message) || err || "保存失败");
-            const secrets = [...Object.values(model.keys), ...Object.values(model.poolKeys || {}).flat().map((s) => (s && typeof s.value === "string" ? s.value : ""))];
-            for (const secret of secrets) {
-              if (typeof secret === "string" && secret.trim()) message = message.replaceAll(secret.trim(), "[redacted]");
-            }
+            // #86（Refs #86）+ #175 条目2（Refs #175）：错误文案脱敏改过境组件级共用 safeMsg——
+            // 旧面只遮 key/pool 缓冲明文，缺 URL-userinfo 剥离与条目代理明文覆盖（本次代理缓冲 +
+            // 持久条目 proxy 原值）；共用边界全遮后仍走 http(s) URL token 归一 + fail-closed。
+            // 失败不触碰任何已持久路由/池值。
+            const message = safeMsg(String((err && err.message) || err || "保存失败"));
             setModel((m) => ({ ...m, editorBusy: false, editorError: { text: `保存失败：${message}`, issues: [] } }));
           }
         });
@@ -3078,7 +3109,8 @@ globalThis.window?.__ModuleLoader__?.load({
       ));
     }
 
-    // 内联纯函数面（merge/validate/toOps + SET-008 缓存纯函数 draftCacheApply），测试经此访问。
+    // 内联纯函数面（validate/toOps + SET-008 缓存纯函数 draftCacheApply），测试经此访问。
+    // #175 条目4：merge 已摘除（见 contract 定义注）。
     SettingsPanel.contract = contract;
 
 

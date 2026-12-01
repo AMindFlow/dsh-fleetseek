@@ -133,10 +133,12 @@ test("#175-2 格D submitEditor：key 槽明文×引号 proxy 联合回显 → �
   assert.ok(!alert.includes('q"p') && !alert.includes("q-user"), `格D：条目 proxy 缓冲明文零泄漏（旧面缺口）：${alert}`);
   assert.ok(alert.includes("[redacted]"), `格D：key 遮标形保留：${alert}`);
   assert.ok(alert.includes("http://qhost.invalid:3128"), `格D：proxy 脱敏形保留：${alert}`);
-  // 输入框草稿豁免位（key/proxy 只写缓冲 value）之外零泄漏：
+  // 输入框草稿豁免位（key/proxy 只写缓冲 value）之外零泄漏——proxy-field 草稿值是用户刚录入的
+  // V5-7 只写缓冲（与 data-field=key 槽同豁免类，非持久值回显）：
   const keyHits = leaksIn(tree, SYNTH_KEY, { allowDraftInput: true });
   assert.deepEqual(keyHits.filter((h) => !h.includes("key")), [], `格D：key 明文只准住 data-field=key 只写槽：${keyHits}`);
-  assert.deepEqual(leaksIn(tree, 'q"p'), [], "格D：proxy 缓冲明文零 DOM 泄漏（alert 必须全遮）");
+  const proxyHits = leaksIn(tree, 'q"p');
+  assert.deepEqual(proxyHits.filter((h) => !h.includes("proxy-field")), [], `格D：proxy 明文只准住 proxy-field 只写缓冲，alert 必须全遮：${proxyHits}`);
 });
 
 // ─── 格E · commitEscalation 新覆盖：回显含条目 proxy 明文（旧 safeMsg 只遮本次 URL/keys）──
@@ -151,7 +153,7 @@ test("#175-2 格E commitEscalation：回显含他条目 proxy 引号明文 → �
       globalProxy: GLOBAL_REF,
     },
     mutateMode: "save-failed",
-    errorEcho: `conflict: ${QUOTED_PROXY}`,
+    errorEcho: `conflict: ${NEXT_URL} / ${QUOTED_PROXY}`, // 本次 URL（旧面已遮）×他条目 proxy 明文（旧面缺口）
   });
   const alert = await withEnv(state, async () => {
     const { view, tree } = await openPanel("175-esc-entryproxy");
