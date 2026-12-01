@@ -11,7 +11,7 @@
 // 改一处须同时改另一处。运行时不得 import test/ 下任何文件；ENTRY_CODES 取自本包镜像 ../constants.js。
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ENTRY_CODES, carriesPassthroughCode, readBoundedText, bodyTooLargeMessage } from "../constants.js";
+import { ENTRY_CODES, carriesPassthroughCode, markPostConnectPhase, readBoundedText, bodyTooLargeMessage } from "../constants.js";
 
 // ─── 规格常量（DSK-001..DSK-004 字面值）──────────────────────────────────────
 const DSK_AGENTIC_ENDPOINT = "https://api.deepseek.com/anthropic/v1/messages";
@@ -225,7 +225,7 @@ async function postOnce(ctx, url, body) {
     try {
       resBody = await readBoundedText(response);
     } catch (cause) {
-      throw await fail(cause);
+      throw markPostConnectPhase(await fail(cause)); // readBoundedText 失败发生于已收到响应后（#174/PX-004）。
     }
     if (expired) throw entryError(ENTRY_CODES.TIMEOUT, MESSAGES[ENTRY_CODES.TIMEOUT]);
     if (ctx.signal?.aborted) throw hostAbortError();

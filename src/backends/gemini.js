@@ -75,7 +75,7 @@
 
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CONFIG_CODES, ENTRY_CODES, carriesPassthroughCode, readBoundedText, bodyTooLargeMessage } from "../constants.js";
+import { CONFIG_CODES, ENTRY_CODES, carriesPassthroughCode, markPostConnectPhase, readBoundedText, bodyTooLargeMessage } from "../constants.js";
 
 /** GMI-001：规定端点，精确匹配（无 query、无路径模型参数，模型置于 body）。 */
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -434,6 +434,7 @@ async function roundTrip(ctx, clock, payload) {
   };
   signal?.addEventListener("abort", onHostAbort, { once: true });
   const timer = clock.setTimeout(onBudget, budgetMs);
+  let responseResolved = false;
   const aborted = new Promise((resolve) => {
     ac.signal.addEventListener("abort", () => resolve(ABORTED), { once: true });
   });
@@ -445,6 +446,7 @@ async function roundTrip(ctx, clock, payload) {
       body: payload,
       signal: ac.signal,
     });
+    responseResolved = true; // HTTP 状态行/头已收到：正文读取后的 transport 归因不可改道（#174/PX-004）。
     // 字节上限（MAX_RESPONSE_BYTES，流式早停）：超限 tooLarge，2xx 在 search 归 BAD_RESPONSE 带尺寸诊断。
     const body = await Promise.race([readBoundedText(res), aborted]);
     if (body === ABORTED) throw new Error("gemini body read aborted"); // 进入 catch，按 cause 分流
@@ -453,9 +455,10 @@ async function roundTrip(ctx, clock, payload) {
     if (cause === "host" || (cause === null && signal?.aborted)) throw hostCancelled();
     if (cause === "budget") throw entryErrorFor(ENTRY_CODES.TIMEOUT, entryRefOf(ctx));
     // P1-1：已带码的错误原样上抛（ENTRY_PROXY/CONFIG 码/TRANSPORT_RELEASED），不压成 ENTRY_NETWORK。
-    if (carriesPassthroughCode(err)) throw err;
+    if (carriesPassthroughCode(err)) throw responseResolved ? markPostConnectPhase(err) : err;
     // 网络层故障：不保留原始 error（可能含 key 或 cause 链），只输出分类后的脱敏错误（CFG-003）。
-    throw await transportFailure(entryRefOf(ctx));
+    const failure = await transportFailure(entryRefOf(ctx));
+    throw responseResolved ? markPostConnectPhase(failure) : failure;
   } finally {
     clock.clearTimeout(timer);
     signal?.removeEventListener("abort", onHostAbort);

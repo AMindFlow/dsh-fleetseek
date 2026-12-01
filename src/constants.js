@@ -182,8 +182,9 @@ export function carriesPassthroughCode(err) {
 // #120 P1-1（sol 终评 · PR #126）：相位归属标记——PX-004「仅建连相位可改道」在真实网络面
 // fail-closed：无「可证请求未写出」证据的 fetch 拒绝/正文读取失败，一律标记 post-connect
 // （不可改道）。带显式码的合成台架/后端建连族错误保持无标记=沿用既有可改道码契约。
-// 触发收敛面 src/search.js；标记来源=transport.mapFetchError、exa/bing 正文读取处、
-// createProductionFetch 卸载拒绝处。Symbol.for：跨模块单例（零新增运行时 import 环）。
+// 触发收敛面 src/search.js；标记来源=transport.mapFetchError、exa/bing 与 openai/gemini/deepseek
+// 正文读取处、createProductionFetch 卸载拒绝处。Brave 将已定相正文失败归 BAD_RESPONSE、Tavily 归 BAD_RESPONSE，
+// 均非改道触发码。Symbol.for：跨模块单例（零新增运行时 import 环）。
 export const POST_CONNECT_PHASE = Symbol.for("dsh-fleetseek.postConnectPhase");
 
 /** 标记错误为「建连相位之后/不可证相位」——失败归因不变，仅剥夺改道资格。 */

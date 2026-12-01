@@ -11,6 +11,7 @@
 //   - 触发点 src/search.js:731-755 只看错误码不看相位。
 // 危害：默认开后，对「已提交供应商的查询」重复提交（同 body 同 key 二提）——违反
 // PX-003/004 与 FB-001/POOL-004（单耗/防重复计费）上位红线。
+// #174/#176 全矩阵（无 SKIP）：bing/exa/tavily/brave/openai/gemini/deepseek-search/deepseek-agentic-search。
 // 台架（TDD 钉）：真实 createSearchChain + 真实 createEntryTransport + 真实后端，fetch 为合成桩——零真实网络。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -112,7 +113,7 @@ function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, s
         try {
           return await backend.search(ctx);
         } catch (error) {
-          phaseObservations.set(entry.type, isPostConnectPhase(error));
+          phaseObservations.set(backend.type, isPostConnectPhase(error));
           throw error;
         }
       },
@@ -307,7 +308,12 @@ const tavilyDirect = { id: "t1", type: "tavily", name: "直连条目", enabled: 
 const tavilyOwn = { id: "t2", type: "tavily", name: "自有代理条目", enabled: true, credentialRef: "t2", proxy: OWN_PROXY };
 const bingEntry = { id: "b1", type: "bing", name: "Bing 条目", enabled: true };
 const exaEntry = { id: "x1", type: "exa", name: "Exa 条目", enabled: true, credentialRef: "x1" };
-const CRED_KEYS = { t1: "synthetic-tavily-key", t2: "synthetic-tavily-key", x1: "synthetic-exa-key" };
+const tavily174 = { id: "tv174", type: "tavily", name: "Tavily #174", enabled: true, credentialRef: "tv174" };
+const brave174 = { id: "br174", type: "brave", name: "Brave #174", enabled: true, credentialRef: "br174" };
+const CRED_KEYS = {
+  t1: "synthetic-tavily-key", t2: "synthetic-tavily-key", x1: "synthetic-exa-key",
+  tv174: "synthetic-tavily-key", br174: "synthetic-brave-key",
+};
 
 // 无任何「升级」字样（#117）与认证信息泄漏（CFG-003）的通用面。
 function assertNoEscalationVocabulary(...texts) {
@@ -380,6 +386,51 @@ for (const { entry, name } of postConnectCases174) {
     assert.doesNotMatch(`${error.message}|${JSON.stringify(error.details ?? {})}`, /失败后|经全局代理/, "终态不得声称发生改道");
   });
 }
+
+// #174/#176 全矩阵补齐：Tavily/Brave 已定相正文失败按非触发码归类；与上方标记方案同样不得改道。
+for (const { entry, name } of [{ entry: tavily174, name: "Tavily" }, { entry: brave174, name: "Brave" }]) {
+  test(`#174/#176 ${name}: HTTP 200 后正文读取失败 → BAD_RESPONSE 非触发码、只出站一次`, async (t) => {
+    const phaseObservations = new Map();
+    const { chain, fetch } = realBench(t, {
+      entry,
+      credentialRefs: CRED_KEYS,
+      steps: [{ response: () => brokenBodyResponse(`${entry.type} body read terminated`) }],
+      phaseObservations,
+    });
+    const { value, error } = await runChain(chain);
+    assert.equal(fetch.calls.length, 1, "HTTP 200 后正文失败绝不改道或重交");
+    assert.ok(fetch.calls.every((call) => call.route?.viaGlobal !== true), "零全局代理出站");
+    assert.equal(error?.details?.attempts?.[0]?.code, "ENTRY_BAD_RESPONSE", "正文读取失败沿用既有非触发码归因");
+    assert.equal(phaseObservations.get(entry.type), false, "此两后端以 BAD_RESPONSE 非触发码防止升级");
+    assert.equal(value, null);
+  });
+}
+
+// #174/#176 反向钉：受影响适配器的 fetch 建连失败仍可升级；只有拿到响应后才设置相位标记。
+test("#174/#176 反向钉：OpenAI DNS 建连失败仍可恰好改道一次", async (t) => {
+  const openaiEntry = postConnectCases174.find(({ entry }) => entry.type === "openai").entry;
+  const phaseObservations = new Map();
+  const { chain, fetch } = realBench(t, {
+    entry: openaiEntry,
+    credentialRefs: { [openaiEntry.id]: "synthetic-openai-key" },
+    steps: [
+      { reject: fetchRejected(Object.assign(new Error("getaddrinfo ENOTFOUND api.openai.com"), { code: "ENOTFOUND" })) },
+      { response: () => new Response(JSON.stringify({
+        status: "completed",
+        output: [{ type: "message", content: [{
+          type: "output_text", text: "合成结果",
+          annotations: [{ type: "url_citation", url: "https://example.com/", title: "fixture" }],
+        }] }],
+      }), { status: 200, headers: { "content-type": "application/json" } }) },
+    ],
+    phaseObservations,
+  });
+  const { value, error } = await runChain(chain);
+  assert.ok(value !== null, `DNS 建连失败仍必须可改道：${error?.message}`);
+  assert.equal(fetch.calls.length, 2, "仅原始建连失败 + 一次全局代理重试");
+  assert.equal(fetch.calls[1].route?.viaGlobal, true, "第二次请求必须经全局代理");
+  assert.equal(phaseObservations.get(openaiEntry.type), false, "未取得 HTTP 响应的建连失败保持可升级相位");
+});
 
 // ─────────────────────────────────────────────────────────────────────────────────────
 // b) origin 完整收到请求后销毁 socket（ECONNRESET/socket hang up——请求已写出、相位不可证）：
