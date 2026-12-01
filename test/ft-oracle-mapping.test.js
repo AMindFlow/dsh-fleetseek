@@ -244,8 +244,19 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // ③ cdp 超时 reject 消息尾追加 [窗=… 断言=…] 槽（exec 外调用时断言槽省略、窗名槽仍在）——
   // 纯错误文本，判据、期望值、exit 码、CATALOG_TEXT（该行 sha256 前后一致 2a922e1b…，已实际复核）、
   // skipAll 消息、看门狗、orphanSelfCheck、骨架相位与其余字节零变化。
-  assert.equal(sha, "b5540c015292d99fb241d20878e5d004fb3c78e29256ae4074123048ccba6309",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127）");
+  // 再推进（Refs #135，lead 书面裁定整行挪移＝本票票面所载骨架相位改动，非漂移）：
+  // 相对 b5540c01… 的唯一差异＝A-057 整行从 editorPhase 即时相挪出、包为顶层 a057BusyPhase(theme)，
+  // 并在双主题 afterSave busy 写点之后各调用一次（labels.busyEditLight 写 → a057BusyPhase("light")、
+  // labels.busyEditDark 写 → a057BusyPhase("dark")，两处均在同主题 A-058 之前）——#134 修的是 reader 侧
+  // 键名笔误，本包治其遗留根因＝写后读结构（busy 编辑态样本历来仅由 afterSave 相 captureDisabledFamilies
+  // 写入，即时相读点恒 undefined → A-057 light/dark 两行历轮恒 SkipGap=SKIP）。断言主体 16 行逐字节未动
+  // （脚本级行多重集复核＝相对 b5540c01… 零行删除，仅新增 7 行骨架行：Refs 注释头、函数首尾各一行、
+  // editorPhase 原位指针注释一行、两主题调用点各一行、一空行）；判据、期望值、目录行数（--selfcheck
+  // 103＝A 65＋B 38 前后一致）、CATALOG_TEXT（该行 sha256 前后一致 2a922e1b…，已实际复核）、skipAll 消息、
+  // 看门狗、orphanSelfCheck 与其余字节零变化。rec 记录顺序中 A-057 两行随之移至 afterSave 位
+  // （行内容语义不变）。相位序形状由 ft-oracle-a057-phase-pin.test.js 正向钉（哈希单源＝本格，不双钉）。
+  assert.equal(sha, "3aea144ffb362669db7efcb41a8a602310695896d7a9c28546787e377a39caad",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）+ #135 A-057 整行挪至 afterSave（写后读真修，相位改动属票面）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127/#135）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
