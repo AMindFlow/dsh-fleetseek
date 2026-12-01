@@ -380,13 +380,19 @@ export function readConfig(settings) {
   return deepFreeze(normalizeConfig(structuredClone(current ?? {})));
 }
 
-/** 本插件在 override 层自有的顶层配置键（normalizeConfig 输出键集）；写入时整体替换，其余键（未知/他插件）保留。 */
+/**
+ * 本插件在 override 层自有的顶层配置键——normalizeConfig **恒实体化**输出的键集；写入时整体替换
+ * （删除-覆写等价），其余键（未知/他插件）保留。
+ * #175 条目1（Refs #175）：proxyEscalation/globalProxy 摘出本面——两者是条件实体化键（省略=不
+ * 进输出），留在删除面即「输入省略即从 override 层删除盘上既有值」，与 fetch 三键「省略≠删除」
+ * （sol-87b 批2① lead 裁决，见 writeConfig 内注释）不对称，并与 #142 裁决③（存量显式 false 仍
+ * 生效）相悖。摘出后与 fetch 三键同机制：merged 盘值天然留存、normalized 显式携带才覆写；
+ * 盘上无键且输入省略 = 零新键（FT-007#3 对称面）。键级删除不经 writeConfig（宿主 editor raw 层面）。
+ */
 export const OWN_CONFIG_KEYS = Object.freeze([
   "entries",
   "useOfficialDeepSeekSearch",
   "timeoutMs",
-  "proxyEscalation",
-  "globalProxy",
 ]);
 
 /**
@@ -444,6 +450,8 @@ export async function writeConfig(settings, next) {
       // merged∪normalized，输入未触碰 fetch 面 → normalized 无三键 → merged 的盘值天然留存；
       // FT-007#3 未触碰零新键落盘仍成立（盘上无既有值且输入未携带 → 不产生新键）；
       // 输入显式携带值 → 以规范化值覆写。键级删除不经 writeConfig（宿主 editor raw 层面）。
+      // #175 条目1（Refs #175）：同款语义扩展到全局代理族——proxyEscalation/globalProxy 已摘出
+      // OWN_CONFIG_KEYS，与本段 fetch 三键同机制（省略=沿用盘值、显式携带=覆写、#142 裁决③存活）。
       const finalDoc = { ...merged, ...structuredClone(normalized) };
       const cleaned = stripSecretClosure(finalDoc);
       normalizeConfig(structuredClone(cleaned));
