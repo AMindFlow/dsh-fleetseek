@@ -235,8 +235,17 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // 横幅进程 2 条+目录 5 条（含历史 2）且 run 日志同含、oracle 跑完植入进程仍存活；拔除后 0/0）；
   // 断言语义、判据、期望值、CATALOG_TEXT（该行 sha256 前后一致 2a922e1b…）、skipAll 消息、
   // 骨架相位与其余字节零变化。
-  assert.equal(sha, "7f64f7de72670f31e859463017575447abd0f046bc0a725a08caaa7c9e0d8137",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165）");
+  // 再推进（Refs #127，#142/#165 吸收后剩余量，lead 裁决走 FT-009#6 豁免＋哈希重钉先例流程）：
+  // 相对 7f64f7de… 的唯一差异＝驱动错误消息归因面三处——
+  // ① ctxWindow/ctxExec 两个模块级变量（声明位早于 orphanSelfCheck 调用点：banner 系函数提升先于定义
+  //    运行，let 晚声明会踩 TDZ ReferenceError 炸启动段——由 ft-oracle-cdp-ctx-127.test.js T3 语义锚钉）；
+  // ② banner/exec 各一行上下文更新（banner 体首句 ctxWindow = label 顺带更新、输出行为零改动；exec 进入
+  //    置 ctxExec = id·theme、finally 还原——rec PASS/FAIL/SKIP 的 catch 判定形状字节原样，判定零改动）；
+  // ③ cdp 超时 reject 消息尾追加 [窗=… 断言=…] 槽（exec 外调用时断言槽省略、窗名槽仍在）——
+  // 纯错误文本，判据、期望值、exit 码、CATALOG_TEXT（该行 sha256 前后一致 2a922e1b…，已实际复核）、
+  // skipAll 消息、看门狗、orphanSelfCheck、骨架相位与其余字节零变化。
+  assert.equal(sha, "b5540c015292d99fb241d20878e5d004fb3c78e29256ae4074123048ccba6309",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {
