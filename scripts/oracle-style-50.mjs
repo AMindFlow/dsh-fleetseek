@@ -1624,6 +1624,11 @@ async function editorPhase(theme, doShot) {
   });
   labels["edit" + theme] = await editorActionLabels();
   labels["cancelEnabled" + theme] = await evaluate(`() => { const b = [...document.querySelectorAll('${ROOT} .sc-editor-actions button')].find((x) => (x.textContent || '').trim() === '取消'); return b ? b.disabled === false : null; }`, 30000);
+  // A-057 已于 #135 挪出即时相（写后读真修），见 a057BusyPhase 定义与双主题 afterSave busy 写点后的调用点
+}
+
+// Refs #135：A-057 由 editorPhase 即时相整行挪至 afterSave busy 写点之后——写后读结构缺陷真修（#134 表层键名笔误已修，本包治根）；主体判据/期望值/SkipGap 分支逐字未动
+async function a057BusyPhase(theme) {
   await exec("A-057", theme, async () => {
     const edit = String(labels["edit" + theme] || "");
     const create = String(labels.createLight || "");
@@ -2357,6 +2362,7 @@ try {
   await a034Phase("light", fam);
   await a025Phase("light", fam);
   labels.busyEditLight = fam ? fam.busyLabel : null;
+  await a057BusyPhase("light");
   await exec("A-058", "light", async () => {
     if (!fam) throw new SkipGap("commit in-flight 窗口未采到（点击后 busy 同步窗口过短，state-unreachable=SKIP gap）");
     const mis = [];
@@ -2495,6 +2501,7 @@ try {
   await a034Phase("dark", famDark);
   await a025Phase("dark", famDark);
   labels.busyEditDark = famDark ? famDark.busyLabel : null;
+  await a057BusyPhase("dark");
   await exec("A-058", "dark", async () => {
     if (!famDark) throw new SkipGap("commit in-flight 窗口未采到（state-unreachable=SKIP gap）");
     if (!famDark.submitDisabled) throw new Error("busy 提交钮未 disabled（dark）");
