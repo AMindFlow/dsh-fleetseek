@@ -8,7 +8,7 @@
 // 红线：零出站（helpers 桩）；本文件只读呈现面。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allNodes, loadSection, makeSettingsState, settle, withEnv } from "./helpers/settings-panel-v02.js";
+import { ROLE, one, allNodes, loadSection, makeSettingsState, settle, withEnv } from "./helpers/settings-panel-v02.js";
 
 async function disclosureText(tag) {
   const state = makeSettingsState({
@@ -43,4 +43,35 @@ test("#175-5 正常承诺不回归：常规改道仍在结果首行与诊断可�
   assert.match(full, /默认(开启|开)/, "要素1（#120）默认开启不得被文案重写误伤");
   assert.match(full, /条目可在编辑器单独关闭/, "要素3（#142）可关语义不得被误伤");
   assert.ok(!/升级/.test(full), `零「升级」字样（#117）：${full}`);
+});
+
+// ─── #175 条目5 lead 追加裁决（待裁决观察 1 → 同步收窄）：PX-012 retry-help 同形面 ────────
+// 全称承诺与已裁决例外的落差缺陷只修一处=再造矩阵缺席（#176 全矩阵原则）。同形面=条目编辑器
+// 「自动全局代理」问号 RETRY_HELP_TEXT（data-role=retry-help，aria-label=全句，#145 口径）。
+
+async function retryHelpText(tag) {
+  const state = makeSettingsState({
+    user: { entries: [{ id: "tavily-a", type: "tavily", name: "Tavily 主", enabled: true, credentialRef: "TAVILY_KEY_A" }], useOfficialDeepSeekSearch: true, timeoutMs: 25000 },
+  });
+  return withEnv(state, async () => {
+    const view = await loadSection(tag);
+    const tree = await settle(view);
+    // 条目卡问号（同 px-panel:352/panel-editor-labels:93 锚口径：ROLE.retryHelp {entryId}）。
+    const btn = one(tree, ROLE.retryHelp, { entryId: "tavily-a" });
+    return String(btn.props["aria-label"] ?? "");
+  });
+}
+
+test("#175-5b PX-012 tooltip 同形面：旧全称承诺缺席（每一次改道…可见 与 FB-004 固定形裁决冲突）", async () => {
+  const help = await retryHelpText("175-5b-absent");
+  assert.ok(help.length > 0, "retry-help aria-label 全句须在场");
+  assert.doesNotMatch(help, /每一次改道[^。；]*可见/, `条目5 同步收窄：PX-012 不得保留「每一次改道…可见」全称承诺：${help}`);
+});
+
+test("#175-5b PX-012 tooltip 同形面：已裁决例外在场且与 GLOBAL_PROXY 口径同义，要素4 宽正则不回归", async () => {
+  const help = await retryHelpText("175-5b-keep");
+  assert.match(help, /例外[^。；]*池内续轮命中[^。；]*仅脱敏日志可见/, `条目5 同步收窄：例外句须与裁决同义入文案：${help}`);
+  assert.match(help, /改道[^。；]{0,12}可见/, `正常可见性承诺不回归（px-panel:359/editor-labels:102 同款宽正则）：${help}`);
+  assert.match(help, /关闭=仅当前路径/, "PX-012「关闭=仅当前路径」尾句不得被文案重写误伤");
+  assert.ok(!/升级/.test(help), `零「升级」字样（#117）：${help}`);
 });
