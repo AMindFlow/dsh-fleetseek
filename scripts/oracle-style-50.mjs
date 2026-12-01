@@ -49,6 +49,13 @@ const KEY_B = "sk-TES…cle-b2";
 const KEY_C = "sk-TEST-oracle-v5-create";
 const FAKE_ENV = "synthetic-not-a-secret";
 const HOME_MARKER = "dsh-oracle-style50-";
+// Refs #127 剩余包（错误消息归因面；①cdp 硬超时归 #142、③启动前孤儿自检归 #165，均已吸收）：
+// ctxWindow＝当前区段窗名（banner 首句顺带更新），ctxExec＝当前断言格 id·theme（exec 进入置起、finally 还原）。
+// 唯一用途＝cdp() 无应答 reject 消息尾带 [窗=… 断言=…] 归因槽，日志直接定位区段/断言/主题。
+// 声明须早于 orphanSelfCheck() 调用点（其体内 banner 经函数提升先于定义运行，let 晚声明会踩 TDZ）——由 #127 钉固格 T3 钉住。
+// 纯错误文本面：判据、期望值、exit 码、超时时长、rec 语义、看门狗、orphanSelfCheck 与 console 输出格式零改动。
+let ctxWindow = "启动段";
+let ctxExec = "";
 // Issue #165（#127 残留，用户 2026-11-30 直令）：启动前孤儿实例自检——纯观测，只报告不杀。
 // ①进程面：`ps -Axo pid,etime,args` 按 HOME_MARKER 过滤（历次崩溃孤儿的 --user-data-dir 即在该前缀
 // 临时目录下），banner 逐条输出 PID/存活时长/命令行摘要；②目录面：tmpdir 下同前缀残留目录列表
@@ -95,7 +102,7 @@ const ROOT = '[data-plugin-id="search-chain"]';
 
 let child;
 let ws;
-function banner(label, message) { console.log(`\n[oracle-style-50] ${label}: ${message}\n`); }
+function banner(label, message) { ctxWindow = label; console.log(`\n[oracle-style-50] ${label}: ${message}\n`); } // Refs #127：顺带更新窗名归因＝当前区段 banner label，输出行为零改动
 function finish(code, label, message, graceful = false) {
   banner(label, message);
   if (!graceful || !child) {
@@ -231,7 +238,7 @@ function cdp(method, params = {}, ms = 45000) {
   // 拒错后素材面按「截图失败」降级，判定面语义零改动。
   const id = ++seq;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error(`CDP ${method} 无应答（>${Math.round(ms / 1000)}s，疑似合成/渲染侧 wedged）`)); } }, ms);
+    const timer = setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error(`CDP ${method} 无应答（>${Math.round(ms / 1000)}s，疑似合成/渲染侧 wedged）[窗=${ctxWindow}${ctxExec ? " 断言=" + ctxExec : ""}]`)); } }, ms); // Refs #127：错误文本尾带窗名+当前断言格归因（exec 外断言槽省略）；reject/resolve 路径与超时时长零改动
     pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     ws.send(JSON.stringify({ id, method, params }));
   });
@@ -400,11 +407,13 @@ function rec(id, theme, measured, result, extra = "") {
   });
 }
 async function exec(id, theme, fn) {
+  ctxExec = `${id}·${theme}`; // Refs #127：当前断言格归因（exec 为断言唯一入口，调用点无需传参）
   try { const { measured } = await fn(); rec(id, theme, measured, "PASS"); }
   catch (err) {
     if (err instanceof SkipGap) rec(id, theme, `state-unreachable: ${err.message}`, "SKIP", err.message);
     else rec(id, theme, `${(err && err.message) || err}`, "FAIL");
   }
+  finally { ctxExec = ""; } // Refs #127：离开断言格即还原——exec 外超时错误仅带窗名槽（判定结构零改动）
 }
 
 // ───────── 页面原语 ─────────
