@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FleetSeek",
+    "description": "FleetSeek · Multi-provider web search plugin for DSH (tries providers in saved order, falls back on failure)"
+  }
+}

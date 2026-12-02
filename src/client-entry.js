@@ -1628,8 +1628,11 @@ globalThis.window?.__ModuleLoader__?.load({
             } else {
               // 初始挂载：SET-008 重挂校验（版本一致→回填+自动重开；冲突/外部删除→顶部告警，保留草稿，不静默丢弃/重放）。
               // #86 分叉规则：仅 legacy 返回形态 { ok:false } 走校验告警分支（成功直返归一化对象）。
+              // #211（Refs #211）：revision 黑话家族人话化——商标主语＋「配置版本号」＋动作指引；
+              // 同串共 5 格（此处＋全局代理/PAC 开关/握手开关/编辑器保存四写路二道防线），
+              // ft-211 套件逐字＋静态全矩阵钉（先红后绿）。
               sectionError = typeof proj.revision !== "number"
-                ? { text: "宿主投影缺少 revision，禁止保存（请重新打开设置）", issues: [] }
+                ? { text: "千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试", issues: [] }
                 : check && check.ok === false
                   ? { text: "当前配置未通过校验，请修正后保存", issues: check.issues.map((i) => i.message) }
                   : null;
@@ -2087,7 +2090,7 @@ globalThis.window?.__ModuleLoader__?.load({
             await drainReads();
             if (!alive.current) return false;
             const snap = latestRef.current;
-            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            if (!snap || typeof snap.revision !== "number") return fail("千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试");
             const eff = { ...(isPlainObject(snap.base) ? snap.base : {}), ...(isPlainObject(snap.user) ? snap.user : {}) };
             if (text !== "") {
               try { target = new URL(text); } catch { return fail("全局代理地址须为绝对 HTTP(S) URL（如 http://host:port）"); }
@@ -2165,7 +2168,7 @@ globalThis.window?.__ModuleLoader__?.load({
             await drainReads();
             if (!alive.current) return false;
             const snap = latestRef.current;
-            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            if (!snap || typeof snap.revision !== "number") return fail("千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试");
             const baseOps = [{ op: "set", path: ["allowUnsandboxedPac"], value }];
             const fin = finalizeOps(snap, baseOps);
             // #175 条目2（Refs #175）：OSB 同形第四写路——三处失败呈现全部过境共用 safeMsg（与
@@ -2212,7 +2215,7 @@ globalThis.window?.__ModuleLoader__?.load({
             await drainReads();
             if (!alive.current) return false;
             const snap = latestRef.current;
-            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            if (!snap || typeof snap.revision !== "number") return fail("千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试");
             const baseOps = [{ op: "set", path: ["handshakeTimeout"], value: mode }];
             const fin = finalizeOps(snap, baseOps);
             // #175 条目2 同款纪律：失败呈现全部过境 safeMsg（宿主拒绝消息可回显负载，零明文外泄）。
@@ -2517,7 +2520,7 @@ globalThis.window?.__ModuleLoader__?.load({
             await drainReads(); // 写前等待在途读回落进 latestRef（单写者串行）
             if (!alive.current) return;
             const snap = latestRef.current;
-            if (!snap || typeof snap.revision !== "number") throw new Error("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            if (!snap || typeof snap.revision !== "number") throw new Error("千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试");
             // #86 POOL-009/lead P0⑤：终态裁决与写闸预检先于任何 credentials/set——
             // 每个新 key 生成全新受控唯一 ref（绝不复用/覆盖在效引用，P0④）；同值槽位共享同一新 ref
             // （POOL-009⑤ 去重 → 重复 ref 由下方 validate 终态预检拒，零凭据写入、零 mutate）。

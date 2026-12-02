@@ -1,14 +1,21 @@
-// Issue #211（Refs #211）· 用户可见表面统一「千帆 FleetSeek」商标——设置节级错误槽文案改造。
-// 对象串：src/client-entry.js :1558（describe 成功但投影无 search-chain 配置行时的节级错误文案，
-// SET-007 节级错误槽 role=alert）。本票裁决：商标主语在前＋用户可操作指引，消灭「宿主投影／
-// 命名空间」开发者黑话；search-chain 契约值英文原样保留（NAM-002，可操作性必需——用户要能在
-// 宿主配置里核对这一行）。触发路径：describe 回 ok 但 namespaces 无 search-chain 行（helper
-// 注入字段 omitNamespace，Refs #211，默认关闭对既有套件零影响）。
+// Issue #211（Refs #211）· 用户可见表面统一「千帆 FleetSeek」商标——设置面板开发者黑话家族清零。
+// 对象串（同族同句式：商标主语＋发生了什么＋用户下一步）：
+//   ① src/client-entry.js :1558 —— describe 成功但投影无 search-chain 配置行时的节级错误文案
+//      （SET-007 节级错误槽 role=alert）。触发：describe 回 ok 但 namespaces 无 search-chain 行
+//      （helper 注入字段 omitNamespace，Refs #211，默认关闭对既有套件零影响）。
+//   ② :1629/:2087/:2165/:2212/:2517 同字面「宿主投影缺少 revision，禁止保存（请重新打开设置）」
+//      五格全矩阵（初始挂载读回＋全局代理/PAC 开关/握手开关/编辑器保存四写路二道防线）——
+//      lead 裁决（2026-12-03）同包一并清；「revision」为人话「配置版本号」，动作指引保留。
+// 本票裁决：search-chain 契约值英文原样保留（NAM-002，可操作性必需——用户要能在宿主配置里
+// 核对这一行）；「宿主投影／命名空间」开发者黑话撤出。
 //
-// 先红后绿（#176）：本文件按改写后文案逐字钉，先对基线 341bc7c（旧文案「宿主投影中缺少
-// search-chain 命名空间」）跑红＝E1 逐字格与黑话反向格；src 改写后转绿。运行记录见交付报告。
+// 先红后绿（#176）：本文件按改写后文案逐字钉，先对基线 341bc7c/069b329（旧文案）跑红＝E1 逐字
+// 格与黑话反向格、E3 运行时格、E4 静态矩阵格；src 改写后转绿。运行记录见交付报告。
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   byRole,
   loadSection,
@@ -63,4 +70,39 @@ test("E2 槽位不回归：注入字段默认关闭时错误槽零在场（描�
     const tree = await settle(view);
     assert.equal(byRole(tree, "save-error").length, 0, "正常 describe 回包零错误槽（omitNamespace 默认关闭零影响）");
   });
+});
+
+// ─── E3/E4 · revision 黑话家族（lead 裁决 2026-12-03：五处同族串同包一并清，#211）──────────
+
+// 同句式家族改写：商标主语＋发生了什么（「revision」→人话「配置版本号」）＋下一步（原动作保留）。
+// 此前全仓零钉（omitRevision 既有格只钉槽形/禁用态，不钉串），本次补钉。
+const REV_MISSING_TEXT = "千帆 FleetSeek 未能读取配置版本号，已禁止本次保存——请重新打开设置后重试";
+
+test("E3 保存闸缺版本运行时格（#211 同族改写）：describe 无 revision → 节级错误槽逐字新文案，读即只读不回归", async () => {
+  await withEnv(makeSettingsState({ omitRevision: true }), async () => {
+    const view = await loadSection("211-e3-revmissing");
+    const tree = await settle(view);
+    const errors = byRole(tree, "save-error");
+    assert.equal(errors.length, 1, "缺 revision 须恰落一个节级错误槽（SET-004 槽形不回归）");
+    const text = ownText(errors[0]);
+    assert.equal(text, REV_MISSING_TEXT, "#211 同族定稿逐字钉（先红格：基线仍为「宿主投影缺少 revision…」）");
+    assert.ok(text.startsWith("千帆 FleetSeek"), "品牌优先：商标主语在句首");
+    assert.ok(!text.includes("宿主投影"), "#211：「宿主投影」黑话撤出");
+    assert.ok(!/revision/i.test(text), "「revision」开发者黑话换人话「配置版本号」");
+    assert.match(text, /重新打开设置/, "原动作指引保留（可读性之外的可操作性不降级）");
+  });
+});
+
+test("E4 黑话家族静态矩阵格（#211）：src 旧字面零残留，revision 族新串恰 5 处、:1558 串恰 1 处", () => {
+  // 五写路二道防线（全局代理/PAC 开关/握手开关/编辑器保存＋初始挂载读回）系守卫后竞速防线，
+  // 替身内触发需精确 interleave 不可达——按其同一字面以静态格覆盖全矩阵（#176 矩阵姿态：
+  // 运行时格 E1/E3 证呈现面，静态格钉五格同字面全量到位＋旧串清零），非 SKIP：本格即是覆盖。
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const src = readFileSync(path.join(root, "src/client-entry.js"), "utf8");
+  const count = (hay, needle) => hay.split(needle).length - 1;
+  for (const old of ["宿主投影中缺少 search-chain 命名空间", "宿主投影缺少 revision，禁止保存（请重新打开设置）"]) {
+    assert.equal(count(src, old), 0, `旧字面「${old}」零残留`);
+  }
+  assert.equal(count(src, REV_MISSING_TEXT), 5, "revision 族新文案恰 5 处（:1629/:2087/:2165/:2212/:2517 同形全矩阵）");
+  assert.equal(count(src, SECTION_MISSING_TEXT), 1, ":1558 文案恰 1 处（防误复制扩散）");
 });

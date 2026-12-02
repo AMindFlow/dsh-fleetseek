@@ -70,7 +70,7 @@
 
 **PAC_ISOLATION_REQUIRED**（0.3.2 起）：当前运行环境拿不到 OS 级隔离（如 Linux/Windows，或 macOS 系统沙箱探测失败），为保护出网边界，该条目的远程 PAC **没有下载也没有求值**，条目止步于此——不是网络故障。可操作：三选一——① 该条目改用直连或固定代理（`host:port`）；② 在「千帆 FleetSeek」设置 → 全局代理区块开启「信任所有 PAC」（知情接受仅进程内防线约束，「?」悬浮提示为风险全文，开启后 PAC 条目卡片常显徽标）；③ 停用该条目。该码不会触发全局代理自动改道。详见[升级指南](upgrade.md)与规格 OSB-004。
 
-**CONFIG_ROW_UNAVAILABLE**：搜索开始时插件在宿主中找不到自己的配置行，或者宿主配置端口不可用。这是整次搜索直接失败的终态，没有 attempts。通常是插件未启用、未挂载或已卸载。可操作：在插件设置中确认 dsh-fleetseek 处于启用状态；如果仍然失败，重新安装该插件后在新会话中验证。
+**CONFIG_ROW_UNAVAILABLE**：搜索开始时插件在宿主中找不到自己的配置行，或者宿主配置端口不可用。这是整次搜索直接失败的终态，没有 attempts。通常是插件未启用、未挂载或已卸载。可操作：在插件设置中确认「千帆 FleetSeek」处于启用状态；如果仍然失败，重新安装该插件后在新会话中验证。
 
 **WEB_PROVIDER_UNAVAILABLE**：DeepSeek 官方分支不可用，原因是宿主 `web-search-deepseek` 配置行未挂载，或宿主组件无法加载。这种情况不会回退到条目序列。可操作：在宿主插件设置中启用 `web-search-deepseek` 行。如果暂时不需要官方分支，把 `useOfficialDeepSeekSearch` 设为 `false`，改用条目序列。
 
