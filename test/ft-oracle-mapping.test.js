@@ -267,8 +267,21 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // 前后一致）、skipAll 消息、看门狗、orphanSelfCheck 与其余字节零变化。形状钉＝
   // test/ft-oracle-dark-busy-192.test.js（T1 注入序/T2 五档对表/T3 目录行/T6 诚实退路；
   // 哈希单源＝本格，不双钉）。
-  assert.equal(sha, "09600393040ea5aabc812cdd7e3fd3e863f368dec3124acf888edfda41e62172",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）+ #135 A-057 整行挪至 afterSave（写后读真修，相位改动属票面）+ #192 busy 窗采样器先订阅后触发（采样面真修，断言语义零改动）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127/#135/#192）");
+  // 再推进（Refs #205，lead 书面裁定：台架防节流启动加固，判定语义零改动）：相对 09600393… 的
+  // 唯一差异＝宿主 spawn（:204）args 在两既有旗标后追加防节流三旗标——
+  // --disable-backgrounding-occluded-windows／--disable-renderer-backgrounding／
+  // --disable-background-timer-throttling——＋spawn 行上方紧邻 Refs #205 因由注释（macOS App Nap/
+  // occlusion 节流冻结渲染定时器→CDP evaluate >45s 无应答触发 #142 硬超时防线；活体尸检三份：
+  // CPU≈0% kevent/mach_msg 纯等待、frontmost=Safari；<45s 可恢复 39s 近失集＝同签名，
+  // artifacts/oracle-style-50/ 之 run-main-final-20261202-212149／run-main-final2-20261202-213813／
+  // run-bisect197-20261202-214640）。三旗标为 Chromium 启动面旗标，判定/断言/流程/exit 码、
+  // 目录 103 行（--selfcheck 前后一致）、CATALOG_TEXT（该行 sha256 前后一致
+  // 2a922e1b70b8d9820ed58f8b902e6f802cb4bbbbd8da35d9e28153bdd6cf5166，已实际复核）、skipAll 消息、
+  // 看门狗、orphanSelfCheck 与其余字节零变化。形状钉＝test/ft-oracle-antithrottle-205.test.js
+  // （T1 五旗标逐旗标命名＋Refs #205 注释/T2 零第 6 旗标哨兵/T3 CATALOG 行不变/T4 哈希单源；
+  // 真机零 wedge＝T5 显式 SKIP 由 lead 编排实战轮入账）。哈希单源＝本格，不双钉。
+  assert.equal(sha, "511a0b058ddac4cecb5411ca3c5e0486fb09b595e31d891c6b6e7368b137ab2d",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）+ #135 A-057 整行挪至 afterSave（写后读真修，相位改动属票面）+ #192 busy 窗采样器先订阅后触发（采样面真修，断言语义零改动）+ #205 宿主防节流三旗标（启动面加固）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127/#135/#192/#205）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {

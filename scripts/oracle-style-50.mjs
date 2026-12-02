@@ -201,7 +201,11 @@ const PORT = process.env.DSH_ORACLE_CDP_PORT ? Number(process.env.DSH_ORACLE_CDP
 });
 const guiEnv = { ...process.env, DSH_HOME, DSH_ORACLE50_FAKE_KEY: FAKE_ENV };
 delete guiEnv.ELECTRON_RUN_AS_NODE;
-child = spawn(ELECTRON, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${CHROME_DATA}`], { env: guiEnv, stdio: ["ignore", "ignore", "ignore"] });
+// Refs #205 事故因由：macOS 对非焦点/被遮挡宿主窗的 App Nap/occlusion 节流冻结渲染定时器→
+// CDP Runtime.evaluate >45s 无应答触发 #142 硬超时防线（活体尸检三份：被测实例全进程 CPU≈0%、
+// 栈停 kevent/mach_msg 纯等待、frontmost=Safari；<45s 可恢复 39s 近失集＝同签名）。
+// 启动面追加防节流三旗标；判定/断言/流程零改动。
+child = spawn(ELECTRON, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${CHROME_DATA}`, `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling`], { env: guiEnv, stdio: ["ignore", "ignore", "ignore"] });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let version;
 for (let i = 0; i < 120; i++) {
