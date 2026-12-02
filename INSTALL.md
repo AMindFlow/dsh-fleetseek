@@ -45,15 +45,15 @@ profile 不存在会自动创建；成功后 `<profile>/package.json` 的 depend
     gitTransportTimeoutMs: 30000
 ```
 
-## 本地开发 / 手动添加（本地目录）
+## 本地开发 / 手动添加（本地目录安装）
 
-不走 Git 渠道、把本地克隆目录直接加进 profile 时注意：Add plugin（含 `plugin_manager` 的 `install_bundle`）对本地目录只做 link，**不会替你安装依赖**。顺序：
+不走 Git 渠道、把本地克隆目录直接加进 profile 时注意：Add plugin（含 `plugin_manager` 的 `install_bundle`）对本地目录只做 link 语义，**不会替你安装生产依赖**。顺序：
 
 1. 先在插件目录装运行时依赖：`npm install --omit=dev`（运行时依赖如 undici；改过 `package.json` 的 dependencies 就重装一次）。
 2. 添加：桌面插件页 Plugins → Add plugin → 选这个目录；或让 DeepSeek Harness 用 `plugin_manager` 的 `install_bundle` 安装该目录的绝对路径。装完重启 DSH 生效。
 3. 插件已在当前会话里装载、不想重启时：用 `plugin_manager` 的 `set_bundle` 把 dsh-fleetseek 关掉再开，设置面板那份 client 纤维随之重载。
 
-依赖没装上的故障特征很好认：宿主报 `Cannot find package 'undici'`，「设置 → 千帆 FleetSeek」面板不出现、只剩按配置 schema 渲染的兜底界面——看着像装好了，搜索并不会走千帆。
+依赖没装上的故障特征一句话可认：插件行在插件页上在场，但 fiber 非 active（宿主报 `Cannot find package 'undici'`），「设置 → 千帆 FleetSeek」入口消失、只剩按配置 schema 渲染的兜底界面——看着像装好了，搜索并不会走千帆（2026-12-02 实机实证）。走发布渠道（npm、市场索引）安装的 npm 包**无此问题**：宿主安装发布包时会一并装好生产依赖。
 
 ## 验证装好了
 
