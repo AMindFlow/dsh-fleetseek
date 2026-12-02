@@ -582,8 +582,12 @@ function provableConnectPhase(err) {
 }
 
 export function createEntryTransport(entry, deps = {}) {
-  const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt, allowUnsandboxedPac } = deps;
+  const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt, allowUnsandboxedPac, handshakeTimeout } = deps;
   if (typeof fetchFn !== "function") throw new TypeError("createEntryTransport 需要注入 fetch");
+  // #196（Refs #195/#196）：握手闸标记——仅 relaxed/strict 两个启用态在直连 route 上附着；
+  // off / 未收键在 transport 层零附着（缺省读作 relaxed 的职责在 search 快照消费面），
+  // 保证 off 全链路 route 形状与 Issue #61 口径逐字节一致。
+  const hsAttach = handshakeTimeout === "relaxed" || handshakeTimeout === "strict" ? handshakeTimeout : null;
 
   const label = describeEntry(entry);
   const mode = resolveOverrideMode(entry, deps.routeOverride) ?? classifyProxy(entry);
@@ -1007,11 +1011,17 @@ export function createEntryTransport(entry, deps = {}) {
       const route = await resolveRoute(String(url), signal);
       if (signal?.aborted) throw abortError();
 
+      // #196（Refs #195/#196）：启用态下直连（含 PAC 判定直连）附着 handshake 标记——装配面
+      // （createProductionFetch）据此改走按模式缓存的 undici Agent（connectTimeout=预算）。
+      // 仅在此最终请求缝附着：PAC 脚本下载自身的取回请求维持 #61 口径不附着；
+      // route 缓存对象经行内浅拷贝派生，缓存本体零改动。
+      const outRoute =
+        hsAttach !== null && route && route.kind === "direct" ? { ...route, handshake: hsAttach } : route;
       try {
-        return await raceAbort(invoke(() => fetchFn(url, { ...init, route })), signal);
+        return await raceAbort(invoke(() => fetchFn(url, { ...init, route: outRoute })), signal);
       } catch (err) {
         if (isAbort(err, signal)) throw abortError();
-        throw mapFetchError(err, route);
+        throw mapFetchError(err, outRoute);
       }
     },
 

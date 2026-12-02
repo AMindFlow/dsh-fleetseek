@@ -28,6 +28,8 @@ import {
   KEY_ENV_BY_TYPE,
   LEGACY_YAML_SUPPLIERS,
   DEFAULT_TIMEOUT_MS,
+  DEFAULT_HANDSHAKE_TIMEOUT,
+  HANDSHAKE_TIMEOUT_MODES,
   PROXY_PINS,
   supplierOfToolType,
   isPostConnectPhase,
@@ -198,6 +200,12 @@ export function createSearchChain(deps) {
     // OSB-004（Refs #152）：无隔离远程 PAC 求值放行开关——与路由派生同一份快照读取（每查询一次原则不变）；
     // 显式 true 才放行（缺省 = 默认拒），透传经 transport.open 第三参（不改 routeOpts 改道描述符语义）。
     const allowUnsandboxedPac = rawConfig.allowUnsandboxedPac === true;
+    // #196（Refs #195/#196）：握手闸三态——同一份快照读取（每查询一次原则不变）；normalizeConfig
+    // 缺省不实体化（#120 口径），消费面在此把缺键/异常值读作缺省 relaxed；经 open 第三参透传
+    // （allowUnsandboxedPac 同族），仅 transport 直连最终请求缝附着标记。
+    const handshakeTimeout = HANDSHAKE_TIMEOUT_MODES.includes(rawConfig.handshakeTimeout)
+      ? rawConfig.handshakeTimeout
+      : DEFAULT_HANDSHAKE_TIMEOUT;
     const startAt = clock.now();
 
     const query = request?.query;
@@ -326,6 +334,7 @@ export function createSearchChain(deps) {
             state,
             routeOpts: { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true },
             allowUnsandboxedPac,
+            handshakeTimeout,
           });
           if (outcome.kind === "cancelled") throw abortError(externalSignal);
           if (outcome.kind === "timeout") {
@@ -395,6 +404,7 @@ export function createSearchChain(deps) {
               }
             : undefined,
         allowUnsandboxedPac,
+        handshakeTimeout,
         });
 
         if (outcome.kind === "cancelled") {
@@ -649,7 +659,7 @@ export function createSearchChain(deps) {
      *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
      *                  |{kind:"cancelled"}>}
      */
-    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation, allowUnsandboxedPac }) {
+    async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation, allowUnsandboxedPac, handshakeTimeout }) {
       // §7（Refs #88 #86）：routeOpts 与 key 轮替正交——钉死 PROXY_ONLY 路由下每把 key 复用同一全局代理路由出站（缺省 undefined = 直连）。
       // sol 第三轮 R2（lead 裁决·升级不重放）：escalation = { resolveRoute(remainingMs) }——候选直连被网络族拒绝时，
       // 从失败 candidate 处经全局代理对该 candidate 改道重试**一次**（已用 key 状态保留，A 已拒永不二提）；
@@ -683,8 +693,8 @@ export function createSearchChain(deps) {
           // OSB-004（Refs #152）：第三参 = PAC 闸门放行旗标（open 契约的可选扩展，桩实现向后兼容——
           // 缺省不收旗标即默认拒）。route 分支形态与既有钉逐字保持。
           handle = route !== undefined
-            ? transport.open(entry, route, { allowUnsandboxedPac })
-            : transport.open(entry, undefined, { allowUnsandboxedPac });
+            ? transport.open(entry, route, { allowUnsandboxedPac, handshakeTimeout })
+            : transport.open(entry, undefined, { allowUnsandboxedPac, handshakeTimeout });
         } catch (error) {
           // A6 seam 前：open 失败时尚无句柄、适配器未触及。open 错误不是换 key 的触发集
           // （传输/代理/配置问题与 key 无关）——带码按本 key 失败归因后整条终结，
