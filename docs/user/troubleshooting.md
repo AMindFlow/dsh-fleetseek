@@ -6,7 +6,7 @@
 
 失败的搜索会携带两部分信息：
 
-- **错误码**：整次搜索的终态码（`CHAIN_*`、`CONFIG_*`、`WEB_PROVIDER_UNAVAILABLE`），或单个条目的码（`ENTRY_*`、`CONFIG_*` 含 `PAC_*`、`SKIPPED_NO_KEY`）。
+- **错误码**：整次搜索的终态码（`CHAIN_*`、`CONFIG_*`、`WEB_PROVIDER_UNAVAILABLE`），或单个条目的码（`ENTRY_*`、`CONFIG_*` 含 `PAC_*`、`SKIPPED_NO_KEY`、`SKIPPED_MIN_BUDGET`）。
 - **`details.attempts`**：按尝试顺序排列的条目记录。每一项包含 `entryId`、`entryType`、`entryName`、`code` 和 `reason`。`reason` 是为用户写的说明，不含 key、带认证信息的代理地址或供应商返回的原始内容。
 
 宿主界面如何展示这些信息，以实机为准。如果只看到错误码，可以在 DSH 的日志或错误详情中查找 `details.attempts`。
