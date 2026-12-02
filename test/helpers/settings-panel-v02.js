@@ -122,6 +122,9 @@ export function makeSettingsState(overrides = {}) {
       timeoutMs: 25000,
     },
     omitRevision: false,
+    // #211（Refs #211）：true 时 settings/describe 回 ok 但 namespaces 不含 search-chain 行
+    // （模拟插件未在宿主注册/行被移除）→ 面板节级错误槽文案路径（src :1558）。默认 false 零影响。
+    omitNamespace: false,
     // R-2：base 层（只读继承，回包 namespaces[].base）；默认空。
     base: {},
     // R-2：true 时 settings/mutate 挂起，直至测试调用 releaseMutate()（deferred 手动释放，不赌定时）。
@@ -460,6 +463,11 @@ export function installSettingsFetch(state) {
     }
     const args = body?.payload?.args ?? {};
     if (kind === "settings/describe") {
+      // #211（Refs #211）：omitNamespace——回包 ok 但投影无 search-chain 行（插件未注册现场），
+      // 触发面板节级错误文案（src/client-entry.js :1558）；默认关闭零影响。
+      if (state.omitNamespace) {
+        return jsonResponse({ ok: true, result: { writable: true, hasDocument: true, namespaces: [] } });
+      }
       const ns = { ns: SECTION_ID, autoGenerate: false, base: clone(state.base ?? {}), user: clone(state.user) };
       if (!state.omitRevision) ns.revision = state.revision;
       return jsonResponse({ ok: true, result: { writable: true, hasDocument: true, namespaces: [ns] } });

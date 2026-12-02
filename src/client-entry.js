@@ -1555,7 +1555,10 @@ globalThis.window?.__ModuleLoader__?.load({
           const got = unwrap(res);
           const proj = got.ok ? projectionOf(got.value) : null;
           if (!proj) {
-            const text = got.ok ? "宿主投影中缺少 search-chain 命名空间" : `读取配置失败：${got.message}`;
+            // #211（Refs #211）：用户可见串商标优先＋可操作指引——主语「千帆 FleetSeek」，
+            // search-chain 契约值原样保留（NAM-002，用户据此在宿主配置核对配置行）；
+            // 「宿主投影／命名空间」开发者黑话撤出。ft-211 套件逐字钉（先红后绿）。
+            const text = got.ok ? "千帆 FleetSeek 未在宿主注册（宿主配置缺少 search-chain 配置行）——请在插件页确认已启用或重新安装；仍不行见排错指南 docs/user/troubleshooting.md" : `读取配置失败：${got.message}`;
             setModel((m) => ({ ...m, phase: "unavailable", revision: undefined, savedNotice: null, sectionError: { text, issues: [] }, editorError: null }));
             return;
           }
