@@ -69,7 +69,7 @@ const RE = {
   pollLoop: /for \(let i = 0; i < 150; i\+\+\)/,                                         // 外部轮询兜底环（≤150 次原样）
   pollHit: /\{ famPoll = famP; await captureSaveSample\(theme, "pending"\); break; \}/,  // 轮询命中＝兜底样本+pending 截图面
   recBusyPick: /if \(x && x\.s && x\.s\.button && x\.s\.button\.opacity === "0\.4"\) \{ fam = x\.s; break; \}/, // 首个 busy 帧构造 fam
-  famFallback: /^  if \(!fam\) fam = famPoll;$/,                                         // 兜底回落（记录器不可用时＝旧语义零回归）
+  famFallback: /^  if \(!fam\) fam = famPoll;( \/\/.*)?$/,                                // 兜底回落（记录器不可用时＝旧语义零回归）
   famNullInit: /^  let fam = null;( \/\/.*)?$/,                                          // 诚实缺样：fam 恒可为 null（行尾注释可选）
   famReturn: /^  return fam;$/,                                                          // 唯一出口
   famLoopReset: /^\s*fam = null;$/,                                                      // 旧骨架残形守卫：轮询逐轮重置形态不得复活（fam 判定权已交记录器）
