@@ -890,16 +890,24 @@ async function captureSaveSample(theme, tag) {
 }
 async function captureDisabledFamilies(theme = "light") {
   // v2（SPC-017/A-034）：commit in-flight 窗口 = 编辑器提交 busy 态。开 c1 编辑器 → 点提交主按钮
-  // （内容未改，幂等落盘一次）→ 8ms 轮询采 disabled 家族（button/action/input/track/label 五档）。
+  // （内容未改，幂等落盘一次）→ 采 disabled 家族（button/action/input/track/label 五档）。
+  // v3（Refs #192）：采样器改「先订阅后触发」——旧版点提交后外部 8ms 轮询读 button opacity=0.4，
+  // dark 相 busy 窗实测仅 ≈1ms 级（页内观察器两轮低载实录：busy 于点击后 ≈3ms 开启、首个外部
+  // 样本落在 ≈3-4ms 已见编辑器卸载；light 窗 ≈69ms 故历轮命中）——外部 CDP 往返 ≥1ms、节奏
+  // ≈9.5ms，结构上必 miss（150/150 轮全 null，判定恒 SKIP）。现于提交点击之前注入页内记录器：
+  // famSrc 五档提取器（与轮询 famGet 同源逐字，fam 形状即由它构造）rAF 逐帧对账 + MutationObserver
+  // 变化即采，settle 后读回变更时间线，取「首个 button.opacity=0.4 帧」构造 fam；外部轮询保留为
+  // 兜底与 pending 截图面——记录器不可用时行为=旧语义（light 面零回归）。消费方断言判据/期望值/
+  // SkipGap 退路/字段集零改动；结构钉＝test/ft-oracle-dark-busy-192.test.js（T1 注入序/T2 五档
+  // 对表/T6 诚实退路），miss 机理实证＝#192 交付记录与 run-192-probe 日志。
   await captureSaveSample(theme, "pre-save");
   await ui.click(`${T.card(cardIds[0])} [data-role="card-edit"]`);
   await wait(400);
   const ok = await evaluate(`() => !!document.querySelector('${ROOT} [data-role="field"][data-field="name"]')`, 30000);
   if (!ok) throw new Error("编辑器不可开启：commit 窗口 input 档不可采（执行器前置状态失败）");
   const n = (await calls()).length;
-  const clicked = await evaluate(`() => { const b = [...document.querySelectorAll('${ROOT} [data-role="editor"] button')].find((x) => /sc-button-primary/.test(x.className || '') && !/取消/.test(x.textContent || '')); if (!b || b.disabled) return false; b.click(); return true; }`, 30000);
-  if (!clicked) { await closeEditor(); return null; }
-  const famGet = `(() => { const E = '${ROOT} [data-role="editor"]';
+  // 五档提取器（页内执行；轮询与记录器共用——fam 字段集由且仅由本提取器构造）。
+  const famSrc = `() => { const E = '${ROOT} [data-role="editor"]';
     const get = (sel) => { const el = document.querySelector(sel); if (!el) return null; const cs = getComputedStyle(el); return { opacity: cs.opacity, cursor: cs.cursor }; };
     const btn = [...document.querySelectorAll(E + ' button')].find((x) => /sc-button-primary/.test(x.className || '') && !/取消/.test(x.textContent || ''));
     const act = [...document.querySelectorAll(E + ' button')].find((x) => (x.textContent || '').trim() === '取消');
@@ -910,16 +918,38 @@ async function captureDisabledFamilies(theme = "light") {
       input: get(E + ' [data-role="field"][data-field="name"]'),
       track: get(E + ' .sc-switch-input:disabled + .sc-switch-track'),
       switchLabel: get(E + ' .sc-switch:has(.sc-switch-input:disabled) .sc-switch-label') };
+  }`;
+  const REC_INJ = `(() => { try {
+    const fam = ${famSrc};
+    const st = { t0: performance.now(), ch: [], frames: 0, over: 0, last: "" };
+    const snap = (k) => { let s; try { s = fam(); } catch (e) { return; } const key = JSON.stringify(s); if (key === st.last) return; st.last = key; if (st.ch.length < 400) st.ch.push({ t: +(performance.now() - st.t0).toFixed(1), k, s }); else st.over++; };
+    window.__dsh192rec = st;
+    const tick = () => { if (window.__dsh192rec !== st) return; st.frames++; snap("r"); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    const el = document.querySelector('${ROOT} [data-role="editor"]');
+    let mo = null;
+    if (el) { mo = new MutationObserver(() => { try { snap("m"); } catch (e) {} }); mo.observe(el, { attributes: true, attributeFilter: ["class", "style", "disabled", "data-state"], characterData: true, childList: true, subtree: true }); }
+    window.__dsh192stop = () => { try { if (mo) mo.disconnect(); } catch (e) {} if (window.__dsh192rec === st) window.__dsh192rec = null; };
+    snap("i");
+    return true; } catch (e) { return false; }
   })()`;
-  let fam = null;
+  const recOn = await evaluate(REC_INJ, 30000).catch(() => false); // 先订阅：记录器先于提交点击在位（Refs #192；T1 钉注入序）
+  const clicked = await evaluate(`() => { const b = [...document.querySelectorAll('${ROOT} [data-role="editor"] button')].find((x) => /sc-button-primary/.test(x.className || '') && !/取消/.test(x.textContent || '')); if (!b || b.disabled) return false; b.click(); return true; }`, 30000);
+  if (!clicked) { await evaluate(`(() => { try { window.__dsh192stop && window.__dsh192stop(); } catch (e) {} return true; })()`, 30000).catch(() => {}); await closeEditor(); return null; } // 后触发：采样窗自此才开
+  const famGet = `(${famSrc})()`;
+  const REC_READ = `(() => { const st = window.__dsh192rec; if (!st) return null; try { window.__dsh192stop && window.__dsh192stop(); } catch (e) {} return { ch: st.ch, frames: st.frames, over: st.over }; })()`;
+  let famPoll = null; // 兜底捕获面（原外部轮询，≤150 轮×8ms 原样）；兼 pending 截图采样点
   for (let i = 0; i < 150; i++) {
-    fam = await evaluate(famGet, 30000);
-    if (fam.button && fam.button.opacity === "0.4") { await captureSaveSample(theme, "pending"); break; }
-    fam = null;
+    const famP = await evaluate(famGet, 30000);
+    if (famP.button && famP.button.opacity === "0.4") { famPoll = famP; await captureSaveSample(theme, "pending"); break; }
     await wait(8);
   }
   await waitRpc("/api/settings/mutate", n, 60).catch(() => {});
   await settleSaved();
+  const rec = await evaluate(REC_READ, 30000).catch(() => null); // 读回：记录器全时间线并自清理（页内零残留；注入失败时 st 不在→自然 null）
+  let fam = null; // 诚实缺样：busy 帧未获（记录器未录到且轮询兜底亦未命中）→ null → 消费方 SkipGap 照记
+  if (recOn && rec) { for (const x of rec.ch) { if (x && x.s && x.s.button && x.s.button.opacity === "0.4") { fam = x.s; break; } } } // 记录器为主：首个 busy 帧＝开窗必接（Refs #192）
+  if (!fam) fam = famPoll; // 兜底：记录器不可用/无 busy 帧时回落原轮询语义（零回归通道）
   return fam;
 }
 
