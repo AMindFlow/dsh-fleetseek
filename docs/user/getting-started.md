@@ -21,13 +21,15 @@
 
 安装与启用只做注册，不改动你现有的搜索选择；「选用千帆」这一步由你自己完成（启用规格 DSH-003 的口径：安装只注册 provider，选用时由用户将 `web.searchProvider` 设为 `search-chain`）。按顺序完成：
 
-1. **确认插件已启用**：在宿主插件页确认 dsh-fleetseek 行在场且处于启用状态（安装向导末步或装完后手动启用均可，被关掉过的重新打开）。插件激活后注册名为 `search-chain` 的搜索 provider（显示名「千帆 FleetSeek」），「设置」页随之出现「千帆 FleetSeek」区域（§3.1）；宿主 fetch 缝在场时还同轮注册一个 fetch provider，它只用于 `web_fetch` 接管的在场探测，不显式开启不会改变抓取行为（[web_fetch 接管](fetch-takeover.md)）。
+1. **确认插件已启用**：在宿主插件页确认「千帆 FleetSeek」行在场且处于启用状态（安装向导末步或装完后手动启用均可，被关掉过的重新打开）。插件激活后注册名为 `search-chain` 的搜索 provider（显示名「千帆 FleetSeek」），「设置」页随之出现「千帆 FleetSeek」区域（§3.1）；宿主 fetch 缝在场时还同轮注册一个 fetch provider，它只用于 `web_fetch` 接管的在场探测，不显式开启不会改变抓取行为（[web_fetch 接管](fetch-takeover.md)）。行名显示随宿主界面语言：中文「千帆 FleetSeek」、英文「FleetSeek」；工程语境（安装命令、npm 包名、目录）仍是包名 `dsh-fleetseek`。
 2. **添加条目**：在「设置 → 千帆 FleetSeek」面板添加并保存至少一个可用条目（带 key 的类型要能解析到 key，见 §4）。列表为空或全部条目停用时，整次搜索终态 `CHAIN_NOT_CONFIGURED`（[排错指南](troubleshooting.md)）。
 3. **显式选用千帆**：把宿主的 `web.searchProvider` 设为 `search-chain`——在宿主设置的搜索选择里切换，或直接改 profile 补丁，均可。手工修改补丁前先备份；启用与回退都要保留原 `fetchProvider`、已装的其他搜索插件及其他配置。
 
 切换后在新会话验证：结果带 `[n]` 编号引用即走了千帆（同根目录 [INSTALL.md](../../INSTALL.md)「验证装好了」口径）。回退只需把 `web.searchProvider` 改回原值；插件与条目配置原样留在盘上。
 
 走 DeepSeek 官方 API 路由的会话不受第 3 步条目列表状态影响：插件启用且「DeepSeek 官方 API 使用官方搜索」开关未关时，这类会话直接交给宿主官方搜索（见 §5）。
+
+> **存量用户口径**：插件页行名等显示名取包内多语言文件，显示名随包内 locale 刷新，升级即生效、无需迁移。装过旧版的无需任何处理：升级（重装同款安装命令即可）后重启宿主，插件页即显示「千帆 FleetSeek」。
 
 ## 3. 配置条目
 
