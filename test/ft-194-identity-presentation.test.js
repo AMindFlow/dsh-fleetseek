@@ -1,29 +1,29 @@
 // Issue #194（Refs #194）· 三表面身份层级呈现——配置行 / Provider / 工具条目 ID 的显性区分。
+// Issue #208＋#210（Refs #208 #210）· 呈现收缩（用户直令 2026-12-03）——本文件随两票重钉：
 //
-// 票面落差：用户在设置页添加搜索工具后，到宿主配置页与 profile 的 cordis.patch.yml 找同一条目时，
-// 把固定行 id `search-chain`（＝配置行 id＝settings ns＝Provider id，NAM-002 红线永久值）误认为
-// 工具条目 ID；面板此前不呈现任何层级的身份文本，条目对应全靠推断。
+// #194 原裁决（Lead 拍板 2026-12-02）＝「澄清呈现＋文档，零迁移」仍成立，#208/#210 只收缩
+// 呈现面、非推翻票（宿主契约 describe/mutate 零改动不变，NAM-002 红线值原样不变）：
+//   ① #210 条目 ID 徽标（data-role="card-entry-id"）整元素删除——用户实机目检裁决：内部配置 ID
+//      （常驻 `id: search_chain_xxx`）不该向用户暴露，撤出用户面、映射细节收进文档。
+//      A2 改写为「全 DOM 零在场」反向哨兵＋卡上无任何常驻 ID 文本；A4 改写为「徽标组成员仅
+//      状态相关」哨兵（撤除恒显成员后子序回 #194 前形态：把手→名称→类型→状态点，A2/A4 系
+//      改写而非误删——留哨兵防徽标/其它恒显成员回流）。徽标组其余成员（N 把/不全局重试/PAC
+//      披露）零改动，仍仅状态相关在场。
+//   ② #208 父级提示行（data-role="provider-identity-hint"）文案按品牌优先口径重写——商标
+//      「千帆 FleetSeek」主语在前，search-chain 定性为宿主配置行契约 ID（NAM-002 值原样）、
+//      不随显示名变化（消除「改名漏网」误解）；不再提及徽标、无开发者黑话（原「Provider id 与
+//      设置命名空间同值」撤出）。元素/className/data-role 保持在场非空（oracle B-014 家族形态
+//      兼容依赖提示行在场非空，勿删元素）。A3 按最终措辞重钉（先红后绿，#176）。
+//   ③ B1–B3 describe/mutate 零改动哨兵不动（宿主契约金样，基线 7e04cb6 捕获）；C 组文档格随
+//      docs/user/entry-identity.md 重写保持同口径绿（三表面＝行 id / 设置命名空间 / 插件显示名）；
+//      C3 并钉 settings-ui.md SET-002 追加的 #208/#210 修订注②（时序口径，#194 注不删史——lead 裁决）。
 //
-// 裁决（Lead 拍板 2026-12-02，用户口径）＝「澄清呈现＋文档，零迁移」：
-//   ① 面板两级显性区分：父级提示行（data-role="provider-identity-hint"，复用 sc-official-hint 家族形）
-//      ＋条目 ID 徽标（data-role="card-entry-id"，复用 sc-type-badge 家族形，子序＝徽标组后、状态点前，
-//      pac-unsandboxed-badge 同形先例，oracle A-061「name→badges→status dot」兼容）；
-//   ② 描述/变更投影面（describe/mutate RPC 信封，client-entry :866 rpc()/「:863 describe 形状」）
-//      =宿主契约，零行为改动——本文件以「零改动哨兵」格钉死，非新行为；
-//   ③ 用户文档 docs/user/entry-identity.md 写三级映射（行 id＝ns `search-chain` → entries[] 各自 id）
-//      ＋spec 修订注（settings-ui.md SET-002 / naming-copy.md NAM-002，Refs #194）记录
-//      「条目 ID 与配置行 ID 统一不可行」的裁决结论。
+// 先红后绿（#176）：本次重钉先对基线 b8e2918 跑红＝A2（徽标在场违反向哨兵）＋A3（旧文案）＋
+// A4（子序含徽标）；src 收缩后转绿。变异自证：绿色态误留徽标（重新挂回 card-entry-id span）
+// → A2/A4 精准红、其余格绿；还原后全绿。逐次运行记录见交付报告。
 //
-// 先红后绿（#176 姿势）：commit1 留档时红＝A2/A3/A4（呈现缺席）＋C1–C4（文档/修订注缺席）；
-// 绿＝A1（同类型前提钉）＋A5（空态不回归，兼呈现纯读写面证据）＋B1–B3（零改动哨兵——如实标注：
-// 钉既有宿主契约的基线字节形，对未改代码应绿，非新行为；B3 金样即未改实现实跑捕获，
-// describe 信封/mutate args/两写路 ops 与之逐字节一致）。真机面板格：既有 panel 测试基座
-// （helpers/settings-panel-v02.js，零 DOM fake-hook-React）可达，A 组走该基座，无 SKIP 格。
-//
-// 变异自证记录（lead 纪律 ≥1 格）：实施后将徽标文本临时改为父级 id（两条卡片徽标同显
-// `search-chain`）→ A2/A4 两格须红（可辨识度被误呈现捕获）；还原后全绿。逐次运行记录见交付报告。
-//
-// 文案纪律：标识符（`search-chain`、条目 id 值）英文原样呈现（NAM-002 红线），解释用中文。
+// 文案纪律：标识符（`search-chain`）英文原样呈现（NAM-002 红线），解释用中文；商标用仓内规范
+// 双语显示名「千帆 FleetSeek」（不用裸 fleetseek）。
 // 旧配置兼容（票面硬约束）：本测试同时钉「零新增持久化键」——B 组哨兵的金样即基线字节形，
 // 呈现改动若偷写键（describe/mutate 载荷漂移）即红。
 
@@ -82,7 +82,23 @@ function byteShape(body) {
   return JSON.stringify({ ...body, rpcId: "<rpcId>" });
 }
 
-// ═══ A 组 · 面板呈现格（Refs #194 验收核心：两条同类型条目无歧义区分定位）═══════════════
+/** 卡内 .sc-card-info 行的子序 data-role 序列（null 占位子节点滤除）——#210 子序哨兵用。 */
+function cardInfoRoles(card) {
+  let info = null;
+  const visit = (n) => {
+    if (info || n === null || n === undefined || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const c of n) visit(c); return; }
+    if (n.props && n.props.className === "sc-card-info") { info = n; return; }
+    visit(n.children);
+  };
+  visit(card.children);
+  assert.ok(info, "卡内须有 .sc-card-info 行容器（R3 骨架前提）");
+  const kids = Array.isArray(info.children) ? info.children : [info.children];
+  return kids.filter((k) => k !== null && k !== undefined && typeof k === "object")
+    .map((k) => (k.props && k.props["data-role"]) || String(k.type));
+}
+
+// ═══ A 组 · 面板呈现格（Refs #194 验收核心；#208/#210 收缩后＝徽标撤出＋提示行品牌优先）════
 
 test("A1 面板基座在场：两条同类型 openai 卡片并存、类型徽标同形（同类型前提钉，防 A 组其余格失去语义）", async () => {
   await withEnv(sameTypeState(), async () => {
@@ -94,51 +110,74 @@ test("A1 面板基座在场：两条同类型 openai 卡片并存、类型徽标
   });
 });
 
-test("A2 条目 ID 徽标：每条卡片各自 data-role=card-entry-id 徽标、id 值原样在场（NAM-002 标识符英文原样）", async () => {
+test("A2 反向哨兵（#210 裁决：内部 ID 撤出用户面）：card-entry-id 全 DOM 零在场、卡上无任何常驻 ID 文本", async () => {
   await withEnv(sameTypeState(), async () => {
-    const view = await loadSection("194-a2");
+    const view = await loadSection("210-a2-absent");
     const tree = await settle(view);
-    for (const id of ["openai-main", "openai-back"]) {
-      const badge = one(tree, "card-entry-id", { entryId: id });
-      const text = ownText(badge);
-      assert.ok(text.includes(id), `条目 ${id} 的徽标可见文本须原样含条目 id（NAM-002 红线：标识符原样）：${text}`);
-      assert.ok(!text.includes("search-chain"), `条目徽标可见文本不得出现父级行 id（防止 search-chain 被误呈现为条目 ID）：${text}`);
-    }
-    assert.equal(byRole(tree, "card-entry-id").length, 2, "徽标须逐条目恰一（两卡两徽标）");
-  });
-});
-
-test("A3 父级提示行：卡列表上方 data-role=provider-identity-hint 在场，写明父级配置行 search-chain 与条目 ID 的两级关系", async () => {
-  await withEnv(sameTypeState(), async () => {
-    const view = await loadSection("194-a3");
-    const tree = await settle(view);
-    const hint = one(tree, "provider-identity-hint");
-    const text = ownText(hint);
-    assert.match(text, /search-chain/, "提示行须原样呈现父级行 id / ns 值 `search-chain`（NAM-002：标识符英文原样）");
-    assert.match(text, /条目\s*ID/, "提示行须出现「条目 ID」措辞，把两级身份命名区分");
-    assert.match(text, /cordis\.patch\.yml/, "提示行须指向 YAML 载体（cordis.patch.yml），支撑三表面对应");
-    assert.match(text, /entry-identity\.md/, "提示行须挂用户文档指路（票面验收：文档说明对应关系）");
-  });
-});
-
-test("A4 可辨识度（验收核心）：两条同类型卡片各自文本含本条 id、不含他条 id——面板面可无歧义区分定位", async () => {
-  await withEnv(sameTypeState(), async () => {
-    const view = await loadSection("194-a4");
-    const tree = await settle(view);
-    const cards = byRole(tree, ROLE.card);
-    assert.equal(cards.length, 2);
+    assert.deepEqual(cardOrder(tree), ["openai-main", "openai-back"], "前提：两条卡片在场（#210 撤除的是徽标元素，不是卡片）");
+    assert.equal(byRole(tree, "card-entry-id").length, 0, "#210：条目 ID 徽标整元素删除，card-entry-id 全 DOM 零在场");
     for (const { id, other } of [
       { id: "openai-main", other: "openai-back" },
       { id: "openai-back", other: "openai-main" },
     ]) {
-      const card = cards.find((c) => c.props["data-entry-id"] === id);
+      const card = byRole(tree, ROLE.card).find((c) => c.props["data-entry-id"] === id);
       assert.ok(card, `卡片 ${id} 须在场`);
       const visible = ownText(card);
-      assert.ok(visible.includes(id), `卡片 ${id} 可见文本须含本条条目 ID 徽标：${visible}`);
-      assert.ok(!visible.includes(other), `卡片 ${id} 可见文本不得含他条条目 id（区分定位判据）：${visible}`);
+      assert.ok(!visible.includes(id), `#210：卡片可见文本不得含本条条目 id（内部 ID 撤出用户面）：${visible}`);
+      assert.ok(!visible.includes(other), `卡片可见文本不得含他条条目 id：${visible}`);
+      assert.ok(!/\bid[:：]/.test(visible), `#210：卡片可见文本不得含「id:」形态的常驻 ID 文本：${visible}`);
     }
-    const badges = byRole(tree, "card-entry-id").map(ownText);
-    assert.notEqual(badges[0], badges[1], "两条同类型条目的徽标文本必须互异（歧义=红；变异自证即打在此判据）");
+  });
+});
+
+// #208 定稿文案（品牌优先：商标主语在前，search-chain 定性为契约 ID 而非名字；docs/user/
+// getting-started.md §3.1 引用须与此逐字一致——#204 对齐纪律，面板先行）。
+const HINT_TEXT = "千帆 FleetSeek 的搜索工具统一注册在宿主：宿主配置行的契约 ID 是 search-chain——历史契约值，不会随显示名变化。条目与 cordis.patch.yml 的对应关系见 docs/user/entry-identity.md。";
+
+test("A3 父级提示行（#208 品牌优先重写）：provider-identity-hint 在场非空、文案逐字重钉——商标主语在前＋契约 ID 定性＋不再提及徽标", async () => {
+  await withEnv(sameTypeState(), async () => {
+    const view = await loadSection("208-a3-hint");
+    const tree = await settle(view);
+    const hint = one(tree, "provider-identity-hint");
+    assert.equal(hint.props.className, "sc-official-hint", "家族形不变（sc-official-hint，零新 CSS 规则）");
+    const text = ownText(hint);
+    assert.ok(text.trim().length > 0, "提示行须在场且非空（oracle B-014 家族形态兼容依赖）");
+    assert.equal(text, HINT_TEXT, "#208 定稿文案逐字钉（getting-started §3.1 引用同此，改文案须两处同改）");
+    // 要点格（定稿断言之外的可观察判据，防「绿但要点丢失」）：
+    assert.ok(text.startsWith("千帆 FleetSeek"), "品牌优先：商标主语在句首（统一呈现双语显示名，NAM 口径）");
+    assert.match(text, /search-chain/, "契约值英文原样在场（NAM-002 红线）");
+    assert.match(text, /契约\s*ID/, "search-chain 定性为「契约 ID」而非「名字」（#208 裁决）");
+    assert.match(text, /不会随显示名变化/, "明示不随插件显示名变化（消除「改名漏网」误解，#208 痛点）");
+    assert.match(text, /cordis\.patch\.yml/, "映射载体在场（条目↔YAML）");
+    assert.match(text, /entry-identity\.md/, "映射细节指路用户文档（#210：细节收进文档）");
+    // 反向格：#210 撤徽标后文案不再自指徽标；#208 撤开发者黑话与旧句。
+    assert.ok(!text.includes("徽标"), "#210：徽标已撤出用户面，文案不得再提及徽标");
+    assert.ok(!text.includes("Provider id 与设置命名空间同值"), "#208：开发者黑话撤出用户文案");
+    assert.ok(!text.includes("统一挂在宿主配置行 search-chain 之下"), "#208：旧措辞（被误读为改名漏网的句式）不得回流");
+  });
+});
+
+test("A4 徽标组仅状态相关成员（#210 随动）：无状态样本卡子序＝#194 前形态（把手→名称→类型→状态点），组内无恒显成员", async () => {
+  await withEnv(sameTypeState(), async () => {
+    const view = await loadSection("210-a4-suborder");
+    const tree = await settle(view);
+    const cards = byRole(tree, ROLE.card);
+    assert.equal(cards.length, 2);
+    for (const id of ["openai-main", "openai-back"]) {
+      const card = cards.find((c) => c.props["data-entry-id"] === id);
+      assert.ok(card, `卡片 ${id} 须在场`);
+      // #210 撤除恒显徽标后，中性样本（无池/无钉死/未放行 PAC）的卡行子序回 #194 前形态；
+      // 徽标组成员（card-pool-size/pin-badge/pac-unsandboxed-badge）仅对应状态在场才渲染
+      //（各自行为由 #86/#120/#152 套件钉），面板不存在任何恒显徽标。
+      assert.deepEqual(
+        cardInfoRoles(card),
+        ["drag-handle", "card-name", "card-type", "card-status"],
+        `卡片 ${id} 子序须为 #194 前形态：徽标组无常显成员（card-entry-id 已删，防任何恒显徽标回流）`,
+      );
+    }
+    for (const role of ["card-pool-size", "pin-badge", "pac-unsandboxed-badge", "card-entry-id"]) {
+      assert.equal(byRole(tree, role).length, 0, `中性样本（无对应状态）下徽标 ${role} 须零在场（徽标组成员仅状态相关）`);
+    }
   });
 });
 
@@ -149,7 +188,7 @@ test("A5 空态不动：无条目时呈现层零输出变化（提示行随卡�
     const tree = await settle(view);
     one(tree, ROLE.empty);
     assert.equal(byRole(tree, "provider-identity-hint").length, 0, "空列表不得渲染父级提示行（空态既有形状零变化）");
-    assert.equal(byRole(tree, "card-entry-id").length, 0, "空列表零徽标");
+    assert.equal(byRole(tree, "card-entry-id").length, 0, "#210 后全态恒零，空态同样零在场（与 A2 反向哨兵同向）");
     assert.equal(fetchStub.mutates().length, 0, "呈现层纯读：打开面板零 mutate（零新增持久化键的写面证据）");
   });
 });
@@ -230,16 +269,20 @@ test("C2 用户文档挂链：docs/user/README.md 索引与 getting-started.md �
   assert.match(read("docs/user/getting-started.md"), /entry-identity\.md/, "快速开始须指路身份映射（添加条目后的下一步）");
 });
 
-test("C3 规格修订注：SET-002/NAM-002 各入裁决注（草案口径＋裁决日期 2026-12-02＋Refs #194）", async () => {
+test("C3 规格修订注：SET-002/NAM-002 各入裁决注（#194 注）＋SET-002 追加 #208/#210 修订注②（时序口径，#194 注不删史）", async () => {
   const set = read("docs/specs/draft/settings-ui.md");
   const nam = read("docs/specs/draft/naming-copy.md");
   assert.match(set, /修订注（草案，裁决日期 2026-12-02，Refs #194）/, "SET-002 修订注（草案口径＋裁决日期＋Refs）");
   assert.match(nam, /修订注（草案，裁决日期 2026-12-02，Refs #194）/, "NAM-002 修订注（草案口径＋裁决日期＋Refs）");
   assert.match(set, /统一[^。；]*不可行/, "SET-002 注须记录「条目 ID 与配置行 ID 统一」不可行的裁决结论");
   assert.match(nam, /统一[^。；]*不可行/, "NAM-002 注同步记录裁决（不可行依据＝行 id＝ns 唯一红线、条目为行内数组元素）");
+  // #208/#210 追加注（lead 裁决 2026-12-03：spec 矛盾由本包补；追加不删史，呈现描述以修订注时序为准）：
+  assert.match(set, /修订注②（草案，裁决日期 2026-12-03，用户直令 Refs #208 #210）/, "SET-002 须追加 #208/#210 修订注②（草案＋裁决日期＋用户直令＋Refs）");
+  assert.ok(set.includes("已于 #210 撤出用户面"), "注②须写明 card-entry-id 徽标已撤出用户面（#210 用户直令：内部 ID 撤出面板）");
+  assert.ok(set.includes("以修订注时序为准"), "注②须落「呈现描述以修订注时序为准」口径（注①不删史保历史可读）");
 });
 
-test("C4 文档映射与面板一致：文档呈现的两级称呼与面板文本互指（面板=条目 ID 徽标＋父级提示；文档=行 id/条目 id）", async () => {
+test("C4 文档映射与面板一致：文档称呼与面板口径互指（#208/#210 后：面板＝品牌优先父级提示行、不显示内部 ID；文档＝行 id/命名空间/显示名＋顺序映射）", async () => {
   const doc = read("docs/user/entry-identity.md");
   // 从简断言：三表面称呼齐备——设置页面板、配置页/宿主行、YAML 文件各自的称呼在场。
   for (const word of ["设置", "配置行", "条目"]) {
