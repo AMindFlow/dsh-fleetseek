@@ -15,6 +15,7 @@
 - **要求** 添加工具时必须可选[首期目录](providers.md#cat-001-首期类型)，保存后该条目追加到末尾并启用。用户可单独编辑条目的名称、凭据、适用的模型或模式及网络设置。每个条目有稳定身份，同一种类型可添加多个独立实例。关闭条目须保留它的配置和位置，重新开启后在原位置参与搜索。移除条目只移除此处配置，复用的宿主凭据不得被移除。
 - **来源** [用户补充的多条目与停用要求 R9](../../project/requirements.md)。
 - **验收** 添加两个相同类型和一个不同类型的工具。编辑其中一条，验证另外两条配置未改变。关闭、重开、移除并重新打开设置，核对对应条目的位置、开关及其余条目。选择 Bing RSS 时编辑器无需填写 key。
+- 修订注（草案，裁决日期 2026-12-02，Refs #194）：「稳定身份」的呈现面显性化（票面痛点＝用户把父级行 id `search-chain` 误当条目 ID，卡片与 YAML `entries[].id` 对不上号）。面板两级区分：卡列表正上方父级提示行（`data-role="provider-identity-hint"`，复用 `sc-official-hint` 家族形，持久卡片在场才渲染、空态形状不动）＋每卡条目 ID 徽标（`data-role="card-entry-id"`，复用 `sc-type-badge` 家族形——池规模徽标复用先例；子序＝既有徽标组后、状态点前，pac-unsandboxed-badge 同形先例，oracle A-061「name→badges→status dot」兼容）。标识符（行 id/ns `search-chain`、条目 id 值）英文原样、解释中文（NAM-002）。**行为零改动硬约束**：describe/mutate 请求键集、键序、ns 值、ops 与写闸语义逐字节不变（哨兵格钉基线 7e04cb6 金样）；零新增持久化键，呈现纯读，旧配置零迁移。**裁决**：「条目 ID 与配置行 ID 统一」不可行——行 id＝设置命名空间＝Provider id 唯一 `search-chain`（NAM-002 红线永久），条目是行内 `entries[]` 数组元素非独立行，两级身份不可合一（详见 [naming-copy.md](naming-copy.md) NAM-002 同日期修订注）；本条以层级显性化替代统一。验收映射：两条同类型条目在面板（徽标文本）、YAML（`entries[].id`）、文档（[entry-identity.md](../../user/entry-identity.md) 映射示例）三表面均可凭条目 ID 无歧义对应。验证见 test/ft-194-identity-presentation.test.js（A 呈现格/B 零改动哨兵/C 文档格）。
 
 ## SET-003 拖动调整优先级
 

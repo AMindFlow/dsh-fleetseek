@@ -13,6 +13,7 @@
 - **要求** 本规格的任何改写不得改动以下标识符：provider id、配置命名空间、行 id 一律保持 `search-chain`；npm 包名与仓库名一律保持 `dsh-fleetseek`；错误码族（`CHAIN_*`、`ENTRY_*`、`CONFIG_*`、`PAC_*`、`SKIPPED_NO_KEY`、`TRANSPORT_RELEASED`）、环境变量名、`SEARCH_CHAIN_CREDENTIAL_*` 引用前缀、`web.searchProvider` 取值、代码内导出符号与文件路径一律原样。改写后的文案不得以措辞误导用户去把配置里的 `search-chain` 改成中文或其它值；涉及「把 `web.searchProvider` 设为 `search-chain`」这类指令句时，标识符必须以原样反引号形态出现，且邻近措辞明确指出这是配置取值而非插件显示名。代码注释与内部命名中的 chain/「链」不强制改写。
 - **来源** [#102 正文红线](https://github.com/AMindFlow/dsh-fleetseek/issues/102)；[HANDOFF-20261128 · 设计不变量红线](../project/HANDOFF-20261128.md)（行 id / 配置命名空间 / provider id 永久 = `search-chain`）。
 - **验收** 实施 PR 合入前跑 `git diff origin/main…HEAD -U0 -- src package.json | grep -E '^[+-]' | grep -v '^[+-]{3}'`，人工核对：`search-chain`、`dsh-fleetseek`、全部错误码与引用前缀在 `-` 行与 `+` 行中逐字节一致（只允许出现在未被改写的行或改写句中原样引用）；`node -e` 读取改后 `package.json` 的 `name` 仍为 `dsh-fleetseek`；`grep -rn 'id: search-chain' src/cordis.patch.yml` 仍然命中。
+- 修订注（草案，裁决日期 2026-12-02，Refs #194）：#194 评估过的「工具条目 ID 与配置行 ID 统一」方案经裁决**不可行**，依据即本条红线——配置行 id＝设置命名空间＝Provider id 唯一且永久 `search-chain`，而工具条目 ID 是行内 `config.entries[]` 数组元素的 `id`（条目不是独立配置行），两级身份不可合并为一个字段；强行统一要么改行 id（违反本条红线、破坏既有配置兼容），要么把条目发布成独立行（破坏宿主契约与写闸语义）。#194 采用的方案＝呈现层把两级层级显性区分（设置页面板父级提示行＋条目 ID 徽标，见 settings-ui.md SET-002 同日期修订注）＋用户文档写清映射（docs/user/entry-identity.md），本条红线一字不动，零新增持久化键、零迁移。文档侧呈现纪律与本条一致：标识符（`search-chain`、条目 id 值）英文原样，解释用中文。
 
 ## NAM-003 替换矩阵与新闻案口径
 
