@@ -3036,15 +3036,6 @@ globalThis.window?.__ModuleLoader__?.load({
               model.pacUnlocked && !clientPlatformLooksDarwin() && entry.proxy && typeof entry.proxy === "object" && entry.proxy.pac
                 ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pac-unsandboxed-badge", "data-entry-id": entry.id }, "无 OS 隔离 · 经用户确认运行")
                 : null,
-              // #194（Refs #194）：条目身份徽标——面板身份层级显性化（票面痛点＝用户把父级行 id search-chain
-              // 误当条目 ID、卡片与 cordis.patch.yml 的 entries[].id 对不上号）。复用 sc-type-badge 家族形
-              //（池规模徽标复用先例，零新数值零新组件族）；子序＝既有徽标组之后、状态点之前
-              //（pac-unsandboxed-badge 同形先例，oracle A-061「name→badges→status dot」兼容）；
-              // id 值原样呈现（NAM-002 红线：标识符英文原样），解释中文落 title。纯读呈现，零新增持久化键。
-              React.createElement("span", {
-                className: "sc-type-badge", "data-role": "card-entry-id", "data-entry-id": entry.id,
-                title: "条目 ID：每个工具条目有独立条目 ID；父级配置行 / Provider id / 设置命名空间同为 search-chain（条目 ID 不是配置行 ID）",
-              }, `id: ${entry.id}`),
               // R2：徽标纯点——data-role/data-state/role=img/aria-label/title 全部落在点自身；空文本、无 aria-live、无 wrapper。
               React.createElement("span", {
                 className: "sc-status-dot", "data-role": "card-status", "data-entry-id": entry.id,
@@ -3279,13 +3270,16 @@ globalThis.window?.__ModuleLoader__?.load({
             ),
           ),
         ),
-        // #194（Refs #194）：父级身份提示行——持久卡片在场时渲染于卡列表正上方（空列表零输出，
-        // 空态既有形状/V3-1 钉不回归）。复用 sc-official-hint 家族形（官方/超时/握手提示同款，
-        // 零新 CSS 规则、零新组件族）。两级身份命名显性化：父级配置行＝Provider id＝设置命名空间
-        // search-chain（NAM-002 红线值原样）＝cordis.patch.yml 行身份；条目 ID＝卡片徽标，二者不同级。
-        // 指路用户文档 entry-identity.md（三表面映射）。纯读呈现，零写路径、零新增持久化键。
+        // #208＋#210（Refs #208 #210）：父级身份提示行·品牌优先重写——用户裁决（2026-12-03）呈现收缩：
+        // 内部 ID 撤出用户面（#210：card-entry-id 徽标已整元素删除，本行不再提及徽标）；「search-chain
+        // 被当改名漏网」误解（#208）由文案正面消除——商标「千帆 FleetSeek」主语在前，search-chain
+        // 定性为宿主配置行契约 ID（NAM-002 红线值原样、历史契约值），不随显示名变化；条目↔YAML
+        // 映射细节收进 docs/user/entry-identity.md。元素/className/data-role 保持在场非空
+        //（oracle B-014 家族形态兼容依赖提示行在场非空）。持久卡片在场才渲染（空列表零输出，
+        // 空态既有形状/V3-1 钉不回归），复用 sc-official-hint 家族形（零新 CSS 规则、零新组件族）。
+        // 纯读呈现，零写路径、零新增持久化键。
         cardNodes.length ? React.createElement("p", { className: "sc-official-hint", "data-role": "provider-identity-hint" },
-          "这些工具条目统一挂在宿主配置行 search-chain 之下（Provider id 与设置命名空间同值）。每张卡片上的 id 徽标是该条目独立的条目 ID；profile 的 cordis.patch.yml 中 id: search-chain 行的 entries[] 里逐条列有各条目，与卡片徽标一一对应——对应规则见 docs/user/entry-identity.md。") : null,
+          "千帆 FleetSeek 的搜索工具统一注册在宿主：宿主配置行的契约 ID 是 search-chain——历史契约值，不会随显示名变化。条目与 cordis.patch.yml 的对应关系见 docs/user/entry-identity.md。") : null,
         // v3 用户反馈（V3-1 无占位行）：空状态判据=已持久条目视图（有效列表）——新建编辑器开启期间
         // 草稿含幽灵行，但持久视图仍空 → 空状态与新建编辑器同屏呈现（列表恒等于持久视图）。
         effectiveEntriesOf(model).length === 0 ? React.createElement("p", { "data-role": "empty-state", style: secondaryTextStyle }, "还没有配置搜索工具，点击下方「添加搜索工具」添加第一条。") : null,
