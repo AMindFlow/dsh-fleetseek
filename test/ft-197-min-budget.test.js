@@ -34,6 +34,8 @@
 //     带内标记 TIMEOUT→注记} + host-log 事件面 + FB-003 迟到结果无副作用钉 + deriveHostLog 兼容钉。
 //   M5 面板字段矩阵（渲染/回显/提交数值化/清空=省略/编辑他字段不清/非法值禁提交/locked 家族位）。
 //   M6 终态汇总（BUDGET_EXHAUSTED 跳过计数行；全部跳过=空成功终态+日志承载，ALL_KEYS_MISSING 误报护栏）。
+//   M7 真 assertWebError 防回归格（lead 审阅指令 2：attempts 含 SKIPPED_MIN_BUDGET 行走 helpers
+//     允许集真面——PR#35 SKIPPED_NO_KEY widen 同款先例，先红证明 widen 必要后绿）。
 //   SKIP：①真实网络「响应头已达、正文读取在途」到点格——CI 不可构造，以受控时钟合成迟到/带内标记
 //     双格等价覆盖（#127 T5 口径）；②升级（全局代理改道）腿与钉死仅代理腿的在途注记——裁决为
 //     零变化（该两腿归因文案为 #120/#88 既有钉面，无 post-connect 证据接线；#120 M 矩阵已锁其
@@ -46,8 +48,10 @@ import { markPostConnectPhase, isPostConnectPhase } from "../src/constants.js";
 import {
   ENTRY_CODES,
   CONFIG_CODES,
+  CHAIN_CODES,
   makeEntry,
   makeSources,
+  assertWebError,
 } from "./helpers/contract.js";
 import { chainHarness, keyedEntry, refsFor, refOf } from "./helpers/search-oracle.js";
 import { stepSuccess, stepFail } from "./helpers/fake-backend.js";
@@ -594,6 +598,31 @@ test(`${CLAUSES} M6-b：BUDGET_EXHAUSTED 无跳过 → 汇总文案逐字不变�
   const err = await h1.runToError(h1.search());
   assert.equal(err.code, "CHAIN_BUDGET_EXHAUSTED");
   assert.equal(err.message, "总预算 5000ms 已耗尽且未获得有效来源（见 details.attempts 的逐条原因）", "零跳过=旧文案逐字节（#120 同款呈现零回归钉）");
+});
+
+// ─── M7 真 assertWebError 防回归格（lead 审阅指令 2；PR#35 SKIPPED_NO_KEY widen 同款先例）──
+// 此前各格手工断言 attempts（helpers 不在原 write scope）；本格走 helpers 真面：
+// attempts 含 SKIPPED_MIN_BUDGET 行必须被 ALLOWED_ATTEMPT_CODES 放行——先红（未 widen 的
+// contract.js）后绿（widen 后），证明 widen 必要性（Refs #195/#197，lead 同判 PR#35 裁决补充）。
+
+test(`${CLAUSES} M7：首条预算下限跳过＋后续失败致 WebError 终态——真 assertWebError 全形状断言放行 SKIPPED_MIN_BUDGET 行`, async (t) => {
+  const h1 = await h(t, {
+    entries: [
+      keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
+      keyedEntry("e-b", "tavily", "条目乙"),
+    ],
+    timeoutMs: 30000,
+    credentialRefs: refsFor("e-a", "e-b"),
+    steps: { "e-b": [stepFail({ code: ENTRY_CODES.NETWORK, message: "合成网络失败" })] },
+  });
+  const err = await h1.runToError(h1.search());
+  assertWebError(err, {
+    code: CHAIN_CODES.UPSTREAM_FAILURES,
+    attempts: [
+      { entryId: "e-a", code: SKIP_CODE },
+      { entryId: "e-b", code: ENTRY_CODES.NETWORK },
+    ],
+  });
 });
 
 // ─── 变异自检记录（#176：实现期执行，结果入账交付记录，不常驻断言）────────────────────
