@@ -67,7 +67,7 @@ const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorizat
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，与 client-entry.js 孪生面同一判据源——改本处字段集/正则须同步孪生面（search+fetch entry 未知字段透传零漂移）。
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"]);
+const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs"]);
 // sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（孪生 client-entry.js 同形；改一处须同步另一处）——
 // HANDLED = fetch 条目接纳字段（D-FT1 冻结分离：不含搜索条目的池/pin）；
 // SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
@@ -215,6 +215,16 @@ function normalizeEntry(raw, index) {
   }
   // PX-006 验收4：默认值不实体化——显式 "inherit" 与省略归一化输出同构（均省略键）。
   if (proxyPin !== PROXY_PINS.INHERIT) out.proxyPin = proxyPin;
+
+  // #197（Refs #195/#197）：条目级最小预算下限 minBudgetMs（可选正整数毫秒；缺省不实体化=禁用）。
+  // 正整数校验与全局 timeoutMs 同纪律；违规为新契约字段族（fieldFamily 标记 → 面板 validate
+  // throw 分叉，proxyPin/handshakeTimeout 同族）。消费面 FB-003 零出站门见 src/search.js。
+  if (raw.minBudgetMs !== undefined) {
+    if (!Number.isSafeInteger(raw.minBudgetMs) || raw.minBudgetMs <= 0) {
+      throw invalid(`${where}.minBudgetMs 必须是正整数毫秒（缺省=禁用条目预算下限）`, "minBudgetMs");
+    }
+    out.minBudgetMs = raw.minBudgetMs;
+  }
 
   // 其余参数只保留原始标量；对象与明文 key 字段一律丢弃（CFG-003：明文 key 不落盘）。
   // §7 合同②（Refs #88 #86）：保留面跳过判定用统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——

@@ -77,6 +77,12 @@ export const FETCH_ENTRY_CODES = Object.freeze({
 /** FB-001 跳过诊断标记（非失败分类）。 */
 export const SKIPPED_NO_KEY = "SKIPPED_NO_KEY";
 
+/**
+ * #197（Refs #195/#197）：条目预算下限（minBudgetMs）零出站跳过时的诊断标记，非失败分类
+ * （FB-001 SKIPPED_NO_KEY 同款形态：跳过≠失败，不进 ENTRY_CODES，failed 不计数）。
+ */
+export const SKIPPED_MIN_BUDGET = "SKIPPED_MIN_BUDGET";
+
 /** FB-004 链级终态码。 */
 export const CHAIN_CODES = Object.freeze({
   NOT_CONFIGURED: "CHAIN_NOT_CONFIGURED",
