@@ -7,8 +7,8 @@ import { createRequire } from "node:module";
 // 本版本交付可用代理：直连维持 globalThis.fetch，代理路由经 ProxyAgent 隧道；直连不另建 undici Agent 的
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
 import { lookup as dnsLookupAll } from "node:dns/promises";
-import { fetch as undiciFetch, ProxyAgent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
+import { fetch as undiciFetch, ProxyAgent, Agent } from "undici";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { deriveHostLog } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
@@ -153,6 +153,17 @@ export const Config = z
           "无 OS 级硬边界），条目卡片将常显「无 OS 隔离 · 经用户确认运行」徽标；macOS 系统沙箱可用时本开关不参与（始终走沙箱）。" +
           "语义见规格 OSB-004 与升级指南。",
       ),
+    // #196（Refs #195/#196）：直连握手相位超时闸三态。缺省 relaxed 归 normalizeConfig/消费面，
+    // 此处不补值（#120 口径）；懒持久（缺键不落盘）。description=无自建面板形态下宿主可渲染的
+    // 「开关旁」唯一披露面（NAM-003 纪律，allowUnsandboxedPac/OSB-004 同款四要素）。
+    handshakeTimeout: z
+      .union(["off", "relaxed", "strict"].map((m) => z.const(m)))
+      .volatile()
+      .description(
+        "直连握手超时闸（默认宽松）：直连与 PAC 判定直连在建连阶段获得独立计时（宽松=3 秒、紧张=1 秒、关闭=不启用独立计时）。" +
+          "握手超时按直连失败归因，配置了全局代理的条目按各自「自动全局代理」开关自动经全局代理重试一次（判定快而幂等，" +
+          "响应阶段的正常慢响应不受影响）。「关闭」维持既有行为（直连不设独立握手计时）。代理与 PAC 命中代理的条目不受本开关影响。",
+      ),
   })
   .required();
 
@@ -176,6 +187,9 @@ const CONFIG_OWN_KEYS = [
   "fetchOfficialFallback",
   // OSB-004（Refs #152）：同受缺键回显全等约束（volatile 注入防御面同族）。
   "allowUnsandboxedPac",
+  // #196（Refs #195/#196）：handshakeTimeout 同受「缺键不进 value / null 拒绝」写闸约束
+  //（懒持久键——在场才受管，缺省 relaxed 不实体化，#175 条件实体化口径）。
+  "handshakeTimeout",
 ];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
@@ -233,8 +247,13 @@ const SYSTEM_CLOCK = Object.freeze({
 /**
  * 创建生产出站 fetch（Issue #61：装配面代理出站落地，PROXY_UNSUPPORTED 退役）。
  * 路由标记 init.route 由 src/transport.js 产出（A4 接缝），此处只按 route.kind 选 dispatcher：
- *  - kind=direct（含 PAC 判定直连）→ globalThis.fetch 照常出站（本版本决策：直连不另建 undici
- *    Agent，维持宿主全局 fetch 的既有连接与行为；规格运输段的口径出入已在 config-network.md 注明）；
+ *  - kind=direct（含 PAC 判定直连）且 init.route.handshake ∈ {relaxed,strict}（#196，Refs #195/#196）
+ *    → undici fetch + 按模式独立的 undici Agent（connectTimeout=HANDSHAKE_TIMEOUT_MS 预算 3000/1000）。
+ *    这是对 Issue #61「直连不另建 undici Agent」决策的【限定反转】：仅握手闸启用态的直连路由反转；
+ *    route 无 handshake 标记（off / 面板未启用形态）逐字节维持 #61 口径——globalThis.fetch 照常出站。
+ *    握手超时经 undici ConnectTimeoutError/UND_ERR_CONNECT_TIMEOUT cause 链交回 transport.mapFetchError
+ *    归 ENTRY_NETWORK（provableConnectPhase 早含该族 → 可证连接相位 → PX-004 直连 armed 改道资格，
+ *    零新增公开码）；规格运输段口径出入注记见 config-network.md 修订注；
  *  - kind=proxy/https-proxy（含 PAC 命中代理）→ undici fetch + ProxyAgent 隧道出站（proxyTunnel 强制
  *    CONNECT，明文 http 目标亦走隧道：行为统一、代理控制面只见 CONNECT）；ProxyAgent 按 proxyUrl
  *    缓存复用（多条目共用同一代理地址即共用一个连接池），不得静默改走直连（CFG-001）。
@@ -245,20 +264,35 @@ const SYSTEM_CLOCK = Object.freeze({
  * 落定（FB-005 区分代理/直连），编排按 FB-001 降级下一条。
  * 生命周期：closeAll 释放全部代理连接池（CFG-004 卸载不残留连接），幂等、单 agent 失败不阻塞其余。
  * closeAll 与在途搜索协调（PR #62 P2，codex 复审 discussion_r4709786331）：closeAll 只关闭当时已
- * 存在的 ProxyAgent；若在途搜索（await 凭据/准备降级条目）其后到达 fetchFn，agentFor 会在已清空/
- * 已关闭的池上再造新 agent——唯一一次卸载清理已完成，该连接池永不被管理。故 closeAll 同步置 closed
- * 位（置位先于遍历关闭，幂等）；closed 后代理路由 fetch 在选择 dispatcher 前显式拒绝（agentFor 不
- * 再可达），拒绝错误复用既有 ENTRY_PROXY 阶段码经 mapFetchError 的 carriesPassthroughCode 透传
- * （不新增公开码）；direct 路由维持放行——globalThis.fetch 无插件自有连接池，无池残留/清理问题，
- * 仅代理路由（插件自有 agent 池）是拒绝对象。
- * 测试观察面（P2 断言）：返回值携带 non-enumerable 只读 agentCount（池内 agent 数 = map size）。
- * @returns {Function & { closeAll: () => Promise<void>, readonly agentCount: number }} fetch(url, init)；init 形状同 transport 注入
+ * 存在的 ProxyAgent 与握手 Agent；若在途搜索（await 凭据/准备降级条目）其后到达 fetchFn，agentFor
+ * 会在已清空/已关闭的池上再造新 agent——唯一一次卸载清理已完成，该连接池永不被管理。故 closeAll
+ * 同步置 closed 位（置位先于遍历关闭，幂等）；closed 后代理路由与【启用态直连路由】（#196——插件
+ * 自有握手 Agent 池同病）fetch 在选择 dispatcher 前显式拒绝（agentFor/handshakeAgent 不再可达），
+ * 拒绝错误复用既有阶段码经 mapFetchError 的 carriesPassthroughCode 透传（不新增公开码；代理路由
+ * ENTRY_PROXY、启用态直连 ENTRY_NETWORK——直连归因，FB-005 区分面）；无标记 direct 路由维持放行
+ * ——globalThis.fetch 无插件自有连接池，无池残留/清理问题，插件自有 agent 池（代理+启用态直连）
+ * 才是拒绝对象。
+ * 测试观察面（P2 断言）：返回值携带 non-enumerable 只读 agentCount（代理池内 agent 数 = map size）；
+ * #196 增 handshakeAgentCount / handshakeAgentList（握手池计数与 [{mode, ms, agent}] 快照——
+ * connectTimeout 装配与单例纪律的可观察面）。
+ * @returns {Function & { closeAll: () => Promise<void>, readonly agentCount: number, readonly handshakeAgentCount: number, readonly handshakeAgentList: Array<{mode: string, ms: number, agent: Agent}> }} fetch(url, init)；init 形状同 transport 注入
  */
 export function createProductionFetch() {
   const proxyAgents = new Map(); // proxyUrl → undici ProxyAgent（按地址缓存复用）
+  // #196（Refs #195/#196）：握手闸直连池——mode(relaxed|strict) → undici Agent（connectTimeout=
+  // 常量预算）。按模式懒建单例（至多两员）；off 与无标记路由零接触本池（#61 逐字节口径保持）。
+  const handshakeAgents = new Map();
   // P2（discussion_r4709786331）：卸载协调位。closeAll 同步置位后，任何其后到达的代理路由 fetch
   // 在选择 dispatcher 前被拒绝，卸载后不得再有新建 agent 逃逸于关闭之外。
   let closed = false;
+  function handshakeAgent(mode) {
+    let agent = handshakeAgents.get(mode);
+    if (!agent) {
+      agent = new Agent({ connectTimeout: HANDSHAKE_TIMEOUT_MS[mode] });
+      handshakeAgents.set(mode, agent);
+    }
+    return agent;
+  }
   function agentFor(proxyUrl) {
     let agent = proxyAgents.get(proxyUrl);
     if (!agent) {
@@ -289,15 +323,30 @@ export function createProductionFetch() {
       // 第三参会被静默忽略并退回直连全局 dispatcher——不得回归）。
       return undiciFetch(url, { ...rest, dispatcher: agentFor(route.proxyUrl) });
     }
-    // closed 后 direct 路由维持放行（决策）：globalThis.fetch 是宿主全局出站，无插件自有连接池，
-    // 不存在池残留/无人管理问题；插件自有资源仅代理路由的 ProxyAgent 池，故卸载后仅代理路由拒绝。
+    // #196（Refs #195/#196）：启用态直连（含 PAC 判定直连）——按模式独立 Agent 的 connectTimeout
+    // 握手闸（relaxed=3000/strict=1000）。closed 闸门同代理路由姿态：不得在已释放的握手池上
+    // 新建 agent（拒绝复用既有 ENTRY_NETWORK 阶段码经 carriesPassthroughCode 透传，零新增公开码；
+    // markPostConnectPhase 剥夺改道资格——重试走同一已关闭池无意义，fail-closed）。
+    if (route && route.kind === "direct" && (route.handshake === "relaxed" || route.handshake === "strict")) {
+      if (closed) {
+        const err = new Error("插件已卸载，握手闸直连不可用");
+        markPostConnectPhase(err);
+        err.code = ENTRY_CODES.NETWORK;
+        return Promise.reject(err);
+      }
+      return undiciFetch(url, { ...rest, dispatcher: handshakeAgent(route.handshake) });
+    }
+    // closed 后【无标记】direct 路由维持放行（#61 决策，#196 保留 off 半边）：globalThis.fetch 是
+    // 宿主全局出站，无插件自有连接池，不存在池残留/无人管理问题；插件自有资源仅代理 ProxyAgent 池
+    // 与启用态直连握手 Agent 池，故卸载后仅这两类路由拒绝。
     return globalThis.fetch(url, rest);
   };
   fetchFn.closeAll = async () => {
     if (closed) return; // 幂等：重复调用安全（唯一一次卸载清理只完成一次，不二次遍历已关闭 agent）。
     closed = true;
-    const agents = [...proxyAgents.values()];
+    const agents = [...proxyAgents.values(), ...handshakeAgents.values()];
     proxyAgents.clear(); // 先清空池：其后 agentFor 不再可能从池命中，代理路由 fetch 亦已被 closed 位拒绝。
+    handshakeAgents.clear(); // #196：握手池同治——先清空再关（其后启用态直连已被 closed 位拒绝）。
     // agent.close 等待其在途请求结算后关闭池（在途请求沿用原配置完成或取消，不随卸载中断）；
     // 单 agent 失败不阻塞其余（CFG-004）。
     await Promise.all(agents.map((agent) => agent.close().catch(() => {})));
@@ -307,6 +356,18 @@ export function createProductionFetch() {
     configurable: true,
     enumerable: false,
     get: () => proxyAgents.size,
+  });
+  // #196 测试观察面：握手池计数 + [{mode, ms, agent}] 快照（ms=实际装配的 connectTimeout 常量，
+  // 装配纪律可直接断言；同 non-enumerable 姿态）。
+  Object.defineProperty(fetchFn, "handshakeAgentCount", {
+    configurable: true,
+    enumerable: false,
+    get: () => handshakeAgents.size,
+  });
+  Object.defineProperty(fetchFn, "handshakeAgentList", {
+    configurable: true,
+    enumerable: false,
+    get: () => [...handshakeAgents.entries()].map(([mode, agent]) => ({ mode, ms: HANDSHAKE_TIMEOUT_MS[mode], agent })),
   });
   return fetchFn;
 }
@@ -343,8 +404,10 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
     getConfig,
     backends: productionBackends(),
     transport: {
-      // OSB-004（Refs #152）：第三参 gateOpts = { allowUnsandboxedPac }（search.js 每查询快照读取，
-      // 本门面不再读配置行——读一次原则不破）；缺省未收 = 默认拒。
+      // OSB-004（Refs #152）：第三参 gateOpts = { allowUnsandboxedPac, handshakeTimeout }
+      //（search.js 每查询快照读取，本门面不再读配置行——读一次原则不破）；allowUnsandboxedPac
+      // 缺省未收 = 默认拒；handshakeTimeout 原样透传（transport 仅认 relaxed/strict，缺省语义已归
+      // 消费面快照读取，门面零二次判定——#196，Refs #195/#196）。
       open: (entry, routeOpts, gateOpts) =>
         createEntryTransport(entry, {
           fetch: fetchFn,
@@ -352,6 +415,7 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
           log,
           routeOverride: routeOpts,
           allowUnsandboxedPac: gateOpts?.allowUnsandboxedPac === true,
+          handshakeTimeout: gateOpts?.handshakeTimeout,
         }),
     },
     credentials: hostCredentials(ctx),

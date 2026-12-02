@@ -113,7 +113,8 @@ const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallba
 // §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，
 // toOps 不得对其 unset，防搜索面保存清掉已保存的全局代理配置（与 fetch 三键对称）。
 // OSB-004（Refs #152）：allowUnsandboxedPac 同族并入——本面板全局区块单键管理、懒持久，搜索草稿不含。
-const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPac"];
+// #196（Refs #195/#196）：handshakeTimeout 同族并入——全局区块三态 select 单键管理、懒持久。
+const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPac", "handshakeTimeout"];
 /** OSB-004 有效值读面：user 层显式键优先（懒持久语义），否则 base；缺省 = false（默认拒）。
  * 自足判形（模块级先于 isPlainObject 定义点使用，零 TDZ 依赖）。 */
 const effAllowUnsandboxedPac = (proj) => {
@@ -121,6 +122,19 @@ const effAllowUnsandboxedPac = (proj) => {
   const u = plain(proj && proj.user) ? proj.user : {};
   const b = plain(proj && proj.base) ? proj.base : {};
   return (Object.hasOwn(u, "allowUnsandboxedPac") ? u.allowUnsandboxedPac : b.allowUnsandboxedPac) === true;
+};
+/** #196（Refs #195/#196）握手闸三态常量（镜像 src/constants.js HANDSHAKE_TIMEOUT_*，三镜像同步义务：
+ *  constants.js ↔ config.js 文案 ↔ 本浏览器内联镜像）。effHandshakeModeOf 回显投影与 effAllowUnsandboxedPac
+ *  同款优先序：user 显式合法值 > base 合法值 > 缺省 relaxed（盘上脏值回显兜到缺省——回显面不抛不空值，
+ *  脏值由读闸纠正，面板零写脏值）。 */
+const HANDSHAKE_TIMEOUT_MODES = ["off", "relaxed", "strict"];
+const DEFAULT_HANDSHAKE_TIMEOUT = "relaxed";
+const effHandshakeModeOf = (proj) => {
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const u = plain(proj && proj.user) ? proj.user : {};
+  const b = plain(proj && proj.base) ? proj.base : {};
+  const v = Object.hasOwn(u, "handshakeTimeout") ? u.handshakeTimeout : b.handshakeTimeout;
+  return HANDSHAKE_TIMEOUT_MODES.includes(v) ? v : DEFAULT_HANDSHAKE_TIMEOUT;
 };
 /** OSB-004 徽标平台旗标（仅披露面，裁决权在宿主探测）：客户端 navigator 形似 darwin 则不显徽标；
  *  navigator 缺席（测试 harness/远程浏览器）保守读作非 darwin——多显徽标不缺显。 */
@@ -428,6 +442,13 @@ globalThis.window?.__ModuleLoader__?.load({
       if (raw.allowUnsandboxedPac !== undefined && typeof raw.allowUnsandboxedPac !== "boolean") {
         throw invalid("allowUnsandboxedPac 必须是布尔值", "allowUnsandboxedPac");
       }
+      // #196（Refs #195/#196）：与 src/config.js 同形镜像（两闸等价钉）——三态枚举外拒绝（打
+      // fieldFamily="handshakeTimeout" → validate throw 分叉），显式合法值才进输出（缺键不实体化）。
+      if (raw.handshakeTimeout !== undefined) {
+        if (typeof raw.handshakeTimeout !== "string" || !HANDSHAKE_TIMEOUT_MODES.includes(raw.handshakeTimeout)) {
+          throw invalid('handshakeTimeout 必须是 "off" | "relaxed" | "strict" 之一', "handshakeTimeout");
+        }
+      }
       // #87 条件输出（与 src/config.js 同形——两闸等价钉要求输出键集一致）：输入未携带的 fetch 键
       // 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
       const out = {
@@ -441,6 +462,7 @@ globalThis.window?.__ModuleLoader__?.load({
       if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
       if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
       if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
+      if (Object.hasOwn(raw, "handshakeTimeout")) out.handshakeTimeout = raw.handshakeTimeout;
       return out;
     }
 
@@ -1398,6 +1420,8 @@ globalThis.window?.__ModuleLoader__?.load({
         escalationError: null,
         // OSB-004（Refs #152）：无隔离远程 PAC 放行态（每次读回自 base∪user 重导出；缺省 false）。
         pacUnlocked: false,
+        // #196（Refs #195/#196）：握手闸三态回显值（每次读回自 base∪user 重导出；缺省 relaxed）。
+        handshakeMode: "relaxed",
         // V5-7（Issue #58）：代理输入明文缓冲（entryId → 文本），与 keys 同生命周期——
         // 仅用户触碰输入后建档（键存在=已触碰）；成功提交/显式取消清除。
         // 只写不回显：渲染 value 只读本缓冲；条目已持久 proxy 绝不写入任何 DOM。
@@ -1620,6 +1644,7 @@ globalThis.window?.__ModuleLoader__?.load({
               user: proj.user,
               revision: proj.revision,
               pacUnlocked: effAllowUnsandboxedPac(proj),
+              handshakeMode: effHandshakeModeOf(proj),
               draft,
               keys: nextKeys,
               poolKeys: nextPoolKeys,
@@ -2135,6 +2160,52 @@ globalThis.window?.__ModuleLoader__?.load({
             if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => safeMsg(i.message)).join("；")}`);
             const ops = fin.ops;
             setModel((m) => ({ ...m, busy: true, pacUnlocked: value, savedNotice: null, sectionError: null, escalationError: null }));
+            if (ops.length === 0) {
+              setModel((m) => ({ ...m, busy: false, savedNotice: null }));
+              return true;
+            }
+            const response = await rpc("mutate", { ns: SEARCH_NS, ops, expectedRevision: snap.revision });
+            const result = unwrap(response);
+            if (!alive.current) return false;
+            if (!result.ok) return fail(safeMsg(`保存失败：${result.message || "宿主拒绝该请求"}`));
+            try { latestRef.current = { ...snap, user: applyOpsToLayer(snap.user, ops) }; } catch { /* 失败由读回纠正 */ }
+            setModel((m) => ({ ...m, busy: false, savedNotice: { text: "已保存设置。" } }));
+            selfCommitPending = true;
+            await load(true);
+            return true;
+          } catch (err) {
+            if (!alive.current) return false;
+            return fail(`保存失败：${safeMsg(String((err && err.message) || err || "配置未通过校验"))}`);
+          }
+        });
+      };
+      // #196（Refs #195/#196）：全局区块握手闸三态 select——拨动即单键落盘（与 commitPacUnsandboxed
+      // 同款骨架同款边界：drainReads→snap→finalizeOps→mutate→乐观位回滚→读回；globalProxy 凭据族
+      // 零触碰）。枚举门外值零落盘；同值零写（idle 拨动不触盘，timeoutCommit「值变化才落盘」同款纪律）。
+      const commitHandshake = (next) => {
+        const m0 = model;
+        if (lockRef.current || m0.phase !== "ready" || typeof m0.revision !== "number") return Promise.resolve(false);
+        if (!HANDSHAKE_TIMEOUT_MODES.includes(next)) return Promise.resolve(false);
+        const mode = next;
+        if (mode === m0.handshakeMode) return Promise.resolve(false);
+        const prev = m0.handshakeMode;
+        return enqueueCommit(async () => {
+          const fail = (message) => {
+            setModel((m) => ({ ...m, busy: false, handshakeMode: prev, escalationError: { text: message }, savedNotice: null, sectionError: null }));
+            return false;
+          };
+          try {
+            if (!alive.current) return false;
+            await drainReads();
+            if (!alive.current) return false;
+            const snap = latestRef.current;
+            if (!snap || typeof snap.revision !== "number") return fail("宿主投影缺少 revision，禁止保存（请重新打开设置）");
+            const baseOps = [{ op: "set", path: ["handshakeTimeout"], value: mode }];
+            const fin = finalizeOps(snap, baseOps);
+            // #175 条目2 同款纪律：失败呈现全部过境 safeMsg（宿主拒绝消息可回显负载，零明文外泄）。
+            if (!fin.check.ok) return fail(`无法保存：${fin.check.issues.map((i) => safeMsg(i.message)).join("；")}`);
+            const ops = fin.ops;
+            setModel((m) => ({ ...m, busy: true, handshakeMode: mode, savedNotice: null, sectionError: null, escalationError: null }));
             if (ops.length === 0) {
               setModel((m) => ({ ...m, busy: false, savedNotice: null }));
               return true;
@@ -3077,6 +3148,23 @@ globalThis.window?.__ModuleLoader__?.load({
             onKeyDown: (ev) => { if (ev.key === "Enter") { ev.preventDefault?.(); timeoutCommit(ev); } }, // 二轮修复：回车提交同样取实时 DOM 值
           }),
           React.createElement("p", { className: "sc-official-hint" }, "单次搜索的共享总预算；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。"),
+        ),
+        // #196（Refs #195/#196）：握手闸三态 select（SET-006 家族位=全局超时行与全局代理区块之间）——
+        // 拨动即单键离散提交（官方开关/PAC 开关同款）；选项标签中文、取值英文标识符（NAM-002）。
+        React.createElement("div", { className: "sc-timeout-row sc-handshake-row", "data-role": "handshake-timeout-row" },
+          React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-handshake-select" }, "直连握手超时"),
+          React.createElement("select", {
+            id: "sc-handshake-select", className: "sc-input",
+            "data-role": "handshake-timeout", disabled: locked,
+            "aria-label": "直连握手超时闸",
+            value: model.handshakeMode,
+            onChange: (ev) => { commitHandshake(String(ev.target.value)); },
+          },
+            ...HANDSHAKE_TIMEOUT_MODES.map((mode) => React.createElement("option", {
+              key: mode, value: mode, "data-role": "handshake-option",
+            }, mode === "off" ? "关闭" : mode === "relaxed" ? "宽松 3 秒" : "紧张 1 秒")),
+          ),
+          React.createElement("p", { className: "sc-official-hint" }, "直连与 PAC 判定直连在建连阶段独立计时：超时按直连失败归因，配置了全局代理的条目按各自开关自动经全局代理重试一次；响应阶段的正常慢响应不受影响，代理条目不受本开关影响。"),
         ),
         // PX-011（Refs #88）+ #142 修订注③（用户复验裁决）：全局代理区块=地址输入（只写不回显）+
         // 「保存」唯一路径（语法门→写闸预检→凭据先写→mutate）+ 状态面（仅脱敏 scheme://host:port）+

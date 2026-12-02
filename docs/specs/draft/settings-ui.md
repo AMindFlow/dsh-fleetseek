@@ -45,3 +45,4 @@
 
 - 本机 dsh `0.2.2-rc.5` 的模型页使用 `settings.section` 注册设置区。插件优先通过该插槽挂载自己的区域和原生主题控件。第三方插件亦有以 `plugins.bundle.config` 在内置插件页放置设置区域的先例。WP0 在隔离 profile 实证本包 `settings.section` 注册及保存能力后定案：本包唯一配置入口为设置页区域；详情页 bundle 配置表单已于 #80 退役（历史见 Git）。
 - 沿用宿主现有设置表单及其修订检查，以及模型页的凭据保存入口。页面组件只负责编辑和呈现，路由决策归宿主插件。
+- 修订注（草案，裁决日期 2026-12-02，Refs #195/#196）：全局区新增「直连握手超时」三态 select 控件条目（SET-006 全局超时行与全局代理区块之间的家族位）：选项标签中文「关闭 / 宽松 3 秒 / 紧张 1 秒」、取值英文标识符 `off`/`relaxed`/`strict`（NAM-002）；回显优先序 user 显式合法值 > base 合法值 > 缺省 `relaxed`（`allowUnsandboxedPac` 同款投影，盘上脏值回显兜到缺省不抛不空值）；拨动即单键离散落盘（`commitPacUnsandboxed` 同款骨架：mutate 闭集单键 + `expectedRevision` + busy 锁门 + 乐观位回滚，同值零写、枚举门外值零落盘）；懒持久——`toOps` 对 `handshakeTimeout` 永不 unset（`GLOBAL_PROXY_KEYS` 同族护栏，他表单保存不清键）。键语义、默认值不实体化口径与误伤口径见 [config-network.md](config-network.md) #196 修订注；面板零连通性探测。验证见 test/ft-196-handshake-timeout.test.js M9 五格（在场/回显优先序/单键落盘/locked 门/unset 保护）。

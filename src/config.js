@@ -12,10 +12,12 @@
 //   - 常量面改自主线 constants.js 再导出（移除旧本地镜像，值单一事实源）。
 import {
   CONFIG_CODES,
+  DEFAULT_HANDSHAKE_TIMEOUT,
   DEFAULT_TIMEOUT_MS,
   FETCH_CONFIG_KEYS,
   FETCH_CODES,
   FETCH_TOOL_TYPES,
+  HANDSHAKE_TIMEOUT_MODES,
   KEY_ENV_BY_TYPE,
   KEYLESS_TYPES,
   LEGACY_YAML_SUPPLIERS,
@@ -42,6 +44,8 @@ export {
   LEGACY_YAML_SUPPLIERS,
   CONFIG_CODES,
   DEFAULT_TIMEOUT_MS,
+  DEFAULT_HANDSHAKE_TIMEOUT,
+  HANDSHAKE_TIMEOUT_MODES,
   PROXY_PINS,
   PROXY_PIN_VALUES,
   FETCH_TOOL_TYPES,
@@ -349,6 +353,15 @@ export function normalizeConfig(raw) {
   if (raw.allowUnsandboxedPac !== undefined && typeof raw.allowUnsandboxedPac !== "boolean") {
     throw invalid("allowUnsandboxedPac 必须是布尔值", "allowUnsandboxedPac");
   }
+  // #196（Refs #195/#196）：handshakeTimeout 三态——显式合法值原样保留（配置意图可审计，
+  // proxyEscalation「显式值即意图」同款纪律）；缺键不实体化（缺省 relaxed 归消费面读取，
+  // 见 search.js 快照消费——#120 默认值不落盘纪律）；枚举外值（含 null/数字/大小写）→
+  // CONFIG_INVALID，新契约字段族 "handshakeTimeout" 打标（面板 validate 走 throw 分叉）。
+  if (raw.handshakeTimeout !== undefined) {
+    if (typeof raw.handshakeTimeout !== "string" || !HANDSHAKE_TIMEOUT_MODES.includes(raw.handshakeTimeout)) {
+      throw invalid('handshakeTimeout 必须是 "off" | "relaxed" | "strict" 之一', "handshakeTimeout");
+    }
+  }
   const out = {
     entries,
     useOfficialDeepSeekSearch: useOfficial,
@@ -360,6 +373,7 @@ export function normalizeConfig(raw) {
   if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
   if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
   if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
+  if (Object.hasOwn(raw, "handshakeTimeout")) out.handshakeTimeout = raw.handshakeTimeout;
   return out;
 }
 

@@ -144,6 +144,20 @@ export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 25000;
 
 /**
+ * #196（Refs #195/#196）handshakeTimeout 三态：直连（含 PAC 判定直连）握手相位超时闸。
+ * - off = Issue #61 原口径：直连不建独立握手计时器，globalThis.fetch 照常出站（零变化）；
+ * - relaxed / strict = 直连改走 undici fetch + 按模式独立的 undici Agent（connectTimeout=下表预算），
+ *   握手超时经 ConnectTimeoutError cause 链归 ENTRY_NETWORK（可证连接相位）→ 具备 PX-004 改道资格。
+ * 代理与 PAC 命中代理路由不受本键影响（ProxyAgent 池口径零变化）。
+ * 缺省 = relaxed：normalizeConfig 缺键不实体化，消费面（search 快照读取）把缺键读作缺省常量
+ * （#120 proxyEscalation「默认值不落盘不实体化」同款口径）。off 的 0 为哨兵值（装配不参与）。
+ * 三镜像同步义务：src/client-entry.js（面板闸内联镜像）。
+ */
+export const HANDSHAKE_TIMEOUT_MODES = Object.freeze(["off", "relaxed", "strict"]);
+export const HANDSHAKE_TIMEOUT_MS = Object.freeze({ off: 0, relaxed: 3000, strict: 1000 });
+export const DEFAULT_HANDSHAKE_TIMEOUT = "relaxed";
+
+/**
  * POOL-001/003（#86 多 key 池轮替）：单条目凭据池（credentialRefs）上限（lead 审阅批准）。
  * 镜像同步义务：src/settings/catalog.js、src/client-entry.js 内联镜像、test/helpers/contract.js。
  */

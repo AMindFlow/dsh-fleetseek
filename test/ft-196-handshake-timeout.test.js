@@ -294,6 +294,7 @@ test(`${CLAUSES} M7：closeAll 后——启用态直连拒绝新建（ENTRY_NETW
   const mod = await loadMod(t, "index.js");
   const pf = mod.createProductionFetch();
   const dead = await closedPort();
+  await pf.closeAll(); // 先进入卸载态（closed 位 + 池清空），再验两条路由的 closed 后行为。
   await withFetchProbe(async (calls) => {
     // 启用态：closed 后在选择/新建 dispatcher 前显式拒绝——不得在已关闭池上造新 agent。
     let err = null;
@@ -615,8 +616,8 @@ test(`${CLAUSES} M9-a：三态 select 在场（超时行家族位）；缺省回
     assert.equal(sel.props.value, "relaxed", "缺键回显=有效缺省 relaxed（消费面同口径）");
     assert.equal(sel.props.disabled, false, "非锁定态可交互");
     const options = byRole(tree, "handshake-option");
-    assert.deepEqual(options.map((n) => n.props.value), ["off", "relaxed", "strict"], "取值=英文标识符（NAM-002）");
-    assert.deepEqual(options.map((n) => String(n.props.children)), ["关闭", "宽松 3 秒", "紧张 1 秒"], "选项标签=中文三态");
+    assert.deepEqual(options.map((n) => String(n.props.value)), ["off", "relaxed", "strict"], "取值=英文标识符（NAM-002）");
+    assert.deepEqual(options.map((n) => n.children.map(String).join("")), ["关闭", "宽松 3 秒", "紧张 1 秒"], "选项标签=中文三态");
     // SET-006 家族位：位于全局超时行（data-role=timeout）与全局代理区块之间（DOM 展平序钉）。
     const flat = allNodes(tree).filter((n) => n.props && typeof n.props["data-role"] === "string");
     const at = (role) => flat.findIndex((n) => n.props["data-role"] === role);
