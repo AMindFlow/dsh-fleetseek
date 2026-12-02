@@ -1,5 +1,9 @@
 // WP0 共享契约常量与断言（oracle 定义，实现以本文件与 docs/specs 草案为准）。
 //
+// #197（Refs #195/#197，lead 审阅指令）：跳过诊断标记不重字面量——SKIPPED_MIN_BUDGET 从
+// src/constants.js 单一事实源导入（其余枚举维持本文件 oracle 镜像纪律）。
+import { SKIPPED_MIN_BUDGET } from "../../src/constants.js";
+//
 // 规格来源：docs/specs/draft/{fallback,config-network,dsh-integration,providers,settings-ui}.md。
 // 本文件只做两件事：
 //   1. 固化跨工作包共享的字符串常量与错误码枚举（编号语义来自规格，标识符拼写是 oracle 假设）；
@@ -71,8 +75,7 @@
 // A7 错误形状（FB-004/DSH-002）：search() 终态抛错
 //    { name: "WebError", code: CHAIN_CODES 之一, message: 脱敏文本,
 //      details: { attempts: [{ entryId, entryType, entryName,
-//                               code: ENTRY_CODE|CONFIG_CODES 原码（含 PAC_*；条目执行期带码错误
-//                                     条目级降级，PR#35 裁决补充）|"SKIPPED_NO_KEY",
+//                               code: ENTRY_CODES ∪ CONFIG_CODES ∪ {SKIPPED_NO_KEY, SKIPPED_MIN_BUDGET}（A7/FB-005/PR#35 裁决补充＋#197 裁决补充）,
 //                               reason }] } }（attempts 按尝试顺序，FB-004）。
 //    最终 WebError 由宿主类构造的细节属宿主核对项（checklist HOST-5）。
 // A8 预算（FB-003）：deps.clock = { now, setTimeout, clearTimeout, abortSignal }，测试注入受控时钟。
@@ -261,10 +264,13 @@ export function assertSearchResult(t, result, expect = {}) {
 
 // PR#35 裁决补充（lead 同判）：条目执行期 CONFIG_*/PAC_* 按条目级降级进 attempts →
 // attempts 码白名单并入 CONFIG_CODES 原码面（含 PAC_*）；全局 CONFIG_* 仍硬失败原样上抛，不经 attempts。
+// #197 裁决补充（lead 审阅指令）：预算下限零出站跳过行（FB-001 SKIPPED_NO_KEY 同款跳过诊断标记，
+// 非失败分类）同须被 attempts 形状断言放行——码面从 src/constants.js 单一事实源导入，不重字面量。
 const ALLOWED_ATTEMPT_CODES = new Set([
   ...Object.values(ENTRY_CODES),
   ...Object.values(CONFIG_CODES),
   SKIPPED_NO_KEY,
+  SKIPPED_MIN_BUDGET,
 ]);
 
 /**
@@ -288,7 +294,7 @@ export function assertWebError(err, expect) {
     const want = expect.attempts[i];
     assert.ok(
       ALLOWED_ATTEMPT_CODES.has(a.code),
-      `attempts[${i}].code 必须属于 ENTRY_CODES ∪ CONFIG_CODES ∪ {SKIPPED_NO_KEY}（A7/FB-005/PR#35 裁决补充），实际：${a.code}`,
+      `attempts[${i}].code 必须属于 ENTRY_CODES ∪ CONFIG_CODES ∪ {SKIPPED_NO_KEY, SKIPPED_MIN_BUDGET}（A7/FB-005/PR#35 裁决补充＋#197 裁决补充），实际：${a.code}`,
     );
     assert.equal(typeof a.entryType, "string", `attempts[${i}].entryType 须存在（FB-005 可定位）`);
     assert.equal(typeof a.entryName, "string", `attempts[${i}].entryName 须存在（FB-005 可定位）`);

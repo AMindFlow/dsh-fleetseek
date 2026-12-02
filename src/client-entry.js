@@ -96,7 +96,7 @@ const GLOBAL_PROXY_HELP_TEXT = "全局代理重试**默认开启**：条目自�
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
 // （零 import 约束下镜像单表达式；search entry L133 与 fetch entry L167 两闸共用本谓词、零漂移）。
-const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin"];
+const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs"];
 // sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（镜像 src/config.js 同形；改一处须同步另一处）——
 // HANDLED = fetch 条目接纳字段（D-FT1：不含搜索条目的池/pin）；
 // SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
@@ -348,6 +348,14 @@ globalThis.window?.__ModuleLoader__?.load({
         }
       }
       if (proxyPin !== PROXY_PINS.INHERIT) out.proxyPin = proxyPin;
+      // #197（Refs #195/#197）：条目级最小预算下限（镜像读闸 src/config.js normalizeEntry 同判据：
+      // 可选正整数毫秒、缺省不实体化；fieldFamily="minBudgetMs" → validate throw 分叉）。
+      if (raw.minBudgetMs !== undefined) {
+        if (!Number.isSafeInteger(raw.minBudgetMs) || raw.minBudgetMs <= 0) {
+          throw invalid(`${where}.minBudgetMs 必须是正整数毫秒（缺省=禁用条目预算下限）`, "minBudgetMs");
+        }
+        out.minBudgetMs = raw.minBudgetMs;
+      }
       // sol 第三轮（Refs #88）：保留面跳过判定并入统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
       // 与读闸 src/config.js normalizeEntry 同判据（两闸 deepEqual 反例钉：条目级 globalProxyUrl 等
       // globalProxy 族名明文标量写闸不得透传，读闸丢弃）。
@@ -926,6 +934,8 @@ globalThis.window?.__ModuleLoader__?.load({
           };
           // #86 POOL-001/008④：credentialRefs 盘上形态显式进草稿（不经标量透传——数组会被丢，损坏形态即漏过写闸）。
           if (e.credentialRefs !== undefined) row.credentialRefs = e.credentialRefs;
+          // #197（Refs #195/#197）：minBudgetMs 盘上形态显式进草稿（脏值原样进、由写闸拦——不实体化缺省）。
+          if (Object.hasOwn(e, "minBudgetMs")) row.minBudgetMs = e.minBudgetMs;
           return row;
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
@@ -2427,6 +2437,14 @@ globalThis.window?.__ModuleLoader__?.load({
         const patchRetryDraft = entry.proxyPin ?? PROXY_PINS.INHERIT;
         if (patchRetryDraft !== PROXY_PINS.INHERIT) patch.proxyPin = entry.proxyPin;
         const patchUnpin = patchRetryDraft === PROXY_PINS.INHERIT;
+        // #197（Refs #195/#197）：minBudgetMs 三态（同 proxyIntent/proxyPin 纪律）——草稿未触碰
+        // （undefined/缺省）=持久行原样保留；触碰清空（空串）=显式删键（禁用，默认值不落盘）；
+        // 纯数字串=数值化；其余非空形态原样进候选，由 validate（写闸镜像）拦下并呈现字段族错误。
+        const mbDraft = entry.minBudgetMs;
+        let mbRemove = false;
+        if (typeof mbDraft === "string" && mbDraft.trim() === "") mbRemove = true;
+        else if (typeof mbDraft === "string" && /^\d+$/.test(mbDraft.trim())) patch.minBudgetMs = Number(mbDraft.trim());
+        else if (mbDraft !== undefined && mbDraft !== null) patch.minBudgetMs = mbDraft;
         const dropCredentialKeys = (out) => {
           const keepRef = !!(credForm && credForm.kind === "single" && out.credentialRef);
           const keepPool = !!(credForm && credForm.kind === "pool" && out.credentialRefs);
@@ -2440,6 +2458,7 @@ globalThis.window?.__ModuleLoader__?.load({
             dropCredentialKeys(out);
             if (proxyIntent && proxyIntent.removeProxy) delete out.proxy; // 触碰并清空 = 删除字段（未触碰不动）
             if (patchUnpin) delete out.proxyPin; // 拨回开=退钉：显式移除存量键（默认值不落盘）
+            if (mbRemove) delete out.minBudgetMs; // #197：触碰并清空=移除预算下限键（未触碰不动）
             return out;
           });
         }
@@ -2862,6 +2881,13 @@ globalThis.window?.__ModuleLoader__?.load({
             }, `新增一把 key（${slots.length}/${POOL_MAX}）`),
           );
         })() : null,
+        // #197（Refs #195/#197）：条目级最小预算下限——可选数值字段（SET-006 编辑器既有字段行同款
+        // 三段式；留空=禁用=缺省不实体化）。非法输入经 editorBlock 实时门（写闸镜像 throw 分叉）禁提交。
+        React.createElement("label", { className: "sc-field" }, React.createElement("span", { className: "sc-field-label" }, "最小预算（毫秒）"), React.createElement("input", {
+          className: "sc-input", type: "text", inputMode: "numeric", "data-role": "field", "data-field": "minBudgetMs", "data-entry-id": editorEntry.id, disabled: locked,
+          value: editorEntry.minBudgetMs === undefined || editorEntry.minBudgetMs === null ? "" : String(editorEntry.minBudgetMs),
+          placeholder: "留空 = 禁用", onChange: (ev) => updateEditorField(editorEntry.id, "minBudgetMs", ev.target.value),
+        })),
         // V5-7（Issue #58）：高级区——条目级网络代理三态输入（新建/编辑两条路径同一形态，折叠 details）。
         // 只写不回显（CFG-002 类 key 政策）：value 恒为明文缓冲（未触碰=空串），已配置时 placeholder 提示
         // 已配置态；既有 proxy 值（含 user:pass 认证参数）绝不写入任何 DOM 文本/属性。

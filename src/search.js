@@ -24,6 +24,7 @@ import {
   ENTRY_CODES,
   CONFIG_CODES,
   SKIPPED_NO_KEY,
+  SKIPPED_MIN_BUDGET,
   CHAIN_CODES,
   KEY_ENV_BY_TYPE,
   LEGACY_YAML_SUPPLIERS,
@@ -229,6 +230,7 @@ export function createSearchChain(deps) {
     const issues = []; // FB-002：此前被跳过/失败的启用条目（接管提示素材）
     let failed = 0;
     let stoppedByBudget = false;
+    let minBudgetSkips = 0; // #197（Refs #195/#197）：预算下限零出站跳过计数（CHAIN_BUDGET_EXHAUSTED 汇总注记用）
     let anyExplicitEmpty = false; // FB-004：是否有已尝试条目明确无结果
     let escalationFailed = false; // #88 第三批①：是否有全局代理升级实际出站且失败（终态 WebError 带「升级失败」要素；OFF 态不可达，逐字 legacy）
     // #88 二次整改（lead 明裁·空结果可见性双通道）：升级出网但空结果的事实载体——
@@ -254,6 +256,22 @@ export function createSearchChain(deps) {
         }
         const budgetMs = Math.floor(remaining / denominator);
         if (budgetMs <= 0) continue; // FB-003：无可用时间不得发出请求（不计入 attempts）
+
+        // #197（Refs #195/#197）：条目级预算下限门（minBudgetMs，缺省/脏值=禁用）。FB-003 分配后、
+        // 凭据解析前——分配预算低于条目下限则该条目本次搜索必然超时，零出站跳过：不发请求、
+        // 不触适配器、不读凭据（CFG-002 只读实际尝试者）。归因=FB-001 SKIPPED_NO_KEY 同款跳过行
+        // （SKIPPED_MIN_BUDGET 诊断标记，非失败分类，failed 不计数）；FB-003 公式本体零改动——
+        // 跳过零耗时，「跳过带来的余量分配给后续条目」为 fallback.md FB-003 原文既有语义
+        // （键缺失跳过同款先例），分母不因跳过重排。链继续下一启用条目（FB-001）。
+        const minBudgetMs = Number.isSafeInteger(entry.minBudgetMs) && entry.minBudgetMs > 0 ? entry.minBudgetMs : 0;
+        if (minBudgetMs > 0 && budgetMs < minBudgetMs) {
+          minBudgetSkips += 1;
+          const reason = `预算不足未发出：FB-003 分配预算 ${budgetMs}ms < 条目下限 minBudgetMs ${minBudgetMs}ms，零出站跳过（不发请求、不触适配器、不读凭据）`;
+          attempts.push(attemptOf(entry, SKIPPED_MIN_BUDGET, reason));
+          issues.push({ kind: "skip", name: entry.name, minBudgetMs });
+          log?.("warn", "search-chain 条目零出站跳过", { entryId: entry.id, type: entry.type, code: SKIPPED_MIN_BUDGET, budgetMs, minBudgetMs });
+          continue;
+        }
 
         // CFG-002：只为实际准备尝试的启用条目解析 key；免 key 类型（bing）不读凭据。
         // #86 POOL-004/007：credentialRefs 池形态 = 唯一轮替候选集；池全 absent → 下层兜底单 key。
@@ -437,7 +455,22 @@ export function createSearchChain(deps) {
             recordFailure(entry, ENTRY_CODES.NETWORK, `${sourceWord}失败；剩余预算不足，未执行全局代理重试`, poolOf(outcome));
             continue;
           }
-          recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
+          // #197（Refs #195/#197）：在途超时计费归属——post-connect 相位证据成立（预算到期收敛后
+          // 迟到的已分类标记拒绝回写 outcome.latePhase，见 raceEntry 注；受控时钟下证据先于归因、
+          // 真实网络下未收敛=视同无证据=保守不注）→ 原 TIMEOUT 文案逐字 + 计费注记 + 追加布尔键。
+          // 零新增公开码；无证据/可证 connect 面文案与事件形状逐字节不变（M4-b 钉）。
+          if (outcome.latePhase === "post-connect") {
+            recordFailure(
+              entry,
+              ENTRY_CODES.TIMEOUT,
+              `${FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs)}；${INFLIGHT_TIMEOUT_NOTE}`,
+              poolOf(outcome),
+              undefined,
+              true,
+            );
+          } else {
+            recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
+          }
           continue; // FB-003：剩余总预算允许时继续下一条
         }
         if (outcome.kind === "error") {
@@ -522,7 +555,18 @@ export function createSearchChain(deps) {
           }
 
           // §7（Refs #88 #86）：升级块不命中（条件不满足/升级已终记）才落主失败——池明细随 recordFailure 透传（POOL-006①）。
-          recordFailure(entry, code, reason, poolOf(outcome));
+          // #197（Refs #195/#197）：TIMEOUT 且 post-connect 标记（带内证据：请求已写出后进入响应相位，
+          // 如正文读取在途到期）→ 同注记；可证 connect（transport 归因层不标记 ConnectTimeoutError 族）
+          // 或无标记=零变化（保守假阴性）。非 TIMEOUT 码零变化。
+          const inFlightBill = code === ENTRY_CODES.TIMEOUT && isPostConnectPhase(outcome.error);
+          recordFailure(
+            entry,
+            code,
+            inFlightBill ? `${reason}；${INFLIGHT_TIMEOUT_NOTE}` : reason,
+            poolOf(outcome),
+            undefined,
+            inFlightBill || undefined,
+          );
           if (code === ENTRY_CODES.CONTENT_POLICY) break; // FB-001/FB-005：终止类，不降级（POOL-004⑦ 零轮替）
           continue;
         }
@@ -568,11 +612,21 @@ export function createSearchChain(deps) {
     };
 
     // §7 合同合并（Refs #88 #86）：第 4 参 pool = #86 池明细（attemptOf 透传）；第 5 参 issueSummary = #88 升级失败要素（issues 通道）。
-    function recordFailure(entry, code, reason, pool, issueSummary) {
-      attempts.push(attemptOf(entry, code, reason, pool));
+    // #197（Refs #195/#197）：第 6 参 billing = 在途超时计费归属注记——attempts 追加 billingNote 布尔键
+    // （既有消费面对追加键容忍）+ warn 事件带注记文本；reason 本体由调用方拼接注记。
+    function recordFailure(entry, code, reason, pool, issueSummary, billing) {
+      const attempt = attemptOf(entry, code, reason, pool);
+      if (billing === true) attempt.billingNote = true;
+      attempts.push(attempt);
       issues.push(issueSummary ? { kind: "fail", name: entry.name, code, issueSummary } : { kind: "fail", name: entry.name, code });
       failed += 1;
-      log?.("warn", "search-chain 条目失败", { entryId: entry.id, type: entry.type, code });
+      log?.(
+        "warn",
+        "search-chain 条目失败",
+        billing === true
+          ? { entryId: entry.id, type: entry.type, code, billingNote: INFLIGHT_TIMEOUT_NOTE }
+          : { entryId: entry.id, type: entry.type, code },
+      );
     }
 
     // FB-004 终态判定（成功/取消已在 run 内收敛）。
@@ -601,18 +655,24 @@ export function createSearchChain(deps) {
         }
         if (attempts.length > 0) {
           // 全部启用条目均因缺必要凭据跳过（没有任何条目被尝试）：说明缺失项（凭据名）。
+          // #197（Refs #195/#197）：本终态仅当确有缺凭据跳过时可达——全部跳过均为预算下限
+          // 零出站跳过（零缺凭据）时不得误报「因缺少必要凭据被跳过」，落回下方沉默项同族空成功终态
+          // （可见性由逐条目 warn 日志承载，返回形不加键）。legacy 面 skip 行恒含「缺少凭据：」，
+          // 本护栏对既有输入逐字不可达。
           const missingNames = [
             ...new Set(
               attempts.map((a) => a.reason.match(/缺少凭据：(\S+)/)?.[1]).filter(Boolean),
             ),
           ];
-          return Promise.reject(
-            new WebError(
-              CHAIN_CODES.ALL_KEYS_MISSING,
-              `全部启用条目因缺少必要凭据被跳过：${missingNames.join("、")}`,
-              attempts,
-            ),
-          );
+          if (missingNames.length > 0) {
+            return Promise.reject(
+              new WebError(
+                CHAIN_CODES.ALL_KEYS_MISSING,
+                `全部启用条目因缺少必要凭据被跳过：${missingNames.join("、")}`,
+                attempts,
+              ),
+            );
+          }
         }
         // 规格沉默项：启用条目全部「预算为 0 未出站」（无尝试、无失败、无空结果）时
         // 同样收敛为空成功终态——无失败可言，FB-004 无其他适用终态。
@@ -630,11 +690,13 @@ export function createSearchChain(deps) {
       }
       // #88 第三批①：升级实际出站且失败终态带「升级失败」要素（仅呈现面）；OFF 态 escalationFailed 恒 false，逐字 legacy。
       const escNote = escalationFailed ? "，含经全局代理重试仍失败条目" : "";
+      // #197（Refs #195/#197）：耗尽场景明示预算下限跳过计数（Issue 验收）；零跳过逐字 legacy。
+      const minBudgetNote = minBudgetSkips > 0 ? `；另有 ${minBudgetSkips} 条目因条目预算下限零出站跳过` : "";
       if (stoppedByBudget) {
         return Promise.reject(
           new WebError(
             CHAIN_CODES.BUDGET_EXHAUSTED,
-            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源${escNote}（见 details.attempts 的逐条原因）`,
+            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源${escNote}${minBudgetNote}（见 details.attempts 的逐条原因）`,
             attempts,
           ),
         );
@@ -735,7 +797,10 @@ export function createSearchChain(deps) {
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
         if (outcome.kind === "cancelled") return { kind: "cancelled" };
-        if (outcome.kind === "timeout") return { kind: "timeout" };
+        // #197（Refs #195/#197）：latePhase 惰性转发——迟到标记拒绝可能在 race 收敛之后、主循环归因
+        // 之前才落定（微任务序：转换先于迟到 reject 处理），归因时读取 getter 取当时最新证据；
+        // 无证据恒 undefined（零注记）。受控时钟下主循环归因必在 reject 处理后（await 层数差），确定性可钉。
+        if (outcome.kind === "timeout") return { kind: "timeout", get latePhase() { return outcome.latePhase; } };
         if (outcome.kind === "success") return { kind: "success", value: outcome.value };
         return { kind: "request-error", error: outcome.error };
       };
@@ -755,7 +820,8 @@ export function createSearchChain(deps) {
           // sol 收敛轮（lead 裁决）：escMeta 全路径（终局成功/失败/超时）传递，禁静默——
           // 升级已发生后的到期/超支不得丢「已升级」态（主循环先认它，禁被纯 timeout 备态压成「未升级」）。
           triedList.push({ index: cand.index, code: ENTRY_CODES.TIMEOUT });
-          return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
+          // #197（Refs #195/#197）：latePhase 惰性转发（同 attemptCandidate 面；证据可能在归因前才落定）。
+          return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}), get latePhase() { return res.latePhase; } };
         }
         if (res.kind === "success") {
           // 成功即止（含空结果：停止轮次、非池耗尽，POOL-004⑤）——usedIndex 供「已使用第 N/M 把 key」。
@@ -867,9 +933,11 @@ export function createSearchChain(deps) {
         let done = false;
         let timerId = null;
         let abortListener = null;
+        let settled = null; // #197：已收敛 outcome 引用——迟到标记拒绝只回写其相位归属（见下 reject 支）
         const finish = (outcome) => {
           if (done) return;
           done = true;
+          settled = outcome;
           if (timerId !== null) clock.clearTimeout(timerId);
           if (abortListener && externalSignal) externalSignal.removeEventListener("abort", abortListener);
           resolve(outcome);
@@ -878,7 +946,18 @@ export function createSearchChain(deps) {
         // 失败 throw 携带 .code ∈ ENTRY_CODES；程序违约 throw 无 code 错误。
         backend.search(ctx).then(
           (value) => finish({ kind: "success", value }),
-          (error) => finish({ kind: "error", error }),
+          (error) => {
+            // #197（Refs #195/#197）：已按 timeout 收敛后迟到的 post-connect 标记拒绝 = 请求确已
+            // 写出并进入响应相位（在途计费证据）。仅向已收敛 timeout outcome 回写 latePhase 归属，
+            // 结果本体一律忽略（FB-003 迟到结果纪律不变）；无标记/非 timeout 收敛零动作。
+            if (done) {
+              if (settled && settled.kind === "timeout" && isPostConnectPhase(error)) {
+                settled.latePhase = "post-connect";
+              }
+              return;
+            }
+            finish({ kind: "error", error });
+          },
         );
         timerId = clock.setTimeout(() => {
           if (state.cancelled) {
@@ -1063,6 +1142,12 @@ function isAbsoluteHttpUrl(url) {
 const SOURCE_FIELDS = ["title", "snippet", "summary", "publishedAt"];
 
 /**
+ * #197（Refs #195/#197）：在途超时计费归属注记文本（呈现文案，同 FAILURE_REASON 家族——
+ * 非公开码）。仅在 post-connect 相位证据成立时追加；无证据/可证 connect 零注记。
+ */
+const INFLIGHT_TIMEOUT_NOTE = "在途超时：请求已写出，本次调用可能已产生供应商费用";
+
+/**
  * FB-002 成功结果：按成功条目的供应商顺序保留有效来源；超过 maxResults 截断并置 truncated；
  * 此前有启用条目被跳过/失败时 content 首行标明实际使用的条目；纯来源适配器的供应商正文不透出。
  */
@@ -1117,7 +1202,10 @@ function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget
   if (escalationTarget || issues.length > 0) {
     const parts = issues.map((it) =>
       it.kind === "skip"
-        ? `「${it.name}」缺少凭据（${it.envName}）`
+        ? it.envName !== undefined
+          ? `「${it.name}」缺少凭据（${it.envName}）`
+          : // #197（Refs #195/#197）：预算下限零出站跳过要素——专属措辞（键缺失措辞逐字 legacy）。
+            `「${it.name}」预算下限跳过（低于条目下限 ${it.minBudgetMs}ms，零出站）`
         : `「${it.name}」${it.issueSummary ?? ISSUE_DESC[it.code]}`,
     );
     // PX-007（#120 修订）：首行来源路径可辨——直连失败后 / 自有代理失败后 + 脱敏目标。
