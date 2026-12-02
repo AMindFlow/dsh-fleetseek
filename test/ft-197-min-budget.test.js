@@ -177,9 +177,9 @@ test(`${CLAUSES} M2-a：首腿跳过——零出站（适配器 0 次）+ 不读
 test(`${CLAUSES} M2-a2：全部条目被下限跳过——空成功终态（返回形不加键）+ 全链零出站零凭据 + 每条目 warn 跳过事件（ALL_KEYS_MISSING 误报护栏）`, async (t) => {
   const h1 = await h(t, {
     entries: [
-      keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 13000 }),
-      keyedEntry("e-b", "tavily", "条目乙", { minBudgetMs: 13000 }),
-      keyedEntry("e-c", "tavily", "条目丙", { minBudgetMs: 13000 }),
+      keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
+      keyedEntry("e-b", "tavily", "条目乙", { minBudgetMs: 100000 }),
+      keyedEntry("e-c", "tavily", "条目丙", { minBudgetMs: 100000 }),
     ],
     timeoutMs: 30000,
     credentialRefs: refsFor("e-a", "e-b", "e-c"),
@@ -238,7 +238,7 @@ test(`${CLAUSES} M2-c：末腿跳过 + 失败终态——attempts=[fail,fail,ski
   const err = await h1.runToError(h1.search());
   assert.equal(err.name, "WebError");
   const attempts = err.details.attempts;
-  assert.deepEqual(attempts.map((a) => a.code), [ENTRY_CODES.NETWORK, ENTRY_CODES.RATE_LIMIT, SKIP_CODE], "skip 行入 attempts、码=SKIPPED_MIN_BUDGET、不进失败码族位置可辨");
+  assert.deepEqual(attempts.map((a) => a.code), [ENTRY_CODES.NETWORK, ENTRY_CODES.RATE_LIMITED, SKIP_CODE], "skip 行入 attempts、码=SKIPPED_MIN_BUDGET、不进失败码族位置可辨");
   const skip = attempts[2];
   assert.deepEqual({ entryId: skip.entryId, entryType: skip.entryType, entryName: skip.entryName }, { entryId: "e-c", entryType: "tavily", entryName: "条目丙" }, "skip 行 shape 同 recordFailure 面（attemptOf 复用）");
   assert.match(skip.reason, /预算 30000ms/, "归因含分配预算值 X");
@@ -462,7 +462,7 @@ test(`${CLAUSES} M4-d：host-log 兼容——注记文本无 URL/@ 形态，经 
   const { deriveHostLog } = await import("../src/host-log.js");
   assert.doesNotMatch(NOTE, /:\/\/|@/, "注记文本自身零 URL/凭据形态");
   const lines = [];
-  const ctx = { logger: { warn: (...xs) => lines.push(xs.map(String).join(" ")) } };
+  const ctx = { logger: { warn: (...xs) => lines.push(xs.map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join(" ")) } };
   const derived = deriveHostLog(ctx, { name: "search-chain" });
   derived("warn", "search-chain 条目失败", { entryId: "e-a", type: "bing", code: ENTRY_CODES.TIMEOUT, billingNote: NOTE });
   assert.equal(lines.length, 1);
@@ -516,6 +516,7 @@ test(`${CLAUSES} M5-c：回显存量值；清空提交=键省略（禁用）；�
     assert.equal(one(tree, ROLE.field, { field: "minBudgetMs" }).props.value, "13000", "存量值回显");
     // 编辑名称不清 minBudgetMs（未触碰=原样保留，他表单保存护栏）。
     await act(view, () => fire(one(tree, ROLE.field, { field: "name" }), "onChange", { target: { value: "乙" } }));
+    tree = await settle(view);
     tree = await click(view, tree, ROLE.editorSubmit);
     await settle(view);
     let applied = applyOps({ entries: [{ id: "e1", type: "bing", name: "甲", enabled: true, minBudgetMs: 13000 }] }, fetchStub.mutates()[0].body.payload.args.ops);
@@ -523,6 +524,7 @@ test(`${CLAUSES} M5-c：回显存量值；清空提交=键省略（禁用）；�
     // 清空 → 省略键。
     tree = await click(view, tree, ROLE.edit, { entryId: "e1" });
     await act(view, () => fire(one(tree, ROLE.field, { field: "minBudgetMs" }), "onChange", { target: { value: "" } }));
+    tree = await settle(view);
     tree = await click(view, tree, ROLE.editorSubmit);
     await settle(view);
     applied = applyOps({ entries: [{ id: "e1", type: "bing", name: "乙", enabled: true, minBudgetMs: 13000 }] }, fetchStub.mutates()[1].body.payload.args.ops);
@@ -554,6 +556,7 @@ test(`${CLAUSES} M5-e：locked 家族位——提交在途（editorBusy）字段
     let tree = await settle(view);
     tree = await click(view, tree, ROLE.edit, { entryId: "e1" });
     await act(view, () => fire(one(tree, ROLE.field, { field: "minBudgetMs" }), "onChange", { target: { value: "13000" } }));
+    tree = await settle(view);
     tree = await click(view, tree, ROLE.editorSubmit);
     const busyTree = await settle(view);
     assert.equal(one(busyTree, ROLE.field, { field: "minBudgetMs" }).props.disabled, true, "在途=disabled（locked=model.busy||editorBusy 同款家族位）");
