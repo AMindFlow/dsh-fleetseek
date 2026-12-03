@@ -35,6 +35,7 @@
 - **要求** 设置页必须提供「DeepSeek 官方 API 使用官方搜索」开关，默认开启。开关旁写明适用会话、关闭后使用下方工具链，以及官方搜索工具不另按次收费、模型用量仍按 token 计费。开关的路由效果由 [DSH-005](dsh-integration.md#dsh-005-deepseek-官方-api-路由)定义。
 - **来源** [用户补充的 DeepSeek 官方 API 搜索开关 R10](../../project/requirements.md)。 [DeepSeek 官方计费](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 - **验收** 未设开关时显示为开启，切换并保存后重新打开确认状态持久化。用官方 API 和其他模型会话各发一条测试查询，按 DSH-005 核对实际路径。切换期间自定义列表的配置和位置应随保存保持一致。
+- 修订注（草案，裁决日期 2026-12-03，Refs #209）：「开关旁写明」的**呈现载体**显性化——由常驻 12/18 提示档 p（`data-role="official-hint"`，退役）改为标签文本右侧「?」悬浮 tooltip 披露（hover/focus 呈现全文；用户实机目检直令＝常驻大块喧宾夺主，改「全局代理」行同款）。要素文本**字符零改动**（剥 `**` 加粗标记后与原文案逐字恒等，[getting-started](../../user/getting-started.md) §3.1/§5 引文原文不变，其措辞随之由「旁侧提示」随动为「?」披露）；气泡条件挂载未开不渲染（#145/#161 定版定位：行 relative＋锚点 static，`pointer-events:none` 零布局位移）；键盘经 focus 同达（aria-describedby 开态挂 bubble id）。六处「?」点位（本行／「全局代理」标题／「信任所有 PAC」／编辑器 retry／超时行／握手行）收敛 `src/client-entry.js` 单一来源 `helpTip`（#176 零模板复刻，L4 源码静钉）。两处分列同步义务：client-entry 经典脚本零 import，`OFFICIAL_HELP_TEXT` 与 `src/settings/catalog.js` `OFFICIAL_HINT` 以跨文件字符级恒等格钉防单侧漂移。「?」家族文案的分行/强/开发记号面承 #185 注册册纪律（`TOOLTIP_HELP_TEXTS` 六条全覆盖，test/tooltip-copy-185.test.js 源码抽面）。验证见 test/ft-209-global-help-tooltip.test.js 六点位矩阵格、test/tooltip-copy-185.test.js 既有三泡零回退、test/settings-panel-v02.test.js SET-005 提示文案格翻钉（tooltip 开态关键词＋常驻退役反向钉）。超时行「回退超时（毫秒）」与「直连握手超时」两行行为说明同法改「?」tooltip（措辞字符零改动）——落 SET-006 修正案，见 [settings-ui-save-granularity-amendment.md](settings-ui-save-granularity-amendment.md) #209 修订注。
 
 ## SET-009 详情页页面策略声明
 

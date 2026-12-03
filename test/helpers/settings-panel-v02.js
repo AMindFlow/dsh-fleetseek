@@ -58,7 +58,9 @@ export const SYNTH_KEY = "sk-TEST-5c1e9a07d3b24f68";
 /** 区域内控件角色（C-2）。 */
 export const ROLE = Object.freeze({
   officialToggle: "official-toggle",
-  officialHint: "official-hint",
+  // #209（Refs #209）：official-hint 常驻说明元素退役——载体改「?」tooltip 披露
+  // （trigger data-role=official-help、气泡 official-help-disclosure，见 ft-209）；
+  // 退役角色不再登记 ROLE，退役断言以字面串 byRole 查询。
   add: "add-tool",
   addType: "add-type",
   empty: "empty-state",
@@ -380,6 +382,21 @@ export function one(tree, role, filter = {}) {
 export function fire(node, prop, event = {}) {
   assert.ok(node && node.props && typeof node.props[prop] === "function", `控件缺少回调 ${prop}`);
   return node.props[prop](event);
+}
+
+/**
+ * #209（Refs #209）：「?」tooltip 披露家族通用开触发（六点位共用：retry/global-proxy/pac/official/
+ * timeout/handshake）。触发=调用事件回调后重新沉降（C-3 惯例，零 DOM）；event 默认 hover 开
+ * （onMouseEnter），键盘面传 onFocus。开泡后恰好一枚为硬前置（本函数即断言），收合断言归调用方。
+ * 返回开泡稳态 { trigger（稳态重取）, bubble, tree }。
+ */
+export async function hoverHelpTip(view, tree, triggerRole, bubbleRole, { event = "onMouseEnter", entryId } = {}) {
+  const filter = entryId === undefined ? {} : { entryId };
+  const trigger = one(tree, triggerRole, filter);
+  const after = await act(view, () => fire(trigger, event));
+  const bubbles = byRole(after, bubbleRole);
+  assert.equal(bubbles.length, 1, `开泡后 data-role=${bubbleRole} 气泡须恰 1 枚，实得 ${bubbles.length}`);
+  return { trigger: one(after, triggerRole, filter), bubble: bubbles[0], tree: after };
 }
 
 /** 卡片（按条目 id）的视觉顺序。 */

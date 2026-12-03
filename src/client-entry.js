@@ -156,9 +156,19 @@ const PAC_UNSANDBOXED_HELP_TEXT =
   "（密封求值、24 MiB 内存上限、2 秒超时），**无 OS 级硬边界**；此时 PAC 条目卡片常显徽标。" +
   "macOS 系统沙箱可用时始终走沙箱、本开关不参与。";
 
+// #209（Refs #209，用户实机目检直令 2026-12-03）：全局区三处常驻说明迁入「?」悬浮 tooltip——措辞字符
+// 逐字承原常驻 p 块（#204 对齐版，test/ft-209 L2 对账迁移前原文）；**加粗** 仅标关键业务承诺（lead 裁决 A：
+// #185 家族形，渲染剥标记后 DOM textContent/aria-label 与原文逐字恒等，strong 字重色为气泡既有家族样式）。
+// official 段同步义务（两处分列，非单一来源——本文件经典脚本零 import 约束，无法 import catalog.js）：
+// 与 src/settings/catalog.js OFFICIAL_HINT 剥标记后须逐字恒等，由 test/ft-209 跨文件字符级钉防单侧漂移。
+const OFFICIAL_HELP_TEXT = "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。**官方搜索不另按次收费**，**模型用量仍按 token 计费**。";
+const TIMEOUT_HELP_TEXT = "**单次搜索的共享总预算**；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。";
+const HANDSHAKE_HELP_TEXT = "直连与 PAC 判定直连在建连阶段独立计时：超时按直连失败归因，配置了全局代理的条目**按各自开关自动经全局代理重试一次**；**响应阶段的正常慢响应不受影响**，代理条目不受本开关影响。";
+
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
 // test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
-const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT];
+// #209：全矩阵随迁六条（retry/global-proxy/pac/official/timeout/handshake）。
+const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT];
 /** #185 无障碍名/纯文本承载（aria-label 用）：仅剥 ** 加粗标记为纯文本——单行串，与渲染 textContent 拼接同串
  *  （编辑器标签钉 #142②「disclosure 内容=无障碍名同串」判据随迁零破坏）。 */
 const helpPlainText = (text) => String(text).split("**").join("");
@@ -1331,6 +1341,35 @@ globalThis.window?.__ModuleLoader__?.load({
         : seg.text)),
     ));
 
+    // #209（Refs #209，lead 裁决 A 定案）：「?」悬浮披露家族**单一来源**辅助——模板逐字承 #142/#145/#161/#185
+    // 定版形态：span.sc-tip-anchor > button.sc-retry-help（type=button、tabIndex=0、aria-label=剥标记纯文本、
+    // aria-describedby 仅开态挂 bubble id、hover/focus 开 leave/blur 关、零 click 语义）＋开时 span.sc-tip-bubble
+    // （role=tooltip、id、helpBubbleLines 分行+strong 渲染；未开不渲染=条件挂载既有形态）。
+    // 既有三处（编辑器「自动全局代理」retry／「全局代理」标题／「信任所有 PAC」）与 #209 新三处
+    // （official／timeout／handshake）六点恒经此调用——行为零回退，禁止各写各的（票面复用纪律＋#176）。
+    // anchorStyle 仅供 #161 定版的行锚定位（行 position:relative、锚点转 static→气泡恒挂列内）；
+    // buttonProps 仅重试点位携 data-entry-id 的家族位扩展。
+    const helpTip = ({ text, buttonRole, bubbleRole, bubbleId, open, setOpen, anchorStyle, buttonProps }) =>
+      React.createElement("span", { className: "sc-tip-anchor", ...(anchorStyle ? { style: anchorStyle } : null) },
+        React.createElement("button", {
+          className: "sc-retry-help", type: "button",
+          "data-role": buttonRole,
+          ...(buttonProps ?? null),
+          "aria-label": helpPlainText(text), tabIndex: 0, // #185：无障碍名=剥标记纯文本（与渲染 textContent 同串）
+          "aria-describedby": open ? bubbleId : undefined,
+          // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
+          // #145 修订注二①：载体=悬浮 tooltip（.sc-tip-bubble，absolute 零布局位移），触发面零动。
+          onMouseEnter: () => setOpen(true),
+          onMouseLeave: () => setOpen(false),
+          onFocus: () => setOpen(true),
+          onBlur: () => setOpen(false),
+        }, "?"),
+        open ? React.createElement("span", {
+          className: "sc-tip-bubble", role: "tooltip",
+          "data-role": bubbleRole, id: bubbleId,
+        }, ...helpBubbleLines(text)) : null, // #185：每句一行 block 行 + **加粗**→strong（零 HTML 字符串注入）
+      );
+
     function credentialRpc(method, args) {
       const body = {
         type: "client-request",
@@ -1451,6 +1490,11 @@ globalThis.window?.__ModuleLoader__?.load({
         globalHelpOpen: false,
         // #156（Refs #156）：「信任所有 PAC」? 气泡独立状态位（与编辑器/全局代理气泡互不串台）。
         pacHelpOpen: false,
+        // #209（Refs #209）：全局区三处说明入「?」tooltip——official/timeout/handshake 各自独立悬浮态
+        //（与 globalHelpOpen/pacHelpOpen 同款：hover/focus 呈现，零持久零配置键，随组件态销毁，互不串台）。
+        officialHelpOpen: false,
+        timeoutHelpOpen: false,
+        handshakeHelpOpen: false,
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
         pendingHandleFocus: null,
       });
@@ -2946,24 +2990,14 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
           ),
           React.createElement("span", { className: "sc-field-label" }, "自动全局代理"),
-          React.createElement("span", { className: "sc-tip-anchor" },
-            React.createElement("button", {
-              className: "sc-retry-help", type: "button",
-              "data-role": "retry-help", "data-entry-id": editorEntry.id,
-              "aria-label": helpPlainText(RETRY_HELP_TEXT), tabIndex: 0, // #185：无障碍名=剥标记纯文本（与渲染 textContent 同串）
-              "aria-describedby": model.editorHelpOpen ? "sc-retry-help-disclosure" : undefined,
-              // #142：hover/focus 展开、mouseleave/blur 收起（键盘经 focus 同达）；零 click 语义。
-              // #145 修订注二①：载体=悬浮 tooltip（.sc-tip-bubble，absolute 零布局位移），触发面零动。
-              onMouseEnter: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
-              onMouseLeave: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
-              onFocus: () => setModel((m) => ({ ...m, editorHelpOpen: true })),
-              onBlur: () => setModel((m) => ({ ...m, editorHelpOpen: false })),
-            }, "?"),
-            model.editorHelpOpen ? React.createElement("span", {
-              className: "sc-tip-bubble", role: "tooltip",
-              "data-role": "retry-help-disclosure", id: "sc-retry-help-disclosure",
-            }, ...helpBubbleLines(RETRY_HELP_TEXT)) : null, // #185：每句一行 block 行 + **加粗**→strong（零 HTML 字符串注入）
-          ),
+          // #209（Refs #209）：家族形逐点零动迁入单一来源 helpTip（原内联模板复刻删除；行为、data-role/id 零变）。
+          helpTip({
+            text: RETRY_HELP_TEXT,
+            buttonRole: "retry-help", bubbleRole: "retry-help-disclosure", bubbleId: "sc-retry-help-disclosure",
+            buttonProps: { "data-entry-id": editorEntry.id },
+            open: model.editorHelpOpen,
+            setOpen: (v) => setModel((m) => ({ ...m, editorHelpOpen: v })),
+          }),
         ),
         // #142（PX-012/SPC-011/SPC-017 修订注，用户复验裁决）：编辑器「启用本条目」开关行退役——
         // 与卡片行启用开关重复，enabled 唯一写面=卡片行开关（离散提交路径唯一化，SPC-011/017 承载
@@ -3151,7 +3185,14 @@ globalThis.window?.__ModuleLoader__?.load({
         // SET-007：节级反馈槽（成功/错误/冲突互斥），位于标题与描述之后、卡片列表之前；面板底部零状态节点。
         savedNode,
         sectionErrorNode,
-        React.createElement("div", { className: "sc-official-row" },
+        // #209（Refs #209，用户实机目检直令）：常驻 hint p 退役→「?」tooltip（仅载体换层，措辞字符逐字
+        // 承 OFFICIAL_HELP_TEXT=原文，注册册+ft-209 L2 对账）。定位承 #161「信任所有 PAC」行定版：行 inline
+        // position:relative、锚点 inline static → 气泡恒挂列内零越位；三段式序=开关、文案、tooltip（用户口径）。
+        // .sc-official-row 版式零动（oracle A-027 computed flex/column/gap 8 钉）——column 流下「?」须与 label
+        // 同包裹行才居标签文本右侧（inline flex 三件套，零新 CSS 规则，lead 裁决 timeout 行同法；label 包开关
+        // 结构零动，「?」在 label 元素之外）。
+        React.createElement("div", { className: "sc-official-row", style: { position: "relative" } },
+        React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
         React.createElement("label", { className: "sc-switch sc-official-switch" },
           React.createElement("input", {
             className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.useOfficial,
@@ -3162,10 +3203,28 @@ globalThis.window?.__ModuleLoader__?.load({
           React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
           React.createElement("span", { className: "sc-switch-label" }, "DeepSeek 官方 API 使用官方搜索"),
         ),
-        React.createElement("p", { className: "sc-official-hint", "data-role": "official-hint" }, "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。官方搜索不另按次收费，模型用量仍按 token 计费。")),
+        helpTip({
+          text: OFFICIAL_HELP_TEXT,
+          buttonRole: "official-help", bubbleRole: "official-help-disclosure", bubbleId: "sc-official-help-disclosure",
+          anchorStyle: { position: "static" },
+          open: model.officialHelpOpen,
+          setOpen: (v) => setModel((m) => ({ ...m, officialHelpOpen: v })),
+        }),
+        )),
         // SET-006：超时输入（B-017）——失焦/回车 且 值变化且合法 才落盘（仅 timeoutMs 键）。
+        // #209（Refs #209）：常驻 hint p 退役→「?」tooltip（措辞字符逐字承 TIMEOUT_HELP_TEXT，ft-209 L2 对账）；
+        // 承「全局代理」区块标题行形态：label 与「?」同包裹行（inline flex 三件套 gap 8，零新 CSS 规则），
+        // 锚点沿用家族默认 position:relative（气泡贴「?」下方=标题行同款定位），label htmlFor 结构零动。
         React.createElement("div", { className: "sc-timeout-row", "data-role": "timeout" },
-          React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-timeout-input" }, "回退超时（毫秒）"),
+          React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+            React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-timeout-input" }, "回退超时（毫秒）"),
+            helpTip({
+              text: TIMEOUT_HELP_TEXT,
+              buttonRole: "timeout-help", bubbleRole: "timeout-help-disclosure", bubbleId: "sc-timeout-help-disclosure",
+              open: model.timeoutHelpOpen,
+              setOpen: (v) => setModel((m) => ({ ...m, timeoutHelpOpen: v })),
+            }),
+          ),
           React.createElement("input", {
             id: "sc-timeout-input", className: "sc-input", type: "number", min: "1", step: "1", inputMode: "numeric",
             "data-role": "field", "data-field": "timeoutMs", disabled: locked,
@@ -3179,12 +3238,21 @@ globalThis.window?.__ModuleLoader__?.load({
             onBlur: timeoutCommit,
             onKeyDown: (ev) => { if (ev.key === "Enter") { ev.preventDefault?.(); timeoutCommit(ev); } }, // 二轮修复：回车提交同样取实时 DOM 值
           }),
-          React.createElement("p", { className: "sc-official-hint" }, "单次搜索的共享总预算；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。"),
         ),
         // #196（Refs #195/#196）：握手闸三态 select（SET-006 家族位=全局超时行与全局代理区块之间）——
         // 拨动即单键离散提交（官方开关/PAC 开关同款）；选项标签中文、取值英文标识符（NAM-002）。
+        // #209（Refs #209）：常驻 hint p 退役→「?」tooltip（措辞字符逐字承 HANDSHAKE_HELP_TEXT，ft-209 L2 对账）；
+        // label 与「?」同包裹行，形态承超时行（同款 inline flex 三件套，零新 CSS 规则）。
         React.createElement("div", { className: "sc-timeout-row sc-handshake-row", "data-role": "handshake-timeout-row" },
-          React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-handshake-select" }, "直连握手超时"),
+          React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+            React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-handshake-select" }, "直连握手超时"),
+            helpTip({
+              text: HANDSHAKE_HELP_TEXT,
+              buttonRole: "handshake-help", bubbleRole: "handshake-help-disclosure", bubbleId: "sc-handshake-help-disclosure",
+              open: model.handshakeHelpOpen,
+              setOpen: (v) => setModel((m) => ({ ...m, handshakeHelpOpen: v })),
+            }),
+          ),
           React.createElement("select", {
             id: "sc-handshake-select", className: "sc-input",
             "data-role": "handshake-timeout", disabled: locked,
@@ -3196,7 +3264,6 @@ globalThis.window?.__ModuleLoader__?.load({
               key: mode, value: mode, "data-role": "handshake-option",
             }, mode === "off" ? "关闭" : mode === "relaxed" ? "宽松 3 秒" : "紧张 1 秒")),
           ),
-          React.createElement("p", { className: "sc-official-hint" }, "直连与 PAC 判定直连在建连阶段独立计时：超时按直连失败归因，配置了全局代理的条目按各自开关自动经全局代理重试一次；响应阶段的正常慢响应不受影响，代理条目不受本开关影响。"),
         ),
         // PX-011（Refs #88）+ #142 修订注③（用户复验裁决）：全局代理区块=地址输入（只写不回显）+
         // 「保存」唯一路径（语法门→写闸预检→凭据先写→mutate）+ 状态面（仅脱敏 scheme://host:port）+
@@ -3207,21 +3274,13 @@ globalThis.window?.__ModuleLoader__?.load({
           // 悬浮 tooltip（hover/focus 呈现，零布局位移），列位内长文取消；其余零动。
           React.createElement("div", { className: "sc-escalation-title" },
             React.createElement("span", { className: "sc-field-label" }, "全局代理"),
-            React.createElement("span", { className: "sc-tip-anchor" },
-              React.createElement("button", {
-                className: "sc-retry-help", type: "button", "data-role": "global-proxy-help", tabIndex: 0,
-                "aria-label": helpPlainText(GLOBAL_PROXY_HELP_TEXT), // #185：无障碍名=剥标记纯文本
-                "aria-describedby": model.globalHelpOpen ? "sc-global-proxy-disclosure" : undefined,
-                onMouseEnter: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
-                onMouseLeave: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
-                onFocus: () => setModel((m) => ({ ...m, globalHelpOpen: true })),
-                onBlur: () => setModel((m) => ({ ...m, globalHelpOpen: false })),
-              }, "?"),
-              model.globalHelpOpen ? React.createElement("span", {
-                className: "sc-tip-bubble", role: "tooltip",
-                "data-role": "escalation-disclosure", id: "sc-global-proxy-disclosure",
-              }, ...helpBubbleLines(GLOBAL_PROXY_HELP_TEXT)) : null, // #185：每句一行 + **加粗**→strong
-            ),
+            // #209（Refs #209）：家族形逐点零动迁入单一来源 helpTip（原内联模板复刻删除；行为、data-role/id 零变）。
+            helpTip({
+              text: GLOBAL_PROXY_HELP_TEXT,
+              buttonRole: "global-proxy-help", bubbleRole: "escalation-disclosure", bubbleId: "sc-global-proxy-disclosure",
+              open: model.globalHelpOpen,
+              setOpen: (v) => setModel((m) => ({ ...m, globalHelpOpen: v })),
+            }),
           ),
           React.createElement("div", { className: "sc-escalation-proxy" },
             React.createElement("input", {
@@ -3259,21 +3318,15 @@ globalThis.window?.__ModuleLoader__?.load({
               React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
             ),
             React.createElement("span", { className: "sc-field-label" }, "信任所有 PAC"),
-            React.createElement("span", { className: "sc-tip-anchor", style: { position: "static" } },
-              React.createElement("button", {
-                className: "sc-retry-help", type: "button", "data-role": "pac-help", tabIndex: 0,
-                "aria-label": helpPlainText(PAC_UNSANDBOXED_HELP_TEXT), // #185：无障碍名=剥标记纯文本
-                "aria-describedby": model.pacHelpOpen ? "sc-pac-unsandboxed-disclosure" : undefined,
-                onMouseEnter: () => setModel((m) => ({ ...m, pacHelpOpen: true })),
-                onMouseLeave: () => setModel((m) => ({ ...m, pacHelpOpen: false })),
-                onFocus: () => setModel((m) => ({ ...m, pacHelpOpen: true })),
-                onBlur: () => setModel((m) => ({ ...m, pacHelpOpen: false })),
-              }, "?"),
-              model.pacHelpOpen ? React.createElement("span", {
-                className: "sc-tip-bubble", role: "tooltip",
-                "data-role": "pac-unsandboxed-help", id: "sc-pac-unsandboxed-disclosure",
-              }, ...helpBubbleLines(PAC_UNSANDBOXED_HELP_TEXT)) : null, // #185：每句一行 + **加粗**→strong
-            ),
+            // #209（Refs #209）：家族形逐点零动迁入单一来源 helpTip；#161 定版定位面保留=行 inline
+            // position:relative（上方）＋锚点 inline position:static（下方 anchorStyle）——气泡恒挂列内。
+            helpTip({
+              text: PAC_UNSANDBOXED_HELP_TEXT,
+              buttonRole: "pac-help", bubbleRole: "pac-unsandboxed-help", bubbleId: "sc-pac-unsandboxed-disclosure",
+              anchorStyle: { position: "static" },
+              open: model.pacHelpOpen,
+              setOpen: (v) => setModel((m) => ({ ...m, pacHelpOpen: v })),
+            }),
           ),
         ),
         // #208＋#210（Refs #208 #210）：父级身份提示行·品牌优先重写——用户裁决（2026-12-03）呈现收缩：

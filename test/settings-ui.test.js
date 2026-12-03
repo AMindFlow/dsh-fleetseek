@@ -52,6 +52,8 @@ import * as O from "./helpers/settings-oracle.js";
 import { SYNTHETIC_KEY, SYNTHETIC_PROXY, SYNTHETIC_PAC } from "./helpers/fake-fetch.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
 import { assertNoSecrets } from "./helpers/redact.js";
+// Refs #209：SET-005 跨面字符恒等钉用（源码抽面辅助，与 tooltip-copy-185.ft-209 同源）。
+import { helpConstantText, plainHelp } from "./helpers/tooltip-copy-185.js";
 
 const { CONFIG_CODES } = C;
 
@@ -630,6 +632,12 @@ test("SET-005：开关旁文案写明适用会话、关闭后使用下方搜索�
   for (const re of O.OFFICIAL_HINT_KEYWORDS) {
     assert.match(hint, re, `开关文案须涵盖要素 ${re}（SET-005；措辞不钉死）`);
   }
+  // Refs #209（载体变化同步注）：面板 client 面（src/client-entry.js）该文案自常驻 p 迁入「?」tooltip 披露
+  //（official-help-disclosure 气泡；DOM 面迁移钉与关键词全在格见 test/ft-209 与 settings-panel-v02 SET-005）。
+  // 本测试为 WP12 逻辑端口面（src/client.js view.officialToggle.hint），端口不辨呈现载体——要素关键词钉随迁
+  // 保留，另加字符级跨面恒等钉：数据层文案与面板 tooltip 常量剥标记后逐字恒等（三面一体，防单侧漂移；
+  // 端口面无法 hover 开泡，tooltip 开合属 DOM 面判据，不在此端口重复）。
+  assert.equal(hint, plainHelp(helpConstantText("OFFICIAL_HELP_TEXT")), "数据层 hint 与面板 tooltip 文案常量剥标记后逐字恒等（Refs #209）");
 });
 
 test("SET-005：切换开关不自动保存、不发出请求；保存后状态持久化", async (t) => {
