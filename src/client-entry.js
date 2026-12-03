@@ -3254,7 +3254,7 @@ globalThis.window?.__ModuleLoader__?.load({
             }),
           ),
           React.createElement("select", {
-            id: "sc-handshake-select", className: "sc-input",
+            id: "sc-handshake-select", className: "sc-input sc-select-input",
             "data-role": "handshake-timeout", disabled: locked,
             "aria-label": "直连握手超时闸",
             value: model.handshakeMode,
