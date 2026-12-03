@@ -80,6 +80,7 @@ import {
   act,
   textOf,
   withEnv,
+  hoverHelpTip, // #209（Refs #209）：「?」tooltip 家族通用开触发（本文件 SET-005/超时提示两格迁移用）
   CRED_PREFIX,
   REF_GRAMMAR,
   collectStrings,
@@ -1175,12 +1176,16 @@ test("SET-005 缺省开启：宿主快照未设开关时，顶端开关显示为
   });
 });
 
-test("SET-005 提示文案：开关旁提示覆盖会话范围、关闭后用搜索工具、不另按次收费、按 token 计费（关键词）", async () => {
+test("SET-005 提示文案（Refs #209 载体变化：常驻 p→「?」tooltip）：? hover 开泡后关键词全在；常驻 official-hint 退役", async () => {
   await withEnv(makeSettingsState(), async () => {
-    const { tree } = await openPanel("official-hint");
-    const hint = textOf(one(tree, ROLE.officialHint));
+    const { view, tree } = await openPanel("official-hint");
+    // #209（Refs #209）：常驻 p.sc-official-hint[data-role=official-hint] 退役（角色不再在场，ROLE 登记随撤），
+    // 文本入 official-help-disclosure 气泡（六点位单一来源 helpTip，矩阵全覆盖见 test/ft-209）。
+    assert.equal(byRole(tree, "official-hint").length, 0, "常驻 official-hint 提示块退役（载体改「?」tooltip，#209 用户直令）");
+    const { bubble } = await hoverHelpTip(view, tree, "official-help", "official-help-disclosure");
+    const hint = textOf(bubble);
     for (const re of OFFICIAL_HINT_KEYWORDS) {
-      assert.match(hint, re, `SET-005 提示须含 ${re}`);
+      assert.match(hint, re, `SET-005 提示须含 ${re}（tooltip 呈现面，Refs #209）`);
     }
   });
 });
@@ -1958,17 +1963,20 @@ test("六轮(codex P2) 末位继承条目删除：显式持久化 user.entries=[
   }
 });
 
-test("六轮(codex P2) 超时提示文案：如实描述单次搜索共享总预算与剩余时间均分语义（12/18 提示档样式不变）", async () => {
+test("六轮(codex P2) 超时提示文案（Refs #209 载体变化：常驻 p→「?」tooltip）：如实描述单次搜索共享总预算与剩余时间均分语义", async () => {
   await withEnv(makeSettingsState(), async () => {
-    const { tree } = await openPanel("r6-timeout-hint");
+    const { view, tree } = await openPanel("r6-timeout-hint");
     const timeoutRow = one(tree, ROLE.timeout);
     const hintNode = allNodes(timeoutRow).find(
       (n) => n.type === "p" && typeof n.props?.className === "string" && n.props.className.includes("sc-official-hint"),
     );
-    assert.ok(hintNode, "超时行须保留 sc-official-hint 提示节点（12/18 提示档样式不变）");
-    const hint = textOf(hintNode);
+    // #209（Refs #209）：常驻 p.sc-official-hint 退役（原 12/18 提示档正向钉翻为退役反向钉），
+    // 文本入 timeout-help-disclosure 气泡（单一来源 helpTip，矩阵全覆盖见 test/ft-209）。
+    assert.ok(!hintNode, "超时行常驻 sc-official-hint 提示节点退役（载体改「?」tooltip，#209 用户直令）");
+    const { bubble } = await hoverHelpTip(view, tree, "timeout-help", "timeout-help-disclosure");
+    const hint = textOf(bubble);
     for (const re of [/单次搜索/, /共享总预算/, /剩余/, /均分/, /启用工具/, /回退/]) {
-      assert.match(hint, re, `超时提示须包含关键语义 ${re}`);
+      assert.match(hint, re, `超时提示须包含关键语义 ${re}（tooltip 呈现面，Refs #209）`);
     }
     assert.doesNotMatch(hint, /单个工具请求/, "不得再承诺「单个工具请求」独占超时");
   });
