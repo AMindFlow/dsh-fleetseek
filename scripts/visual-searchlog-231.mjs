@@ -925,7 +925,13 @@ async function runTheme(theme, kernel) {
       await cdp.ev(`JSON.stringify((() => {
         const q = document.querySelector('[data-role="searchlog-detail-query"]');
         if (!q) return null;
-        const h2 = q.parentElement && q.parentElement.querySelector("h2");
+        // ⑧ 教训：查询 span 被 maxWidth 360px wrapper div 包裹（marquee 滚动所需），h2 是 wrapper
+        // 的兄弟（详情标题行 [h2, wrapper→q]），不再是 q.parentElement 的后代——从 q 逐层上溯找同行
+        // h2（旧版 q.parentElement.querySelector("h2") 在 ⑧ 结构恒 null，G14(b) 首挂暴露）。
+        let h2 = null;
+        for (let el = q.parentElement; el && el !== document.body && !h2; el = el.parentElement) {
+          h2 = el.querySelector("h2");
+        }
         if (!h2) return null;
         const qr = q.getBoundingClientRect(), hr = h2.getBoundingClientRect();
         return { gap: qr.left - hr.right };
