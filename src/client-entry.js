@@ -967,13 +967,15 @@ globalThis.window?.__ModuleLoader__?.load({
     }
 
     /**
-     * #226（Refs #226，SRH-005 改版）：流水行「最终供应商」——定义=最后一个 code==="OK" 跳的条目名
-     *〔闸后值原样〕；非成功终态（失败/取消/空成功）或无 OK 跳显示占位「—」（三态各有钉：成功有名/
-     * 失败「—」/空成功「—」）。纯展示判形，零换算零新判定——字段全部取自存储记录。
+     * #226（Refs #226，SRH-005 改版；净室审阅整改 P0-1）：流水行「最终供应商」——定义=最后一个
+     * code==="OK" 跳的条目名〔闸后值原样〕；无任何 OK 跳才显示占位「—」。**列与终态解耦**（lead 裁
+     * 2026-12-04）：end=OK_EMPTY 记录可携空返回 OK 跳（链事实：升级成功空返回后续轮至空 sources
+     * 终局→OK_EMPTY，search.js 可达），本列不得以 end 作门（违「零新判定」句）；终态差异由终态徽标
+     * 承载。纯展示判形，零换算零新判定——字段全部取自存储记录。
      */
     function searchLogFinalProviderOf(rec) {
       const FALLBACK = "—";
-      if (!rec || typeof rec !== "object" || rec.end !== "OK") return FALLBACK;
+      if (!rec || typeof rec !== "object") return FALLBACK;
       const hops = Array.isArray(rec.hops) ? rec.hops : [];
       for (let i = hops.length - 1; i >= 0; i--) {
         const hop = hops[i];
@@ -3838,7 +3840,8 @@ globalThis.window?.__ModuleLoader__?.load({
                       : (endCode || "未知");
                     const tsLabel = formatLogTime(rec && rec.ts);
                     const queryText = rec && typeof rec.q === "string" ? rec.q : "";
-                    // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；非成功终态/无 OK 跳→「—」。
+                    // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
+                    //（列与终态解耦，净室审阅整改 P0-1——终态差异由终态徽标承载）。
                     const finalProvider = searchLogFinalProviderOf(rec);
                     return React.createElement("div", {
                       key: `log-${rowId}`,
