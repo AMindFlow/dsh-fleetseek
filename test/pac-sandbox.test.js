@@ -30,7 +30,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -1196,6 +1196,18 @@ test("T9-4 链闭包回归钉：11 条原型/描述符双跳与三跳逃逸链�
 
 // ─── T10 工单 11（用户裁定·内存配额池）：worker 24 MiB 堆帽 + 模块级全局在飞闸（串行排队）──
 
+/**
+ * 判定 PAC worker 是否因内存边界（24 MiB V8 堆帽 SIGABRT、144 MiB RSS 看门狗或内核 OOM killer SIGKILL，或非零退出码）异常终止（Refs #224 / #176）。
+ */
+function isAbnormalOomExit(exitInfo) {
+  return (
+    Boolean(exitInfo) &&
+    (exitInfo.signal === "SIGABRT" ||
+      exitInfo.signal === "SIGKILL" ||
+      (exitInfo.code !== null && exitInfo.code !== undefined && exitInfo.code !== 0))
+  );
+}
+
 test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 TransportError(PAC_EVAL_FAILED) 落定且耗时 < 8s", async (t) => {
   const mod = await load(t);
   if (!mod) return;
@@ -1238,9 +1250,7 @@ test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 
   // 退出信号只标识哪层赢下竞态；安全契约由上方 TransportError/PAC_EVAL_FAILED/
   // <8s/零出站断言钉死。三者之外（超时正常退出或 code 0）才是本测试要拒的。
   assert.ok(
-    exitInfo.signal === "SIGABRT" ||
-      exitInfo.signal === "SIGKILL" ||
-      (exitInfo.code !== null && exitInfo.code !== 0),
+    isAbnormalOomExit(exitInfo),
     `堆帽 OOM 应使 worker 被 V8 堆帽或 RSS 看门狗异常终止而非超时正常退出，实际：${JSON.stringify(exitInfo)}`,
   );
   assert.equal(fetchFn.count(TARGET), 0, "求值失败后不得向目标出站");
@@ -1700,11 +1710,79 @@ test("T12-4 语义回归：常规路由与助手重定义照常，repeat/JSON.pa
       `spawn 参数须携带 24 MiB 堆帽 --max-old-space-size=24，实际：${JSON.stringify(capturedArgs)}`,
     );
     assert.ok(
-      exitInfo.signal === "SIGABRT" || (exitInfo.code !== null && exitInfo.code !== 0),
+      isAbnormalOomExit(exitInfo),
       `堆帽 OOM 应使 worker 异常终止，实际：${JSON.stringify(exitInfo)}`,
     );
     assert.equal(fetchFn.count(TARGET), 0, "求值失败后不得向目标出站");
   }
+});
+
+test("T12-4b #224/#176 谓词表结构钉：isAbnormalOomExit 统一覆盖 SIGABRT/SIGKILL/非零退出码且拒绝正常退出与无关信号", () => {
+  const cases = [
+    { exitInfo: { code: null, signal: "SIGABRT" }, expected: true },
+    { exitInfo: { code: null, signal: "SIGKILL" }, expected: true },
+    { exitInfo: { code: 1, signal: null }, expected: true },
+    { exitInfo: { code: 134, signal: null }, expected: true },
+    { exitInfo: { code: 137, signal: null }, expected: true },
+    { exitInfo: { code: 0, signal: "SIGKILL" }, expected: true },
+    { exitInfo: { code: 0, signal: null }, expected: false },
+    { exitInfo: { code: null, signal: null }, expected: false },
+    { exitInfo: { code: null, signal: "SIGTERM" }, expected: false },
+    { exitInfo: null, expected: false },
+  ];
+  for (const { exitInfo, expected } of cases) {
+    assert.equal(
+      isAbnormalOomExit(exitInfo),
+      expected,
+      `#224/#176 isAbnormalOomExit(${JSON.stringify(exitInfo)}) 应返回 ${expected}`,
+    );
+  }
+});
+
+test("T12-4c #224/#176 同源结构钉：T10-1 与 T12-4 堆帽 OOM 终止断言同源引用 isAbnormalOomExit 且 T12-3 保留 SIGKILL 精确断言", () => {
+  const src = readFileSync(new URL(import.meta.url), "utf8");
+  assert.ok(
+    /^function\s+isAbnormalOomExit\s*\(/m.test(src),
+    "#224/#176 test/pac-sandbox.test.js 须声明共享谓词 function isAbnormalOomExit(",
+  );
+
+  const sliceBlock = (startMarker, endMarker) => {
+    const start = src.indexOf(startMarker);
+    assert.ok(start !== -1, `未找到起始标记: ${startMarker}`);
+    const end = src.indexOf(endMarker, start + startMarker.length);
+    assert.ok(end !== -1, `未找到结束标记: ${endMarker}`);
+    return src.slice(start, end);
+  };
+
+  const t10_1 = sliceBlock('test("T10-1 ', 'test("T10-2 ');
+  const t12_3 = sliceBlock('test("T12-3 ', 'test("T12-4 ');
+  const t12_4 = sliceBlock('test("T12-4 ', 'test("T12-4b ');
+
+  assert.ok(t10_1.length > 0, "T10-1 切片不得为空");
+  assert.ok(t12_3.length > 0, "T12-3 切片不得为空");
+  assert.ok(t12_4.length > 0, "T12-4 切片不得为空");
+
+  for (const [name, block] of [
+    ["T10-1", t10_1],
+    ["T12-4", t12_4],
+  ]) {
+    assert.match(
+      block,
+      /assert\.ok\(\s*isAbnormalOomExit\(exitInfo\)/,
+      `#224/#176 ${name} 须同源调用 isAbnormalOomExit(exitInfo) 断言`,
+    );
+    assert.doesNotMatch(
+      block,
+      /exitInfo\.signal\s*===\s*["']SIGABRT["']/,
+      `#224/#176 ${name} 不得保留内联 SIGABRT 信号等值断言`,
+    );
+  }
+
+  assert.match(
+    t12_3,
+    /assert\.equal\(\s*exitInfo\.signal\s*,\s*["']SIGKILL["']/,
+    "#224/#176 T12-3 须保留 SIGKILL 精确断言",
+  );
 });
 
 // ─── T13 Issue #64：macOS sandbox-exec OS 级最小权限加固单测与集成 PoC ─────────────
