@@ -118,10 +118,7 @@ const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPa
 // SRH-003/004/007（Refs #218）：搜索记录配置键与聚合分桶常量（镜像 src/constants.js，经典脚本零 import 约束）。
 const SEARCH_LOG_KEYS = ["searchLog", "searchLogEnabled"];
 const SEARCH_LOG_MAX = 200;
-// #226（Refs #226，SRH-005 目检返工）：流水区限高——内联样式列册①②（容器 maxHeight+overflowY），
-// 容器内一次浏览全部记录。#228（Refs #228）起 computed CSS 几何证据链＝视觉台架
-//（scripts/visual-searchlog-228.mjs 真 Chromium 截图，明暗两主题×列表/详情两态）。
-const SEARCH_LOG_LIST_MAX_HEIGHT = "420px";
+const SEARCH_LOG_PAGE_SIZE = 10;
 // #228（Refs #228，视觉返工·目检二驳）：流水行族去卡片化——紧凑单行五列。行容器内联样式列册
 // ③④⑤⑥⑦（display/alignItems/flexWrap/minWidth/gap）；flex-wrap:nowrap 声明逐行钉（测试
 // O-SRH-005-2 视觉钉）。族选择器 .sc-searchlog-row 承载基础档（PANEL_CSS，预批白名单扩格）。
@@ -193,12 +190,79 @@ const SEARCH_LOG_BUTTON_STYLE = Object.freeze({
   lineHeight: "18px",
   borderRadius: "var(--dsw-radius-sm)",
 });
-// #231（Refs #231，SRH-005 目检三驳）：详情浮层面板内联样式列册㉗㉘㉙——width/maxHeight/overflowY
-//（复用 .sc-dialog 主题感知表面，仅补浮层尺寸与长内容滚动）。
-const SEARCH_LOG_DETAIL_DIALOG_STYLE = Object.freeze({
-  width: "min(560px, calc(100vw - 32px))",
+// #231（Refs #231，SRH-005 第五轮返工 ⑦）：列表浮层与详情浮层面板内联样式列册㉗′㉘′㉙′ / ㉗㉘㉙——
+// width/maxHeight/overflowY（复用 .sc-dialog 主题感知表面，仅补浮层尺寸与长内容滚动）。
+const SEARCH_LOG_LIST_DIALOG_STYLE = Object.freeze({
+  width: "min(920px, calc(100vw - 32px))",
   maxHeight: "calc(100vh - 64px)",
   overflowY: "auto",
+});
+const SEARCH_LOG_DETAIL_DIALOG_STYLE = Object.freeze({
+  width: "min(780px, calc(100vw - 32px))",
+  maxHeight: "calc(100vh - 64px)",
+  overflowY: "auto",
+});
+const SEARCH_LOG_TABLE_HEADERS = Object.freeze([
+  "条目名",
+  "entryId",
+  "类型",
+  "归因码",
+  "路径",
+  "耗时",
+  "出站",
+  "key",
+  "reason",
+]);
+const SEARCH_LOG_TABLE_STYLE = Object.freeze({
+  width: "100%",
+  borderCollapse: "separate",
+  borderSpacing: 0,
+  borderTop: "1px solid var(--dsw-alias-settings-card-stroke)",
+  borderLeft: "1px solid var(--dsw-alias-settings-card-stroke)",
+  fontSize: "12px",
+  lineHeight: "18px",
+});
+const SEARCH_LOG_TH_STYLE = Object.freeze({
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  background: "var(--dsw-alias-bg-module-platform)",
+  padding: "6px 8px",
+  textAlign: "left",
+  fontWeight: 500,
+  color: "var(--dsw-alias-label-secondary)",
+  whiteSpace: "nowrap",
+  borderBottom: "1px solid var(--dsw-alias-settings-card-stroke)",
+  borderRight: "1px solid var(--dsw-alias-settings-card-stroke)",
+});
+const SEARCH_LOG_TD_STYLE = Object.freeze({
+  padding: "6px 8px",
+  verticalAlign: "top",
+  color: "var(--dsw-alias-label-primary)",
+  overflowWrap: "anywhere",
+  borderBottom: "1px solid var(--dsw-alias-settings-card-stroke)",
+  borderRight: "1px solid var(--dsw-alias-settings-card-stroke)",
+});
+const SEARCH_LOG_HOP_NAME_STYLE = Object.freeze({
+  display: "block",
+  flex: "0 1 auto",
+  minWidth: 0,
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  fontSize: "12px",
+  lineHeight: "18px",
+});
+const SEARCH_LOG_DETAIL_QUERY_BASE_STYLE = Object.freeze({
+  display: "inline-block",
+  maxWidth: "360px",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  fontSize: "12px",
+  lineHeight: "18px",
+  color: "var(--dsw-alias-label-secondary)",
+  verticalAlign: "bottom",
 });
 // #231（Refs #231，SRH-005 目检三驳）：终态纯文本三档语义色列册㉚㉛㉜——SEARCH_LOG_END_LABELS
 // 值域闭集全矩阵映射：OK→success、OK_EMPTY/CANCELLED→secondary、其余含未知/空码→error。
@@ -1575,6 +1639,7 @@ globalThis.window?.__ModuleLoader__?.load({
         .sc-card-actions { justify-content: flex-start; }
         .sc-dialog { padding: 18px; }
       }
+      @keyframes sc-marquee { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--sc-marquee-shift, 0px))); } }
     `;
     const POSIX_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
     const theme = (token, fallback = "inherit") => `var(--dsw-alias-${token}, ${fallback})`;
@@ -1751,19 +1816,25 @@ globalThis.window?.__ModuleLoader__?.load({
         // #226 + #231（Refs #231，SRH-005 目检三驳）：详情浮层视图态（面板局部态，不持久化）——
         // null=浮层关闭；非 null=该 record-id 的独立遮罩详情弹层开启。三刷新时刻（打开面板/本面板
         // 成功保存/手动刷新）经 load() 统一复位 null（浮层消失回列表态，视图态不持久化）。
+        searchLogListOpen: false,
+        searchLogPage: 1,
         searchLogDetailId: null,
         searchLogConfirmClear: false,
         searchLogHelpOpen: {},
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
         pendingHandleFocus: null,
       });
+      const [searchLogMarquee, setSearchLogMarquee] = React.useState(null);
       const alive = React.useRef(true);
       const restoreFocus = React.useRef(null);
       // V4-2：删除模态——触发移除按钮（关闭时焦点回归）与弹窗容器节点（打开时焦点入框）；
       // confirmRef 渲染期镜像模态开启态（编辑器 Escape 处理器据此让位顶层模态）。
       const removeTriggerRef = React.useRef(null);
-      // #231（Refs #231）：详情遮罩浮层——触发「详情」按钮（任一路关闭时焦点回归）与浮层 dialog 节点
-      //（打开时焦点入框）；searchLogDetailRef 渲染期镜像开启态（编辑器 Escape 让位顶层浮层）。
+      // #231（Refs #231）：列表浮层与详情遮罩浮层——触发按钮（关闭时焦点回归）与浮层 dialog 节点
+      //（打开时焦点入框）；searchLogListRef / searchLogDetailRef 渲染期镜像开启态（让位顶层模态）。
+      const searchLogListTriggerRef = React.useRef(null);
+      const searchLogListDialogRef = React.useRef(null);
+      const searchLogListRef = React.useRef(false);
       const searchLogDetailTriggerRef = React.useRef(null);
       const searchLogDetailDialogRef = React.useRef(null);
       // V5-2/V5-3：添加入口原位成表单——新增表单打开期间添加按钮不渲染，表单关闭（取消/Escape）后
@@ -1974,8 +2045,9 @@ globalThis.window?.__ModuleLoader__?.load({
               searchLog: effectiveSearchLogOf(proj),
               searchLogEnabled: effectiveSearchLogEnabledOf(proj),
               // #226（Refs #226，SRH-005 改版）：三刷新时刻（打开面板初始 load/本面板成功保存后
-              // load(true)/手动「刷新」load(true)）全部经本收口点复位详情视图态——回列表态，
+              // load(true)/手动「刷新」load(true)）全部经本收口点复位详情视图态与页码——回列表首页，
               // 视图态不持久化、无残留双视图并存节点（O-SRH-005-12）。
+              searchLogPage: 1,
               searchLogDetailId: null,
               draft,
               keys: nextKeys,
@@ -2633,6 +2705,21 @@ globalThis.window?.__ModuleLoader__?.load({
         if (ev.key === "Escape") { ev.preventDefault?.(); ev.stopPropagation?.(); closeSearchLogConfirm(); return; }
         trapModalTabKey(ev);
       };
+      // #231（Refs #231，SRH-005 第五轮返工 ⑦）：列表浮层关闭与分层 Escape——
+      // 详情或确认浮层在场时让位上层模态；否则关闭列表浮层（同时清理详情 ID）。
+      const closeSearchLogList = () => {
+        setModel((m) => (m.searchLogListOpen ? { ...m, searchLogListOpen: false, searchLogDetailId: null } : m));
+      };
+      const onSearchLogListKeyDown = (ev) => {
+        if (ev.key === "Escape") {
+          if (confirmRef.current || searchLogConfirmRef.current || searchLogDetailRef.current) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeSearchLogList();
+          return;
+        }
+        trapModalTabKey(ev);
+      };
       // #231（Refs #231，SRH-005 目检三驳）：详情浮层关闭——纯局部态复位 searchLogDetailId=null，
       // 三条关闭路（× 钮/遮罩点击/Esc）共用此句柄，零 describe/mutate/timer。
       const closeSearchLogDetail = () => {
@@ -3052,7 +3139,7 @@ globalThis.window?.__ModuleLoader__?.load({
       };
       const onDialogKeyDown = (ev) => {
         if (ev.key === "Escape") {
-          if (confirmRef.current || searchLogConfirmRef.current || searchLogDetailRef.current) return; // V4-2 / #231：顶层模态开启时 Escape 属顶层模态，编辑器不动
+          if (confirmRef.current || searchLogConfirmRef.current || searchLogDetailRef.current || searchLogListRef.current) return; // V4-2 / #231：顶层模态开启时 Escape 属顶层模态，编辑器不动
           ev.preventDefault?.();
           cancelEditor(); // O-5：Escape ≡ 点击取消（同清草稿、同焦点回退）
           return;
@@ -3528,6 +3615,8 @@ globalThis.window?.__ModuleLoader__?.load({
           }
         }
       }
+      const searchLogListModalOpen = Boolean(model.searchLogListOpen);
+      searchLogListRef.current = searchLogListModalOpen;
       const searchLogDetailModalOpen = Boolean(searchLogDetailRec && !confirmModalOpen);
       searchLogDetailRef.current = searchLogDetailModalOpen;
       React.useEffect(() => {
@@ -3562,6 +3651,40 @@ globalThis.window?.__ModuleLoader__?.load({
         if (t && typeof t.focus === "function") Promise.resolve().then(() => { if (typeof document !== "undefined" && document.contains(t)) t.focus(); });
         return undefined;
       }, [model.confirmId, model.searchLogConfirmClear]);
+      // #231（Refs #231，SRH-005 第五轮返工 ⑦e）：列表浮层焦点与分层 Escape 后备——
+      // 打开即聚焦浮层内首个可聚焦控件（回退 dialog 本身）；Esc 仅当无更上层确认/详情模态时关闭列表浮层；
+      // 关闭后回焦标题行「搜索记录」入口钮。
+      React.useEffect(() => {
+        if (!searchLogListModalOpen) return undefined;
+        const el = searchLogListDialogRef.current;
+        if (!el) return undefined;
+        const items = el.querySelectorAll
+          ? [...el.querySelectorAll("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((n) => !n.disabled)
+          : [];
+        if (items.length && typeof items[0].focus === "function") items[0].focus({ preventScroll: true });
+        else if (typeof el.focus === "function") el.focus({ preventScroll: true });
+        return undefined;
+      }, [searchLogListModalOpen]);
+      React.useEffect(() => {
+        if (!searchLogListModalOpen || typeof document === "undefined") return undefined;
+        const onDocKey = (ev) => {
+          if (ev.key === "Escape") {
+            if (confirmRef.current || searchLogConfirmRef.current || searchLogDetailRef.current) return;
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeSearchLogList();
+          }
+        };
+        document.addEventListener("keydown", onDocKey);
+        return () => document.removeEventListener("keydown", onDocKey);
+      }, [searchLogListModalOpen]);
+      React.useEffect(() => {
+        if (searchLogListModalOpen) return undefined;
+        const t = searchLogListTriggerRef.current;
+        searchLogListTriggerRef.current = null;
+        if (t && typeof t.focus === "function") Promise.resolve().then(() => { if (typeof document !== "undefined" && document.contains(t)) t.focus(); });
+        return undefined;
+      }, [searchLogListModalOpen]);
       // #231（Refs #231）：详情浮层焦点与 Escape 后备——打开即聚焦浮层 dialog，关闭（×/遮罩/Esc）
       // 回焦触发该浮层的行「详情」按钮（沿 confirmDialogRef / removeTriggerRef 先例）。
       React.useEffect(() => {
@@ -3569,6 +3692,9 @@ globalThis.window?.__ModuleLoader__?.load({
         const el = searchLogDetailDialogRef.current;
         if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
         return undefined;
+      }, [searchLogDetailModalOpen, searchLogDetailRecId]);
+      React.useEffect(() => {
+        setSearchLogMarquee(null);
       }, [searchLogDetailModalOpen, searchLogDetailRecId]);
       React.useEffect(() => {
         if (!searchLogDetailModalOpen || typeof document === "undefined") return undefined;
@@ -3595,7 +3721,19 @@ globalThis.window?.__ModuleLoader__?.load({
         style: { ...primaryTextStyle, fontFamily: "inherit" },
       },
         React.createElement("style", { "data-sc-style": "panel" }, PANEL_CSS),
-        React.createElement("h3", { className: "sc-title" }, SECTION_TITLE),
+        React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
+          React.createElement("h3", { className: "sc-title" }, SECTION_TITLE),
+          React.createElement("button", {
+            className: "sc-button sc-button-secondary",
+            type: "button",
+            "data-role": "searchlog-open",
+            style: SEARCH_LOG_BUTTON_STYLE,
+            onClick: (ev) => {
+              searchLogListTriggerRef.current = ev?.currentTarget ?? null;
+              setModel((m) => ({ ...m, searchLogListOpen: true }));
+            },
+          }, "搜索记录"),
+        ),
         React.createElement("p", { className: "sc-description" }, "搜索工具按列表顺序依次尝试，前一个失败时回退到下一个。"),
         // SET-007：节级反馈槽（成功/错误/冲突互斥），位于标题与描述之后、卡片列表之前；面板底部零状态节点。
         savedNode,
@@ -3771,7 +3909,7 @@ globalThis.window?.__ModuleLoader__?.load({
                 }, "＋ 添加搜索工具"),
               ),
         ),
-        (() => {
+        searchLogListModalOpen ? (() => {
           const aggregates = aggregateSearchLog(searchLogRecords);
           const disclosureRow = (key, label, tip) =>
             React.createElement("div", {
@@ -3784,161 +3922,215 @@ globalThis.window?.__ModuleLoader__?.load({
           const isSearchLogHelpOpen = (key) => Boolean(model.searchLogHelpOpen && model.searchLogHelpOpen[key]);
           const setSearchLogHelp = (key) => (v) =>
             setModel((m) => ({ ...m, searchLogHelpOpen: { ...(m.searchLogHelpOpen || {}), [key]: v } }));
-          return React.createElement("div", { className: "sc-field", "data-role": "searchlog-section" },
-            React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
-              React.createElement("h4", { className: "sc-title", "data-role": "searchlog-title" }, "搜索记录"),
-              React.createElement("div", { className: "sc-card-actions" },
-                // #228 + #231（Refs #231）：同族按钮同形——「详情/刷新/清空记录」三钮同声明集（列册⑳…㉖）。
-                React.createElement("button", {
-                  className: "sc-button sc-button-secondary",
-                  type: "button",
-                  "data-role": "searchlog-refresh",
-                  style: SEARCH_LOG_BUTTON_STYLE,
-                  disabled: locked,
-                  onClick: refreshSearchLog,
-                }, "刷新"),
-                React.createElement("button", {
-                  className: "sc-button sc-button-danger",
-                  type: "button",
-                  "data-role": "searchlog-clear",
-                  style: SEARCH_LOG_BUTTON_STYLE,
-                  disabled: locked || searchLogRecords.length === 0,
-                  onClick: (ev) => { if (!locked && searchLogRecords.length > 0) { removeTriggerRef.current = ev?.currentTarget ?? null; setModel((m) => ({ ...m, searchLogConfirmClear: true })); } },
-                }, "清空记录"),
-              ),
-            ),
-            React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
-              disclosureRow("billing", "出站请求数（估算）≠ 尝试次数，供应商计费不可见", helpTip({
-                text: SEARCH_LOG_BILLING_HELP_TEXT,
-                buttonRole: "searchlog-billing-help",
-                bubbleRole: "searchlog-billing-disclosure",
-                bubbleId: "sc-searchlog-billing-disclosure",
-                anchorStyle: { position: "static" },
-                open: isSearchLogHelpOpen("billing"),
-                setOpen: setSearchLogHelp("billing"),
-              })),
-              disclosureRow("official", "仅记录自定义搜索链，官方分支不记录", helpTip({
-                text: SEARCH_LOG_OFFICIAL_HELP_TEXT,
-                buttonRole: "searchlog-official-help",
-                bubbleRole: "searchlog-official-disclosure",
-                bubbleId: "sc-searchlog-official-disclosure",
-                anchorStyle: { position: "static" },
-                open: isSearchLogHelpOpen("official"),
-                setOpen: setSearchLogHelp("official"),
-              })),
-              disclosureRow("limit", `本地仅保留最近至多 ${SEARCH_LOG_MAX} 条记录`, helpTip({
-                text: SEARCH_LOG_LIMIT_HELP_TEXT,
-                buttonRole: "searchlog-limit-help",
-                bubbleRole: "searchlog-limit-disclosure",
-                bubbleId: "sc-searchlog-limit-disclosure",
-                anchorStyle: { position: "static" },
-                open: isSearchLogHelpOpen("limit"),
-                setOpen: setSearchLogHelp("limit"),
-              })),
-            ),
-            React.createElement("label", { className: "sc-switch" },
-              React.createElement("input", {
-                className: "sc-switch-input",
-                type: "checkbox",
-                role: "switch",
-                "aria-checked": model.searchLogEnabled,
-                "aria-label": "记录搜索历史",
-                "data-role": "searchlog-enabled",
-                disabled: locked,
-                checked: model.searchLogEnabled,
-                onChange: (ev) => commitSearchLogEnabled(Boolean(ev.target && ev.target.checked)),
-              }),
-              React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
-              React.createElement("span", { className: "sc-switch-label" }, "记录搜索历史"),
-            ),
-            !model.searchLogEnabled
-              ? React.createElement("p", { className: "sc-status-node", "data-role": "searchlog-disabled" },
-                  "记录已关闭：新搜索不会写入历史，已有记录仍可查看或清空。")
-              : null,
-            aggregates.length > 0
-              ? React.createElement("div", { className: "sc-card-list" },
-                  ...aggregates.map((agg) => {
-                    const pathBadges = Object.entries(agg.paths)
-                      .filter(([, count]) => count > 0)
-                      .map(([pathName, count]) => React.createElement("span", { key: `path-${pathName}`, className: "sc-type-badge" }, `${pathName} ${count}`));
-                    const keyBadges = Object.entries(agg.keyDist)
-                      .sort((a, b) => Number(a[0]) - Number(b[0]))
-                      .filter(([, count]) => count > 0)
-                      .map(([idxStr, count]) => React.createElement("span", { key: `key-${idxStr}`, className: "sc-type-badge" }, `第 ${idxStr} 把 ×${count}`));
-                    const bucketBadges = SEARCH_LOG_BUCKET_ORDER
-                      .filter((bucketName) => (agg.buckets[bucketName] || 0) > 0)
-                      .map((bucketName) => React.createElement("span", { key: `bucket-${bucketName}`, className: "sc-type-badge" }, `${bucketName} ${agg.buckets[bucketName]}`));
-                    return React.createElement("div", {
-                      key: `agg-${agg.entryId}`,
-                      className: "sc-card",
-                      "data-role": "searchlog-aggregate",
-                      "data-entry-id": agg.entryId,
-                    },
-                      React.createElement("div", { className: "sc-card-row" },
-                        React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
-                          React.createElement("span", { className: "sc-card-name" }, agg.name),
-                          agg.type ? React.createElement("span", { className: "sc-type-badge" }, agg.type) : null,
-                          React.createElement("span", { className: "sc-type-badge" }, `尝试次数 ${agg.attempts}`),
-                          React.createElement("span", { className: "sc-type-badge" }, `出站请求数（估算） ${agg.outbound}`),
-                          ...pathBadges,
-                          ...keyBadges,
-                          ...bucketBadges,
-                        ),
-                      ),
-                    );
-                  }),
-                )
-              : null,
-            searchLogRecords.length === 0
-              ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty" },
-                  `暂无搜索记录（仅保留最近至多 ${SEARCH_LOG_MAX} 条自定义搜索链记录；官方分支不记录）。`)
-              : React.createElement("div", {
-                  // #226 + #228 + #231（Refs #231，SRH-005 目检三驳）：列表恒在，点「详情」不替换列表，
-                  // 改弹独立遮罩浮层；容器限高滚动，行内不得原地展开（O-SRH-005-2 负钉）。
-                  className: "sc-searchlog-list",
-                  "data-role": "searchlog-list",
-                  style: { maxHeight: SEARCH_LOG_LIST_MAX_HEIGHT, overflowY: "auto" },
-                },
-                ...searchLogSortedRecords.map((rec, idx) => {
-                  const rowId = searchLogRecordIdAt(rec, idx);
-                  const endCode = rec && typeof rec.end === "string" ? rec.end : "";
-                  const endLabel = searchLogEndLabelOf(endCode);
-                  const tsLabel = formatSearchLogTime(rec && rec.ts);
-                  const queryText = rec && typeof rec.q === "string" ? rec.q : "";
-                  // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
-                  const finalProvider = searchLogFinalProviderOf(rec);
-                  // #231（Refs #231，目检三驳）：填充圆角整体行（.sc-searchlog-row 承接填充/边框/圆角/内衬/hover）；
-                  // 时刻/供应商/终态三列撤 sc-type-badge 描边盒改纯文本（12px/18px），双定宽列宽契约不动。
-                  return React.createElement("div", {
-                    key: `log-${rowId}`,
-                    className: "sc-searchlog-row",
-                    "data-role": "searchlog-row",
-                    "data-record-id": rowId,
-                    "data-ts": rec && rec.ts,
-                    style: SEARCH_LOG_ROW_STYLE,
-                  },
-                    tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
-                    React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || "（空查询）"),
-                    React.createElement("span", { "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
-                    React.createElement("span", { "data-end": endCode, style: { ...SEARCH_LOG_END_STYLE, color: searchLogEndColorOf(endCode) } }, endLabel),
+          const searchLogTotalPages = Math.max(1, Math.ceil(searchLogSortedRecords.length / SEARCH_LOG_PAGE_SIZE));
+          const searchLogCurrentPage = Math.min(Math.max(1, Number.isInteger(model.searchLogPage) ? model.searchLogPage : 1), searchLogTotalPages);
+          const searchLogPageStart = (searchLogCurrentPage - 1) * SEARCH_LOG_PAGE_SIZE;
+          const searchLogPagedRecords = searchLogSortedRecords.slice(searchLogPageStart, searchLogPageStart + SEARCH_LOG_PAGE_SIZE);
+          return React.createElement("div", {
+            className: "sc-confirm-backdrop",
+            "data-role": "searchlog-list-backdrop",
+            onClick: closeSearchLogList,
+          },
+            React.createElement("div", {
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-labelledby": "sc-searchlog-list-title",
+              className: "sc-dialog",
+              "data-role": "searchlog-list",
+              tabIndex: -1,
+              ref: searchLogListDialogRef,
+              onKeyDown: onSearchLogListKeyDown,
+              onClick: (ev) => { ev?.stopPropagation?.(); },
+              style: { ...SEARCH_LOG_LIST_DIALOG_STYLE, position: "relative", outline: "none", boxShadow: "0 12px 40px rgba(0, 0, 0, 0.28)" },
+            },
+              React.createElement("h2", { id: "sc-searchlog-list-title", className: "sc-title", style: { paddingRight: "28px" } }, "搜索记录"),
+              React.createElement("button", {
+                className: "sc-confirm-close",
+                type: "button",
+                "aria-label": "关闭",
+                "data-role": "searchlog-list-close",
+                style: { color: "var(--dsw-alias-label-secondary)" },
+                onClick: closeSearchLogList,
+              }, "×"),
+              React.createElement("div", { className: "sc-field", "data-role": "searchlog-section" },
+                React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
+                  React.createElement("h4", { className: "sc-title", "data-role": "searchlog-title" }, "搜索记录"),
+                  React.createElement("div", { className: "sc-card-actions" },
+                    // #228 + #231（Refs #231）：同族按钮同形——「详情/刷新/清空记录」三钮同声明集（列册⑳…㉖）。
                     React.createElement("button", {
                       className: "sc-button sc-button-secondary",
                       type: "button",
-                      "data-role": "searchlog-detail",
-                      "data-record-id": rowId,
+                      "data-role": "searchlog-refresh",
                       style: SEARCH_LOG_BUTTON_STYLE,
-                      onClick: (ev) => {
-                        searchLogDetailTriggerRef.current = ev?.currentTarget ?? null;
-                        setModel((m) => ({ ...m, searchLogDetailId: rowId }));
+                      disabled: locked,
+                      onClick: refreshSearchLog,
+                    }, "刷新"),
+                    React.createElement("button", {
+                      className: "sc-button sc-button-danger",
+                      type: "button",
+                      "data-role": "searchlog-clear",
+                      style: SEARCH_LOG_BUTTON_STYLE,
+                      disabled: locked || searchLogRecords.length === 0,
+                      onClick: (ev) => { if (!locked && searchLogRecords.length > 0) { removeTriggerRef.current = ev?.currentTarget ?? null; setModel((m) => ({ ...m, searchLogConfirmClear: true })); } },
+                    }, "清空记录"),
+                  ),
+                ),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+                  disclosureRow("billing", "出站请求数（估算）≠ 尝试次数，供应商计费不可见", helpTip({
+                    text: SEARCH_LOG_BILLING_HELP_TEXT,
+                    buttonRole: "searchlog-billing-help",
+                    bubbleRole: "searchlog-billing-disclosure",
+                    bubbleId: "sc-searchlog-billing-disclosure",
+                    anchorStyle: { position: "static" },
+                    open: isSearchLogHelpOpen("billing"),
+                    setOpen: setSearchLogHelp("billing"),
+                  })),
+                  disclosureRow("official", "仅记录自定义搜索链，官方分支不记录", helpTip({
+                    text: SEARCH_LOG_OFFICIAL_HELP_TEXT,
+                    buttonRole: "searchlog-official-help",
+                    bubbleRole: "searchlog-official-disclosure",
+                    bubbleId: "sc-searchlog-official-disclosure",
+                    anchorStyle: { position: "static" },
+                    open: isSearchLogHelpOpen("official"),
+                    setOpen: setSearchLogHelp("official"),
+                  })),
+                  disclosureRow("limit", `本地仅保留最近至多 ${SEARCH_LOG_MAX} 条记录`, helpTip({
+                    text: SEARCH_LOG_LIMIT_HELP_TEXT,
+                    buttonRole: "searchlog-limit-help",
+                    bubbleRole: "searchlog-limit-disclosure",
+                    bubbleId: "sc-searchlog-limit-disclosure",
+                    anchorStyle: { position: "static" },
+                    open: isSearchLogHelpOpen("limit"),
+                    setOpen: setSearchLogHelp("limit"),
+                  })),
+                ),
+                React.createElement("label", { className: "sc-switch" },
+                  React.createElement("input", {
+                    className: "sc-switch-input",
+                    type: "checkbox",
+                    role: "switch",
+                    "aria-checked": model.searchLogEnabled,
+                    "aria-label": "记录搜索历史",
+                    "data-role": "searchlog-enabled",
+                    disabled: locked,
+                    checked: model.searchLogEnabled,
+                    onChange: (ev) => commitSearchLogEnabled(Boolean(ev.target && ev.target.checked)),
+                  }),
+                  React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+                  React.createElement("span", { className: "sc-switch-label" }, "记录搜索历史"),
+                ),
+                !model.searchLogEnabled
+                  ? React.createElement("p", { className: "sc-status-node", "data-role": "searchlog-disabled" },
+                      "记录已关闭：新搜索不会写入历史，已有记录仍可查看或清空。")
+                  : null,
+                aggregates.length > 0
+                  ? React.createElement("div", { className: "sc-card-list" },
+                      ...aggregates.map((agg) => {
+                        const pathBadges = Object.entries(agg.paths)
+                          .filter(([, count]) => count > 0)
+                          .map(([pathName, count]) => React.createElement("span", { key: `path-${pathName}`, className: "sc-type-badge" }, `${pathName} ${count}`));
+                        const keyBadges = Object.entries(agg.keyDist)
+                          .sort((a, b) => Number(a[0]) - Number(b[0]))
+                          .filter(([, count]) => count > 0)
+                          .map(([idxStr, count]) => React.createElement("span", { key: `key-${idxStr}`, className: "sc-type-badge" }, `第 ${idxStr} 把 ×${count}`));
+                        const bucketBadges = SEARCH_LOG_BUCKET_ORDER
+                          .filter((bucketName) => (agg.buckets[bucketName] || 0) > 0)
+                          .map((bucketName) => React.createElement("span", { key: `bucket-${bucketName}`, className: "sc-type-badge" }, `${bucketName} ${agg.buckets[bucketName]}`));
+                        return React.createElement("div", {
+                          key: `agg-${agg.entryId}`,
+                          className: "sc-card",
+                          "data-role": "searchlog-aggregate",
+                          "data-entry-id": agg.entryId,
+                        },
+                          React.createElement("div", { className: "sc-card-row" },
+                            React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
+                              React.createElement("span", { className: "sc-card-name" }, agg.name),
+                              agg.type ? React.createElement("span", { className: "sc-type-badge" }, agg.type) : null,
+                              React.createElement("span", { className: "sc-type-badge" }, `尝试次数 ${agg.attempts}`),
+                              React.createElement("span", { className: "sc-type-badge" }, `出站请求数（估算） ${agg.outbound}`),
+                              ...pathBadges,
+                              ...keyBadges,
+                              ...bucketBadges,
+                            ),
+                          ),
+                        );
+                      }),
+                    )
+                  : null,
+                searchLogRecords.length === 0
+                  ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty" },
+                      `暂无搜索记录（仅保留最近至多 ${SEARCH_LOG_MAX} 条自定义搜索链记录；官方分支不记录）。`)
+                  : React.createElement("div", {
+                      className: "sc-searchlog-list",
+                    },
+                    ...searchLogPagedRecords.map((rec, idx) => {
+                      const rowId = searchLogRecordIdAt(rec, searchLogPageStart + idx);
+                      const endCode = rec && typeof rec.end === "string" ? rec.end : "";
+                      const endLabel = searchLogEndLabelOf(endCode);
+                      const tsLabel = formatSearchLogTime(rec && rec.ts);
+                      const queryText = rec && typeof rec.q === "string" ? rec.q : "";
+                      // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
+                      const finalProvider = searchLogFinalProviderOf(rec);
+                      // #231（Refs #231，目检三驳）：填充圆角整体行（.sc-searchlog-row 承接填充/边框/圆角/内衬/hover）；
+                      // 时刻/供应商/终态三列撤 sc-type-badge 描边盒改纯文本（12px/18px），双定宽列宽契约不动。
+                      return React.createElement("div", {
+                        key: `log-${rowId}`,
+                        className: "sc-searchlog-row",
+                        "data-role": "searchlog-row",
+                        "data-record-id": rowId,
+                        "data-ts": rec && rec.ts,
+                        style: SEARCH_LOG_ROW_STYLE,
                       },
-                    }, "详情"),
-                  );
-                }),
+                        tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
+                        React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || "（空查询）"),
+                        React.createElement("span", { "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
+                        React.createElement("span", { "data-end": endCode, style: { ...SEARCH_LOG_END_STYLE, color: searchLogEndColorOf(endCode) } }, endLabel),
+                        React.createElement("button", {
+                          className: "sc-button sc-button-secondary",
+                          type: "button",
+                          "data-role": "searchlog-detail",
+                          "data-record-id": rowId,
+                          style: SEARCH_LOG_BUTTON_STYLE,
+                          onClick: (ev) => {
+                            searchLogDetailTriggerRef.current = ev?.currentTarget ?? null;
+                            setModel((m) => ({ ...m, searchLogDetailId: rowId }));
+                          },
+                        }, "详情"),
+                      );
+                    }),
+                  ),
+                searchLogRecords.length > 0
+                  ? React.createElement("div", {
+                      style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", marginTop: "8px" },
+                    },
+                      React.createElement("button", {
+                        className: "sc-button sc-button-secondary",
+                        type: "button",
+                        "data-role": "searchlog-page-prev",
+                        style: SEARCH_LOG_BUTTON_STYLE,
+                        disabled: searchLogCurrentPage <= 1,
+                        onClick: () => setModel((m) => ({ ...m, searchLogPage: Math.max(1, searchLogCurrentPage - 1) })),
+                      }, "上一页"),
+                      React.createElement("span", {
+                        "data-role": "searchlog-page-indicator",
+                        style: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary)", whiteSpace: "nowrap" },
+                      }, `第 ${searchLogCurrentPage} / ${searchLogTotalPages} 页`),
+                      React.createElement("button", {
+                        className: "sc-button sc-button-secondary",
+                        type: "button",
+                        "data-role": "searchlog-page-next",
+                        style: SEARCH_LOG_BUTTON_STYLE,
+                        disabled: searchLogCurrentPage >= searchLogTotalPages,
+                        onClick: () => setModel((m) => ({ ...m, searchLogPage: Math.min(searchLogTotalPages, searchLogCurrentPage + 1) })),
+                      }, "下一页"),
+                    )
+                  : null,
               ),
+            ),
           );
-        })(),
+        })() : null,
         confirm,
-        model.searchLogConfirmClear ? React.createElement("div", { className: "sc-confirm-backdrop" },
+        model.searchLogConfirmClear ? React.createElement("div", { className: "sc-confirm-backdrop", style: { zIndex: 1010 } },
           React.createElement("div", {
             role: "alertdialog",
             "aria-modal": "true",
@@ -3964,7 +4156,7 @@ globalThis.window?.__ModuleLoader__?.load({
             ),
           ),
         ) : null,
-        // #231（Refs #231，SRH-005 目检三驳）：独立遮罩详情弹层（与清空确认模态同槽邻接，列表不被替换；
+        // #231（Refs #231，SRH-005 目检三驳 / 第五轮返工 ⑦）：独立遮罩详情弹层（叠于列表浮层之上 zIndex:1010，
         // 复用 .sc-confirm-backdrop / .sc-dialog / .sc-confirm-close；三条关闭路：×/遮罩/Esc；面板内点击阻断冒泡）。
         searchLogDetailModalOpen ? (() => {
           const rec = searchLogDetailRec;
@@ -3977,6 +4169,7 @@ globalThis.window?.__ModuleLoader__?.load({
           return React.createElement("div", {
             className: "sc-confirm-backdrop",
             "data-role": "searchlog-detail-backdrop",
+            style: { zIndex: 1010 },
             onClick: closeSearchLogDetail,
           },
             React.createElement("div", {
@@ -3992,7 +4185,83 @@ globalThis.window?.__ModuleLoader__?.load({
               onClick: (ev) => { ev?.stopPropagation?.(); },
               style: { ...SEARCH_LOG_DETAIL_DIALOG_STYLE, position: "relative", outline: "none", boxShadow: "0 12px 40px rgba(0, 0, 0, 0.28)" },
             },
-              React.createElement("h2", { id: "sc-searchlog-detail-title", className: "sc-title", style: { paddingRight: "28px" } }, "搜索记录详情"),
+              React.createElement("div", {
+                style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", paddingRight: "28px", minWidth: 0 },
+              },
+                React.createElement("h2", { id: "sc-searchlog-detail-title", className: "sc-title", style: { flex: "none" } }, "搜索记录详情"),
+                React.createElement("div", {
+                  style: { maxWidth: "360px", overflow: "hidden", minWidth: 0, flex: "0 1 auto" },
+                },
+                  React.createElement("span", {
+                    "data-role": "searchlog-detail-query",
+                    style: searchLogMarquee
+                      ? {
+                          ...SEARCH_LOG_DETAIL_QUERY_BASE_STYLE,
+                          maxWidth: "none",
+                          width: searchLogMarquee.fullWidth ? `${searchLogMarquee.fullWidth}px` : undefined,
+                          overflow: "visible",
+                          textOverflow: "clip",
+                          "--sc-marquee-shift": `${searchLogMarquee.shift}px`,
+                          animationName: "sc-marquee",
+                          animationDuration: searchLogMarquee.duration,
+                          animationTimingFunction: "linear",
+                          animationIterationCount: "infinite",
+                          animationDirection: "alternate",
+                        }
+                      : SEARCH_LOG_DETAIL_QUERY_BASE_STYLE,
+                    onMouseEnter: (ev) => {
+                      if (searchLogMarquee) return;
+                      const el = ev?.currentTarget;
+                      if (!el) return;
+                      const overflow = (el.scrollWidth || 0) - (el.clientWidth || 0);
+                      if (overflow > 0) {
+                        const duration = `${Math.max(1, overflow / 40).toFixed(2)}s`;
+                        if (el.style && typeof el.style.setProperty === "function") {
+                          el.style.setProperty("--sc-marquee-shift", `${overflow}px`);
+                          el.style.setProperty("animation-name", "sc-marquee");
+                          el.style.setProperty("animation-duration", duration);
+                          el.style.setProperty("animation-timing-function", "linear");
+                          el.style.setProperty("animation-iteration-count", "infinite");
+                          el.style.setProperty("animation-direction", "alternate");
+                        } else if (el.style) {
+                          el.style["--sc-marquee-shift"] = `${overflow}px`;
+                          el.style.animationName = "sc-marquee";
+                          el.style.animationDuration = duration;
+                          el.style.animationTimingFunction = "linear";
+                          el.style.animationIterationCount = "infinite";
+                          el.style.animationDirection = "alternate";
+                        }
+                        setSearchLogMarquee({ shift: overflow, duration, fullWidth: el.scrollWidth });
+                      } else {
+                        setSearchLogMarquee(null);
+                      }
+                    },
+                    onMouseLeave: (ev) => {
+                      const el = ev?.currentTarget;
+                      if (el && el.style) {
+                        if (typeof el.style.removeProperty === "function") {
+                          el.style.removeProperty("--sc-marquee-shift");
+                          el.style.removeProperty("animation-name");
+                          el.style.removeProperty("animation-duration");
+                          el.style.removeProperty("animation-timing-function");
+                          el.style.removeProperty("animation-iteration-count");
+                          el.style.removeProperty("animation-direction");
+                          el.style.removeProperty("transform");
+                        } else {
+                          el.style["--sc-marquee-shift"] = "";
+                          el.style.animationName = "";
+                          el.style.animationDuration = "";
+                          el.style.animationTimingFunction = "";
+                          el.style.animationIterationCount = "";
+                          el.style.animationDirection = "";
+                          el.style.transform = "";
+                        }
+                      }
+                      setSearchLogMarquee(null);
+                    },
+                  }, queryText || "（空查询）"),
+                ),
+              ),
               React.createElement("button", {
                 className: "sc-confirm-close",
                 type: "button",
@@ -4006,29 +4275,37 @@ globalThis.window?.__ModuleLoader__?.load({
                 React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
                 React.createElement("span", { className: "sc-type-badge" }, `总耗时 ${recMs}ms`),
               ),
-              React.createElement("p", { className: "sc-proxy-hint", style: { overflowWrap: "anywhere" } }, `查询：${queryText}`),
-              ...hops.map((hop, hIdx) => {
-                const hopOut = hop && typeof hop.out === "number" && Number.isFinite(hop.out) ? hop.out : 0;
-                const hopMs = hop && typeof hop.ms === "number" && Number.isFinite(hop.ms) ? hop.ms : 0;
-                const hasKey = hop && isPlainObject(hop.key) && Number.isInteger(hop.key.index) && Number.isInteger(hop.key.size);
-                return React.createElement("div", {
-                  key: `hop-${searchLogDetailRecId}-${hIdx}`,
-                  className: "sc-key-slot-row",
-                  "data-role": "searchlog-hop",
-                  "data-entry-id": hop && hop.entryId,
-                  style: { flexWrap: "wrap" },
-                },
-                  React.createElement("span", { className: "sc-card-name", style: { flex: "0 1 auto", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, (hop && hop.name) || (hop && hop.entryId) || "未知条目"),
-                  hop && hop.entryId ? React.createElement("span", { className: "sc-type-badge" }, hop.entryId) : null,
-                  hop && hop.type ? React.createElement("span", { className: "sc-type-badge" }, hop.type) : null,
-                  hop && hop.code ? React.createElement("span", { className: "sc-type-badge" }, hop.code) : null,
-                  hop && hop.path ? React.createElement("span", { className: "sc-type-badge" }, hop.path) : null,
-                  React.createElement("span", { className: "sc-type-badge" }, `${hopMs}ms`),
-                  React.createElement("span", { className: "sc-type-badge" }, `出站 ${hopOut}`),
-                  hasKey ? React.createElement("span", { className: "sc-type-badge" }, `第 ${hop.key.index}/${hop.key.size} 把 key`) : null,
-                  hop && hop.reason ? React.createElement("span", { className: "sc-proxy-hint" }, hop.reason) : null,
-                );
-              }),
+              React.createElement("table", { "data-role": "searchlog-table", style: SEARCH_LOG_TABLE_STYLE },
+                React.createElement("thead", null,
+                  React.createElement("tr", null,
+                    ...SEARCH_LOG_TABLE_HEADERS.map((hdr) => React.createElement("th", { key: hdr, style: SEARCH_LOG_TH_STYLE }, hdr)),
+                  ),
+                ),
+                React.createElement("tbody", null,
+                  ...hops.map((hop, hIdx) => {
+                    const hopOut = hop && typeof hop.out === "number" && Number.isFinite(hop.out) ? hop.out : 0;
+                    const hopMs = hop && typeof hop.ms === "number" && Number.isFinite(hop.ms) ? hop.ms : 0;
+                    const hasKey = hop && isPlainObject(hop.key) && Number.isInteger(hop.key.index) && Number.isInteger(hop.key.size);
+                    return React.createElement("tr", {
+                      key: `hop-${searchLogDetailRecId}-${hIdx}`,
+                      "data-role": "searchlog-hop",
+                      "data-entry-id": hop && hop.entryId,
+                    },
+                      React.createElement("td", { style: { ...SEARCH_LOG_TD_STYLE, maxWidth: "140px" } },
+                        React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_HOP_NAME_STYLE }, (hop && hop.name) || (hop && hop.entryId) || "未知条目"),
+                      ),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.entryId) ? hop.entryId : "—"),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.type) ? hop.type : "—"),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.code) ? hop.code : "—"),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.path) ? hop.path : "—"),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, `${hopMs}ms`),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, `出站 ${hopOut}`),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, hasKey ? `第 ${hop.key.index}/${hop.key.size} 把 key` : "—"),
+                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.reason) ? hop.reason : "—"),
+                    );
+                  }),
+                ),
+              ),
             ),
           );
         })() : null,
