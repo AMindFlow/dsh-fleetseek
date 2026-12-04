@@ -879,6 +879,12 @@ async function runTheme(theme, kernel) {
     ) {
       throw new Error(`G12 静止态四件套失败：${JSON.stringify(g12Static)}`);
     }
+    // ⑧c 溢出宽必须在静止态（hover 前）测——首挂教训：hover 溢出态产品把 span 置
+    // width=fullWidth＋overflow:visible（marquee 滚动所需），scrollWidth===clientWidth 溢出恒 0。
+    // 静止态＝maxWidth 360px 裁剪态，与产品 onMouseEnter handler 取值时机一致。
+    const g12StaticOverflow = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); return (el.scrollWidth||0)-(el.clientWidth||0); })())`),
+    );
     const g12Pt = await cdp.rectOf(`document.querySelector('[data-role="searchlog-detail-query"]')`);
     if (!g12Pt) throw new Error("G12：detail-query 中心点不可测");
     await cdp.trustedHover(g12Pt);
@@ -892,17 +898,19 @@ async function runTheme(theme, kernel) {
     if (g12Anim.name !== "sc-marquee" || g12Anim.iter !== "infinite" || g12Anim.dir !== "alternate") {
       throw new Error(`G12 inline animation 声明失败：${JSON.stringify(g12Anim)}（须 sc-marquee/infinite/alternate）`);
     }
-    // ⑧c 时长实测：animationDuration 必须 =(溢出宽/60)s ±20%（分母 60，提速 150%；⑦ 为 /40）。
-    const g12Dur = JSON.parse(
-      await cdp.ev(`JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); const overflow = (el.scrollWidth||0)-(el.clientWidth||0); return { overflow, dur: parseFloat(el.style.animationDuration)||0 }; })())`),
+    // ⑧c 时长实测：animationDuration 必须 =(静止溢出宽/60)s ±20%（分母 60，提速 150%；⑦ 为 /40）。
+    // dur＝产品 hover 时设置的 animationDuration（=静止溢出/60）；溢出宽取静止态实测 g12StaticOverflow
+    //（hover 前测——hover 溢出态 span width=fullWidth 致 scrollWidth===clientWidth 溢出恒 0）。
+    const g12DurSec = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => parseFloat(document.querySelector('[data-role="searchlog-detail-query"]').style.animationDuration)||0)())`),
     );
-    if (!(g12Dur.overflow > 0)) throw new Error(`G12/⑧c：溢出宽必须 >0（实得 ${g12Dur.overflow}）`);
-    const g12Expect = g12Dur.overflow / 60;
-    const g12Ratio = g12Dur.dur / g12Expect;
+    if (!(g12StaticOverflow > 0)) throw new Error(`G12/⑧c：静止溢出宽必须 >0（实得 ${g12StaticOverflow}）`);
+    const g12Expect = g12StaticOverflow / 60;
+    const g12Ratio = g12DurSec / g12Expect;
     if (!(g12Ratio >= 0.8 && g12Ratio <= 1.2)) {
-      throw new Error(`G12/⑧c：animationDuration=${g12Dur.dur}s 与 (溢出宽/60)s=${g12Expect.toFixed(2)}s 比率 ${g12Ratio.toFixed(2)} 超 ±20%（分母须 60，提速 150%）`);
+      throw new Error(`G12/⑧c：animationDuration=${g12DurSec}s 与 (静止溢出宽/60)s=${g12Expect.toFixed(2)}s 比率 ${g12Ratio.toFixed(2)} 超 ±20%（分母须 60，提速 150%）`);
     }
-    console.log(`[visual-231] G12/⑧c 时长实测：溢出=${g12Dur.overflow}px 时长=${g12Dur.dur}s（溢出/60=${g12Expect.toFixed(2)}s 比率=${g12Ratio.toFixed(2)} ±20%）`);
+    console.log(`[visual-231] G12/⑧c 时长实测：静止溢出=${g12StaticOverflow}px 时长=${g12DurSec}s（溢出/60=${g12Expect.toFixed(2)}s 比率=${g12Ratio.toFixed(2)} ±20%）`);
     // 移开停止＋复位（mouseleave 停＋复位 translate）
     await cdp.trustedHover({ x: 16, y: 16 });
     await cdp.waitFor(
