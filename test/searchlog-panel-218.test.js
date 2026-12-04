@@ -1041,7 +1041,12 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
   const src = entrySource();
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
-  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  // ⑦d（Refs #231 第五轮返工）：@keyframes 属 at-rule 非 class 选择器——sc-marquee 入册
+  // 口径＝O-SRH-005-7 class 级限制的在册扩注；选择器提取前整块剥离 @keyframes（含其内
+  // from/to 子规则），class 级白名单不适用于 at-rule。
+  const strippedCss = cssMatch[1]
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, "");
   const selectors = [...strippedCss.matchAll(/([^{}@]+)\{/g)]
     .map((m) => m[1].trim())
     .filter((s) => !s.startsWith("media "));
@@ -1133,7 +1138,12 @@ test("O-SRH-005-2 视觉钉（#228 改版 #231）：流水行去卡片化五列�
   // 静态钉②：PANEL_CSS 新选择器仅限预批白名单两枚族选择器在场（列级样式走内联，零列级新选择器）。
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
-  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  // ⑦d（Refs #231 第五轮返工）：@keyframes 属 at-rule 非 class 选择器——sc-marquee 入册
+  // 口径＝O-SRH-005-7 class 级限制的在册扩注；选择器提取前整块剥离 @keyframes（含其内
+  // from/to 子规则），class 级白名单不适用于 at-rule。
+  const strippedCss = cssMatch[1]
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, "");
   const selectors = [...strippedCss.matchAll(/([^{}@]+)\{/g)]
     .map((m) => m[1].trim())
     .filter((s) => !s.startsWith("media "));
@@ -2194,7 +2204,8 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
   // V1-f：draftCacheApply 版本变化 + 真实刷新均不自动重放 mutate
   const state = makeSettingsState({ revision: 7, user: makeRichUser() });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("v1f-draft", state);
+    const { view, tree: tree0 } = await openPanel("v1f-draft", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（后续 searchLogRefresh 在层内）
     const contract = view.rec.Component.contract;
     const cache = new Map();
     cache.set("exa-b", { mode: "edit", type: "exa", fields: { name: "Exa 缓存草稿", credentialRef: "" }, key: SYNTH_KEY, baseRevision: 7 });
@@ -2438,6 +2449,7 @@ test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开�
         let t = await settle(view);
         assert.equal(fakeDialogFocusCalls.length, 0);
         assert.equal(fakeTriggerFocusCalls.length, 0);
+        t = await openSearchLogList(view, t); // ⑦a：先开列表浮层（清空记录钮在层内；part b dep-aware 挂载段）
 
         t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick", { currentTarget: fakeTriggerBtn }));
         const dlgClear = findModal(t);

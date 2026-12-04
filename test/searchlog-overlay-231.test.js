@@ -764,7 +764,9 @@ test("O-SRH-005-16（#231 ⑦e）：双层堆叠与分层关闭——zIndex 1010
     assert.equal(overlayOf(after).backdrops.length, 1, "前置：详情遮罩在场");
     assert.equal(byRole(after, ROLE.searchLogListBackdrop).length, 1, "前置：列表遮罩在场（双层堆叠）");
     const detailPanel = one(after, ROLE.searchLogDetailPanel);
-    assert.ok(["1010", 1010].includes(detailPanel.props?.style?.zIndex), `⑦c：详情遮罩 inline zIndex 必须 1010（实得 ${JSON.stringify(detailPanel.props?.style?.zIndex)}）`);
+    // ⑦c：详情遮罩 inline zIndex:1010 挂于遮罩容器（searchlog-detail-backdrop；dialog 面板本身不携 zIndex）。
+    const detailBackdropZ = one(after, ROLE.searchLogDetailBackdrop);
+    assert.ok(["1010", 1010].includes(detailBackdropZ.props?.style?.zIndex), `⑦c：详情遮罩 inline zIndex 必须 1010（实得 ${JSON.stringify(detailBackdropZ.props?.style?.zIndex)}）`);
     const listBackdropCls = String(one(after, ROLE.searchLogListBackdrop).props.className || "").split(/\s+/);
     assert.ok(listBackdropCls.includes("sc-confirm-backdrop"), "⑦a：列表遮罩必须复用 sc-confirm-backdrop 族（z-1000 token）");
     const listDlg = listDialogOf(after);
