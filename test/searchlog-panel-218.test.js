@@ -1063,7 +1063,9 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       // 终态徽标列（lead 二次裁 2026-12-04 定宽）：width:78px（6 字「内容策略拒绝」等效＝列宽）
       // ＋box-sizing:border-box＋文字左排＋ellipsis 四件套——全行左缘随供应商列刚性对齐
       //（「宽度即信息」让位「列边缘全行对齐」）。
-      const es = endCellOf(row).props.style ?? {};
+      const endCells = allNodes(row).filter((n) => n?.props?.["data-end"] !== undefined);
+      assert.equal(endCells.length, 1, `${tag}必须恰 1 个终态徽标`);
+      const es = endCells[0].props.style ?? {};
       assert.equal(es.width, "78px", `${tag}终态徽标列必须 width:78px 定宽（lead 二次裁 2026-12-04）`);
       assert.equal(es.boxSizing, "border-box", `${tag}终态徽标列必须 box-sizing:border-box（78px＝列外宽）`);
       assert.equal(es.textAlign, "left", `${tag}终态徽标列必须文字左排`);

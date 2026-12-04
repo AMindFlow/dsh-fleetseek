@@ -155,6 +155,18 @@ const SEARCH_LOG_PROVIDER_STYLE = Object.freeze({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
 });
+// #228：终态徽标列内联样式列册——lead 二次裁 2026-12-04 定宽：width:78px（6 字「内容策略拒绝」
+// 等效＝列宽；box-sizing:border-box 使 78px＝列外宽）＋文字左排＋ellipsis 四件套（冻结字面最长
+// 6 字＝72px 入 padding box 不触省略）——全行左缘随供应商列刚性对齐（「宽度即信息」让位
+// 「列边缘全行对齐」）。详情视图徽标行保持 auto（详情＝完整信息面，非列对齐面）。
+const SEARCH_LOG_END_STYLE = Object.freeze({
+  width: "78px",
+  boxSizing: "border-box",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  textAlign: "left",
+});
 // #228：同族按钮同形声明集列册⑳…㉖——详情/返回/刷新/清空四钮同形（flex:none＋nowrap＋同尺寸
 // 28px/0 10px/12px/18px/sm 圆角）；「返回」由此脱离 .sc-button 基档 36px，与 sc-card-actions 内
 // 紧凑档对齐；四钮同声明集逐枚钉（同形家族＝同声明集，#176 同形格）。清空＝危险族类名不变。
@@ -3913,8 +3925,8 @@ globalThis.window?.__ModuleLoader__?.load({
                       React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || "（空查询）"),
                       // 最终供应商列：flex:0 1 auto+min-width:0+ellipsis+10 字等效上限（列册⑭…⑲）。
                       React.createElement("span", { className: "sc-type-badge", "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
-                      // 终态徽标：flex:none（sc-type-badge 族承载，data-end 钉不动）。
-                      React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
+                      // 终态徽标列：定宽 78px 左排（lead 二次裁；列册在案），左缘随供应商列刚性对齐。
+                      React.createElement("span", { className: "sc-type-badge", "data-end": endCode, style: SEARCH_LOG_END_STYLE }, endLabel),
                       // 详情钮：同形声明集（列册⑳…㉖），脱离 sc-card-actions（flex-wrap 父族废止）。
                       React.createElement("button", {
                         className: "sc-button sc-button-secondary",

@@ -426,28 +426,26 @@ async function runTheme(theme) {
     );
     await cdp.waitFor(`document.querySelectorAll('[data-role="searchlog-row"]').length >= 6`, "流水行素材在场");
     await shootSection(cdp, path.join(OUT_DIR, `228-list-${theme}.png`));
-    // 几何断言层（lead 裁 2026-12-04 供应商列定宽）：真渲染几何读取。
-    // 硬失败＝宽度一致性（全行 width==110，根除 shrink 短桩）；
-    // 边缘漂移＝warn 上报实测值（终态徽标列保持 auto 时，其宽差会刚性带动供应商列边缘——
-    // 几何上不可全行一致，裁决项上报 lead，见交付总结；不静默放行）。
-    const provGeom = await cdp.ev(
-      `JSON.stringify([...document.querySelectorAll('[data-role="searchlog-row"] [data-final-provider]')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.right), Math.round(r.width)]; }))`,
-    );
-    const provPairs = JSON.parse(provGeom);
-    const provWidths = new Set(provPairs.map((p) => p[2]));
-    if (provWidths.size !== 1 || [...provWidths][0] !== 110) {
-      throw new Error(`供应商列宽度未全行一致 110px：${provGeom}`);
-    }
-    const provXs = new Set(provPairs.map((p) => p[0]));
-    const provRights = new Set(provPairs.map((p) => p[1]));
-    if (provXs.size !== 1 || provRights.size !== 1) {
-      console.warn(
-        `[visual-228] 供应商列边缘漂移实测（终态徽标 auto 宽差刚性带动，几何不可全行一致）：` +
-          `x∈{${[...provXs].join(",")}} right∈{${[...provRights].join(",")}}（${provPairs.length} 行）；宽度一致性已硬钉通过`,
-      );
-    } else {
-      console.log(`[visual-228] 供应商列对齐：x=${provPairs[0][0]} right=${provPairs[0][1]}（${provPairs.length} 行一致）`);
-    }
+    // 几何断言层（lead 裁 2026-12-04＋二次裁）：供应商列（110px）与终态列（78px）双硬闸——
+    // 列宽全行一致＋左右缘全行一致（列内 rect 极差=0）；不齐即失败不交差。
+    const geomProbe = `[...document.querySelectorAll('[data-role="searchlog-row"] [data-final-provider]')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.right), Math.round(r.width)]; })`;
+    const endProbe = geomProbe.replace("[data-final-provider]", "[data-end]");
+    const provPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbe})`));
+    const endPairs = JSON.parse(await cdp.ev(`JSON.stringify(${endProbe})`));
+    const gate = (pairs, wantWidth, label) => {
+      const widths = new Set(pairs.map((p) => p[2]));
+      const xs = new Set(pairs.map((p) => p[0]));
+      const rights = new Set(pairs.map((p) => p[1]));
+      if (widths.size !== 1 || [...widths][0] !== wantWidth) {
+        throw new Error(`${label}宽度未全行一致 ${wantWidth}px：${JSON.stringify(pairs)}`);
+      }
+      if (xs.size !== 1 || rights.size !== 1) {
+        throw new Error(`${label}左右缘未全行一致：x∈{${[...xs].join(",")}} right∈{${[...rights].join(",")}}`);
+      }
+      console.log(`[visual-228] ${label}对齐：x=${pairs[0][0]} right=${pairs[0][1]} w=${wantWidth}（${pairs.length} 行极差=0）`);
+    };
+    gate(provPairs, 110, "供应商列");
+    gate(endPairs, 78, "终态列");
     // 详情态：点首行「详情」→ 详情面板在场 → 出图
     await cdp.clickAndWait(
       `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
