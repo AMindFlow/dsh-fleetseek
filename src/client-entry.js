@@ -143,12 +143,14 @@ const SEARCH_LOG_TITLE_STYLE = Object.freeze({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
 });
-// #228：最终供应商列内联样式列册⑭…⑲——覆盖 sc-type-badge 族 flex:none 使可收缩；
-// maxWidth＝10 汉字等效（11px 徽标字号×10＝110px）。
+// #228：最终供应商列内联样式列册⑭…⑲——lead 裁 2026-12-04 定宽：flex:0 0 auto＋width:110px
+// 定宽（10 汉字等效＝列宽；box-sizing:border-box 使 110px＝列外宽），ellipsis 四件套保持
+//（超长名省略号、短名/「—」留白占位）——各行供应商列左右缘对齐（excel 列感），根除窄列
+// shrink 短桩与尾组漂移；终态徽标列保持 auto（徽标宽度即信息）。
 const SEARCH_LOG_PROVIDER_STYLE = Object.freeze({
-  flex: "0 1 auto",
-  minWidth: "0",
-  maxWidth: "110px",
+  flex: "0 0 auto",
+  width: "110px",
+  boxSizing: "border-box",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
