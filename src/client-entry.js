@@ -174,6 +174,7 @@ const SEARCH_LOG_END_STYLE = Object.freeze({
 // #231（Refs #231）：流水行时刻纯文本样式（12px/18px＋label-tertiary，撤 sc-type-badge 描边盒）。
 const SEARCH_LOG_TIME_STYLE = Object.freeze({
   flex: "none",
+  width: "132px",
   fontSize: "12px",
   lineHeight: "18px",
   color: "var(--dsw-alias-label-tertiary)",
