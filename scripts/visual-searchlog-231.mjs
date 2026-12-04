@@ -55,6 +55,11 @@
 // 语言纪律（Refs #231，lead CDP 探针实证）：宿主界面语言随浏览器语言——headless-shell 无系统
 // 语言环境时默认 en-US（UI 全英文，中文选择器永不命中）；两档内核同加 --lang=zh-CN
 // --accept-lang=zh-CN,zh，本台架选择器与目检图面均须中文界面。
+// 窄窗档理由（Refs #231 目检再驳追补⑥，2026-12-04）：用户真实场景＝dsh desktop 非全屏窄窗
+// （实测逻辑窗宽 ~813px）——窗宽档 1920×1600 → **960×1400 非全屏真实档**（dialog 宽
+// min(560px, 100vw-32px) 不变，宽度不足场景必现）；素材集必含长 entryId＋长归因码跳
+// （BENCH_LOGS 长 ID 溢出素材）；新增闸 G10＝逐跳行 scrollWidth<=clientWidth ∧ 条目名
+// computed white-space=nowrap ∧ 面板 scrollWidth<=clientWidth（零横滚）。
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -283,6 +288,22 @@ const BENCH_LOGS = (() => {
       end: "OK",
       ms: 41,
       hops: [{ entryId: "pool-entry", name: "Tavily 备用", type: "tavily", code: "OK", out: 2, ms: 41, path: "直连" }],
+    },
+    // ⑥ 窄窗长 ID 溢出素材（用户真实数据形，2026-12-04 目检再驳追补）：entryId
+    // `search_chain_mwzclkw2_1` 级＋归因码 `SKIPPED_MIN_BUDGET` 级＋长 reason——合宽可超
+    // 面板内容宽；窄窗档 960×1400 下宽度不足场景必现（G10 硬闸观测面）。ts 插列表中段。
+    // 字段形状与既有跳同构（键序照抄既有素材：失败/跳过跳 entryId/name/type/code/reason/
+    // out/ms/path；成功跳 …/out/ms/path/key）。
+    {
+      ts: B + 6500,
+      q: "长ID溢出素材_窄窗逐跳行布局纪律验证",
+      end: "OK_EMPTY",
+      ms: 3698,
+      hops: [
+        { entryId: "search_chain_mwzclkw2_1", name: "OpenAI 主", type: "openai", code: "SKIPPED_MIN_BUDGET", reason: "低于预算下限", out: 0, ms: 0, path: "直连" },
+        { entryId: "search_chain_mwzcu8lr_3", name: "Tavily 主", type: "tavily", code: "OK", out: 1, ms: 3698, path: "自有代理", key: { index: 1, size: 1 } },
+        { entryId: "search_chain_mwzclkw2_1", name: "OpenAI 主", type: "openai", code: "ENTRY_NETWORK", reason: "上游返回 429 Too Many Requests，限流退避窗口超出预算下限，本跳终止归因码原样透传", out: 1, ms: 120, path: "直连" },
+      ],
     },
     // 失败无供应商「—」行＋空结果「—」行（混合终态）。
     {
@@ -609,7 +630,7 @@ async function runTheme(theme, kernel) {
     `--user-data-dir=${chromeDir}`,
     "--lang=zh-CN",
     "--accept-lang=zh-CN,zh",
-    "--window-size=1920,1600",
+    "--window-size=960,1400",
     "--force-device-scale-factor=2",
     "about:blank",
   ];
@@ -707,6 +728,44 @@ async function runTheme(theme, kernel) {
 
     // G5 浮层态双定宽列 rect 极差=0（第二次测量）
     await gateGeom("浮层态");
+
+    // ── G10 窄窗布局纪律硬闸（SRH-005 ⑥，目检再驳追补⑥）：逐跳行 scrollWidth<=clientWidth
+    // ∧ 条目名 computed white-space=nowrap ∧ 浮层面板 scrollWidth<=clientWidth（零横滚）。
+    const g10Hops = JSON.parse(
+      await cdp.ev(`JSON.stringify([...document.querySelectorAll('[data-role="searchlog-hop"]')].map((el, i) => {
+        const nameSpan = el.querySelector(".sc-card-name");
+        return {
+          i,
+          hopOverflow: el.scrollWidth - el.clientWidth,
+          nameWhiteSpace: nameSpan ? getComputedStyle(nameSpan).whiteSpace : null,
+          hasNameSpan: !!nameSpan,
+        };
+      }))`),
+    );
+    if (g10Hops.length === 0) throw new Error("G10：浮层内未找到任何 searchlog-hop 行（素材或渲染缺失）");
+    const panelScroll = await cdp.ev(`(() => {
+      const el = document.querySelector('[data-role="searchlog-detail-panel"]');
+      if (!el) return null;
+      return { sw: el.scrollWidth, cw: el.clientWidth };
+    })()`);
+    if (!panelScroll) throw new Error("G10：浮层面板不可测（缺失）");
+    if (panelScroll.sw > panelScroll.cw) {
+      throw new Error(`G10 面板零横滚硬闸失败：scrollWidth=${panelScroll.sw} > clientWidth=${panelScroll.cw}（面板横向溢出）`);
+    }
+    for (const h of g10Hops) {
+      if (!h.hasNameSpan) {
+        throw new Error(`G10：第 ${h.i + 1} 跳行缺条目名（sc-card-name）节点`);
+      }
+      if (h.hopOverflow > 0) {
+        throw new Error(`G10 第 ${h.i + 1} 跳行横向溢出硬闸失败：scrollWidth-clientWidth=${h.hopOverflow}`);
+      }
+      if (h.nameWhiteSpace !== "nowrap") {
+        throw new Error(`G10 第 ${h.i + 1} 跳行条目名 computed white-space=${JSON.stringify(h.nameWhiteSpace)} ≠ nowrap（竖排路径未收口）`);
+      }
+    }
+    console.log(
+      `[visual-231] G10 通过：${g10Hops.length} 跳行零横向溢出、条目名全 white-space=nowrap、面板 scrollWidth=${panelScroll.sw}<=clientWidth=${panelScroll.cw}（零横滚）`,
+    );
 
     // ── G6 Esc 关闭 → 焦点回「详情」钮 ───────────────────────────────────────────────────
     // 浮层打开即 dialog tabIndex:-1 ref 聚焦（规格 ②）；为键事件落点确定性，先显式聚焦 dialog
