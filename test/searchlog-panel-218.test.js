@@ -36,6 +36,7 @@ import {
   SEARCH_LOG_CONFIG_KEYS,
   SKIPPED_MIN_BUDGET,
 } from "../src/constants.js";
+import { assertNoSecrets, assertNoCredentialUserinfo } from "./helpers/redact.js";
 import {
   entrySource,
   helpConstantNames,
@@ -47,6 +48,10 @@ const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const KEY_A = "sk-TEST-218-A";
 const KEY_B = "sk-TEST-218-B";
 const PROXY_URL_218 = "http://srh-user:srh-pass@proxy218.invalid:8080/secret-path?token=srh-token#srh-frag";
+// 净室审阅整改 P1-3（Refs #226，SRH-002/Oracle §2/§8.1）：结构层隐私负扫秘密集——程序自有秘密
+//（池凭据值/带认证代理 URL 本体/认证段/代理域名）。结构层用例以无秘密 q/name 运行——自由文本
+// 注入用例与结构层隔离（逐字段 equal(sanitizeLogText(input)) 语义不动，不误禁 SRH-002(b) 裸串留存边界）。
+const STRUCT_SECRETS_226 = [KEY_A, KEY_B, PROXY_URL_218, "srh-user", "srh-pass", "srh-token", "srh-frag", "secret-path", "proxy218.invalid"];
 
 let tagSeq = 0;
 
@@ -476,21 +481,26 @@ test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，R
   });
 });
 
-test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字段（时刻/标题/最终供应商三态/终态/详情钮）＋负钉零逐跳面＋空态（Refs #218/#226）", async () => {
+test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态（Refs #218/#226 净室审阅整改）", async () => {
   const q160 = "字".repeat(SEARCH_LOG_QUERY_MAX);
   assert.equal(Array.from(q160).length, 160);
-  // Oracle O-SRH-005-2 修订版素材：3 记录=成功2跳(末OK跳有名)/失败0跳/空成功1跳(无OK跳)，含 160 字符 q。
+  // Oracle O-SRH-005-2 修订素材（e9a3c6d/c9b6f8c）：4 记录=成功2跳(末OK跳有名，两跳皆OK以别首个/末个)/
+  // 失败0跳/空成功1跳(无OK跳)/空成功2跳(两个异名OK空返回跳——真实链形态：首跳成功空返回续轮再空，
+  // failed=0→OK_EMPTY；失败跳与OK_EMPTY互斥，terminalResult failed===0 分界，勿造混合形)，含 160 字符 q。
+  // 同形格（#176 纪律，并入本用例不新增格号）：「失败终态携 OK 跳」=末 OK 跳条目名——真实链可达
+  //（OK 空返回跳后续条目失败→CHAIN_UPSTREAM_FAILURES；terminalResult failed>0 拒绝路），解耦句全矩阵观测。
   // 故意乱序存入，断言面板按 ts 降序展示
   const logs = [
     { ts: 1_700_000_001_000, q: "中间_失败记录", end: CHAIN_CODES.NOT_CONFIGURED, ms: 1, hops: [] },
     {
-      ts: 1_700_000_003_000,
+      // 成功 2 跳且两跳皆 OK（链事实可达：空返回 OK 跳续轮→末跳成功有结果）——区分首个/末个 OK 跳
+      ts: 1_700_000_005_000,
       q: q160,
       end: "OK",
       ms: 42,
       hops: [
-        { entryId: "e1", name: "直连一号", type: "tavily", code: ENTRY_CODES.NETWORK, reason: "连接拒绝", out: 1, ms: 12, path: "直连" },
-        { entryId: "e2", name: "池改道成功条目", type: "openai", code: "OK", out: 3, ms: 30, path: "经全局代理", key: { index: 2, size: 3 } },
+        { entryId: "e1", name: "空返回首跳条目", type: "tavily", code: "OK", out: 1, ms: 12, path: "直连" },
+        { entryId: "e2", name: "成功末跳条目", type: "openai", code: "OK", out: 2, ms: 30, path: "经全局代理" },
       ],
     },
     {
@@ -501,9 +511,49 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
       ms: 8,
       hops: [{ entryId: "e3", name: "预算下限条目", type: "bing", code: SKIPPED_MIN_BUDGET, reason: "低于预算下限", out: 0, ms: 0, path: "直连" }],
     },
+    {
+      // 空成功携 2 个异名 OK 空返回跳（真实链形态）：末 OK 跳名＝「空返回二号」——列与终态解耦格
+      ts: 1_700_000_004_000,
+      q: "空成功携OK跳",
+      end: "OK_EMPTY",
+      ms: 11,
+      hops: [
+        { entryId: "e4", name: "空返回一号", type: "openai", code: "OK", out: 1, ms: 5, path: "直连" },
+        { entryId: "e5", name: "空返回二号", type: "openai", code: "OK", out: 1, ms: 6, path: "直连" },
+      ],
+    },
+    {
+      // 同形格：失败终态携 OK 跳（OK 空返回跳后续条目失败→failed>0 拒绝路，真实链可达）
+      ts: 1_700_000_003_000,
+      q: "失败终态携OK跳",
+      end: CHAIN_CODES.UPSTREAM_FAILURES,
+      ms: 21,
+      hops: [
+        { entryId: "e6", name: "空返回OK条目", type: "tavily", code: "OK", out: 1, ms: 8, path: "直连" },
+        { entryId: "e7", name: "后续失败条目", type: "bing", code: ENTRY_CODES.NETWORK, reason: "连接拒绝_合成", out: 1, ms: 13, path: "直连" },
+      ],
+    },
   ];
   const state = makeSettingsState({ user: makeRichUser({ searchLog: logs, searchLogEnabled: true }) });
   const beforeStr = JSON.stringify(state.user.searchLog);
+
+  // 单元格精确定位（净室审阅整改 P0-1 配套）：供应商列以 data-final-provider 单元格钉精确值——
+  // 整行 textOf includes 不算钉（变异写死须杀死，审阅变异①）
+  const providerCellOf = (row) => {
+    const cells = allNodes(row).filter((n) => n.props?.["data-final-provider"] !== undefined);
+    assert.equal(cells.length, 1, "每行必须恰 1 个最终供应商单元格");
+    return cells[0];
+  };
+  const titleCellOf = (row) => {
+    const cells = allNodes(row).filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
+    assert.equal(cells.length, 1, "每行必须恰 1 个查询标题单元格");
+    return cells[0];
+  };
+  const endCellOf = (row) => {
+    const cells = allNodes(row).filter((n) => n.props?.["data-end"] !== undefined);
+    assert.equal(cells.length, 1, "每行必须恰 1 个终态徽标");
+    return cells[0];
+  };
 
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree } = await openPanel("005-2", state);
@@ -515,23 +565,38 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
     assert.ok(["auto", "scroll"].includes(listStyle.overflowY), "流水容器必须溢出可滚动（overflowY 内联样式）");
 
     const rows = byRole(tree, ROLE.searchLogRow);
-    assert.equal(rows.length, 3);
-    // 行序 ts 降序：3000 → 2000 → 1000；存储 q 全文在场（视觉截断归 CSS ellipsis，树面不截）
-    assert.ok(textOf(rows[0]).includes(q160), "第 1 行必须为最新 ts=3000 的 160 字符记录");
-    assert.ok(textOf(rows[1]).includes("早期_空结果"), "第 2 行必须为 ts=2000 的记录");
-    assert.ok(textOf(rows[2]).includes("中间_失败记录"), "第 3 行必须为最旧 ts=1000 的记录");
+    assert.equal(rows.length, 5);
 
-    // 最终供应商三态各钉（O-SRH-005-2）：成功行=末 OK 跳条目名 / 空成功行「—」/ 失败行「—」
-    assert.ok(textOf(rows[0]).includes("池改道成功条目"), "成功行最终供应商=最后一个 code==='OK' 跳的条目名（闸后值原样）");
-    assert.ok(textOf(rows[1]).includes("—"), "空成功行（无 OK 跳）最终供应商显示占位「—」");
-    assert.equal(textOf(rows[1]).includes("预算下限条目"), false, "空成功行不得把非 OK 跳条目名当最终供应商");
-    assert.ok(textOf(rows[2]).includes("—"), "失败行（0 跳）最终供应商显示占位「—」");
+    // 行序 ts 降序（data-ts 精确值钉）：5000 → 4000 → 3000 → 2000 → 1000
+    assert.deepEqual(rows.map((r) => r.props["data-ts"]), [
+      1_700_000_005_000, 1_700_000_004_000, 1_700_000_003_000, 1_700_000_002_000, 1_700_000_001_000,
+    ], "行序必须 ts 降序（data-ts 精确值钉）");
 
-    // 每行字段：时刻/终态徽标/详情按钮；「N 跳」「Nms」徽标不在允许字段内（撤下）
-    const endLabelsByRow = ["成功", "空结果", "未配置"];
+    // 查询标题单元格=存储文本精确值（160 字符 q 全文在场；视觉截断归 CSS ellipsis，树面不截）
+    const expectedTitles = [q160, "空成功携OK跳", "失败终态携OK跳", "早期_空结果", "中间_失败记录"];
+    rows.forEach((row, i) => {
+      assert.equal(textOf(titleCellOf(row)), expectedTitles[i], `第 ${i + 1} 行查询标题单元格必须等于存储 q 精确值`);
+    });
+
+    // 最终供应商四态精确值钉（O-SRH-005-2 修订，lead 裁 2026-12-04：列与终态解耦，纯跳判据）：
+    // 成功行=末 OK 跳条目名（两跳皆 OK 以别首/末）/空成功携 OK 跳行=末 OK 跳条目名（两异名 OK 跳以别首/末）/
+    // 失败终态携 OK 跳行=末 OK 跳条目名（同形格）/空成功无 OK 跳行「—」/失败 0 跳行「—」
+    const expectedProviders = ["成功末跳条目", "空返回二号", "空返回OK条目", "—", "—"];
+    rows.forEach((row, i) => {
+      const cell = providerCellOf(row);
+      assert.equal(cell.props["data-final-provider"], expectedProviders[i], `第 ${i + 1} 行最终供应商单元格精确值（data-final-provider）`);
+      assert.equal(textOf(cell), expectedProviders[i], `第 ${i + 1} 行最终供应商单元格渲染文本=精确值（整行 includes 不算钉，变异写死须杀死）`);
+    });
+
+    // 终态徽标精确值（终态差异由终态徽标承载）
+    const endLabelsByRow = ["成功", "空结果", "全部失败", "空结果", "未配置"];
+    rows.forEach((row, i) => {
+      assert.equal(textOf(endCellOf(row)), endLabelsByRow[i], `第 ${i + 1} 行终态徽标精确值`);
+    });
+
+    // 每行详情按钮；「N 跳」「Nms」徽标不在允许字段内（撤下）
     rows.forEach((row, i) => {
       const rowText = textOf(row);
-      assert.ok(rowText.includes(endLabelsByRow[i]), `第 ${i + 1} 行终态徽标「${endLabelsByRow[i]}」在场`);
       const btns = byRole(row, ROLE.searchLogDetail);
       assert.equal(btns.length, 1, "每行必须恰 1 个「详情」按钮");
       assert.equal(leafLabel(btns[0]), "详情", "详情按钮文案必须恰为「详情」（冻结正字面六→八）");
@@ -961,7 +1026,8 @@ test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/�
   });
 });
 
-test("O-SRH-005-10：点第 1 行「详情」→ 列表态隐藏、详情视图=「返回」先于内容＋记录全貌逐字段等值零换算（Refs #218/#226）", async () => {
+test("O-SRH-005-10：点第 1 行「详情」→ 列表态隐藏、详情视图=「返回」先于内容＋记录全貌逐字段等值零换算（三型跳逐字段各自断言＋结构层隐私负扫）（Refs #218/#226 净室审阅整改）", async (t) => {
+  // 素材（e9a3c6d 修订）：首记录 3 跳=成功跳＋失败跳＋跳过跳三型齐备，含池位次与改道腿。
   const logs = [
     {
       ts: 1_700_000_003_000,
@@ -992,17 +1058,17 @@ test("O-SRH-005-10：点第 1 行「详情」→ 列表态隐藏、详情视图=
     assert.equal(rows.length, 2);
     const recordIdsBefore = rows.map((r) => r.props["data-record-id"]);
 
-    // 点第 1 行（最新 ts）「详情」
+    // 点第 1 行（最新 ts）「详情」（树变量名避开 TestContext t——负扫断言需要 t）
     const detailBtn = byRole(rows[0], ROLE.searchLogDetail)[0];
-    const t = await act(view, () => fire(detailBtn, "onClick"));
+    const detailOpenTree = await act(view, () => fire(detailBtn, "onClick"));
 
     // 列表态整块隐藏（两态互斥，无残留双视图并存节点）
-    assert.equal(byRole(t, ROLE.searchLogList).length, 0, "详情打开后流水列表容器必须隐藏");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 0, "详情打开后流水行必须隐藏");
+    assert.equal(byRole(detailOpenTree, ROLE.searchLogList).length, 0, "详情打开后流水列表容器必须隐藏");
+    assert.equal(byRole(detailOpenTree, ROLE.searchLogRow).length, 0, "详情打开后流水行必须隐藏");
 
     // 详情视图在场；「返回」按钮文案逐字＋DOM 序先于详情内容节点
-    const detail = one(t, ROLE.searchLogDetailPanel);
-    const backBtn = one(t, ROLE.searchLogBack);
+    const detail = one(detailOpenTree, ROLE.searchLogDetailPanel);
+    const backBtn = one(detailOpenTree, ROLE.searchLogBack);
     assert.equal(leafLabel(backBtn), "返回", "「返回」按钮文案必须恰为「返回」（冻结正字面六→八）");
     const nodesInDetail = allNodes(detail);
     const backIdx = nodesInDetail.indexOf(backBtn);
@@ -1025,25 +1091,61 @@ test("O-SRH-005-10：点第 1 行「详情」→ 列表态隐藏、详情视图=
     const queryNodeIdx = nodesInDetail.findIndex((n) => typeof n.children?.[0] === "string" && n.children[0].startsWith("查询："));
     assert.ok(backIdx < queryNodeIdx, "「返回」按钮必须先于查询内容节点（DOM 序钉）");
 
-    // 逐跳 3 行：条目名、type、code、reason（失败/跳过跳在场，成功跳省略）、ms、路径词、out、池位次
-    const h0 = textOf(hopNodes[0]);
-    assert.ok(h0.includes("直连条目一") && h0.includes("tavily") && h0.includes("ENTRY_NETWORK"), "hop1 条目名/type/code");
-    assert.ok(h0.includes("直连失败_合成"), "hop1 reason 在场（失败跳）");
-    assert.ok(h0.includes("直连") && h0.includes("12ms") && h0.includes("出站 1"), "hop1 路径词/ms/out 原值");
-    const h1 = textOf(hopNodes[1]);
-    assert.ok(h1.includes("跳过条目二") && h1.includes("SKIPPED_MIN_BUDGET"), "hop2 条目名/code（跳过跳）");
-    assert.ok(h1.includes("低于预算下限_合成"), "hop2 reason 在场（跳过跳）");
-    assert.ok(h1.includes("出站 0"), "hop2 out=0 原值（跳过=0）");
-    const h2 = textOf(hopNodes[2]);
-    assert.ok(h2.includes("池改道条目三") && h2.includes("openai") && h2.includes("经全局代理"), "hop3 条目名/type/路径词（改道腿）");
-    assert.ok(h2.includes("第 2/3 把"), "hop3 池位次「第 N/M 把」零换算（存储 index/size 原值）");
-    assert.ok(h2.includes("25ms") && h2.includes("出站 3"), "hop3 ms/out 原值");
-    assert.ok(h2.includes("OK"), "hop3 code=OK");
-    assert.equal(h2.includes("直连失败_合成"), false, "成功跳省略 reason（存储无 reason 键，详情不新造）");
-    assert.equal(h2.includes("低于预算下限_合成"), false, "成功跳省略 reason");
+    // 逐跳 3 行（失败/跳过/成功三型齐备）逐字段值等值、每字段各自断言（净室审阅整改 P1-2：
+    // 漏型或漏字段不算钉；任一字段注入错值须杀死本用例——审阅变异②。徽标面以精确序列 deepEqual 钉，
+    // 名称/reason 以精确值钉；「成功跳省略 reason」钉 reason 键不渲染，而非特定文本 not-includes）
+    const badgeTextsOf = (hopNode) =>
+      allNodes(hopNode)
+        .filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"))
+        .map((n) => textOf(n));
+    const nameTextOf = (hopNode) => {
+      const cell = allNodes(hopNode).find((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
+      assert.ok(cell, "hop 行必须具条目名单元格");
+      return textOf(cell);
+    };
+    const reasonTextsOf = (hopNode) =>
+      allNodes(hopNode)
+        .filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-proxy-hint"))
+        .map((n) => textOf(n));
+
+    // hop1 失败型：条目名/type/code/reason 在场/ms/路径词/out 逐字段精确值
+    assert.equal(nameTextOf(hopNodes[0]), "直连条目一", "hop1 条目名精确值");
+    assert.deepEqual(
+      badgeTextsOf(hopNodes[0]),
+      ["e-direct", "tavily", ENTRY_CODES.NETWORK, "直连", "12ms", "出站 1"],
+      "hop1 徽标面精确值序列（entryId/type/code/路径词/ms/out——任一字段注入错值须被杀死）",
+    );
+    assert.deepEqual(reasonTextsOf(hopNodes[0]), ["直连失败_合成"], "hop1 reason 在场（失败跳）精确值");
+
+    // hop2 跳过型：reason 在场（跳过跳）、out=0 原值（跳过=0）
+    assert.equal(nameTextOf(hopNodes[1]), "跳过条目二", "hop2 条目名精确值");
+    assert.deepEqual(
+      badgeTextsOf(hopNodes[1]),
+      ["e-skip", "openai", SKIPPED_MIN_BUDGET, "直连", "0ms", "出站 0"],
+      "hop2 徽标面精确值序列（跳过型：out=0 原值）",
+    );
+    assert.deepEqual(reasonTextsOf(hopNodes[1]), ["低于预算下限_合成"], "hop2 reason 在场（跳过跳）精确值");
+
+    // hop3 成功型（池位次＋改道腿）：池位次「第 N/M 把」零换算；成功跳 reason 键不存在→零渲染
+    assert.equal(nameTextOf(hopNodes[2]), "池改道条目三", "hop3 条目名精确值");
+    assert.deepEqual(
+      badgeTextsOf(hopNodes[2]),
+      ["e-pool-esc", "openai", "OK", "经全局代理", "25ms", "出站 3", "第 2/3 把 key"],
+      "hop3 徽标面精确值序列（成功型：池位次 N/M 零换算＋改道腿路径词＋code=OK）",
+    );
+    assert.deepEqual(reasonTextsOf(hopNodes[2]), [], "成功跳省略 reason：reason 键不存在→零渲染（存储封闭集成功本无 reason 键，详情不新造）");
+
+    // 结构层隐私负扫（净室审阅整改 P1-3，SRH-002/Oracle §2/§8.1）：详情态渲染树（props＋文本）与
+    // 记录 JSON 负扫程序自有秘密；本用例以无秘密 q/name 运行（自由文本注入用例隔离，双层纪律）。
+    // agg 004-19 专项（闸后 entryId 不还原）不等价于本负扫，两处并存。
+    assertNoSecrets(t, detail, STRUCT_SECRETS_226, "O-SRH-005-10 详情渲染树（props＋文本）");
+    assertNoSecrets(t, JSON.stringify(detail), STRUCT_SECRETS_226, "O-SRH-005-10 详情渲染树 JSON（键名面）");
+    assertNoSecrets(t, state.user.searchLog, STRUCT_SECRETS_226, "O-SRH-005-10 记录 JSON");
+    assertNoSecrets(t, JSON.stringify(state.user.searchLog), STRUCT_SECRETS_226, "O-SRH-005-10 记录 JSON 字符串");
+    assertNoCredentialUserinfo(t, detail, "O-SRH-005-10 详情 userinfo");
 
     // 点「返回」→ 回列表态，数据不丢
-    const backTree = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    const backTree = await act(view, () => fire(one(detailOpenTree, ROLE.searchLogBack), "onClick"));
     assert.equal(byRole(backTree, ROLE.searchLogDetailPanel).length, 0, "「返回」后详情容器不在场");
     assert.equal(byRole(backTree, ROLE.searchLogList).length, 1, "「返回」后列表容器恢复");
     assert.deepEqual(
