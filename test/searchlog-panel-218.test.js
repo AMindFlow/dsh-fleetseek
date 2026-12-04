@@ -434,32 +434,34 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
 // 改版行三列纯文本＋终态色三档矩阵＋行整体容器 CSS 钉＋frozen-copy「返回」退役。）
 // ═══════════════════════════════════════════════════════════════════════════════
 
-test("O-SRH-005-1（⑦a 入口移置改版）：未开列表浮层时 section/流水行/聚合卡零节点（负钉翻转）；入口钮「搜索记录」逐字；点开后 section 在列表浮层子树内＋ROLE 全覆盖唯一可定位；× 关层 section 离场（Refs #218/#231 ⑦a）", async () => {
+test("O-SRH-005-1（⑧ 视图化改版）：设置视图在场时 section/流水行/聚合卡零节点（负钉）；入口钮「搜索记录」逐字；点开后 section 在 searchlog-view 子树内＋设置内容负钉（条目卡缺席）；「← 返回」回设置视图（字面逐字＋复现正钉＋section 负钉回归）（Refs #218/#231 ⑦a/⑧b/⑧d）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
     const view = await loadSection("005-1");
     assert.equal(view.h.injects.filter((x) => x.name === "settings.section").length, 1, "不得另行注册第二张 section");
     const tree = await settle(view);
 
-    // ⑦a 负钉（旧「区块常驻底部＋DOM 序在条目列表后」正钉翻转）：未开列表浮层时
-    // 设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
-    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑦a：未开列表浮层时 searchlog-section 必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑦a：未开列表浮层时流水行必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑦a：未开列表浮层时聚合卡必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑦a：未开列表浮层时流水容器必须零节点在场");
+    // ⑧d（⑦a 负钉继承）：设置视图在场时设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
+    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑧d：未开搜索记录视图时 searchlog-section 必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑧d：未开搜索记录视图时流水行必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑧d：未开搜索记录视图时聚合卡必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑧d：未开搜索记录视图时流水容器必须零节点在场");
 
-    // ⑦a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、
-    // 两件套类名（钮两件套同形声明集，承 #228 纪律）。
+    // ⑧a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、两件套类名。
+    //（⑧a 贴邻排布＝台架 G14 rect 闸；假树无 rect 语义不钉——此仅钉字面/类名面。）
     const openBtn = one(tree, ROLE.searchLogOpen);
-    assert.equal(leafLabel(openBtn), "搜索记录", "⑦a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
+    assert.equal(leafLabel(openBtn), "搜索记录", "⑧a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
     const openCls = String(openBtn.props.className || "").split(/\s+/);
-    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑦a：入口钮须用 sc-button sc-button-secondary 两件套");
+    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑧a：入口钮须用 sc-button sc-button-secondary 两件套");
 
     // 旧区控件顺序未变（设置页本体零搜索记录内容，旧区纪律继承）
     assert.deepEqual(cardOrder(tree), fixtureEntries().map((e) => e.id));
 
-    // ⑦a：点入口钮开层——section 整块移入列表浮层子树；开层后核心 ROLE 全覆盖且唯一可定位
+    // ⑧b：点入口钮开视图——设置视图整体被搜索记录视图 DOM 替换（helper 断言 view 恰 1＋设置负钉
+    // searchlog-open/sc-description 零节点）；开层后核心 ROLE 全覆盖且唯一可定位。
     const opened = await openSearchLogList(view, tree);
+    // ⑧b 视图态负钉（设置内容缺席）：条目卡区亦被 DOM 替换缺席（入口钮/描述行 helper 内已断言零）。
+    assert.equal(byRole(opened, ROLE.card).length, 0, "⑧b：视图态条目卡区必须零节点（设置内容 DOM 替换非隐藏）");
     for (const r of [
       ROLE.searchLogSection,
       ROLE.searchLogTitle,
@@ -484,12 +486,42 @@ test("O-SRH-005-1（⑦a 入口移置改版）：未开列表浮层时 section/�
       assert.equal(btns.length, 1, "每行必须恰 1 个「详情」按钮");
       assert.equal(btns[0].props["data-record-id"], row.props["data-record-id"], "详情按钮 data-record-id 必须与所在行一致");
     }
+    // ⑧b 返回按钮：视图首行居左，冻结字面「← 返回」逐字＋两件套同形声明集。
+    const backBtn = one(opened, ROLE.searchLogBack);
+    assert.equal(leafLabel(backBtn), "← 返回", "⑧b：返回按钮字面必须逐字「← 返回」（icon glyph＋文本，冻结正字面）");
+    const backCls = String(backBtn.props.className || "").split(/\s+/);
+    assert.ok(backCls.includes("sc-button") && backCls.includes("sc-button-secondary"), "⑧b：返回按钮须两件套同形声明集");
 
-    // ⑦a：× 关层——section（整块）随列表浮层离场；入口钮仍在标题行
-    const closedTree = await act(view, () => fire(one(opened, ROLE.searchLogListClose), "onClick"));
-    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑦a：× 关层后 searchlog-section 必须离场");
-    assert.equal(byRole(closedTree, ROLE.searchLogListBackdrop).length, 0, "⑦a：× 关层后列表浮层遮罩必须离场");
-    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑦a：关层后入口钮必须仍在（标题行常驻）");
+    // ⑧b：「← 返回」回设置视图——section（整块）随视图离场（负钉回归）；设置视图复现（正钉：入口钮＋描述行再现）。
+    const closedTree = await act(view, () => fire(backBtn, "onClick"));
+    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑧b：回设置视图后 searchlog-section 必须离场（负钉回归）");
+    assert.equal(byRole(closedTree, ROLE.searchLogView).length, 0, "⑧b：回设置视图后 searchlog-view 必须离场");
+    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑧b：回设置视图后入口钮必须再现（视图复现正钉）");
+    const descsBack = allNodes(closedTree).filter(
+      (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-description"),
+    );
+    assert.ok(descsBack.length >= 1, "⑧b：回设置视图后描述行必须再现（视图复现正钉）");
+  });
+});
+
+test("O-SRH-005-17（⑧b 修注）：视图态反馈槽跨视图共用——saveError 入 searchlog-view 子树可达（报错面不可吞）（Refs #231）", async () => {
+  // ⑧b 修注（lead 裁 5ab99e1＋agy 实现 5be17f7）：反馈槽（savedNode/sectionErrorNode）入视图根
+  //（视图根＝返回行→savedNode→sectionErrorNode→section）——视图态保存报错可达（报错面不可吞，
+  // 违红线修正）。src 已含，红先行无必要——结构＋行为钉（⑦ 先例）：视图态触发保存失败，
+  // saveError 必须为 searchlog-view 后代。saveStatus 共用 savedNode 槽（同机制）。
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const view = await loadSection("005-17");
+    const tree = await settle(view);
+    const opened = await openSearchLogList(view, tree); // 视图态
+    // 视图态触发保存失败 → saveError（⑧b 修注：反馈槽入视图根）
+    state.mutateMode = "save-failed";
+    const t = await act(view, () => fire(one(opened, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
+    state.mutateMode = "ok";
+    const errNodes = byRole(t, ROLE.saveError);
+    assert.ok(errNodes.length >= 1, "视图态保存失败必须呈 saveError（报错面不可吞）");
+    const viewNode = one(t, ROLE.searchLogView);
+    assert.ok(allNodes(viewNode).includes(errNodes[0]), "⑧b 修注：saveError 必须入 searchlog-view 子树可达（反馈槽跨视图共用）");
   });
 });
 
@@ -753,10 +785,11 @@ test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜�
     const titleNode = allNodes(t).find((n) => typeof n?.props?.id === "string" && n.props.id === titleId);
     assert.ok(titleNode, "浮层标题节点必须在场");
     assert.equal(textOf(titleNode).trim(), "搜索记录详情", "浮层标题冻结正字面必须恰「搜索记录详情」（#231 入册补位）");
-    // 负字面钉：「返回」按钮全树缺席（searchlog-back 格注销；字面串查询承退役注惯例）
-    assert.equal(byRole(t, "searchlog-back").length, 0, "searchlog-back 格必须全树缺席（#231 注销）");
+    // ⑧b（Refs #231 第七轮）：searchlog-back 复活为视图返回钮（「← 返回」）——在场钉（旧 #231
+    // 注销负钉翻转）；旧裸「返回」文案钮（无箭头）仍退役缺席（视图与详情同开态，searchlog-back 在视图）。
+    assert.equal(byRole(t, "searchlog-back").length, 1, "⑧b：searchlog-back 视图返回钮必须恰 1（复活，冻结字面「← 返回」）");
     const backBtns = allNodes(t).filter((n) => n.type === "button" && leafLabel(n) === "返回");
-    assert.equal(backBtns.length, 0, "「返回」文案按钮必须全树缺席（#231 退役负字面钉）");
+    assert.equal(backBtns.length, 0, "旧裸「返回」文案按钮必须仍全树缺席（#231 退役负字面钉）");
   });
 });
 
@@ -788,15 +821,16 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
   });
 });
 
-test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、保留未提交草稿且零写（Refs #218）", async () => {
+test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、草稿跨视图存活（回设置态编辑器在场＋字节保留）且零写（Refs #218/#231 ⑧b 修注）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub, hostStub }) => {
     const { view, tree: tree0 } = await openPanel("005-4", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     assert.equal(fetchStub.describes().length, 1);
 
-    // 制造未提交草稿：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器开合与草稿均在面板 model state，跨视图存活）：设置态先开编辑器
+    // 造草稿 → 进视图 → 点刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    // 制造未提交草稿（设置态）：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "未提交草稿名称" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "key" }), "onChange", { target: { value: SYNTH_KEY } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "12345" } }));
@@ -808,8 +842,12 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
       ...state.user.searchLog,
     ];
 
-    // 点击手动刷新
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+    // 进视图（⑧b：设置视图整体 DOM 替换，编辑器态存 model 跨视图存活）
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 1, "进视图零 describe");
+
+    // 点击手动刷新（视图内）
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.describes().length, 2, "手动刷新必须恰增 1 次 describe");
     const lastDesc = fetchStub.describes().at(-1);
     assert.equal(lastDesc.body?.method, "settings/describe");
@@ -818,14 +856,15 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
     assert.equal(fetchStub.mutates().length, 0, "手动刷新零 mutate");
     assert.equal(fetchStub.credentialCalls().length, 0, "手动刷新零 credentials 调用");
     assert.equal(hostStub.calls.length, 0, "手动刷新零 host.call");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见");
+    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见（视图态）");
     assert.ok(textOf(byRole(t, ROLE.searchLogRow)[0]).includes("外部新记录_218"));
 
-    // 未提交草稿全部保留
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称");
-    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY);
-    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345");
-    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080");
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活＝⑧b 修注新钉语义）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY, "⑧b 修注：回设置态 key 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345", "⑧b 修注：回设置态 timeoutMs 字节保留");
+    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080", "⑧b 修注：回设置态全局代理字节保留");
   });
 });
 
@@ -1282,47 +1321,49 @@ test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历�
   });
 });
 
-test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/草稿/失败/无op=0、各保存与刷新=+1（Refs #218/#226）", async () => {
+test("O-SRH-005-9：describes() 计数矩阵——open=1；设置态草稿/无op=0、旧区保存=+1；视图态详情开合/hover=0、失败保存=0、各保存与刷新=+1（Refs #218/#226/#231 ⑧b）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree: tree0 } = await openPanel("005-9", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（开层零 describe 由下行断言承接）
     assert.equal(fetchStub.describes().length, 1, "open = 1");
 
-    // 浮层打开/关闭 + hover tooltip + 草稿输入 = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    let t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "浮层打开 = +0");
-    t = await act(view, () => fire(one(t, ROLE.searchLogDetailClose), "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "浮层关闭 = +0");
-    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
-    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
-    t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
-    assert.equal(fetchStub.describes().length, 1, "浮层/hover/输入草稿 = +0");
-
-    // 无 op 同值失焦 timeout = 0
+    // ⑧b：设置操作置设置态（不开视图）——timeoutMs 草稿/无 op 提交 = 0、旧区一项保存 = +1。
+    //（旧版先开视图再 fire 设置字段/officialToggle——⑧b 视图替换设置页致其缺席，故设置操作前置设置态。）
+    let t = await act(view, () => fire(one(tree0, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "25000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onBlur", { currentTarget: { value: "25000" } }));
-    assert.equal(fetchStub.describes().length, 1, "无 op 提交 = +0");
+    assert.equal(fetchStub.describes().length, 1, "草稿输入/无 op 提交 = +0");
+    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
+    assert.equal(fetchStub.describes().length, 2, "保存旧区一项 = +1");
+
+    // ⑧b：搜索记录操作置视图态——进视图（零 describe）。
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 2, "进视图 = +0");
+
+    // 详情打开/关闭 + hover tooltip = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
+    const row0 = byRole(viewTree, ROLE.searchLogRow)[0];
+    t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情打开 = +0");
+    t = await act(view, () => fire(one(t, ROLE.searchLogDetailClose), "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情关闭 = +0");
+    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
+    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
+    assert.equal(fetchStub.describes().length, 2, "hover = +0");
 
     // 失败保存 = 0
     state.mutateMode = "save-failed";
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 1, "失败保存 = +0");
+    assert.equal(fetchStub.describes().length, 2, "失败保存 = +0");
     state.mutateMode = "ok";
 
     // 成功保存历史开关 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 2, "保存历史开关 = +1");
+    assert.equal(fetchStub.describes().length, 3, "保存历史开关 = +1");
 
     // 成功清空历史 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.searchLogConfirmClear), "onClick"));
-    assert.equal(fetchStub.describes().length, 3, "清空历史 = +1");
-
-    // 成功保存既有区域一项 = +1
-    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 4, "保存旧区一项 = +1");
+    assert.equal(fetchStub.describes().length, 4, "清空历史 = +1");
 
     // 手动刷新 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
@@ -1967,6 +2008,7 @@ const ALL_7_SEND_SURFACES = [
   {
     name: "commitSearchLogEnabled",
     expectCredSet: false,
+    needsSearchLogView: true, // ⑧b：触发钮在搜索记录视图内——V1 runner 仅此两面开视图
     prepare: (_view, tree) => tree,
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: true } })),
     verifyApplied: (st) => assert.equal(st.user.searchLogEnabled, true),
@@ -1976,6 +2018,7 @@ const ALL_7_SEND_SURFACES = [
     name: "clearSearchLog",
     expectCredSet: false,
     isClearLog: true,
+    needsSearchLogView: true, // ⑧b：清空钮/确认在搜索记录视图内——仅此两面开视图
     prepare: async (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick")),
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogConfirmClear), "onClick")),
     verifyApplied: (st) => assert.deepEqual(st.user.searchLog, []),
@@ -2068,7 +2111,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1a-${surface.name}`, state);
         viewRef.current = view;
-        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
         const prepared = await surface.prepare(view, openedTree);
         const descBefore = fetchStub.describes().length;
         const mutBefore = fetchStub.mutates().length;
@@ -2117,7 +2160,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1b-${surface.name}`, state);
         viewRef.current = view;
-        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
         const prepared = await surface.prepare(view, openedTree);
         const mutBefore = fetchStub.mutates().length;
         const afterTree = await surface.trigger(view, prepared);
@@ -2126,7 +2169,14 @@ for (const surface of ALL_7_SEND_SURFACES) {
         assert.equal(muts.length, 2, `${surface.name}: 再撞必须停在 2 次，不得发第 3 次`);
         assert.ok(byRole(afterTree, ROLE.saveError).length >= 1, `${surface.name}: 再撞须呈既有错误 alert`);
         // busy 必须解除
-        assert.equal(one(afterTree, ROLE.searchLogRefresh).props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
+        // ⑧b busy 探针按视图态分流：searchlog 视图态探刷新钮；设置视图态编辑器开（submitEditor，
+        // add-tool 与编辑器互斥缺席）探编辑器名称字段；素设置视图探 add-tool（三者均 disabled:locked）。
+        const busyNode = surface.needsSearchLogView
+          ? one(afterTree, ROLE.searchLogRefresh)
+          : surface.name === "submitEditor"
+            ? one(afterTree, ROLE.field, { field: "name" })
+            : one(afterTree, ROLE.add);
+        assert.equal(busyNode.props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
         if (surface.name === "submitEditor") {
           assert.equal(one(afterTree, ROLE.field, { field: "name" }).props.value, "Exa 冲突重放", "编辑器名称草稿须保留");
           assert.equal(one(afterTree, ROLE.field, { field: "key" }).props.value, KEY_A, "编辑器 key 草稿须保留");
@@ -2148,7 +2198,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1c-${secondMode}-${surface.name}`, state);
           viewRef.current = view;
-          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
           const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const credBefore = fetchStub.credentialSets().length;
@@ -2173,7 +2223,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1d-${firstMode}-${surface.name}`, state);
           viewRef.current = view;
-          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
           const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const afterTree = await surface.trigger(view, prepared);
@@ -2190,7 +2240,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
     const state = makeSettingsState({ revision: 7, user: makeRichUser() });
     await withEnv(state, async ({ fetchStub }) => {
       const { view, tree } = await openPanel(`v1e-${surface.name}`, state);
-      const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+      const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
       const prepared = await surface.prepare(view, openedTree);
       const mutBefore = fetchStub.mutates().length;
       const descBefore = fetchStub.describes().length;
@@ -2216,7 +2266,6 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
   const state = makeSettingsState({ revision: 7, user: makeRichUser() });
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree: tree0 } = await openPanel("v1f-draft", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（后续 searchLogRefresh 在层内）
     const contract = view.rec.Component.contract;
     const cache = new Map();
     cache.set("exa-b", { mode: "edit", type: "exa", fields: { name: "Exa 缓存草稿", credentialRef: "" }, key: SYNTH_KEY, baseRevision: 7 });
@@ -2229,15 +2278,23 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
     assert.equal(out.conflicts[0].kind, "version");
     assert.equal(out.draft.entries.find((e) => e.id === "exa-b").name, "Exa 缓存草稿");
 
-    // 真实面板在编草稿下，外部推进 revision 后点击手动刷新 → 保留草稿、提示冲突、0 mutate
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器态跨视图存活）：设置态先开编辑器造草稿 → 外部推进 revision →
+    // 进视图 → 点手动刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "Exa 缓存草稿" } }));
     state.revision = 9;
     state.user.searchLog = [{ ts: 1_700_000_888_000, q: "后台新落", end: "OK", ms: 3, hops: [] }, ...state.user.searchLog];
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+
+    // 进视图 → 手动刷新（视图内）：draftCache 版本冲突不得自动重放 mutate、呈冲突提示
+    //（⑧b 修注：反馈槽跨视图共用入视图根，saveError 视图态可达——报错面不可吞）。
+    const viewTree = await openSearchLogList(view, t);
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.mutates().length, 0, "draftCache 版本冲突不得自动重放 mutate");
     assert.match(textOf(one(t, ROLE.saveError)), /未静默丢弃|未自动重放/);
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿");
+
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
   });
 });
 
@@ -2383,20 +2440,24 @@ function makeDepAwareHookReact(onCommit) {
 }
 
 test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开聚焦 dialog、取消关闭回焦触发按钮（Refs #218）", async () => {
-  // (a) 复用 confirmDialogRef：删除确认框与清空确认框必须共享同一个 ref 对象
+  // (a) 复用 confirmDialogRef：删除确认框（设置视图条目卡）与清空确认框（搜索记录视图）必须共享同一个 ref 对象
+  //（⑧b：视图整页 DOM 替换设置页——两类确认框无法在同一开态到达，分两段：设置视图先发删除确认并取消，
+  //  再开搜索记录视图发清空确认；confirmDialogRef 为组件级 ref，跨视图切换存续，ref 对象恒同）。
   {
     const state = makeSettingsState({ user: makeRichUser() });
     await withEnv(state, async () => {
       const { view, tree: tree0 } = await openPanel("003-4-reuse", state);
-      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
-      let t = await act(view, () => fire(one(tree, ROLE.remove, { entryId: "exa-b" }), "onClick"));
+      // 设置视图段：删除确认框（条目卡 exa-b）→ 取消
+      let t = await act(view, () => fire(one(tree0, ROLE.remove, { entryId: "exa-b" }), "onClick"));
       const dlgRemove = findModal(t);
       assert.ok(dlgRemove, "删除确认模态应打开");
 
       t = await act(view, () => fire(modalButtons(dlgRemove).find((b) => leafLabel(b) === "取消"), "onClick"));
       assert.equal(findModal(t), null, "取消后删除确认模态应关闭");
 
-      t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
+      // 搜索记录视图段：开视图 → 清空确认框（confirmDialogRef 组件级跨视图存续）
+      const viewTree = await openSearchLogList(view, t);
+      t = await act(view, () => fire(one(viewTree, ROLE.searchLogClear), "onClick"));
       const dlgClear = findModal(t);
       assert.ok(dlgClear, "清空记录确认模态应打开");
       assert.ok(

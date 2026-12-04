@@ -118,9 +118,11 @@ export const ROLE = Object.freeze({
   searchLogDetailBackdrop: "searchlog-detail-backdrop", // 浮层遮罩容器（复用 .sc-confirm-backdrop 族，inset:0/z-index:1000）
   searchLogDetailClose: "searchlog-detail-close", // 浮层关闭钮（复用 .sc-confirm-close 族）
   // SRH-231 第五轮返工（Refs #231 ⑦a–⑦f，用户直令：入口移置＋翻页＋详情表格化＋查询 hover 循环）：
-  searchLogOpen: "searchlog-open", // ⑦a 面板一级标题行「搜索记录」入口钮（冻结正字面，两件套同形声明集）
-  searchLogListBackdrop: "searchlog-list-backdrop", // ⑦a 列表浮层遮罩容器（模态族完全同构另一实例；section 整块移入其子树）
-  searchLogListClose: "searchlog-list-close", // ⑦a 列表浮层关闭钮 ×（sc-confirm-close 族）
+  searchLogOpen: "searchlog-open", // ⑦a 面板一级标题行「搜索记录」入口钮（冻结正字面，两件套同形声明集；⑧a 贴邻标题右缘禁靠右）
+  searchLogView: "searchlog-view", // ⑧b 搜索记录视图根（列表去模态化——设置视图内容整体 DOM 替换，视图非模态）
+  searchLogBack: "searchlog-back", // ⑧b 返回按钮（冻结字面「← 返回」＝icon glyph＋文本，视图首行居左，两件套同形声明集）
+  searchLogListBackdrop: "searchlog-list-backdrop", // ⑧b 退役（列表去模态化——遮罩/dialog/aria-modal 整族退役；锚仅余退役负钉用）
+  searchLogListClose: "searchlog-list-close", // ⑧b 退役（× 钮随模态退役；锚仅余退役负钉用）
   searchLogPagePrev: "searchlog-page-prev", // ⑦b 翻页「上一页」钮（首叶 disabled 属性在场）
   searchLogPageIndicator: "searchlog-page-indicator", // ⑦b 页码指示（冻结形「第 N / M 页」）
   searchLogPageNext: "searchlog-page-next", // ⑦b 翻页「下一页」钮（末叶 disabled 属性在场）
@@ -447,23 +449,25 @@ export function fireEscape(node) {
 }
 
 /**
- * ⑦a（Refs #231 第五轮返工）：打开「搜索记录」列表浮层流程 helper——点面板一级标题行入口钮
- * （data-role=searchlog-open）→ 沉降并断言列表浮层在场（遮罩恰 1 ＋ searchlog-section 位于
- * 遮罩子树内，整块移入）。三族测试（panel-218/agg-218/overlay-231）凡查搜索记录 section 子树
- * 一律先经本 helper 开层——⑦a 后 section 不再常驻设置页（未开层负钉另立格）。
- * 返回开层后的稳态树。
+ * ⑧b（Refs #231 第七轮）：打开「搜索记录」视图流程 helper——点标题行入口钮 → 沉降并断言
+ * searchlog-view 恰 1（视图根）＋设置视图负钉（searchlog-open 钮与 sc-description 视图态零
+ * 节点——入口钮属设置视图，视图态设置内容整体 DOM 替换非隐藏）。⑦a 遮罩断言随模态退役
+ *（视图非模态）。三族测试凡查搜索记录 section 子树一律先经本 helper 开层。返视图态稳态树。
  */
 export async function openSearchLogList(view, tree) {
   const btn = one(tree, ROLE.searchLogOpen);
   const next = await act(view, () => fire(btn, "onClick"));
-  const backdrops = byRole(next, ROLE.searchLogListBackdrop);
-  assert.equal(backdrops.length, 1, "开层后列表浮层遮罩必须恰 1 枚（⑦a）");
-  const sections = byRole(next, ROLE.searchLogSection);
-  assert.equal(sections.length, 1, "开层后 searchlog-section 必须在场（⑦a 整块移入列表浮层）");
-  assert.ok(
-    allNodes(backdrops[0]).includes(sections[0]),
-    "searchlog-section 必须位于列表浮层遮罩子树内（⑦a 整块移入）",
+  const views = byRole(next, ROLE.searchLogView);
+  assert.equal(views.length, 1, "开层后 searchlog-view 必须恰 1 枚（⑧b 视图根）");
+  // ⑧b 设置视图负钉：开层后设置内容整体缺席（DOM 替换非隐藏）——入口钮属设置视图自删、描述行缺席。
+  assert.equal(byRole(next, ROLE.searchLogOpen).length, 0, "⑧b：视图态 searchlog-open 入口钮必须零节点（入口钮属设置视图，视图态自删）");
+  const descriptions = allNodes(next).filter(
+    (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-description"),
   );
+  assert.equal(descriptions.length, 0, "⑧b：视图态设置描述行（sc-description）必须零节点（设置内容不渲染）");
+  const sections = byRole(next, ROLE.searchLogSection);
+  assert.equal(sections.length, 1, "开层后 searchlog-section 必须在场（⑧b 视图内容）");
+  assert.ok(allNodes(views[0]).includes(sections[0]), "searchlog-section 必须位于 searchlog-view 子树内（⑧b）");
   return next;
 }
 
