@@ -130,3 +130,19 @@ export function deriveHostLog(ctx, { name = "search-chain" } = {}) {
     }
   };
 }
+
+/** 搜索留底告警可透传的错误码白名单（仅安全大写枚举标识符，防注入串借 code 落盘）。 */
+const SAFE_WARN_CODE_RE = /^[A-Z][A-Z0-9_]{0,40}$/;
+
+/**
+ * 搜索留底失败降级告警（SRH-007，Refs #218）：复用白名单闸过滤 err.code 后经 log("warn", ...) 上报，
+ * 日志调用异常时静默吞掉。
+ */
+export function warnSearchLogFailure(log, phase, err) {
+  const safeCode = typeof err?.code === "string" && SAFE_WARN_CODE_RE.test(err.code) ? err.code : undefined;
+  try {
+    log?.("warn", "搜索留底失败", { phase, ...(safeCode ? { code: safeCode } : {}) });
+  } catch {
+    // 忽略 log 自身抛出的异常，防止二次异常或递归
+  }
+}

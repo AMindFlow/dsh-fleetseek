@@ -214,32 +214,6 @@ const HANDSHAKE_HELP_TEXT = "直连与 PAC 判定直连在建连阶段独立计�
 const SEARCH_LOG_BILLING_HELP_TEXT = "出站请求数（估算）按本地发起次数估算，与尝试次数不等：凭据轮换或经全局代理改道会让单次尝试发出多笔出站请求；" + "**供应商计费不可见**，本地统计仅供排查参考。";
 const SEARCH_LOG_OFFICIAL_HELP_TEXT = "仅记录经自定义搜索链发起的查询；" + "**官方分支不记录**，搜索记录仅保存在本地配置中。";
 const SEARCH_LOG_LIMIT_HELP_TEXT = "本地仅保留**最近至多 200 条**自定义搜索链记录，并非全量历史；" + "超出上限后按最旧记录淘汰，关闭开关后新搜索不再写入，已有记录仍可查看或清空。";
-const SEARCH_LOG_DISCLOSURES = [
-  {
-    key: "billing",
-    label: "出站请求数（估算）≠ 尝试次数，供应商计费不可见",
-    text: SEARCH_LOG_BILLING_HELP_TEXT,
-    buttonRole: "searchlog-billing-help",
-    bubbleRole: "searchlog-billing-disclosure",
-    bubbleId: "sc-searchlog-billing-disclosure",
-  },
-  {
-    key: "official",
-    label: "仅记录自定义搜索链，官方分支不记录",
-    text: SEARCH_LOG_OFFICIAL_HELP_TEXT,
-    buttonRole: "searchlog-official-help",
-    bubbleRole: "searchlog-official-disclosure",
-    bubbleId: "sc-searchlog-official-disclosure",
-  },
-  {
-    key: "limit",
-    label: `本地仅保留最近至多 ${SEARCH_LOG_MAX} 条记录`,
-    text: SEARCH_LOG_LIMIT_HELP_TEXT,
-    buttonRole: "searchlog-limit-help",
-    bubbleRole: "searchlog-limit-disclosure",
-    bubbleId: "sc-searchlog-limit-disclosure",
-  },
-];
 
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
 // test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
@@ -3618,6 +3592,17 @@ globalThis.window?.__ModuleLoader__?.load({
               return "";
             }
           };
+          const disclosureRow = (key, label, tip) =>
+            React.createElement("div", {
+              key,
+              style: { position: "relative", display: "flex", alignItems: "center", gap: "6px" },
+            },
+              React.createElement("span", { className: "sc-proxy-hint" }, label),
+              tip,
+            );
+          const isSearchLogHelpOpen = (key) => Boolean(model.searchLogHelpOpen && model.searchLogHelpOpen[key]);
+          const setSearchLogHelp = (key) => (v) =>
+            setModel((m) => ({ ...m, searchLogHelpOpen: { ...(m.searchLogHelpOpen || {}), [key]: v } }));
           return React.createElement("div", { className: "sc-field", "data-role": "searchlog-section" },
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
               React.createElement("h4", { className: "sc-title", "data-role": "searchlog-title" }, "搜索记录"),
@@ -3639,24 +3624,33 @@ globalThis.window?.__ModuleLoader__?.load({
               ),
             ),
             React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
-              ...SEARCH_LOG_DISCLOSURES.map((d) => {
-                const tipCfg = {
-                  text: d.text,
-                  buttonRole: d.buttonRole,
-                  bubbleRole: d.bubbleRole,
-                  bubbleId: d.bubbleId,
-                  anchorStyle: { position: "static" },
-                  open: Boolean(model.searchLogHelpOpen && model.searchLogHelpOpen[d.key]),
-                  setOpen: (v) => setModel((m) => ({ ...m, searchLogHelpOpen: { ...(m.searchLogHelpOpen || {}), [d.key]: v } })),
-                };
-                return React.createElement("div", {
-                  key: d.key,
-                  style: { position: "relative", display: "flex", alignItems: "center", gap: "6px" },
-                },
-                  React.createElement("span", { className: "sc-proxy-hint" }, d.label),
-                  helpTip(tipCfg),
-                );
-              }),
+              disclosureRow("billing", "出站请求数（估算）≠ 尝试次数，供应商计费不可见", helpTip({
+                text: SEARCH_LOG_BILLING_HELP_TEXT,
+                buttonRole: "searchlog-billing-help",
+                bubbleRole: "searchlog-billing-disclosure",
+                bubbleId: "sc-searchlog-billing-disclosure",
+                anchorStyle: { position: "static" },
+                open: isSearchLogHelpOpen("billing"),
+                setOpen: setSearchLogHelp("billing"),
+              })),
+              disclosureRow("official", "仅记录自定义搜索链，官方分支不记录", helpTip({
+                text: SEARCH_LOG_OFFICIAL_HELP_TEXT,
+                buttonRole: "searchlog-official-help",
+                bubbleRole: "searchlog-official-disclosure",
+                bubbleId: "sc-searchlog-official-disclosure",
+                anchorStyle: { position: "static" },
+                open: isSearchLogHelpOpen("official"),
+                setOpen: setSearchLogHelp("official"),
+              })),
+              disclosureRow("limit", `本地仅保留最近至多 ${SEARCH_LOG_MAX} 条记录`, helpTip({
+                text: SEARCH_LOG_LIMIT_HELP_TEXT,
+                buttonRole: "searchlog-limit-help",
+                bubbleRole: "searchlog-limit-disclosure",
+                bubbleId: "sc-searchlog-limit-disclosure",
+                anchorStyle: { position: "static" },
+                open: isSearchLogHelpOpen("limit"),
+                setOpen: setSearchLogHelp("limit"),
+              })),
             ),
             React.createElement("label", { className: "sc-switch" },
               React.createElement("input", {

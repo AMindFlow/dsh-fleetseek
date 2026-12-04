@@ -188,7 +188,7 @@ test("#209-L4 单一来源：「?」家族模板收敛唯一 helpTip（零模板
   assert.equal(count('className: "sc-tip-bubble"'), 1, "气泡模板仅 helpTip 一处");
   assert.equal(count('"aria-describedby": open ? bubbleId : undefined'), 1, "aria-describedby 条件挂接逻辑仅 helpTip 一处（行为零回退的单一判据源）");
   assert.equal(count("...helpBubbleLines(text)"), 1, "bubble 渲染调用（#185 分行+strong）仅 helpTip 一处");
-  assert.equal(count("helpTip({"), 6, "六点位恒经 helpTip({…}) 调用——新三处＋旧三处同一实现");
+  assert.equal(count("helpTip({"), 9, "九点位恒经 helpTip({…}) 调用——既有六处＋搜索记录新增三披露位点"); // Refs #218 新增三披露位点
   const registered = tooltipRegistryNames();
   for (const spec of FAMILY) {
     assert.ok(registered.includes(spec.constant), `${spec.constant} 未入 TOOLTIP_HELP_TEXTS 注册册（#185 防缺席矩阵）`);

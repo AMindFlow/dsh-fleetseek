@@ -388,21 +388,29 @@ test("O-SRH-001-1：直连失败(11ms) → 池第2/3把经全局代理成功(29m
 test("O-SRH-001-2：三条目各 NETWORK 失败（关改道）5/7/9ms → end=CHAIN_UPSTREAM_FAILURES、ms=21、hops=3（Refs #218）", async (t) => {
   const searchMod = await loadSearchMod(t);
   const T0 = 1_700_000_000_000;
+  const clock = createControlledClock({ now: T0 });
+  const fetchFn = createFakeFetch({ default: "never", clock });
+  fetchFn.when("syn-tavily.invalid").fails({ error: new TypeError("synthetic fetch failed"), delayMs: 5 });
+  fetchFn.when("syn-openai.invalid").fails({ error: new TypeError("synthetic fetch failed"), delayMs: 7 });
+  fetchFn.when("syn-brave.invalid").fails({ error: new TypeError("synthetic fetch failed"), delayMs: 9 });
+  const transport = createFakeTransportFactory({ fetchImpl: fetchFn });
+  const backends = new Map([
+    ["tavily", makeIssuingBackend("tavily", { url: "https://syn-tavily.invalid/search" })],
+    ["openai", makeIssuingBackend("openai", { url: "https://syn-openai.invalid/search" })],
+    ["brave", makeIssuingBackend("brave", { url: "https://syn-brave.invalid/search" })],
+  ]);
   const entries = [
     keyedEntry("e1", "tavily", "条目一"),
     keyedEntry("e2", "openai", "条目二"),
     keyedEntry("e3", "brave", "条目三"),
   ];
-  const { chain, clock, logs } = setupChainWithLog(searchMod, {
+  const { chain, logs } = setupChainWithLog(searchMod, {
     entries,
-    clockNow: T0,
+    clock,
+    transport,
+    backends,
     credentialRefs: { [refOf("e1")]: KEY_A, [refOf("e2")]: KEY_B, [refOf("e3")]: KEY_C },
     extraConfig: { proxyEscalation: false },
-    steps: {
-      e1: [stepFail({ code: C.ENTRY_CODES.NETWORK, consumeMs: 5 })],
-      e2: [stepFail({ code: C.ENTRY_CODES.NETWORK, consumeMs: 7 })],
-      e3: [stepFail({ code: C.ENTRY_CODES.NETWORK, consumeMs: 9 })],
-    },
   });
 
   const outcome = await driveClock(clock, chain.search({ query: "三败测试" }));
@@ -411,6 +419,7 @@ test("O-SRH-001-2：三条目各 NETWORK 失败（关改道）5/7/9ms → end=CH
   assert.equal(err.code, C.CHAIN_CODES.UPSTREAM_FAILURES);
   await flush(3);
 
+  assert.equal(fetchFn.calls.length, 3);
   assert.equal(logs.length, 1);
   const rec = logs[0];
   assertClosedRecordShape(rec);
@@ -969,6 +978,198 @@ test("O-SRH-001-12：既有历史 LOCAL_HISTORY_218 永不外流给供应商或�
   await host.disposeAll();
 });
 
+test("P0-a-1 (Refs #218)：apply + Brave 601 字符预检拒绝（零 fetch 出站）→ hop.out === 0", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  hermeticEnvKeys(t);
+
+  const clock = createControlledClock({ now: 1_700_000_000_000 });
+  const fetchFn = createScriptedClockFetch(clock, async (rec) => {
+    throw new Error(`Brave 预检拒绝不应触发任何 fetch 出站: ${rec.url}`);
+  });
+  const cfg = C.makeSavedConfig(
+    [{ id: "e1", type: "brave", name: "Brave 预检", enabled: true, credentialRef: REF_A, proxyPin: "directOnly" }],
+    { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+  );
+
+  const { host, cleanup, provider, readLog } = setupHostAssembly(indexMod, cfg, {
+    refs: { [REF_A]: KEY_A },
+    clock,
+    fetchFn,
+  });
+
+  const outcome = await driveClock(clock, provider.search({ query: "a".repeat(601) }));
+  assert.equal(outcome.ok, false);
+  await flush(5);
+
+  assert.equal(fetchFn.calls.length, 0, "Brave 601 字符预检拒绝不得有任何 fetch 出站");
+  const logList = readLog();
+  assert.equal(logList.length, 1);
+  const rec = logList[0];
+  assertClosedRecordShape(rec);
+  assert.equal(rec.hops.length, 1);
+  assert.equal(rec.hops[0].code, C.ENTRY_CODES.CHANNEL_LIMIT);
+  assert.equal(rec.hops[0].out, 0);
+
+  await cleanup();
+  await host.disposeAll();
+});
+
+test("P0-a-2 (Refs #218)：apply + PAC 异步求值/获取拒绝（transport.fetch 内部 resolveRoute 拒绝，零实际出站）→ hop.out === 0", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  hermeticEnvKeys(t);
+
+  const clock = createControlledClock({ now: 1_700_000_000_000 });
+  const fetchFn = createScriptedClockFetch(clock, async (rec, { delay, jsonRes }) => {
+    if (rec.url.includes("pac218.invalid")) {
+      await delay(3);
+      return jsonRes(500, { error: "pac fetch failed" });
+    }
+    throw new Error(`PAC 获取失败后供应商端点不得出站: ${rec.url}`);
+  });
+  const cfg = C.makeSavedConfig(
+    [
+      {
+        id: "e1",
+        type: "tavily",
+        name: "PAC 获取失败",
+        enabled: true,
+        credentialRef: REF_A,
+        proxy: { pac: "http://pac218.invalid/fail.pac" },
+        proxyPin: "directOnly",
+      },
+    ],
+    { useOfficialDeepSeekSearch: false, proxyEscalation: false, allowUnsandboxedPac: true },
+  );
+
+  const { host, cleanup, provider, readLog } = setupHostAssembly(indexMod, cfg, {
+    refs: { [REF_A]: KEY_A },
+    clock,
+    fetchFn,
+  });
+
+  const outcome = await driveClock(clock, provider.search({ query: "pac fail query" }));
+  assert.equal(outcome.ok, false);
+  await flush(5);
+
+  const supplierCalls = fetchFn.calls.filter((c) => c.url.includes("api.tavily.com"));
+  assert.equal(supplierCalls.length, 0, "api.tavily.com 必须零出站");
+  const logList = readLog();
+  assert.equal(logList.length, 1);
+  const rec = logList[0];
+  assertClosedRecordShape(rec);
+  assert.equal(rec.hops.length, 1);
+  assert.equal(rec.hops[0].code, C.CONFIG_CODES.PAC_FETCH_FAILED);
+  assert.equal(rec.hops[0].out, 0);
+
+  await cleanup();
+  await host.disposeAll();
+});
+
+test("P0-a-3 (Refs #218)：适配器发出前抛错（backend.search 未调用 ctx.fetch 即抛带码错误）→ hop.out === 0", async (t) => {
+  const searchMod = await loadSearchMod(t);
+  const { chain, clock, logs } = setupChainWithLog(searchMod, {
+    entries: [keyedEntry("e1", "tavily", "前置抛错")],
+    credentialRefs: { [refOf("e1")]: KEY_A },
+    extraConfig: { proxyEscalation: false },
+    backends: new Map([
+      [
+        "tavily",
+        {
+          type: "tavily",
+          async search() {
+            const err = new Error("precheck limit before fetch");
+            err.code = C.ENTRY_CODES.CHANNEL_LIMIT;
+            throw err;
+          },
+        },
+      ],
+    ]),
+  });
+
+  const outcome = await driveClock(clock, chain.search({ query: "precheck" }));
+  assert.equal(outcome.ok, false);
+  await flush(3);
+
+  assert.equal(logs.length, 1);
+  const rec = logs[0];
+  assertClosedRecordShape(rec);
+  assert.equal(rec.hops.length, 1);
+  assert.equal(rec.hops[0].code, C.ENTRY_CODES.CHANNEL_LIMIT);
+  assert.equal(rec.hops[0].out, 0);
+});
+
+test("P0-a-4 (Refs #218)：成功腿 out 等于实际出站请求数而非 index+1 推算", async (t) => {
+  const searchMod = await loadSearchMod(t);
+  hermeticEnvKeys(t);
+
+  // Case 1: 3-slot pool [A, B, C], key 1 fails 401, key 2 succeeds -> key:{index:2,size:3}, out === 2
+  {
+    const clock = createControlledClock({ now: 1_700_000_000_000 });
+    const fetchFn = createFakeFetch({ default: "never", clock });
+    scriptAttempts(fetchFn, { 1: 401, 2: "ok:1" });
+    const { chain, logs } = setupChainWithLog(searchMod, {
+      entries: [{ id: "e1", type: "openai", name: "池一", enabled: true, credentialRefs: [REF_A, REF_B, REF_C], proxyPin: "directOnly" }],
+      clock,
+      transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
+      backends: new Map([["openai", makeIssuingBackend("openai")]]),
+      credentialRefs: { [REF_A]: KEY_A, [REF_B]: KEY_B, [REF_C]: KEY_C },
+      extraConfig: { proxyEscalation: false },
+    });
+    const res = await driveClock(clock, chain.search({ query: "pool-case-1" }));
+    assert.equal(res.ok, true);
+    await flush(3);
+    assert.equal(fetchFn.calls.length, 2);
+    assert.equal(logs[0].hops[0].code, "OK");
+    assert.deepEqual(logs[0].hops[0].key, { index: 2, size: 3 });
+    assert.equal(logs[0].hops[0].out, 2);
+  }
+
+  // Case 2: 3-slot pool [A(absent), B, C], slot 2 succeeds on 1st request -> key:{index:2,size:3}, out === 1
+  {
+    const clock = createControlledClock({ now: 1_700_000_001_000 });
+    const fetchFn = createFakeFetch({ default: "never", clock });
+    scriptAttempts(fetchFn, { 1: "ok:1" });
+    const { chain, logs } = setupChainWithLog(searchMod, {
+      entries: [{ id: "e1", type: "openai", name: "池二", enabled: true, credentialRefs: ["SRH218_ABSENT", REF_B, REF_C], proxyPin: "directOnly" }],
+      clock,
+      transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
+      backends: new Map([["openai", makeIssuingBackend("openai")]]),
+      credentialRefs: { [REF_B]: KEY_B, [REF_C]: KEY_C },
+      extraConfig: { proxyEscalation: false },
+    });
+    const res = await driveClock(clock, chain.search({ query: "pool-case-2" }));
+    assert.equal(res.ok, true);
+    await flush(3);
+    assert.equal(fetchFn.calls.length, 1);
+    assert.equal(logs[0].hops[0].code, "OK");
+    assert.deepEqual(logs[0].hops[0].key, { index: 2, size: 3 });
+    assert.equal(logs[0].hops[0].out, 1);
+  }
+
+  // Case 3: 3-slot pool [A(absent), B, C], slot 2 fails connect + escalates via globalProxy and succeeds -> key:{index:2,size:3}, out === 2
+  {
+    const clock = createControlledClock({ now: 1_700_000_002_000 });
+    const fetchFn = createFakeFetch({ default: "never", clock });
+    scriptAttempts(fetchFn, { 1: "network", 2: "ok:1" });
+    const { chain, logs } = setupChainWithLog(searchMod, {
+      entries: [{ id: "e1", type: "openai", name: "池三", enabled: true, credentialRefs: ["SRH218_ABSENT", REF_B, REF_C] }],
+      clock,
+      transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
+      backends: new Map([["openai", makeIssuingBackend("openai")]]),
+      credentialRefs: { [REF_B]: KEY_B, [REF_C]: KEY_C, [PROXY_REF]: DIRTY_PROXY_URL },
+      extraConfig: { globalProxy: PROXY_REF, proxyEscalation: true },
+    });
+    const res = await driveClock(clock, chain.search({ query: "pool-case-3" }));
+    assert.equal(res.ok, true);
+    await flush(3);
+    assert.equal(fetchFn.calls.length, 2);
+    assert.equal(logs[0].hops[0].code, "OK");
+    assert.equal(logs[0].hops[0].path, "经全局代理");
+    assert.deepEqual(logs[0].hops[0].key, { index: 2, size: 3 });
+    assert.equal(logs[0].hops[0].out, 2);
+  }
+});
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §2 SRH-002 留底隐私闸与截断（O-SRH-002-1 .. O-SRH-002-17）
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1345,6 +1546,49 @@ test("O-SRH-002-17 [SKIP]：真实磁盘文件闸后载荷检查（#176 不可�
   t.skip("fake-host 不写真实 patch 文件到磁盘，真实磁盘副本需独立测试 profile 实机补证");
 });
 
+test("O-SRH-002-18：SRH-002 entryId 自由文本过闸不截断（Refs #218 / c720e0a）", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  hermeticEnvKeys(t);
+
+  const suffix = "x".repeat(170);
+  const rawEntryId = `${DIRTY_PROXY_URL} ${suffix}`;
+  const expectedSanitizedId = `${CLEAN_PROXY_ENDPOINT} ${suffix}`;
+
+  const clock = createControlledClock({ now: 1_700_000_000_000 });
+  const cfg = C.makeSavedConfig(
+    [{ id: rawEntryId, type: "tavily", name: "脏ID条目", enabled: true, credentialRef: REF_A, proxyPin: "directOnly" }],
+    { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+  );
+  const fetchFn = createScriptedClockFetch(clock, async () => {
+    const err = new Error("connect ECONNREFUSED");
+    err.code = "ECONNREFUSED";
+    err.syscall = "connect";
+    throw err;
+  });
+
+  const { host, cleanup, provider, readLog } = setupHostAssembly(indexMod, cfg, {
+    refs: { [REF_A]: KEY_A },
+    clock,
+    fetchFn,
+  });
+
+  const outcome = await driveClock(clock, provider.search({ query: "entryId 过闸不截断" }));
+  assert.equal(outcome.ok, false);
+  await flush(5);
+
+  const searchLog = readLog();
+  assert.equal(searchLog.length, 1);
+  assertClosedRecordShape(searchLog[0]);
+  assert.equal(outcome.error.details.attempts[0].entryId, rawEntryId, "公共 attempts[0].entryId 必须保持原始未脱敏值");
+  assert.equal(searchLog[0].hops[0].entryId, expectedSanitizedId, "searchLog[0].hops[0].entryId 必须过闸脱敏且不截断至 160 码点");
+  assert.ok(Array.from(searchLog[0].hops[0].entryId).length > 160, "闸后 entryId 长度必须 > 160");
+  assertNoSecrets(t, searchLog[0].hops[0].entryId, ["srh-user", "srh-pass", "srh-token", "srh-frag", "secret-path"], "hop.entryId 无凭据段");
+  assertNoCredentialUserinfo(t, searchLog[0], "searchLog[0] 无 userinfo");
+
+  await cleanup();
+  await host.disposeAll();
+});
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §3 SRH-003 容量上限与写入序列化（O-SRH-003-1 / 003-2 / 003-8）
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1700,6 +1944,105 @@ test("O-SRH-006-3：持久写同步 throw 与 Promise.reject（含代理认证UR
       assert.equal(fault.editCalls, 1, `${mode} 不得重试持久写`);
       assertSafeLogWarn(t, fault.logger.records, { expectedCount: 1 });
       assert.ok(!fault.logger.text().includes("写失败查询"), "warn 不得回显查询原文");
+    }
+  }
+});
+
+test("P0-b-1 (Refs #218)：editor.edit 拒绝携注入形 err.code（如 sk-synthetic-218-secret-in-code）→ code 不入 warn 载荷（仅留 phase），合法大写枚举码 SETTINGS_CONFLICT 正常保留", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  hermeticEnvKeys(t);
+
+  for (const [injectedCode, expectCodeKept] of [
+    ["sk-synthetic-218-secret-in-code", false],
+    ["SETTINGS_CONFLICT", true],
+  ]) {
+    const clock = createControlledClock({ now: 1_700_000_000_000 });
+    const cfg = C.makeSavedConfig(
+      [{ id: "e1", type: "tavily", name: "Tavily", enabled: true, credentialRef: REF_A }],
+      { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+    );
+    const fetchFn = createScriptedClockFetch(clock, async (_rec, { delay, jsonRes }) => {
+      await delay(5);
+      return jsonRes(200, { results: [{ url: "https://synthetic-host.invalid/ok", title: "T", content: "c" }] });
+    });
+    const host = createHostShapeFakeHost({
+      inject: indexMod.inject,
+      config: structuredClone(cfg),
+      credentials: createFakeCredentials({ refs: { [REF_A]: KEY_A } }),
+      configSchema: indexMod.Config,
+    });
+    host.editor.edit = () => {
+      const err = new Error(`persist fail ${DIRTY_PROXY_URL}\r\n${KEY_A}`);
+      err.code = injectedCode;
+      return Promise.reject(err);
+    };
+    const cleanup = indexMod.apply(host.ctx, structuredClone(cfg), { official: null, clock, fetch: fetchFn });
+    const provider = host.searchRegistrations()[0];
+    const res = await driveClock(clock, provider.search({ query: "p0b-1 查询" }));
+    assert.equal(res.ok, true);
+    await flush(5);
+
+    assertSafeLogWarn(t, host.logger.records, { expectedCount: 1 });
+    const warnRec = host.logger.records.find(
+      (r) => r.level === "warn" && r.args.some((a) => typeof a === "string" && a.includes("留底失败")),
+    );
+    const payload = warnRec.args.find((a) => a && typeof a === "object");
+    if (expectCodeKept) {
+      assert.deepEqual(payload, { phase: "persist", code: "SETTINGS_CONFLICT" });
+    } else {
+      assert.deepEqual(payload, { phase: "persist" });
+      assert.equal(Object.hasOwn(payload, "code"), false);
+      assert.ok(!host.logger.text().includes("sk-synthetic-218-secret-in-code"), "注入形 err.code 不得出现在 warn 文本中");
+    }
+
+    await cleanup();
+    await host.disposeAll();
+  }
+});
+
+test("P0-b-2 (Refs #218)：search.js sanitizeText / onSearchLog 抛错携注入形 err.code → code 被枚举闸丢弃、合法大写枚举码保留", async (t) => {
+  const searchMod = await loadSearchMod(t);
+
+  for (const phase of ["sanitize", "persist"]) {
+    for (const [injectedCode, expectCodeKept] of [
+      ["sk-synthetic-218-secret-in-code", false],
+      ["CONFIG_SAVE_FAILED", true],
+    ]) {
+      const makeErr = () => {
+        const err = new Error(`${phase} boom ${KEY_A}\n${DIRTY_PROXY_URL}`);
+        err.code = injectedCode;
+        return err;
+      };
+      const { chain, clock, logCapture } = setupChainWithLog(searchMod, {
+        entries: [keyedEntry("e1", "tavily", "Tavily")],
+        credentialRefs: { [refOf("e1")]: KEY_A },
+        extraConfig: { proxyEscalation: false },
+        steps: { e1: [stepSuccess({ sources: [C.makeSource(1)], consumeMs: 5 })] },
+        ...(phase === "sanitize"
+          ? {
+              sanitizeText: () => {
+                throw makeErr();
+              },
+            }
+          : {
+              onSearchLog: () => Promise.reject(makeErr()),
+            }),
+      });
+
+      const res = await driveClock(clock, chain.search({ query: "p0b-2 查询" }));
+      assert.equal(res.ok, true);
+      await flush(5);
+
+      const warns = logCapture.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+      assert.equal(warns.length, 1);
+      const payload = warns[0].rest[0];
+      if (expectCodeKept) {
+        assert.deepEqual(payload, { phase, code: "CONFIG_SAVE_FAILED" });
+      } else {
+        assert.deepEqual(payload, { phase });
+        assert.equal(Object.hasOwn(payload, "code"), false);
+        assert.ok(!logCapture.text().includes("sk-synthetic-218-secret-in-code"), "注入形 err.code 不得出现在日志文本中");
+      }
     }
   }
 });

@@ -594,6 +594,7 @@ export function createEntryTransport(entry, deps = {}) {
   const now = () => (typeof clock?.now === "function" ? clock.now() : 0);
 
   let closed = false;
+  let outboundCalls = 0;
   /** 成功加载的 PAC 脚本缓存（随本 transport 生命周期，释放即失效）。失败不缓存。 */
   let pacCache = null;
   /**
@@ -996,7 +997,7 @@ export function createEntryTransport(entry, deps = {}) {
     );
   }
 
-  return {
+  const transport = {
     /**
      * 按条目路由发出请求。init 原样透传（method/headers/body/signal），仅追加 route 标记。
      * @returns {Promise<any>} 注入 fetch 的响应，原样交回
@@ -1018,6 +1019,7 @@ export function createEntryTransport(entry, deps = {}) {
       const outRoute =
         hsAttach !== null && route && route.kind === "direct" ? { ...route, handshake: hsAttach } : route;
       try {
+        outboundCalls += 1;
         return await raceAbort(invoke(() => fetchFn(url, { ...init, route: outRoute })), signal);
       } catch (err) {
         if (isAbort(err, signal)) throw abortError();
@@ -1043,4 +1045,10 @@ export function createEntryTransport(entry, deps = {}) {
       for (const waiter of [...pendingPacWaiters]) waiter.close();
     },
   };
+  Object.defineProperty(transport, "outboundCount", {
+    configurable: true,
+    enumerable: false,
+    get: () => outboundCalls,
+  });
+  return transport;
 }

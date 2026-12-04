@@ -36,7 +36,7 @@ import {
   supplierOfToolType,
   isPostConnectPhase,
 } from "./constants.js";
-import { sanitizeLogText } from "./host-log.js";
+import { sanitizeLogText, warnSearchLogFailure } from "./host-log.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
 
@@ -439,7 +439,7 @@ export function createSearchChain(deps) {
           const built = finalizeSuccess(entry, outcome, { maxResults, issues });
           pushHop(entry, {
             code: "OK",
-            out: outcome.fromPool ? outcome.usedIndex : 1,
+            out: outcome.outboundCount,
             ms: Math.max(0, clock.now() - entryStartAt),
             path: "经全局代理",
             key: hopKeyOf(outcome),
@@ -664,7 +664,7 @@ export function createSearchChain(deps) {
         const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
         pushHop(entry, {
           code: "OK",
-          out: (outcome.fromPool ? outcome.usedIndex : 1) + (hasEscOut ? 1 : 0),
+          out: outcome.outboundCount,
           ms: Math.max(0, clock.now() - entryStartAt),
           path: hasEscOut ? "经全局代理" : sourceWord,
           key: hopKeyOf(outcome),
@@ -870,14 +870,22 @@ export function createSearchChain(deps) {
           // 无码/TRANSPORT_RELEASED 裸上抛（A5/FB-005）。
           return { kind: "open-error", error };
         }
-        outboundCount += 1;
-        if (isEscalation) escAttempted = true;
+        const hasTransportCounter = typeof handle?.outboundCount === "number";
+        const beforeOutbound = hasTransportCounter ? handle.outboundCount : 0;
+        let wrappedFetchCalls = 0;
+        const ctxFetch =
+          !hasTransportCounter && typeof handle.fetch === "function"
+            ? (...args) => {
+                wrappedFetchCalls += 1;
+                return handle.fetch(...args);
+              }
+            : handle.fetch;
         const ctx = {
           entry,
           query,
           maxResults,
           key: cand.key,
-          fetch: handle.fetch,
+          fetch: ctxFetch,
           budgetMs: nominalMs, // 名义预算（直连恒为 FB-003 公式值，POOL-005①a 钉）
           signal: entryAc.signal,
           clock,
@@ -903,6 +911,11 @@ export function createSearchChain(deps) {
             },
           });
         } finally {
+          const attemptOut = hasTransportCounter
+            ? Math.max(0, handle.outboundCount - beforeOutbound)
+            : wrappedFetchCalls;
+          outboundCount += attemptOut;
+          if (isEscalation && attemptOut > 0) escAttempted = true;
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
         if (outcome.kind === "cancelled") return { kind: "cancelled" };
@@ -1092,15 +1105,6 @@ export function createSearchChain(deps) {
       });
     }
 
-    function warnSearchLogFailure(phase, err) {
-      const safeCode = typeof err?.code === "string" && err.code !== "" && !/[\r\n]/.test(err.code) ? err.code : undefined;
-      try {
-        log?.("warn", "搜索留底失败", { phase, ...(safeCode ? { code: safeCode } : {}) });
-      } catch {
-        // 忽略 log 自身抛出的异常，防止二次异常或递归
-      }
-    }
-
     function emitSearchLog(end) {
       if (typeof onSearchLog !== "function") return;
       let record;
@@ -1108,7 +1112,7 @@ export function createSearchChain(deps) {
         const ms = Math.max(0, clock.now() - startAt);
         const q = Array.from(String(sanitizeText(query))).slice(0, SEARCH_LOG_QUERY_MAX).join("");
         const sanitizedHops = hops.map((h) => ({
-          entryId: h.entryId,
+          entryId: String(sanitizeText(h.entryId ?? "")),
           name: String(sanitizeText(h.name ?? "")),
           type: h.type,
           code: h.code,
@@ -1120,18 +1124,18 @@ export function createSearchChain(deps) {
         }));
         record = { ts: startAt, q, end, ms, hops: sanitizedHops };
       } catch (err) {
-        warnSearchLogFailure("sanitize", err);
+        warnSearchLogFailure(log, "sanitize", err);
         return;
       }
       try {
         const ret = onSearchLog(record);
         if (ret && typeof ret.then === "function") {
           ret.catch((err) => {
-            warnSearchLogFailure("persist", err);
+            warnSearchLogFailure(log, "persist", err);
           });
         }
       } catch (err) {
-        warnSearchLogFailure("persist", err);
+        warnSearchLogFailure(log, "persist", err);
       }
     }
 

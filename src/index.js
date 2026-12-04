@@ -10,7 +10,7 @@ import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent, Agent } from "undici";
 import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, SEARCH_LOG_MAX, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
-import { deriveHostLog } from "./host-log.js";
+import { deriveHostLog, warnSearchLogFailure } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
@@ -536,14 +536,6 @@ export function createSettingsPort(ctx) {
  */
 function createSearchLogStore({ settings, log }) {
   let queue = Promise.resolve();
-  const warnFail = (phase, err) => {
-    const safeCode = typeof err?.code === "string" && err.code !== "" && !/[\r\n]/.test(err.code) ? err.code : undefined;
-    try {
-      log?.("warn", "搜索留底失败", { phase, ...(safeCode ? { code: safeCode } : {}) });
-    } catch {
-      // 忽略 log 自身抛出的异常
-    }
-  };
   return {
     append(record) {
       const task = queue.then(async () => {
@@ -551,7 +543,7 @@ function createSearchLogStore({ settings, log }) {
         try {
           cur = settings.current();
         } catch (err) {
-          warnFail("read", err);
+          warnSearchLogFailure(log, "read", err);
           return;
         }
         if (cur?.searchLogEnabled === false) return;
@@ -572,7 +564,7 @@ function createSearchLogStore({ settings, log }) {
             return { ...(raw ?? {}), searchLog: next };
           });
         } catch (err) {
-          warnFail("persist", err);
+          warnSearchLogFailure(log, "persist", err);
         }
       });
       queue = task.catch(() => {});

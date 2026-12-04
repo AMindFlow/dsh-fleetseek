@@ -472,16 +472,15 @@ test("O-SRH-004-14：六型 out 矩阵真实链驱动 + 同 entryId 手算聚合
     captured.skipMinBudget = logs[0];
   }
 
-  // 格 2：非池单发失败 → 1 hop, out=1
+  // 格 2：非池单发失败（实际调用 ctx.fetch）→ 1 hop, out=1
   {
     const logs = [];
     const clock = createControlledClock({ now: 1_700_000_003_000 });
     const credentials = createFakeCredentials({ refs: { [REF_A]: KEY_A } });
     const fetchFn = createFakeFetch({ default: "never", clock });
+    fetchFn.when("attempt=1").fails({ error: new TypeError("synthetic fetch failed"), delayMs: 5 });
     const transport = createFakeTransportFactory({ fetchImpl: fetchFn });
-    const backends = new Map([
-      ["tavily", createScriptedBackend("tavily", { "e-single-fail": [stepFail({ code: ENTRY_CODES.NETWORK, consumeMs: 5 })] })],
-    ]);
+    const backends = new Map([["tavily", makeIssuingBackend("tavily")]]);
     const cfg = makeSavedConfig(
       [{ id: "e-single-fail", type: "tavily", name: "单发失败条目", enabled: true, credentialRef: REF_A, proxyPin: "directOnly" }],
       { useOfficialDeepSeekSearch: false, timeoutMs: 25000 },
@@ -498,6 +497,7 @@ test("O-SRH-004-14：六型 out 矩阵真实链驱动 + 同 entryId 手算聚合
     });
     const res = await driveClock(clock, chain.search({ query: "q2" }));
     assert.equal(res.ok, false);
+    assert.equal(fetchFn.calls.length, 1);
     assert.equal(logs[0].hops[0].code, ENTRY_CODES.NETWORK);
     assert.equal(logs[0].hops[0].out, 1);
     assert.equal(logs[0].hops[0].path, "直连");
