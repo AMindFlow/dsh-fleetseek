@@ -37,27 +37,142 @@
 // 首启闸门注：新 profile 须注入 ui-settings-account（onboarding 完成）与 ui-settings-general
 // （welcomeNoticeVersion 确认「预览版说明」）两行，否则首启遮罩盖住账号菜单入口（实探结论）。
 // 环境事实：web 设置列固定 ~575px 与窗宽无关（v228 实探结论，承袭）。
+//
+// 环境纪律（内核解析链，Refs #231，用户批准 2026-12-04）：本机 Google Chrome 已被移除
+//（全机无任何 Chromium 内核）——可 CDP 驱动内核按四环顺序解析，失败信息逐环如实：
+//   ① CHROME_BIN 环境变量（存在性校验；显式路径无效＝当环即错，不静默回退他环）
+//   ② 系统 Chrome 标准路径（/Applications/Google Chrome.app/Contents/MacOS/Google Chrome）
+//   ③ 扫 ~/.cache/puppeteer/chrome-headless-shell/ 已缓存内核（多版本取最高）
+//   ④ 自动拉取 npx --yes @puppeteer/browsers install --path ~/.cache/puppeteer
+//      chrome-headless-shell@stable（timeout 300s；npx 只进 npm 缓存，repo 零触碰、不装系统
+//      软件；用户批准之独立测试内核方案。--path 显式钉缓存位——CLI 默认下载位＝cwd（repo 内），
+//      钉 path 后布局与③环扫描根同构）。
+// 启动参数按内核类型分档：full Chrome 保留 --headless=new；chrome-headless-shell 自带
+// headless（去 --headless=new 免未知旗标噪音）；--remote-debugging-port/--no-sandbox/
+// window-size 等旗标两档同持；CDP 用法两档一致（trusted Input／captureScreenshot／
+// Emulation.setEmulatedMedia 均兼容）。--resolve-only 开关：只走解析链打印内核绝对路径
+// 后退出（供主控与 CI 预检，不起任何实例）。
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const OUT_DIR = process.argv[2] ?? path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-231");
-const CHROME = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const RESOLVE_ONLY = process.argv.slice(2).includes("--resolve-only");
+const OUT_DIR =
+  process.argv[2] && !process.argv[2].startsWith("--")
+    ? process.argv[2]
+    : path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-231");
 const PROFILE = "231eyeball";
 const PROFILE_DIR = path.join(os.homedir(), ".dsh", "profiles", PROFILE);
 const DSH_CLI = "@deepseek-ai/dsh@0.2.2-rc.5";
 const KEEP_PROFILE = process.env.KEEP_PROFILE === "1";
-if (!existsSync(CHROME)) {
-  console.error(
-    `[visual-231] 浏览器缺失：${CHROME}\n  请安装 Google Chrome 或以 CHROME_BIN=/path/to/chrome 改道后重跑。`,
-  );
-  process.exit(1);
+
+// ─── 内核解析链（Refs #231 环境纪律，四环顺序解析，失败信息逐环如实；见头注）───────────────
+const SYSTEM_CHROME_PATHS = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+const PUPPETEER_CACHE_ROOT = path.join(os.homedir(), ".cache", "puppeteer", "chrome-headless-shell");
+
+function versionOf(v) {
+  return (v.match(/\d+(?:\.\d+)*/g) ?? []).map(Number);
 }
-mkdirSync(OUT_DIR, { recursive: true });
+function compareVersionsDesc(a, b) {
+  const va = versionOf(a.version);
+  const vb = versionOf(b.version);
+  for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+    const d = (vb[i] ?? 0) - (va[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+/** ③ 环：扫 ~/.cache/puppeteer/chrome-headless-shell/ 已缓存内核（递归找可执行 chrome-headless-shell）。 */
+function scanCachedHeadlessShells() {
+  const out = [];
+  const visit = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) visit(p);
+      else if (e.isFile() && e.name === "chrome-headless-shell") {
+        const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+        out.push({ bin: p, version: m ? m[0] : "", kind: "headless-shell" });
+      }
+    }
+  };
+  visit(PUPPETEER_CACHE_ROOT);
+  return out.sort(compareVersionsDesc);
+}
+
+/** 四环解析链：①CHROME_BIN → ②系统 Chrome 标准路径 → ③puppeteer 缓存 → ④自动拉取。 */
+async function resolveKernel() {
+  // ① CHROME_BIN 环境变量（存在性校验；显式路径无效＝当环即错，不静默回退）
+  const envBin = process.env.CHROME_BIN;
+  if (envBin) {
+    if (existsSync(envBin)) {
+      return { bin: envBin, version: "", source: "①CHROME_BIN", kind: path.basename(envBin) === "chrome-headless-shell" ? "headless-shell" : "chrome" };
+    }
+    throw new Error(`内核解析链①失败：CHROME_BIN=${envBin} 不存在（显式路径无效，不回退他环）`);
+  }
+  // ② 系统 Chrome 标准路径
+  for (const cand of SYSTEM_CHROME_PATHS) {
+    if (existsSync(cand)) return { bin: cand, version: "", source: "②系统Chrome标准路径", kind: "chrome" };
+  }
+  // ③ puppeteer 缓存扫描（多版本取最高）
+  const cached = scanCachedHeadlessShells();
+  if (cached.length > 0) {
+    return { ...cached[0], source: `③puppeteer缓存（${cached.length} 版取最高）` };
+  }
+  // ④ 自动拉取 chrome-headless-shell@stable（npx 只进 npm 缓存，repo 零触碰；timeout 300s）。
+  // --path 显式钉 ~/.cache/puppeteer：CLI 默认下载位＝cwd（repo 内），违「repo 零触碰」纪律；
+  // 钉 path 后布局＝~/.cache/puppeteer/chrome-headless-shell/<platform>-<version>/，与③环扫描根同构。
+  let pullStdout = "";
+  let pullStderr = "";
+  try {
+    pullStdout = execFileSync(
+      "npx",
+      ["--yes", "@puppeteer/browsers", "install", "--path", PUPPETEER_CACHE_ROOT, "chrome-headless-shell@stable"],
+      { timeout: 300_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    throw new Error(
+      `内核解析链④失败：拉取 chrome-headless-shell@stable 未成功：${e.message}；stderr 摘要=${String(e.stderr ?? "").slice(0, 400)}`,
+    );
+  }
+  // 解析 stdout 拿路径；解析不出（CLI 输出形态差异）则回退缓存重扫兜底
+  const stdoutPaths = [...pullStdout.matchAll(/\/[^\s'"]*chrome-headless-shell[^\s'"]*/g)].map((m) => m[0]);
+  for (const p of stdoutPaths) {
+    if (!existsSync(p)) continue;
+    let isDir = false;
+    try {
+      isDir = statSync(p).isDirectory();
+    } catch {}
+    if (!isDir && path.basename(p) === "chrome-headless-shell") {
+      const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+      return { bin: p, version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+    }
+    if (isDir) {
+      try {
+        if (readdirSync(p).includes("chrome-headless-shell")) {
+          const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+          return { bin: path.join(p, "chrome-headless-shell"), version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+        }
+      } catch {}
+    }
+  }
+  const afterPull = scanCachedHeadlessShells();
+  if (afterPull.length > 0) {
+    return { ...afterPull[0], source: "④拉取（缓存重扫兜底）" };
+  }
+  throw new Error(
+    `内核解析链④失败：拉取命令未报错但缓存与 stdout 均无内核路径；stdout 摘要=${pullStdout.slice(0, 400)}；stderr 摘要=${pullStderr.slice(0, 400)}`,
+  );
+}
 
 // ─── 子进程绑定与清理（verification.md 纪律；承袭 v228）───────────────────────────────────
 const liveProcs = [];
@@ -471,28 +586,26 @@ function makeGate(cdp) {
   };
 }
 
-async function runTheme(theme) {
+async function runTheme(theme, kernel) {
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml(theme));
   const { proc: inst, url } = await bootInstance();
   const cdpPort = await pickPort();
   const chromeDir = mkdtempSync(path.join(os.tmpdir(), `visual-231-chrome-${theme}-`));
   tmpDirs.push(chromeDir);
-  const chrome = track(
-    spawn(
-      CHROME,
-      [
-        "--headless=new",
-        "--no-first-run",
-        "--no-default-browser-check",
-        `--remote-debugging-port=${cdpPort}`,
-        `--user-data-dir=${chromeDir}`,
-        "--window-size=1920,1600",
-        "--force-device-scale-factor=2",
-        "about:blank",
-      ],
-      { detached: true, stdio: "ignore" },
-    ),
-  );
+  // 启动参数按内核类型分档（Refs #231 环境纪律）：full Chrome 保留 --headless=new；
+  // chrome-headless-shell 自带 headless（去 --headless=new 免未知旗标噪音）；其余旗标两档同持。
+  const chromeFlags = [
+    ...(kernel.kind === "headless-shell" ? [] : ["--headless=new"]),
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--no-sandbox",
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${chromeDir}`,
+    "--window-size=1920,1600",
+    "--force-device-scale-factor=2",
+    "about:blank",
+  ];
+  const chrome = track(spawn(kernel.bin, chromeFlags, { detached: true, stdio: "ignore" }));
   try {
     const cdp = await connectCdp(cdpPort);
     await cdp.send("Page.enable");
@@ -644,11 +757,27 @@ async function runTheme(theme) {
 }
 
 // ─── 主流程 ───────────────────────────────────────────────────────────────────────────────
+// --resolve-only：只走内核解析链打印绝对路径后退出（供主控与 CI 预检，不起任何实例）。
+if (RESOLVE_ONLY) {
+  try {
+    const kernel = await resolveKernel();
+    console.log(`[visual-231] 内核解析链 ${kernel.source}：${kernel.bin}`);
+    console.log(`[visual-231] 内核类型：${kernel.kind}${kernel.version ? `；版本：${kernel.version}` : ""}`);
+  } catch (e) {
+    console.error(`[visual-231] 内核解析失败：${e.message}`);
+    console.error("[visual-231] 如实报告：视觉验证不可得：内核不可得。");
+    process.exit(1);
+  }
+  process.exit(0);
+}
+mkdirSync(OUT_DIR, { recursive: true });
 try {
+  const kernel = await resolveKernel();
+  console.log(`[visual-231] 内核解析链 ${kernel.source}：${kernel.bin}（${kernel.kind}）`);
   await prepareProfile();
   for (const theme of ["light", "dark"]) {
     console.log(`[visual-231] 主题 ${theme}：起实例→CDP 截图＋浮层采证`);
-    await runTheme(theme);
+    await runTheme(theme, kernel);
   }
   console.log(`[visual-231] 完成：4 张 PNG（列表×2＋浮层×2）→ ${OUT_DIR}`);
 } catch (e) {
