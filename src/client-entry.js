@@ -3364,12 +3364,13 @@ globalThis.window?.__ModuleLoader__?.load({
       })() : null;
       // V4-2：模态焦点与键盘后备——打开时焦点入弹窗容器（真实 Tab 首轮即落在框内控件）；
       // Escape 走 document 级后备（覆盖焦点不在框内的场景）；关闭后焦点回归触发移除钮。
+      const confirmModalOpen = Boolean(model.confirmId || model.searchLogConfirmClear);
       React.useEffect(() => {
-        if (!model.confirmId) return undefined;
+        if (!confirmModalOpen) return undefined;
         const el = confirmDialogRef.current;
         if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
         return undefined;
-      }, [model.confirmId]);
+      }, [model.confirmId, model.searchLogConfirmClear]);
       React.useEffect(() => {
         if (!model.confirmId) return undefined;
         const onDocKey = (ev) => {
@@ -3390,12 +3391,12 @@ globalThis.window?.__ModuleLoader__?.load({
         return () => document.removeEventListener("keydown", onDocKey);
       }, [model.searchLogConfirmClear]);
       React.useEffect(() => {
-        if (model.confirmId) return undefined;
+        if (confirmModalOpen) return undefined;
         const t = removeTriggerRef.current;
         removeTriggerRef.current = null;
         if (t && typeof t.focus === "function") Promise.resolve().then(() => { if (typeof document !== "undefined" && document.contains(t)) t.focus(); });
         return undefined;
-      }, [model.confirmId]);
+      }, [model.confirmId, model.searchLogConfirmClear]);
       return React.createElement("div", { "data-plugin-id": PROVIDER_ID, "data-slot": SECTION_SLOT },
       React.createElement("section", {
         className: "sc-panel",
@@ -3619,7 +3620,7 @@ globalThis.window?.__ModuleLoader__?.load({
                   type: "button",
                   "data-role": "searchlog-clear",
                   disabled: locked || records.length === 0,
-                  onClick: () => { if (!locked && records.length > 0) setModel((m) => ({ ...m, searchLogConfirmClear: true })); },
+                  onClick: (ev) => { if (!locked && records.length > 0) { removeTriggerRef.current = ev?.currentTarget ?? null; setModel((m) => ({ ...m, searchLogConfirmClear: true })); } },
                 }, "清空记录"),
               ),
             ),
@@ -3784,11 +3785,12 @@ globalThis.window?.__ModuleLoader__?.load({
         model.searchLogConfirmClear ? React.createElement("div", { className: "sc-confirm-backdrop" },
           React.createElement("div", {
             role: "alertdialog",
-            "aria-modal": true,
+            "aria-modal": "true",
             "aria-labelledby": "sc-searchlog-confirm-title",
             "aria-describedby": "sc-searchlog-confirm-desc",
             className: "sc-dialog sc-confirm",
             tabIndex: -1,
+            ref: confirmDialogRef,
             onKeyDown: onSearchLogConfirmKeyDown,
           },
             React.createElement("h2", { id: "sc-searchlog-confirm-title", className: "sc-confirm-title" }, "清空搜索记录?"),

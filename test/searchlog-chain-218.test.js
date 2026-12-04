@@ -16,6 +16,7 @@ import { makeIssuingBackend, scriptAttempts } from "./helpers/pool-oracle-kit.js
 import { assertNoSecrets, assertNoCredentialUserinfo, collectStrings, createLogCapture } from "./helpers/redact.js";
 import { sanitizeLogText } from "../src/host-log.js";
 import { SKIPPED_MIN_BUDGET, TRANSPORT_CODES, stripSecretClosure, secretClosurePaths } from "../src/constants.js";
+import * as constantsMod from "../src/constants.js";
 
 const WP_SEARCH = "SRH-218 src/search.js";
 const WP_INDEX = "SRH-218 src/index.js";
@@ -933,6 +934,226 @@ test("O-SRH-001-11：启动/取消/异常边界——预取消/getConfig抛/quer
   }
 });
 
+test("O-SRH-001-end-whitelist-reject：非白名单 err.code 从 run() 逃逸时不记录留底且无 warn/秘密泄露（Refs #218）", async (t) => {
+  const searchMod = await loadSearchMod(t);
+
+  // (a) 伪造含秘密前缀的非白名单码与未知自定义码（经 stepProgramError 直接从 run() 拒绝）
+  for (const badCode of ["sk-synthetic-218-secret-end", "CUSTOM_UNKNOWN_CODE"]) {
+    const err = Object.assign(new Error(`uncaught ${badCode}`), { code: badCode });
+    const warnCapture = createLogCapture();
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "非白名单终态")],
+      steps: { e1: [stepProgramError({ error: err })] },
+      log: warnCapture.log,
+    });
+    const out = await driveClock(clock, chain.search({ query: `拒绝_${badCode}` }));
+    assert.equal(out.ok, false);
+    assert.equal(out.error, err, `${badCode}: err 对象须原样暴露`);
+    await flush(3);
+    assert.equal(logs.length, 0, `${badCode}: 非白名单终态不得写入搜索留底`);
+    assert.equal(warnCapture.entries.length, 0, `${badCode}: 不得产生 warn 噪音`);
+    assertNoSecrets(t, logs, ["sk-synthetic-218-secret-end"], `${badCode}: logs`);
+    assertNoSecrets(t, warnCapture.entries, ["sk-synthetic-218-secret-end"], `${badCode}: warn`);
+  }
+
+  // (b) ENTRY_CODES.NETWORK 若绕过 attemptCandidate 直接从 run() 逃逸，同样不得写入 end
+  {
+    const err = Object.assign(new Error("raw entry network escaped"), { code: C.ENTRY_CODES.NETWORK });
+    const warnCapture = createLogCapture();
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [{ id: "e1", type: "bing", name: "跳过钩子", enabled: true, minBudgetMs: 999_999 }],
+      timeoutMs: 1000,
+      log: (level, msg, meta) => {
+        if (meta?.code === SKIPPED_MIN_BUDGET) throw err;
+        warnCapture.log(level, msg, meta);
+      },
+    });
+    const out = await driveClock(clock, chain.search({ query: "拒绝_ENTRY_NETWORK" }));
+    assert.equal(out.ok, false);
+    assert.equal(out.error, err, "ENTRY_CODES.NETWORK 逃逸 err 须原样暴露");
+    await flush(3);
+    assert.equal(logs.length, 0, "ENTRY_CODES.NETWORK 不得作为查询级 end 留底");
+    assert.equal(warnCapture.entries.length, 0, "ENTRY_CODES.NETWORK 拒绝时不得额外产生 warn");
+  }
+});
+
+test("O-SRH-001-end-whitelist-allow：全部白名单终态（OK/OK_EMPTY/CANCELLED/CHAIN_*/TRANSPORT_RELEASED/CONFIG_*）均正常留底（Refs #218）", async (t) => {
+  const searchMod = await loadSearchMod(t);
+  const seenEnds = new Set();
+
+  // 1) OK
+  {
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "成功")],
+      steps: { e1: [stepSuccess({ sources: [C.makeSource(1)] })] },
+    });
+    const out = await driveClock(clock, chain.search({ query: "allow_OK" }));
+    assert.equal(out.ok, true);
+    await flush(3);
+    assert.equal(logs.length, 1);
+    assertClosedRecordShape(logs[0]);
+    assert.equal(logs[0].end, "OK");
+    seenEnds.add(logs[0].end);
+  }
+
+  // 2) OK_EMPTY
+  {
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "空结果")],
+      steps: { e1: [stepEmpty()] },
+    });
+    const out = await driveClock(clock, chain.search({ query: "allow_OK_EMPTY" }));
+    assert.equal(out.ok, true);
+    await flush(3);
+    assert.equal(logs.length, 1);
+    assertClosedRecordShape(logs[0]);
+    assert.equal(logs[0].end, "OK_EMPTY");
+    seenEnds.add(logs[0].end);
+  }
+
+  // 3) CANCELLED
+  {
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "取消")],
+      steps: { e1: [stepHang()] },
+    });
+    const ac = new AbortController();
+    const p = chain.search({ query: "allow_CANCELLED" }, ac.signal);
+    await flush(2);
+    ac.abort("cancel");
+    const out = await driveClock(clock, p);
+    assert.equal(out.ok, false);
+    assert.equal(out.error.name, "AbortError");
+    await flush(3);
+    assert.equal(logs.length, 1);
+    assertClosedRecordShape(logs[0]);
+    assert.equal(logs[0].end, "CANCELLED");
+    seenEnds.add(logs[0].end);
+  }
+
+  // 4) 全部 5 个 CHAIN_CODES
+  {
+    const chainCases = [
+      {
+        code: C.CHAIN_CODES.NOT_CONFIGURED,
+        spec: { entries: [] },
+      },
+      {
+        code: C.CHAIN_CODES.ALL_KEYS_MISSING,
+        spec: { entries: [keyedEntry("e1", "tavily", "缺key")] },
+      },
+      {
+        code: C.CHAIN_CODES.UPSTREAM_FAILURES,
+        spec: {
+          entries: [keyedEntry("e1", "bing", "失败")],
+          steps: { e1: [stepFail({ code: C.ENTRY_CODES.NETWORK })] },
+        },
+      },
+      {
+        code: C.CHAIN_CODES.BUDGET_EXHAUSTED,
+        spec: {
+          entries: [keyedEntry("e1", "bing", "先败"), keyedEntry("e2", "bing", "挂起")],
+          timeoutMs: 100,
+          steps: {
+            e1: [stepFail({ code: C.ENTRY_CODES.BAD_RESPONSE, consumeMs: 10 })],
+            e2: [stepHang()],
+          },
+        },
+      },
+      {
+        code: C.CHAIN_CODES.CONTENT_POLICY,
+        spec: {
+          entries: [keyedEntry("e1", "bing", "策略拒绝")],
+          steps: { e1: [stepFail({ code: C.ENTRY_CODES.CONTENT_POLICY })] },
+        },
+      },
+    ];
+    for (const tc of chainCases) {
+      const { chain, clock, logs } = setupChainWithLog(searchMod, tc.spec);
+      const out = await driveClock(clock, chain.search({ query: `allow_${tc.code}` }));
+      assert.equal(out.ok, false);
+      assert.equal(out.error.code, tc.code);
+      await flush(3);
+      assert.equal(logs.length, 1, `${tc.code} 须记录 1 条留底`);
+      assertClosedRecordShape(logs[0]);
+      assert.equal(logs[0].end, tc.code);
+      seenEnds.add(logs[0].end);
+    }
+  }
+
+  // 5) TRANSPORT_CODES.RELEASED
+  {
+    const err = Object.assign(new Error("transport closed"), { code: TRANSPORT_CODES.RELEASED });
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "传输释放")],
+      transport: {
+        open() {
+          throw err;
+        },
+      },
+    });
+    const out = await driveClock(clock, chain.search({ query: "allow_TRANSPORT_RELEASED" }));
+    assert.equal(out.ok, false);
+    assert.equal(out.error.code, TRANSPORT_CODES.RELEASED);
+    await flush(3);
+    assert.equal(logs.length, 1);
+    assertClosedRecordShape(logs[0]);
+    assert.equal(logs[0].end, TRANSPORT_CODES.RELEASED);
+    seenEnds.add(logs[0].end);
+  }
+
+  // 6) 全部 CONFIG_CODES 运行时错误从 run() 逃逸
+  for (const cfgCode of Object.values(C.CONFIG_CODES)) {
+    const err = Object.assign(new Error(`config failure ${cfgCode}`), { code: cfgCode });
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [{ id: "e1", type: "bing", name: "配置错触发", enabled: true, minBudgetMs: 999_999 }],
+      timeoutMs: 1000,
+      log: (_level, _msg, meta) => {
+        if (meta?.code === SKIPPED_MIN_BUDGET) throw err;
+      },
+    });
+    const out = await driveClock(clock, chain.search({ query: `allow_${cfgCode}` }));
+    assert.equal(out.ok, false);
+    assert.equal(out.error, err);
+    await flush(3);
+    assert.equal(logs.length, 1, `${cfgCode} 须记录 1 条留底`);
+    assertClosedRecordShape(logs[0]);
+    assert.equal(logs[0].end, cfgCode);
+    seenEnds.add(logs[0].end);
+  }
+
+  const expectedEnds = [
+    "OK",
+    "OK_EMPTY",
+    "CANCELLED",
+    ...Object.values(C.CHAIN_CODES),
+    TRANSPORT_CODES.RELEASED,
+    ...Object.values(C.CONFIG_CODES),
+  ];
+  assert.deepEqual([...seenEnds].sort(), [...new Set(expectedEnds)].sort(), "必须覆盖全部白名单终态值");
+});
+
+test("O-SRH-001-end-whitelist-source：src/constants.js 导出冻结的 SEARCH_LOG_ENDS 白名单单一事实源（Refs #218）", () => {
+  const list = constantsMod.SEARCH_LOG_ENDS;
+  assert.ok(Array.isArray(list), "constants.js 必须导出 SEARCH_LOG_ENDS 数组");
+  assert.ok(Object.isFrozen(list), "SEARCH_LOG_ENDS 必须为冻结数组");
+
+  const expected = [
+    "OK",
+    "OK_EMPTY",
+    "CANCELLED",
+    ...Object.values(C.CHAIN_CODES),
+    TRANSPORT_CODES.RELEASED,
+    ...Object.values(C.CONFIG_CODES),
+  ];
+  assert.equal(new Set(list).size, list.length, "SEARCH_LOG_ENDS 不得包含重复成员");
+  assert.deepEqual([...list].sort(), [...expected].sort(), "SEARCH_LOG_ENDS 成员必须与契约精确一致");
+
+  for (const forbidden of [...Object.values(C.ENTRY_CODES), C.SKIPPED_NO_KEY, SKIPPED_MIN_BUDGET]) {
+    assert.ok(!list.includes(forbidden), `SEARCH_LOG_ENDS 不得包含条目码或跳过标记: ${forbidden}`);
+  }
+});
+
 test("O-SRH-001-12：既有历史 LOCAL_HISTORY_218 永不外流给供应商或结果或 host.call（Refs #218）", async (t) => {
   const indexMod = await loadIndexMod(t);
   hermeticEnvKeys(t);
@@ -1657,15 +1878,18 @@ test("O-SRH-003-2：同 ts 稳定次序与并发完成倒置仍按起始 ts 降�
   });
 
   // (a) 两查询同 ts 启动，依次完成
-  await driveClock(clock, Promise.all([
-    provider.search({ query: "同刻A" }),
-    provider.search({ query: "同刻B" }),
-  ]));
+  await driveClock(clock, provider.search({ query: "同刻A" }));
+  await driveClock(clock, provider.search({ query: "同刻B" }));
   await flush(3);
   const afterSameTs = readLog();
   assert.equal(afterSameTs.length, 2);
   assert.equal(afterSameTs[0].ts, T0);
   assert.equal(afterSameTs[1].ts, T0);
+  assert.deepEqual(
+    afterSameTs.map((r) => r.q),
+    ["同刻B", "同刻A"],
+    "同 ts 新写入前插居首（SRH-001 边界⑤）",
+  );
 
   // (b) 长查询先发于 T0+10（耗50ms完于T0+60），短查询后发于 T0+20（耗5ms完于T0+25）
   clock.advance(10); // T0+10
@@ -1681,6 +1905,11 @@ test("O-SRH-003-2：同 ts 稳定次序与并发完成倒置仍按起始 ts 降�
   assert.equal(finalLog[0].q, "短查询后发先完", "ts 更大（T0+20）排在最前");
   assert.equal(finalLog[1].q, "长查询先发后完", "ts 次大（T0+10）排在第二，不按完成时刻倒排");
   assert.ok(finalLog[0].ts > finalLog[1].ts);
+  assert.deepEqual(
+    finalLog.map((r) => r.q),
+    ["短查询后发先完", "长查询先发后完", "同刻B", "同刻A"],
+    "最终记录按起始 ts 降序、同 ts 新写入前插居首",
+  );
 
   await cleanup();
   await host.disposeAll();

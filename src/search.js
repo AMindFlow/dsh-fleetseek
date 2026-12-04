@@ -32,6 +32,7 @@ import {
   DEFAULT_HANDSHAKE_TIMEOUT,
   HANDSHAKE_TIMEOUT_MODES,
   PROXY_PINS,
+  SEARCH_LOG_ENDS,
   SEARCH_LOG_QUERY_MAX,
   supplierOfToolType,
   isPostConnectPhase,
@@ -39,6 +40,7 @@ import {
 import { sanitizeLogText, warnSearchLogFailure } from "./host-log.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
+const SEARCH_LOG_END_SET = new Set(SEARCH_LOG_ENDS);
 
 /**
  * 条目执行期可降级的带码错误（PR#35 lead 裁决补充）：ENTRY_* 与 CONFIG_*（含 PAC_*）。
@@ -1152,7 +1154,7 @@ export function createSearchChain(deps) {
           const end =
             err?.name === "AbortError"
               ? "CANCELLED"
-              : typeof err?.code === "string" && err.code !== ""
+              : typeof err?.code === "string" && SEARCH_LOG_END_SET.has(err.code)
                 ? err.code
                 : null;
           if (end !== null) emitSearchLog(end);

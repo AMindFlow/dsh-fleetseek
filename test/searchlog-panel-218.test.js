@@ -22,6 +22,9 @@ import {
   applyOps,
   cardOrder,
   hoverHelpTip,
+  SECTION_SLOT,
+  importSelfRegister,
+  makeLiveCtx,
 } from "./helpers/settings-panel-v02.js";
 import {
   ENTRY_CODES,
@@ -214,7 +217,7 @@ test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set 
     let t = await act(view, () => fire(clearBtn, "onClick"));
     const dlg = findModal(t);
     assert.ok(dlg, "点击清空记录后必须弹出确认框 role=alertdialog");
-    assert.equal(dlg.props["aria-modal"], true);
+    assert.equal(dlg.props["aria-modal"], "true");
     assert.equal(fetchStub.mutates().length, 0, "确认前不得发送 mutate");
     assert.equal(state.user.searchLog.length, 2, "确认前 searchLog 不得改动");
 
@@ -1855,4 +1858,180 @@ test("O-SRH-007-28：无变化同值提交、非法输入与取消操作均 0 mu
     assert.equal(fetchStub.mutates().length, 0, "所有无变化/非法/取消格合计必须 0 mutate");
     assert.equal(JSON.stringify(state.user), beforeAll, "所有配置与 searchLog/searchLogEnabled 必须逐字节不变");
   });
+});
+
+/** 本地依赖感知 React hook 模拟器（不改动共享 helper）：按 deps 浅比对触发 useEffect 并支持 commit ref 挂载。 */
+function makeDepAwareHookReact(onCommit) {
+  const st = { hooks: [], index: 0, dirty: false, pendingEffects: [] };
+  const depsEqual = (a, b) => {
+    if (a === undefined || b === undefined) return false;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!Object.is(a[i], b[i])) return false;
+    }
+    return true;
+  };
+  const React = {
+    Fragment: Symbol("Fragment"),
+    createElement(type, props, ...children) {
+      return { type, props: props ?? null, children };
+    },
+    useState(initial) {
+      const i = st.index++;
+      if (!(i in st.hooks)) st.hooks[i] = typeof initial === "function" ? initial() : initial;
+      const set = (v) => {
+        st.hooks[i] = typeof v === "function" ? v(st.hooks[i]) : v;
+        st.dirty = true;
+      };
+      return [st.hooks[i], set];
+    },
+    useEffect(fn, deps) {
+      const i = st.index++;
+      const prev = st.hooks[i];
+      if (!prev || !depsEqual(prev.deps, deps)) {
+        st.hooks[i] = { deps, cleanup: prev?.cleanup };
+        st.pendingEffects.push({ i, fn });
+      }
+    },
+    useCallback: (f) => f,
+    useMemo(fn, deps) {
+      const i = st.index++;
+      const prev = st.hooks[i];
+      if (!prev || !depsEqual(prev.deps, deps)) {
+        const value = fn();
+        st.hooks[i] = { deps, value };
+      }
+      return st.hooks[i].value;
+    },
+    useRef(init) {
+      const i = st.index++;
+      if (!(i in st.hooks)) st.hooks[i] = { current: init };
+      return st.hooks[i];
+    },
+    useId() {
+      const i = st.index++;
+      if (!(i in st.hooks)) st.hooks[i] = `dsh-id-${i}`;
+      return st.hooks[i];
+    },
+  };
+  return {
+    React,
+    render(Component, props) {
+      st.index = 0;
+      st.dirty = false;
+      st.pendingEffects = [];
+      const tree = Component(props);
+      onCommit?.(tree);
+      const effects = st.pendingEffects.splice(0);
+      for (const eff of effects) {
+        const prevCleanup = st.hooks[eff.i]?.cleanup;
+        if (typeof prevCleanup === "function") prevCleanup();
+        const cleanup = eff.fn();
+        if (st.hooks[eff.i]) st.hooks[eff.i].cleanup = cleanup;
+      }
+      return { tree, dirty: st.dirty };
+    },
+  };
+}
+
+test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开聚焦 dialog、取消关闭回焦触发按钮（Refs #218）", async () => {
+  // (a) 复用 confirmDialogRef：删除确认框与清空确认框必须共享同一个 ref 对象
+  {
+    const state = makeSettingsState({ user: makeRichUser() });
+    await withEnv(state, async () => {
+      const { view, tree } = await openPanel("003-4-reuse", state);
+      let t = await act(view, () => fire(one(tree, ROLE.remove, { entryId: "exa-b" }), "onClick"));
+      const dlgRemove = findModal(t);
+      assert.ok(dlgRemove, "删除确认模态应打开");
+
+      t = await act(view, () => fire(modalButtons(dlgRemove).find((b) => leafLabel(b) === "取消"), "onClick"));
+      assert.equal(findModal(t), null, "取消后删除确认模态应关闭");
+
+      t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
+      const dlgClear = findModal(t);
+      assert.ok(dlgClear, "清空记录确认模态应打开");
+      assert.ok(
+        dlgClear.props.ref && typeof dlgClear.props.ref === "object" && "current" in dlgClear.props.ref,
+        "清空确认框必须挂载 ref 对象",
+      );
+      assert.equal(dlgClear.props.ref, dlgRemove.props.ref, "清空确认框必须复用 confirmDialogRef");
+    });
+  }
+
+  // (b) 依赖感知 hook 模拟：打开时 focus({ preventScroll: true }) 落在弹窗，取消关闭后微任务回焦触发钮
+  {
+    const state = makeSettingsState({ user: makeRichUser() });
+    await withEnv(state, async () => {
+      const fakeDialogFocusCalls = [];
+      const fakeDialog = {
+        focus(opts) {
+          fakeDialogFocusCalls.push(opts);
+        },
+      };
+      const fakeTriggerFocusCalls = [];
+      const fakeTriggerBtn = {
+        focus(opts) {
+          fakeTriggerFocusCalls.push(opts);
+        },
+      };
+
+      let attachedClearRef = null;
+      const hook = makeDepAwareHookReact((tree) => {
+        const dlg = findModal(tree);
+        const isClearModal = dlg && allNodes(dlg).some((n) => n?.props?.["data-role"] === ROLE.searchLogConfirmClear);
+        if (isClearModal && dlg.props?.ref && typeof dlg.props.ref === "object") {
+          dlg.props.ref.current = fakeDialog;
+          attachedClearRef = dlg.props.ref;
+        } else if (attachedClearRef) {
+          attachedClearRef.current = null;
+          attachedClearRef = null;
+        }
+      });
+
+      const savedDoc = Object.getOwnPropertyDescriptor(globalThis, "document");
+      globalThis.document = {
+        addEventListener() {},
+        removeEventListener() {},
+        contains(node) {
+          return node === fakeTriggerBtn;
+        },
+      };
+
+      try {
+        const regs = await importSelfRegister(`srh218-003-4-focus-${++tagSeq}`);
+        assert.equal(regs.length, 1);
+        const require = (spec) => (spec === "react" ? hook.React : undefined);
+        const product = regs[0].factory(require);
+        const h = makeLiveCtx();
+        product.apply(h.ctx);
+        const rec = h.mountSlot(SECTION_SLOT);
+        assert.ok(rec);
+        const view = { h, hook, rec, Component: rec.Component, registration: rec.registration };
+
+        let t = await settle(view);
+        assert.equal(fakeDialogFocusCalls.length, 0);
+        assert.equal(fakeTriggerFocusCalls.length, 0);
+
+        t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick", { currentTarget: fakeTriggerBtn }));
+        const dlgClear = findModal(t);
+        assert.ok(dlgClear, "点击清空记录后确认弹窗应挂载");
+        assert.ok(dlgClear.props?.ref && typeof dlgClear.props.ref === "object", "确认弹窗必须挂 ref");
+        assert.equal(dlgClear.props.ref.current, fakeDialog, "挂载时 ref.current 须指向弹窗节点");
+        assert.deepEqual(
+          fakeDialogFocusCalls,
+          [{ preventScroll: true }],
+          "打开清空确认框时必须调用 dialog.focus({ preventScroll: true })",
+        );
+
+        t = await act(view, () => fire(modalButtons(dlgClear).find((b) => leafLabel(b) === "取消"), "onClick"));
+        assert.equal(findModal(t), null, "点击取消后确认弹窗应卸载");
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.ok(fakeTriggerFocusCalls.length >= 1, "取消关闭后必须回焦触发清空记录按钮");
+      } finally {
+        if (savedDoc) Object.defineProperty(globalThis, "document", savedDoc);
+        else delete globalThis.document;
+      }
+    });
+  }
 });

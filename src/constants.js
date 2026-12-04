@@ -189,6 +189,16 @@ export const TRANSPORT_CODES = Object.freeze({
   RELEASED: "TRANSPORT_RELEASED",
 });
 
+/** SRH-001 搜索记录合法终态白名单单源（Refs #218）。 */
+export const SEARCH_LOG_ENDS = Object.freeze([
+  "OK",
+  "OK_EMPTY",
+  "CANCELLED",
+  ...Object.values(CHAIN_CODES),
+  TRANSPORT_CODES.RELEASED,
+  ...Object.values(CONFIG_CODES),
+]);
+
 const PASSTHROUGH_CODE_VALUES = new Set([
   ...Object.values(ENTRY_CODES),
   ...Object.values(CONFIG_CODES),
