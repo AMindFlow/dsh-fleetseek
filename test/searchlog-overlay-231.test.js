@@ -395,6 +395,69 @@ test("O-SRH-005-10-D（#231 改版）：浮层面板内点击不关闭（stopPro
 });
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
+// O-SRH-005-10-E（#231 目检再驳追补⑥）：窄窗布局纪律 inline 面——逐跳行容器 flexWrap:wrap
+// ＋条目名 span 单行省略号收口（⑥a/⑥b；⑥c 面板零横滚归真实例台架 G10）。
+// 根因（用户 desktop 非全屏窄窗实测截图实证，2026-12-04 第四轮再驳）：旧实现跳行无 wrap＋
+// 条目名 span 裸 sc-card-name（其 CSS overflow-wrap:anywhere 被压缩到单字宽）→ 名称逐字竖排、
+// 面板出横滚动条。假树教训入册：短 ID 素材测不出真实数据宽度——台架素材侧已同步补长
+// entryId＋长归因码跳（scripts/visual-searchlog-231.mjs BENCH_LOGS）＋窄窗档 960×1400。
+// ─────────────────────────────────────────────────────────────────────────────────────────
+
+test("O-SRH-005-10-E（#231 目检再驳追补⑥）：窄窗布局纪律 inline 面——逐跳行容器 flexWrap:wrap＋条目名 span 省略号收口五声明（矩阵全跳覆盖逐跳逐格断言，不许只钉首格）（Refs #231）", async () => {
+  // 素材：与 O-SRH-005-10-B 同构三型跳齐备（失败/跳过/成功各一）——假树断言只钉 inline
+  // 布局面（等值语义零动，⑥条：纯呈现层 inline 布局面修订），矩阵全跳逐格覆盖。
+  const logs = [
+    {
+      ts: 1_700_000_003_000,
+      q: "窄窗纪律_三跳记录",
+      end: "OK",
+      ms: 48,
+      hops: [
+        { entryId: "e-direct", name: "直连条目一", type: "tavily", code: ENTRY_CODES.NETWORK, reason: "直连失败_合成", out: 1, ms: 12, path: "直连" },
+        { entryId: "e-skip", name: "跳过条目二", type: "openai", code: SKIPPED_MIN_BUDGET, reason: "低于预算下限_合成", out: 0, ms: 0, path: "直连" },
+        { entryId: "e-pool-esc", name: "池改道条目三", type: "openai", code: "OK", out: 3, ms: 25, path: "经全局代理", key: { index: 2, size: 3 } },
+      ],
+    },
+  ];
+  const state = makeSettingsState({ user: makeUser({ searchLog: logs }) });
+
+  await withEnv(state, async () => {
+    const { view, tree } = await openPanel("005-10-E", state);
+    const { after } = await openDetail(view, tree, 0);
+    const detail = one(after, ROLE.searchLogDetailPanel);
+    const hopNodes = byRole(detail, ROLE.searchLogHop);
+    assert.equal(hopNodes.length, 3, "素材三型跳（失败/跳过/成功）必须全渲染——矩阵全跳覆盖前提");
+
+    for (const [i, hop] of hopNodes.entries()) {
+      const tag = `hop ${i + 1}（${i === 0 ? "失败型" : i === 1 ? "跳过型" : "成功型"}）`;
+      // ⑥a：逐跳行容器 inline flexWrap:"wrap"——宽度不足整行自然换行，禁横向溢出
+      assert.equal(
+        hop.props?.style?.flexWrap,
+        "wrap",
+        `${tag}: 跳行容器 inline 样式必须含 flexWrap:"wrap"（⑥a，实得 ${JSON.stringify(hop.props?.style?.flexWrap)}）`,
+      );
+      // ⑥b：条目名 span（跳行内唯一 sc-card-name 单元格）inline 收口五声明——
+      // 单行省略号收口，压过 sc-card-name 的 overflow-wrap:anywhere 竖排路径
+      const nameCells = allNodes(hop).filter(
+        (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"),
+      );
+      assert.equal(nameCells.length, 1, `${tag}: 跳行必须恰 1 个条目名（sc-card-name）单元格`);
+      const st = nameCells[0].props?.style ?? {};
+      assert.equal(st.whiteSpace, "nowrap", `${tag}: 条目名 span whiteSpace 必须 nowrap（⑥b）`);
+      assert.equal(st.overflow, "hidden", `${tag}: 条目名 span overflow 必须 hidden（⑥b）`);
+      assert.equal(st.textOverflow, "ellipsis", `${tag}: 条目名 span textOverflow 必须 ellipsis（⑥b）`);
+      assert.equal(st.flex, "0 1 auto", `${tag}: 条目名 span flex 必须 0 1 auto（⑥b）`);
+      // minWidth 规格原文为数字 0——假树呈现数字 0 与字符串 "0" 并存（视实现书写），
+      // 两形态等价钉（真实 DOM 数字 0→"0px" 同族）；非 0 值（如 "1px"/undefined）须杀。
+      assert.ok(
+        [0, "0", "0px"].includes(st.minWidth),
+        `${tag}: 条目名 span minWidth 必须为 0（⑥b，实得 ${JSON.stringify(st.minWidth)}）`,
+      );
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────────
 // O-SRH-005-11（#231 改版）：纯局部态钉（O-SRH-005-11 工具改挂浮层）——浮层打开全程
 // describe 增量=0、mutate=0、无新 timer；关闭后行集一致（#231 ③继承）。
 // ─────────────────────────────────────────────────────────────────────────────────────────
