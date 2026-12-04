@@ -997,8 +997,9 @@ function pathToNode(tree, target) {
 
 test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标题 ellipsis 字数上限＋供应商列上限＋四钮同形（Refs #228）", async () => {
   const src = entrySource();
-  // 静态钉①：260px 标题写死删除（标题上限改字数等效值，列册在案）。
-  assert.equal(src.includes("260px"), false, "260px 标题写死必须删除（#228 目检否决面）");
+  // 静态钉①：260px 标题写死删除（标题上限改字数等效值，列册在案）——钉代码形态而非散文：
+  // 旧常量形态 `maxWidth: "260px"` 不得在场（注释提及不构成违约；动态面另钉标题列样式值）。
+  assert.equal(src.includes('maxWidth: "260px"'), false, "260px 标题写死必须删除（#228 目检否决面）");
   // 静态钉②：PANEL_CSS 新选择器仅限预批白名单两枚族选择器在场（列级样式走内联，零列级新选择器）。
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");

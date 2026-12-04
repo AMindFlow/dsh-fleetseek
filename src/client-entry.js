@@ -118,16 +118,52 @@ const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPa
 // SRH-003/004/007（Refs #218）：搜索记录配置键与聚合分桶常量（镜像 src/constants.js，经典脚本零 import 约束）。
 const SEARCH_LOG_KEYS = ["searchLog", "searchLogEnabled"];
 const SEARCH_LOG_MAX = 200;
-// #226（Refs #226，SRH-005 目检返工）：流水区限高与查询标题截断内联样式——零样式表新选择器
-//（O-SRH-005-7 纪律），限高/ellipsis 全走内联样式并逐条列册（列册①②=容器 maxHeight+overflowY；
-// 列册③④⑤⑥=标题 maxWidth/overflow/textOverflow/whiteSpace）。computed CSS 几何归实机补证
-//（#176 SKIP 口径，test/searchlog-panel-218 O-SRH-005-7 SKIP 格）。
+// #226（Refs #226，SRH-005 目检返工）：流水区限高——内联样式列册①②（容器 maxHeight+overflowY），
+// 容器内一次浏览全部记录。#228（Refs #228）起 computed CSS 几何证据链＝视觉台架
+//（scripts/visual-searchlog-228.mjs 真 Chromium 截图，明暗两主题×列表/详情两态）。
 const SEARCH_LOG_LIST_MAX_HEIGHT = "420px";
-const SEARCH_LOG_TITLE_ELLIPSIS_STYLE = Object.freeze({
-  maxWidth: "260px",
+// #228（Refs #228，视觉返工·目检二驳）：流水行族去卡片化——紧凑单行五列。行容器内联样式列册
+// ③④⑤⑥⑦（display/alignItems/flexWrap/minWidth/gap）；flex-wrap:nowrap 声明逐行钉（测试
+// O-SRH-005-2 视觉钉）。族选择器 .sc-searchlog-row 承载基础档（PANEL_CSS，预批白名单扩格）。
+const SEARCH_LOG_ROW_STYLE = Object.freeze({
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "nowrap",
+  gap: "8px",
+  minWidth: "0",
+});
+// #228：标题列内联样式列册⑧…⑬（flex/minWidth/maxWidth/overflow/textOverflow/whiteSpace）——
+// 替换 #226 的 260px 写死；maxWidth＝28 汉字等效（14px 字号×28＝392px，字数等效上限，超出省略号；
+// 用户直令：标题限制最长显示字数，免得变形）。
+const SEARCH_LOG_TITLE_STYLE = Object.freeze({
+  flex: "1 1 auto",
+  minWidth: "0",
+  maxWidth: "392px",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+});
+// #228：最终供应商列内联样式列册⑭…⑲——覆盖 sc-type-badge 族 flex:none 使可收缩；
+// maxWidth＝10 汉字等效（11px 徽标字号×10＝110px）。
+const SEARCH_LOG_PROVIDER_STYLE = Object.freeze({
+  flex: "0 1 auto",
+  minWidth: "0",
+  maxWidth: "110px",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+// #228：同族按钮同形声明集列册⑳…㉖——详情/返回/刷新/清空四钮同形（flex:none＋nowrap＋同尺寸
+// 28px/0 10px/12px/18px/sm 圆角）；「返回」由此脱离 .sc-button 基档 36px，与 sc-card-actions 内
+// 紧凑档对齐；四钮同声明集逐枚钉（同形家族＝同声明集，#176 同形格）。清空＝危险族类名不变。
+const SEARCH_LOG_BUTTON_STYLE = Object.freeze({
+  flex: "none",
+  whiteSpace: "nowrap",
+  height: "28px",
+  padding: "0 10px",
+  fontSize: "12px",
+  lineHeight: "18px",
+  borderRadius: "var(--dsw-radius-sm)",
 });
 const SEARCH_LOG_BUCKET_ORDER = Object.freeze([
   "超时",
@@ -1169,6 +1205,10 @@ globalThis.window?.__ModuleLoader__?.load({
       .sc-card-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
       .sc-card-info { display: inline-flex; align-items: center; gap: 4px; min-width: 0; } /* v3 用户反馈（V3-2）：info 间隙 6→4px（名称随把手左靠，定值 4px） */
       .sc-card-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+      /* #228（Refs #228，视觉返工·目检二驳）：流水行族——去卡片化紧凑单行五列。预批选择器白名单扩格
+         仅本两枚族选择器（O-SRH-005-7）；列级样式走内联（列册③…⑲），零列级新选择器。行悬停/斑马纹一律不加。 */
+      .sc-searchlog-list { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 0; }
+      .sc-searchlog-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-width: 0; }
       .sc-card-name { font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
       .sc-card-name-placeholder { color: var(--dsw-alias-label-secondary, inherit); }
       .sc-type-badge { flex: none; padding: 1px 6px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-xs); font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
@@ -3662,10 +3702,12 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
               React.createElement("h4", { className: "sc-title", "data-role": "searchlog-title" }, "搜索记录"),
               React.createElement("div", { className: "sc-card-actions" },
+                // #228（Refs #228）：同族按钮同形——刷新/清空与详情/返回同声明集（列册⑳…㉖）。
                 React.createElement("button", {
                   className: "sc-button sc-button-secondary",
                   type: "button",
                   "data-role": "searchlog-refresh",
+                  style: SEARCH_LOG_BUTTON_STYLE,
                   disabled: locked,
                   onClick: refreshSearchLog,
                 }, "刷新"),
@@ -3673,6 +3715,7 @@ globalThis.window?.__ModuleLoader__?.load({
                   className: "sc-button sc-button-danger",
                   type: "button",
                   "data-role": "searchlog-clear",
+                  style: SEARCH_LOG_BUTTON_STYLE,
                   disabled: locked || records.length === 0,
                   onClick: (ev) => { if (!locked && records.length > 0) { removeTriggerRef.current = ev?.currentTarget ?? null; setModel((m) => ({ ...m, searchLogConfirmClear: true })); } },
                 }, "清空记录"),
@@ -3779,28 +3822,35 @@ globalThis.window?.__ModuleLoader__?.load({
                     const queryText = rec && typeof rec.q === "string" ? rec.q : "";
                     return React.createElement("div", {
                       key: `detail-${detailRecId}`,
-                      className: "sc-card",
+                      // #228（Refs #228）：详情视图同步去卡片化——sc-card 大卡片族废止，改既有
+                      // sc-card-list 列族（无饰 stacking，gap 8px）；「返回」左上先于内容节点（DOM 序钉不动）。
+                      className: "sc-card-list",
                       "data-role": "searchlog-detail-panel",
                       "data-record-id": detailRecId,
                     },
                       // DOM 序钉：「返回」按钮先于详情内容节点（冻结正字面「返回」，两件套类名）。
+                      // #228：返回钮同形声明集（列册⑳…㉖），脱离基档 36px 与流水钮对齐。
                       React.createElement("div", { className: "sc-card-row" },
                         React.createElement("button", {
                           className: "sc-button sc-button-secondary",
                           type: "button",
                           "data-role": "searchlog-back",
+                          style: SEARCH_LOG_BUTTON_STYLE,
                           onClick: () => setModel((m) => (m.searchLogDetailId === null ? m : { ...m, searchLogDetailId: null })),
                         }, "返回"),
                       ),
-                      React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
+                      // #228：徽标行紧凑单行——flexWrap:"wrap" 内联移除（详情徽标三枚短档一行容得下）。
+                      React.createElement("div", { className: "sc-card-info" },
                         tsLabel ? React.createElement("span", { className: "sc-type-badge" }, tsLabel) : null,
                         React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
                         React.createElement("span", { className: "sc-type-badge" }, `总耗时 ${recMs}ms`),
                       ),
                       // 查询全文=存储文本原样（160 截断发生在存储侧，详情视图不再截断/不补齐）。
+                      // #228：详情＝完整信息，全文可换行（不挂单行截断内联）。
                       React.createElement("p", { className: "sc-proxy-hint" }, `查询：${queryText}`),
                       // 逐跳明细：自废止的原地展开块迁入 markup（逐跳唯一入口=流水详情），字段零换算；
                       // reason 仅失败/跳过跳在场，成功跳省略（存储封闭集成功本无 reason 键，不新造）。
+                      // #228：逐跳行紧凑单行——复用 sc-key-slot-row 既有家族，flexWrap:"wrap" 内联移除。
                       ...hops.map((hop, hIdx) => {
                         const hopOut = hop && typeof hop.out === "number" && Number.isFinite(hop.out) ? hop.out : 0;
                         const hopMs = hop && typeof hop.ms === "number" && Number.isFinite(hop.ms) ? hop.ms : 0;
@@ -3810,7 +3860,6 @@ globalThis.window?.__ModuleLoader__?.load({
                           className: "sc-key-slot-row",
                           "data-role": "searchlog-hop",
                           "data-entry-id": hop && hop.entryId,
-                          style: { flexWrap: "wrap" },
                         },
                           React.createElement("span", { className: "sc-card-name" }, (hop && hop.name) || (hop && hop.entryId) || "未知条目"),
                           hop && hop.entryId ? React.createElement("span", { className: "sc-type-badge" }, hop.entryId) : null,
@@ -3826,9 +3875,11 @@ globalThis.window?.__ModuleLoader__?.load({
                     );
                   })()
                 : React.createElement("div", {
-                    className: "sc-card-list",
                     // #226（Refs #226，SRH-005 改版）：流水区=限高滚动容器——内联样式列册①②
                     //（maxHeight+overflowY），容器内一次浏览全部记录；行内不得原地展开（O-SRH-005-2 负钉）。
+                    // #228（Refs #228）：容器去 sc-card-list 卡片列族，改预批族选择器 sc-searchlog-list
+                    //（紧凑列堆叠，gap 4px）；限高内滚动条在场（视觉台架截图自检面）。
+                    className: "sc-searchlog-list",
                     "data-role": "searchlog-list",
                     style: { maxHeight: SEARCH_LOG_LIST_MAX_HEIGHT, overflowY: "auto" },
                   },
@@ -3843,32 +3894,34 @@ globalThis.window?.__ModuleLoader__?.load({
                     // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
                     //（列与终态解耦，净室审阅整改 P0-1——终态差异由终态徽标承载）。
                     const finalProvider = searchLogFinalProviderOf(rec);
+                    // #228（Refs #228，目检二驳）：流水行去卡片化——sc-card 条目卡族废止，紧凑单行五列
+                    //（时刻徽标/标题/最终供应商/终态徽标/详情钮），flex-wrap:nowrap 单行；行内零
+                    // flexWrap:"wrap"（徽标掉行根因废止）；无 sc-card-row/sc-card-info/sc-card-actions 包装层。
                     return React.createElement("div", {
                       key: `log-${rowId}`,
-                      className: "sc-card",
+                      className: "sc-searchlog-row",
                       "data-role": "searchlog-row",
                       "data-record-id": rowId,
                       "data-ts": rec && rec.ts,
+                      style: SEARCH_LOG_ROW_STYLE,
                     },
-                      React.createElement("div", { className: "sc-card-row" },
-                        React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
-                          tsLabel ? React.createElement("span", { className: "sc-type-badge" }, tsLabel) : null,
-                          // 查询标题：存储文本，内联样式 CSS ellipsis 单行截断（列册③④⑤⑥）；
-                          // 「N 跳」「Nms」徽标不在 #226 允许字段内，撤下（数据在详情视图呈现）。
-                          React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_ELLIPSIS_STYLE }, queryText || "（空查询）"),
-                          React.createElement("span", { className: "sc-type-badge", "data-final-provider": finalProvider }, finalProvider),
-                          React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
-                        ),
-                        React.createElement("div", { className: "sc-card-actions" },
-                          React.createElement("button", {
-                            className: "sc-button sc-button-secondary",
-                            type: "button",
-                            "data-role": "searchlog-detail",
-                            "data-record-id": rowId,
-                            onClick: () => setModel((m) => ({ ...m, searchLogDetailId: rowId })),
-                          }, "详情"),
-                        ),
-                      ),
+                      tsLabel ? React.createElement("span", { className: "sc-type-badge" }, tsLabel) : null,
+                      // 查询标题：存储文本，标题列 flex:1+min-width:0+ellipsis 四件套+字数等效上限
+                      //（列册⑧…⑬；#226 的 260px 写死删除）；「N 跳」「Nms」徽标不在 #226 允许字段内，撤下。
+                      React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || "（空查询）"),
+                      // 最终供应商列：flex:0 1 auto+min-width:0+ellipsis+10 字等效上限（列册⑭…⑲）。
+                      React.createElement("span", { className: "sc-type-badge", "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
+                      // 终态徽标：flex:none（sc-type-badge 族承载，data-end 钉不动）。
+                      React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
+                      // 详情钮：同形声明集（列册⑳…㉖），脱离 sc-card-actions（flex-wrap 父族废止）。
+                      React.createElement("button", {
+                        className: "sc-button sc-button-secondary",
+                        type: "button",
+                        "data-role": "searchlog-detail",
+                        "data-record-id": rowId,
+                        style: SEARCH_LOG_BUTTON_STYLE,
+                        onClick: () => setModel((m) => ({ ...m, searchLogDetailId: rowId })),
+                      }, "详情"),
                     );
                   }),
                 ),
