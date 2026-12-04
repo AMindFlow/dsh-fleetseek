@@ -29,7 +29,8 @@
 //   G2 遮罩 computed background-color 在场（非 transparent；.sc-confirm-backdrop 族 rgba(15,16,19,0.45)）。
 //   G3 行整体设计硬闸：行 computed background-color ≠ transparent 且 border-radius>0 且 padding-top>0。
 //   G4 浮层在场态列表行数与打开前相等（底层列表不被替换——旧两态「列表隐藏」废止的实机佐证）。
-//   G5 双定宽列（供应商 110px／终态 78px）全行 rect 极差=0——列表态与浮层态各测一次（继承闸）。
+//   G5 三定宽列（时刻 132px／供应商 110px／终态 78px）全行 rect 极差=0——列表态与浮层态各测一次
+//      （继承闸＋第六轮定宽纠偏：时刻列 ts span 收编进定宽对齐家族，规格④增注 242ea96）。
 //   G6 Esc 关闭（dialog keydown）后键盘焦点回该行「详情」钮（document.activeElement data-role 断言）。
 //   G7 × 关闭钮（searchlog-detail-close）关闭路再验＋焦点回「详情」钮。
 //   G8 点遮罩关闭路再验（遮罩容器自身 onClick）。
@@ -602,13 +603,18 @@ async function shootViewport(cdp, outPng) {
   console.log(`[visual-231] 出图：${outPng}`);
 }
 
-// 双定宽列几何闸（继承 v228）：供应商列（110px）与终态列（78px）——**原始 rect 零容差**
-// （不取整掩盖：sub-pixel 漂移如实失败）；实测极差上报 stdout。列表态与浮层态各测一次。
+// 三定宽列几何闸（承 v228 双列＋第六轮定宽纠偏三列）：时刻列（132px）／供应商列（110px）／
+// 终态列（78px）——**原始 rect 零容差**（不取整掩盖：sub-pixel 漂移如实失败；第五轮增注教训：
+// ⑦ 列表 dialog 分数起点暴露比例数字 2.1px，定宽列＝唯一可靠对齐法）；实测极差上报 stdout。
+// 列表态与浮层态各测一次。时刻列 ts span 无 data 属性——按行首元素子定位（第一列）。
 const geomProbeFor = (attr) =>
   `[...document.querySelectorAll('[data-role="searchlog-row"] [${attr}]')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; })`;
+const timeColProbe =
+  `[...document.querySelectorAll('[data-role="searchlog-row"]')].map((row) => { const el = row.firstElementChild; if (!el) return null; const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; }).filter(Boolean)`;
 function makeGate(cdp) {
   const spreadOf = (xs) => Math.max(...xs) - Math.min(...xs);
   return async (label) => {
+    const timePairs = JSON.parse(await cdp.ev(`JSON.stringify(${timeColProbe})`));
     const provPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbeFor("data-final-provider")})`));
     const endPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbeFor("data-end")})`));
     const gate = (pairs, wantWidth, colLabel) => {
@@ -625,6 +631,7 @@ function makeGate(cdp) {
         throw new Error(`${label}/${colLabel}左右缘未全行一致（原始零容差）：x 极差=${xSpread} right 极差=${rSpread}`);
       }
     };
+    gate(timePairs, 132, "时刻列");
     gate(provPairs, 110, "供应商列");
     gate(endPairs, 78, "终态列");
   };
@@ -696,7 +703,7 @@ async function runTheme(theme, kernel) {
     // 列表浮层内行作用域（⑦f：G2/G3/G4 行族闸对象改列表浮层内行；首叶 10 行）
     const scopedRows = '[data-role="searchlog-list-backdrop"] [data-role="searchlog-row"]';
 
-    // ── 列表态（G5 一次＋G9 出图＋G11 翻页闸）──────────────────────────────────────────────
+    // ── 列表态（G5 三定宽列一次＋G9 出图＋G11 翻页闸）─────────────────────────────────────
     await shootSection(cdp, path.join(OUT_DIR, `231-list-${theme}.png`));
     const gateGeom = makeGate(cdp);
     await gateGeom("列表态");
@@ -786,7 +793,7 @@ async function runTheme(theme, kernel) {
     }
     console.log(`[visual-231] 行整体设计硬闸通过：${rowStyles.length} 行 bg=${rowStyles[0]?.bg} radius=${rowStyles[0]?.radius} padTop=${rowStyles[0]?.padTop}`);
 
-    // G5 浮层态双定宽列 rect 极差=0（第二次测量）
+    // G5 浮层态三定宽列 rect 极差=0（第二次测量；时刻/供应商/终态三列）
     await gateGeom("浮层态");
 
     // ── G10 表格版硬闸（⑦c/⑦f）：表头九列在场（逐字＋DOM 序）∧ 表容器与 dialog 零横向溢出
