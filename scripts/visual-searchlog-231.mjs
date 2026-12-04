@@ -59,7 +59,8 @@
 // （实测逻辑窗宽 ~813px）——窗宽档 1920×1600 → **960×1400 非全屏真实档**（dialog 宽
 // min(560px, 100vw-32px) 不变，宽度不足场景必现）；素材集必含长 entryId＋长归因码跳
 // （BENCH_LOGS 长 ID 溢出素材）；新增闸 G10＝逐跳行 scrollWidth<=clientWidth ∧ 条目名
-// computed white-space=nowrap ∧ 面板 scrollWidth<=clientWidth（零横滚）。
+// computed white-space=nowrap ∧ 面板 scrollWidth<=clientWidth（零横滚）。长 ID 素材必须居
+// 首行＝唯一点击目标（BENCH_LOGS ts=全列表最大值——否则 G10 与浮层 PNG 拍不到长 ID 场景）。
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -291,11 +292,13 @@ const BENCH_LOGS = (() => {
     },
     // ⑥ 窄窗长 ID 溢出素材（用户真实数据形，2026-12-04 目检再驳追补）：entryId
     // `search_chain_mwzclkw2_1` 级＋归因码 `SKIPPED_MIN_BUDGET` 级＋长 reason——合宽可超
-    // 面板内容宽；窄窗档 960×1400 下宽度不足场景必现（G10 硬闸观测面）。ts 插列表中段。
+    // 面板内容宽；窄窗档 960×1400 下宽度不足场景必现（G10 硬闸观测面）。
+    // ts=全列表最大值（B+9500＞既有最大 B+9000）＝最新记录＝流水倒序首行＝台架唯一
+    // 浮层点击目标（规格 ⑥ 补钉 2f0188b：否则 G10 与浮层 PNG 拍不到长 ID 换行场景）。
     // 字段形状与既有跳同构（键序照抄既有素材：失败/跳过跳 entryId/name/type/code/reason/
     // out/ms/path；成功跳 …/out/ms/path/key）。
     {
-      ts: B + 6500,
+      ts: B + 9500,
       q: "长ID溢出素材_窄窗逐跳行布局纪律验证",
       end: "OK_EMPTY",
       ms: 3698,
