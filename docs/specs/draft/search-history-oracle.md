@@ -47,7 +47,7 @@
 
 [host-log.js:37–57](<../../../src/host-log.js#L37-L57>) 实际只做 URL 形态最后闸；[sanitizeArg](<../../../src/host-log.js#L69-L85>) 不递归清理 Error。以下矩阵每格对q与条目名各注入一次、经真实链成功/失败；另在已有reason自产文本能携URL的路径（改道/缺凭据）对reason同族逐字段闸作钉，reason期望=sanitizeLogText(公共attempt.reason)，成功不造reason。若某任意字符串不能由真实reason生成，**SKIP该链注入子格：源侧不生成此reason文本**，以sanitizeLogText直接单元面补证，不伪装为链覆盖。
 
-共同动作：搜索→捕获闸后持久写载荷→describe→展开「全貌」。共同断言工具：C/H/P＋S。**双层断言必须隔离**：(a)结构用例以无秘密q/name运行，深比较§0封闭集，并对记录JSON/持久载荷/describe/渲染面assertNoSecrets，证明程序自有credentials/route/池明细不被复制；(b)自由文本用例向q/name注入下表，逐字段equal(sanitizeLogText(input))（q再按码点截断），不能用全对象禁止同一裸串而误报。自由文本裸key/ref/干净URL原样保留是lead已裁能力边界，不是安全漏测。warn仍不得回显任何秘密/查询原文。
+共同动作：搜索→捕获闸后持久写载荷→describe→展开「全貌」。**修订注（Refs #226 呈现返工 2026-12-04）**：本 Oracle 全文「展开/全貌」动作=**点该行「详情」进入详情视图**（SRH-005 改版：限高列表＋详情两态，原地展开废止）；冻结正字面六条扩为八条（＋「详情」「返回」）；O-SRH-005-2 按下行改版重写。共同断言工具：C/H/P＋S。**双层断言必须隔离**：(a)结构用例以无秘密q/name运行，深比较§0封闭集，并对记录JSON/持久载荷/describe/渲染面assertNoSecrets，证明程序自有credentials/route/池明细不被复制；(b)自由文本用例向q/name注入下表，逐字段equal(sanitizeLogText(input))（q再按码点截断），不能用全对象禁止同一裸串而误报。自由文本裸key/ref/干净URL原样保留是lead已裁能力边界，不是安全漏测。warn仍不得回显任何秘密/查询原文。
 
 ### 2.1 敏感形态全例矩阵
 
@@ -150,7 +150,10 @@
 | 稳定编号 | 前置/注入 | 动作 | 可观察通过条件 | 工具/档 |
 | --- | --- | --- | --- | --- |
 | O-SRH-005-1 | P装配有三条目与两历史 | openPanel，展平allNodes | 新区恰1，标题「搜索记录」；index(section)>全部旧card最后节点/列表末端，新区属于settings.section既有组件，不另注册section；删除新区后旧行角色/标签/顺序与基线相同；每个新控件data-role在ROLE注册且可唯一定位（多行有稳定id） | P、DOM树序/ROLE集合；A+D（位置A8） |
-| O-SRH-005-2 | ts固定且无并列，3记录含160字符q、2/0/1跳 | open→依次展开/收起 | 行顺序ts降序；每行时间、存储q、终态、跳数=2/0/1可见；展开hop顺序、entryId/名、code、ms、路径、池数字与存储等值；全貌不补第161字符，收起不改存储/不发describe | P one/fire/textOf＋fetchStub；A+D（格式A1/A8） |
+| O-SRH-005-2 | ts固定且无并列，3记录=成功2跳(末OK跳有名)/失败0跳/空成功1跳(无OK跳)，含160字符q | open→审列表容器与行 | 流水渲染于限高滚动容器（容器style含max-height断言）；行序ts降序；每行=时间、存储q单行、终态、详情按钮；最终供应商三态各钉：成功行=末OK跳条目名、失败行「—」、空成功行「—」；行内与聚合卡均无原地逐跳展开面（负钉：列表态hop明细节点数=0）；空态提示在场 | P one/fire/textOf＋fetchStub；A+D |
+| O-SRH-005-10 | 列表有2记录（第1条3跳含池位次与改道腿） | 点第1行「详情」 | 列表态隐藏；详情视图在场=「返回」按钮（左上，先于内容节点）＋时刻/查询全文（=存储q无补齐）/终态/总耗时＋逐跳3行：条目名、type、code、reason（失败跳）/省略（成功跳）、ms、路径词、out、池「第 N/M 把」——与存储记录逐字段等值，零换算 | P one/fire/textOf；A |
+| O-SRH-005-11 | 详情态开启中 | 审 describe/订阅增量→点「返回」 | 详情打开全程 describe 增量=0、mutate=0、无新 timer（纯局部态钉）；返回后列表态恢复、行集与返回前一致 | P fetchStub/timers；A |
+| O-SRH-005-12 | 详情态开启中 | 手动「刷新」/模拟打开面板/本面板成功保存各一次 | 三刷新时刻均回列表态（详情容器不在场）且各恰 describe+1；无残留双视图并存节点 | P fetchStub；A+D |
 | O-SRH-005-3 | L缺省/[]、E开/关四组合 | open→关闭态查看旧记录对照 | 空态提示恰1、无假历史行/NaN计数；E关有旧历史则仍显示旧行且「记录已关闭」在场；空态精确句待A8 | P；A+D |
 | O-SRH-005-4 | 完成初次describe后，外部仅改state.user.L（不通知组件） | 手动刷新一次 | describes恰+1，args恰{}、method=settings/describe；新历史可见、无mutate/credentials/host.call；刷新不清条目名称/key/超时未提交草稿 | P fetchStub/opsOf/leaksIn；A |
 | O-SRH-005-5 | 有记录面板已沉降、无操作 | 执行§5.2十分钟拨钟 | describes增量=0、记录区无订阅注册、无轮询timer注册；手动刷新阳性对照恰+1 | P/T；A |
