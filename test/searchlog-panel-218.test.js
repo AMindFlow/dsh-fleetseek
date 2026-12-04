@@ -1050,6 +1050,9 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       assert.equal(ts.whiteSpace, "nowrap", `${tag}标题列 ellipsis 四件套（white-space）`);
       assert.ok(typeof ts.maxWidth === "string" && /^\d+px$/.test(ts.maxWidth), `${tag}标题列必须含 maxWidth 字数等效上限`);
       assert.notEqual(ts.maxWidth, "260px", `${tag}标题列上限不得为 260px 写死（#228）`);
+      // 审阅整改 P1：精确值钉（形态钉不杀值变异——392→1px 内存变异曾全家族存活）。
+      // 红性口径按 #226 先例：补强格对正确实现天然绿，不假称先红；变异自证在案（392→1px 必死）。
+      assert.equal(ts.maxWidth, "392px", `${tag}标题列 maxWidth 精确值钉＝392px（28 汉字等效，lead 裁列册）`);
       // 供应商列（lead 裁 2026-12-04 定宽）：flex:0 0 auto＋width:110px 定宽（10 汉字等效＝列宽）
       // ＋ellipsis 四件套保持（超长名省略号、短名/「—」留白占位）——各行列左右缘对齐（excel 列感）。
       const provCells = allNodes(row).filter((n) => n?.props?.["data-final-provider"] !== undefined);
