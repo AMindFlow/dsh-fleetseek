@@ -518,13 +518,13 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
     assert.equal(rows.length, 3);
     // 行序 ts 降序：3000 → 2000 → 1000；存储 q 全文在场（视觉截断归 CSS ellipsis，树面不截）
     assert.ok(textOf(rows[0]).includes(q160), "第 1 行必须为最新 ts=3000 的 160 字符记录");
-    assert.ok(textOf(rows[1]).includes("早期_1跳"), "第 2 行必须为 ts=2000 的记录");
-    assert.ok(textOf(rows[2]).includes("中间_0跳"), "第 3 行必须为最旧 ts=1000 的记录");
+    assert.ok(textOf(rows[1]).includes("早期_空结果"), "第 2 行必须为 ts=2000 的记录");
+    assert.ok(textOf(rows[2]).includes("中间_失败记录"), "第 3 行必须为最旧 ts=1000 的记录");
 
     // 最终供应商三态各钉（O-SRH-005-2）：成功行=末 OK 跳条目名 / 空成功行「—」/ 失败行「—」
-    assert.ok(textOf(rows[0]).includes("末跳成功条目"), "成功行最终供应商=最后一个 code==='OK' 跳的条目名（闸后值原样）");
+    assert.ok(textOf(rows[0]).includes("池改道成功条目"), "成功行最终供应商=最后一个 code==='OK' 跳的条目名（闸后值原样）");
     assert.ok(textOf(rows[1]).includes("—"), "空成功行（无 OK 跳）最终供应商显示占位「—」");
-    assert.equal(textOf(rows[1]).includes("跳过条目三"), false, "空成功行不得把非 OK 跳条目名当最终供应商");
+    assert.equal(textOf(rows[1]).includes("预算下限条目"), false, "空成功行不得把非 OK 跳条目名当最终供应商");
     assert.ok(textOf(rows[2]).includes("—"), "失败行（0 跳）最终供应商显示占位「—」");
 
     // 每行字段：时刻/终态徽标/详情按钮；「N 跳」「Nms」徽标不在允许字段内（撤下）
