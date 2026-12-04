@@ -9,7 +9,7 @@
 ## 当前事实位（新会话开工前先独立核验）
 
 - 仓库 `AMindFlow/dsh-fleetseek`；main=`155f17a`（**v0.3.7 待发布态**：#218 面板 v1＋#224＋版本 bump＋升级文档节；CI 绿，全量 1599/1582/0/17）。
-- 工作分支：`feat/226-search-log-ui`（已推 origin），worktree `../dsh-fleetseek-wt/226`（node_modules 软链已建）。该分支已含**规格/Oracle 修订提交（待你提交）**：`docs/specs/draft/search-history.md` SRH-005 两要求段＋验收 2/2a/3 改版；`search-history-oracle.md` O-SRH-005-2 重写＋新增 O-SRH-005-10/11/12＋§2 修订注（「展开」全文=进详情视图）。**汇总数 9→12 与「100 用例」字样尚未同步**（汇总行在 oracle 尾部表 SRH-005 行；一并改）。
+- 工作分支：`feat/226-search-log-ui`（**仅本地未推 origin**——用户直令本包暂不推 GitHub，本地新会话接手），worktree `../dsh-fleetseek-wt/226`（node_modules 软链已建）。该分支已含**规格/Oracle 修订提交 `c29397e`**：`docs/specs/draft/search-history.md` SRH-005 两要求段＋验收 2/2a/3 改版；`search-history-oracle.md` O-SRH-005-2 重写＋新增 O-SRH-005-10/11/12＋§2 修订注（「展开」全文=进详情视图）。**汇总数 9→12 与「100 用例」字样尚未同步**（汇总行在 oracle 尾部表 SRH-005 行；一并改）。
 - 桌面正式 profile 现装 **0.3.7-rc**（tarball 直装覆盖，备份 `~/.dsh/profile-backups/desktop-037-pre/dsh-fleetseek-0.3.6`）。#226 合入后要重装新 rc 再目检（配方见下「合入后」）。
 - 发布停在目检闸门：`artifacts/release-037-eyeball-checklist.md` 与目检树 `../dsh-fleetseek-visual-037-155f17a` 因 #226 即将作废——合入后按新 tip 重做（tarball、树哈希清单 275 行、checklist 三件套全重生成），旧授权不继承。
 
