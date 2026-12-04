@@ -106,7 +106,14 @@ export const ROLE = Object.freeze({
   searchLogEmpty: "searchlog-empty",
   searchLogAggregate: "searchlog-aggregate",
   searchLogRow: "searchlog-row",
-  searchLogExpand: "searchlog-expand",
+  // SRH-226（Refs #226 面板返工，纯增键＋旧锚退役/改写）：
+  // 旧锚 searchlog-expand 退役——原地「全貌/收起」展开废止（#226 目检否决），退役断言以字面串
+  // byRole 查询（承 officialToggle 退役注惯例）；详情按钮取代其位，逐行携 data-record-id 稳定定位。
+  searchLogList: "searchlog-list", // 流水区限高滚动容器（max-height 内联样式，O-SRH-005-2）
+  searchLogDetail: "searchlog-detail", // 流水行「详情」按钮（冻结正字面「详情」）
+  searchLogBack: "searchlog-back", // 详情视图左上「返回」按钮（冻结正字面「返回」，DOM 序先于内容节点）
+  searchLogDetailPanel: "searchlog-detail-panel", // 详情容器（两态切换：与流水列表互斥在场）
+  // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情视图（列表态 hop 节点数=0 负钉）。
   searchLogHop: "searchlog-hop",
   searchLogBillingHelp: "searchlog-billing-help",
   searchLogBillingDisclosure: "searchlog-billing-disclosure",

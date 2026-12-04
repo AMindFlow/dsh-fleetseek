@@ -851,7 +851,7 @@ test("O-SRH-004-16：冻结输入 L 迭代 100 次零变异、输出恒等、零
     }
     assert.equal(timerCalls, 0, "纯聚合函数不得注册任何定时器");
 
-    // 面板展开/收起 100 次零 mutate/零额外 describe
+    // 面板详情打开/返回 100 次零 mutate/零额外 describe（Refs #226：原地展开废止，逐跳唯一入口=详情）
     const state = makeSettingsState({
       user: {
         entries: [],
@@ -865,12 +865,13 @@ test("O-SRH-004-16：冻结输入 L 迭代 100 次零变异、输出恒等、零
       let tree = await settle(view);
       assert.equal(fetchStub.describes().length, 1);
       for (let i = 0; i < 100; i++) {
-        const expBtn = byRole(tree, ROLE.searchLogExpand)[0];
-        tree = await act(view, () => fire(expBtn, "onClick"));
+        const detailBtn = byRole(tree, ROLE.searchLogDetail)[0];
+        tree = await act(view, () => fire(detailBtn, "onClick"));
+        tree = await act(view, () => fire(one(tree, ROLE.searchLogBack), "onClick"));
       }
-      assert.equal(fetchStub.mutates().length, 0, "重复展开/收起 100 次不得产生 mutate");
-      assert.equal(fetchStub.describes().length, 1, "重复展开/收起 100 次不得产生额外 describe");
-      assert.deepEqual(state.user.searchLog, snapshot, "面板渲染与展开不得改动 searchLog");
+      assert.equal(fetchStub.mutates().length, 0, "重复详情打开/返回 100 次不得产生 mutate");
+      assert.equal(fetchStub.describes().length, 1, "重复详情打开/返回 100 次不得产生额外 describe");
+      assert.deepEqual(state.user.searchLog, snapshot, "面板渲染与详情两态不得改动 searchLog");
     });
   } finally {
     globalThis.setTimeout = origSetTimeout;
@@ -933,11 +934,12 @@ test("O-SRH-004-17：诚实口径正负字面钉（含尝试次数/出站请求�
         tree = await act(view, () => fire(opened.trigger, "onMouseLeave"));
       }
 
-      // 若有行，展开第一行再扫
-      const expands = byRole(tree, ROLE.searchLogExpand);
-      if (expands.length > 0) {
-        const expandedTree = await act(view, () => fire(expands[0], "onClick"));
-        collectedSections.push(one(expandedTree, ROLE.searchLogSection));
+      // 有记录态：点第 1 行「详情」进详情视图再扫（Refs #226 修订：「展开」=进详情视图，原地展开废止）
+      const detailBtns = byRole(tree, ROLE.searchLogDetail);
+      if (st.label === "有记录态") {
+        assert.ok(detailBtns.length > 0, "有记录态必须有「详情」按钮");
+        const detailTree = await act(view, () => fire(detailBtns[0], "onClick"));
+        collectedSections.push(one(detailTree, ROLE.searchLogSection));
       }
 
       const fullTexts = collectedSections.map((sec) => textOf(sec)).join("\n");
@@ -1141,20 +1143,23 @@ test("O-SRH-004-19：认证 URL entryId 的搜索记录聚合分组键与展示�
         assert.ok(!cardAll.includes(bad), `聚合卡不得还原或 join 出「${bad}」`);
       }
 
-      // 展开流水行校验 hop 展示也恒等于存储闸后值
-      const expands = byRole(tree, ROLE.searchLogExpand);
-      for (let i = 0; i < expands.length; i++) {
-        const curExpand = byRole(tree, ROLE.searchLogExpand)[i];
-        tree = await act(view, () => fire(curExpand, "onClick"));
-      }
-      const hops = byRole(tree, ROLE.searchLogHop);
-      assert.equal(hops.length, 2);
-      for (const hopNode of hops) {
-        assert.equal(hopNode.props["data-entry-id"], postGateId);
-        const hopAll = [textOf(hopNode), ...collectStrings(hopNode)].join("\n");
-        for (const bad of forbidden) {
-          assert.ok(!hopAll.includes(bad), `流水 hop 不得还原或 join 出「${bad}」`);
+      // 详情视图校验 hop 展示也恒等于存储闸后值（Refs #226：原地展开废止，逐跳唯一入口=详情）
+      const rows = byRole(tree, ROLE.searchLogRow);
+      assert.equal(rows.length, 2, "两条记录应渲染两行流水");
+      for (const row of rows) {
+        const detailBtn = byRole(row, ROLE.searchLogDetail)[0];
+        let detailTree = await act(view, () => fire(detailBtn, "onClick"));
+        const hops = byRole(detailTree, ROLE.searchLogHop);
+        assert.equal(hops.length, 1, "每条记录详情视图呈现自身单 hop");
+        for (const hopNode of hops) {
+          assert.equal(hopNode.props["data-entry-id"], postGateId);
+          const hopAll = [textOf(hopNode), ...collectStrings(hopNode)].join("\n");
+          for (const bad of forbidden) {
+            assert.ok(!hopAll.includes(bad), `流水 hop 不得还原或 join 出「${bad}」`);
+          }
         }
+        detailTree = await act(view, () => fire(one(detailTree, ROLE.searchLogBack), "onClick"));
+        tree = detailTree;
       }
     },
   );
