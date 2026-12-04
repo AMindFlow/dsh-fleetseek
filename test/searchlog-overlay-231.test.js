@@ -85,10 +85,13 @@ async function openDetail(view, tree, rowIdx = 0) {
 }
 
 /** 「返回」退役负钉：searchlog-back 格全树缺席（ROLE 注销后以字面串查询）＋无「返回」文案按钮。 */
-function assertBackRetired(tree, label) {
-  assert.equal(byRole(tree, "searchlog-back").length, 0, `${label}: searchlog-back 格必须全树缺席（#231 注销）`);
+// ⑧b（Refs #231 第七轮）：旧 #231「searchlog-back 退役负钉」随列表视图化翻转——searchlog-back
+// 复活为视图返回钮（「← 返回」冻结字面，视图首行居左）。视图在场态恰 1；旧裸「返回」文案钮
+// （无箭头，冻结正字面改「搜索记录详情」）仍退役缺席。
+function assertBackPresent(tree, label) {
+  assert.equal(byRole(tree, "searchlog-back").length, 1, `${label}: searchlog-back 视图返回钮必须恰 1（⑧b 复活，冻结字面「← 返回」）`);
   const backBtns = allNodes(tree).filter((n) => n.type === "button" && leafLabel(n) === "返回");
-  assert.equal(backBtns.length, 0, `${label}: 「返回」文案按钮必须全树缺席（#231 退役，冻结正字面改「搜索记录详情」）`);
+  assert.equal(backBtns.length, 0, `${label}: 旧裸「返回」文案按钮必须仍全树缺席（#231 退役，冻结正字面改「搜索记录详情」）`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────
@@ -167,13 +170,13 @@ test("O-SRH-005-10-A（#231 改版）：点「详情」→ 浮层在场（role=d
       "浮层打开后底层行集必须与打开前等值（#231 核心反钉）",
     );
 
-    // ⑦c/⑦e（Refs #231 第五轮返工）：详情浮层打开于列表浮层之上＝双层堆叠——searchlog 区
-    // role=dialog 恰 2（列表层＋详情层；旧 ③「同时 ≤1」单层钉随双层契约改版）。
+    // ⑧b（Refs #231 第七轮）：列表去模态化——搜索记录视图非 dialog（整页替换设置页），
+    // 仅详情浮层为 dialog → role=dialog 恰 1（旧 ⑦c/⑦e「恰 2（列表层＋详情层）」双层契约作废）。
     const dialogCount = allNodes(after).filter((n) => n?.props?.role === "dialog" || n?.props?.role === "alertdialog").length;
-    assert.equal(dialogCount, 2, `⑦c/⑦e：searchlog 区 role=dialog 必须恰 2（列表层＋详情层，实得 ${dialogCount}）`);
+    assert.equal(dialogCount, 1, `⑧b：searchlog 区 role=dialog 必须恰 1（仅详情层；列表为视图非 dialog，实得 ${dialogCount}）`);
 
     // 「返回」钮全树缺席（#231 退役负钉）
-    assertBackRetired(after, "浮层在场态");
+    assertBackPresent(after, "浮层在场态");
   });
 });
 
@@ -321,7 +324,7 @@ test("O-SRH-005-10-C（#231 改版）：三关闭路 ×／点遮罩／Esc 逐一
         `${mode.name}: 关闭后行集与打开前等值（列表原样）`,
       );
       // 「返回」钮全树缺席负钉
-      assertBackRetired(closed, `${mode.name}关闭后`);
+      assertBackPresent(closed, `${mode.name}关闭后`);
       // 关闭路纯局部态：零 mutate（describe 亦不得新增——打开/关闭全程仅初始 1 次）
       assert.equal(fetchStub.mutates().length, 0, `${mode.name}: 关闭路零 mutate`);
       assert.equal(fetchStub.describes().length, 1, `${mode.name}: 打开/关闭零额外 describe`);
@@ -730,6 +733,10 @@ test("O-SRH-005-15（#231 ⑦d）：marquee 机制面——detail-query 静止�
     // class 级限制的在册扩注口径；名入列册 sc-marquee）
     const src = entrySource();
     assert.ok(src.includes("@keyframes sc-marquee"), "PANEL_CSS 必须含 @keyframes sc-marquee（⑦d 列册名逐字）");
+    // ⑧c（Refs #231 第七轮）：marquee 时长分母 40→60（提速 150%）——源码字节钉 `overflow / 60`
+    //（@keyframes 字节钉先例同风格）；行为面（实际时长比率 ±20%）归台架 G12 实测。
+    assert.ok(src.includes("overflow / 60"), "⑧c：源码必须含 overflow / 60（marquee 时长分母 60，提速 150%）");
+    assert.equal(src.includes("overflow / 40"), false, "⑧c：旧分母 overflow / 40 必须废止（被 60 取代）");
   });
 });
 
@@ -742,79 +749,68 @@ test("O-SRH-005-15（#231 ⑦d）：marquee 机制面——detail-query 静止�
 // dialog 经遮罩子树 role=dialog 定位——模态族完全同构。）
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
-test("O-SRH-005-16（#231 ⑦e）：双层堆叠与分层关闭——zIndex 1010 于 1000 之上；Esc 两段只关最上层；×/遮罩各关各层不穿透（Refs #231）", async () => {
+test("O-SRH-005-16（⑧b 详情单层）：列表视图化——详情遮罩零 inline zIndex（家族默认 z-1000）；Esc 单段只关详情、视图无详情时 Esc 零动作；详情遮罩点击仅关详情；list-backdrop/list-close 锚退役零节点；searchlog-view/searchlog-back 在场（Refs #231 ⑦e/⑧b）", async () => {
   const logs = [
-    { ts: 1_700_000_001_000, q: "双层堆叠_记录", end: "OK", ms: 10, hops: [{ entryId: "e1", name: "条目一", type: "tavily", code: "OK", out: 1, ms: 10, path: "直连" }] },
+    { ts: 1_700_000_001_000, q: "详情单层_记录", end: "OK", ms: 10, hops: [{ entryId: "e1", name: "条目一", type: "tavily", code: "OK", out: 1, ms: 10, path: "直连" }] },
   ];
   const makeState2 = () => makeSettingsState({ user: makeUser({ searchLog: logs }) });
-  const listDialogOf = (tree) => {
-    const backdrop = one(tree, ROLE.searchLogListBackdrop);
-    return allNodes(backdrop).find((n) => n?.props?.role === "dialog") ?? null;
-  };
 
-  // ── Esc 分层两段 ──
+  // ── 视图在场＋锚退役＋详情单层＋Esc 单段 ──
   await withEnv(makeState2(), async () => {
-    const { view, tree: tree0 } = await openPanel("005-16-esc", {});
+    const { view, tree: tree0 } = await openPanel("005-16-single", {});
     const tree = await openSearchLogList(view, tree0);
+    // ⑧b 视图在场钉：searchlog-view 视图根恰 1＋searchlog-back 视图返回钮恰 1。
+    assert.equal(byRole(tree, ROLE.searchLogView).length, 1, "⑧b：searchlog-view 视图根必须恰 1");
+    assert.equal(byRole(tree, ROLE.searchLogBack).length, 1, "⑧b：searchlog-back 视图返回钮必须恰 1");
+    // ⑧b 锚退役负钉：列表遮罩/关闭钮锚全树零节点（模态族随去模态化退役）。
+    assert.equal(byRole(tree, ROLE.searchLogListBackdrop).length, 0, "⑧b：searchlog-list-backdrop 锚必须全树零节点（列表去模态化退役）");
+    assert.equal(byRole(tree, ROLE.searchLogListClose).length, 0, "⑧b：searchlog-list-close 锚必须全树零节点（× 钮随模态退役）");
+
     const { after } = await openDetail(view, tree, 0);
-
-    // 双层在场＋zIndex 堆叠：详情面板 inline zIndex 1010（⑦c；数字/字符串等价钉）；
-    // 列表遮罩 sc-confirm-backdrop 族（z-1000 token 同族）。
-    assert.equal(overlayOf(after).panels.length, 1, "前置：详情层在场");
-    assert.equal(overlayOf(after).backdrops.length, 1, "前置：详情遮罩在场");
-    assert.equal(byRole(after, ROLE.searchLogListBackdrop).length, 1, "前置：列表遮罩在场（双层堆叠）");
-    const detailPanel = one(after, ROLE.searchLogDetailPanel);
-    // ⑦c：详情遮罩 inline zIndex:1010 挂于遮罩容器（searchlog-detail-backdrop；dialog 面板本身不携 zIndex）。
+    // ⑧b 详情单层：仅详情浮层为 dialog（列表为视图非 dialog）；视图不被详情替换。
+    assert.equal(overlayOf(after).panels.length, 1, "⑧b：详情层在场（单层）");
+    assert.equal(overlayOf(after).backdrops.length, 1, "⑧b：详情遮罩在场");
+    assert.equal(byRole(after, ROLE.searchLogView).length, 1, "⑧b：浮层态 searchlog-view 必须仍在（列表不被详情替换）");
+    // ⑧b 叠层回归：详情遮罩零 inline zIndex（inline zIndex:1010 退役——⑦e 该句作废，家族默认 z-1000 回归）。
     const detailBackdropZ = one(after, ROLE.searchLogDetailBackdrop);
-    assert.ok(["1010", 1010].includes(detailBackdropZ.props?.style?.zIndex), `⑦c：详情遮罩 inline zIndex 必须 1010（实得 ${JSON.stringify(detailBackdropZ.props?.style?.zIndex)}）`);
-    const listBackdropCls = String(one(after, ROLE.searchLogListBackdrop).props.className || "").split(/\s+/);
-    assert.ok(listBackdropCls.includes("sc-confirm-backdrop"), "⑦a：列表遮罩必须复用 sc-confirm-backdrop 族（z-1000 token）");
-    const listDlg = listDialogOf(after);
-    assert.ok(listDlg, "列表浮层 dialog 节点必须在遮罩子树内（模态族完全同构）");
+    assert.equal(detailBackdropZ.props?.style?.zIndex, undefined, `⑧b：详情遮罩必须零 inline zIndex（家族默认 z-1000，实得 ${JSON.stringify(detailBackdropZ.props?.style?.zIndex)}）`);
+    assert.equal(byRole(after, ROLE.searchLogListBackdrop).length, 0, "⑧b：浮层态 searchlog-list-backdrop 必须仍零节点");
 
-    // Esc 段 1：详情在场→仅关详情（列表层仍在——分层序改判钉）
+    // ⑧b Esc 单段：详情在场→仅关详情（视图仍在——视图非模态，Esc 不改视图）。
+    const detailPanel = one(after, ROLE.searchLogDetailPanel);
     let ev1 = null;
     const t1 = await act(view, () => {
       ev1 = fireEscape(detailPanel);
     });
-    assert.equal(ev1.defaultPrevented, true, "Esc 必须 preventDefault（② 沿例）");
-    assert.equal(overlayOf(t1).panels.length, 0, "⑦e：Esc 段 1 必须关详情层");
-    assert.equal(overlayOf(t1).backdrops.length, 0, "⑦e：Esc 段 1 详情遮罩必须离场");
-    assert.equal(byRole(t1, ROLE.searchLogListBackdrop).length, 1, "⑦e：Esc 段 1 列表层必须仍在（只关最上层）");
-    assert.equal(byRole(t1, ROLE.searchLogSection).length, 1, "⑦e：Esc 段 1 section 必须仍在（列表层未关）");
+    assert.equal(ev1.defaultPrevented, true, "⑧b：Esc 必须 preventDefault（沿例）");
+    assert.equal(overlayOf(t1).panels.length, 0, "⑧b：Esc 必须关详情层");
+    assert.equal(overlayOf(t1).backdrops.length, 0, "⑧b：Esc 详情遮罩必须离场");
+    assert.equal(byRole(t1, ROLE.searchLogView).length, 1, "⑧b：Esc 关详情后视图必须仍在（Esc 不改视图）");
+    assert.equal(byRole(t1, ROLE.searchLogSection).length, 1, "⑧b：Esc 关详情后 section 必须仍在（视图未关）");
 
-    // Esc 段 2：列表浮层在场→关列表层（入口钮回到常驻标题行）
-    const t2 = await act(view, () => fireEscape(listDialogOf(t1)));
-    assert.equal(byRole(t2, ROLE.searchLogListBackdrop).length, 0, "⑦e：Esc 段 2 必须关列表层");
-    assert.equal(byRole(t2, ROLE.searchLogSection).length, 0, "⑦e：Esc 段 2 section 必须离场");
-    assert.equal(byRole(t2, ROLE.searchLogOpen).length, 1, "⑦e：关列表层后入口钮必须仍在（焦点回链归 G13 实机）");
+    // ⑧b 视图无详情时 Esc 零动作正钉：无详情在场→Esc 零动作（视图仍在，防误退）。
+    //（⑧b：视图非模态——旧 ⑦ onSearchLogListKeyDown「列表浮层 Esc 关」处理随模态退役。此处钉
+    //  「Esc 不改视图」契约：视图即便携 keydown 入口，Escape 亦不得关视图；无入口则零动作为
+    //  结构保证——上方锚退役负钉已断言无列表遮罩/dialog 可关。）
+    const viewNode = one(t1, ROLE.searchLogView);
+    if (typeof viewNode.props.onKeyDown === "function") {
+      const t2 = await act(view, () => fireEscape(viewNode));
+      assert.equal(byRole(t2, ROLE.searchLogView).length, 1, "⑧b：视图无详情时 Esc 必须零动作（视图仍在，防误退）");
+      assert.equal(byRole(t2, ROLE.searchLogSection).length, 1, "⑧b：视图无详情时 Esc 后 section 必须仍在");
+    } else {
+      // 视图无 keydown 入口——Esc 零动作为结构保证；锚退役负钉（无列表遮罩/dialog）封死该面。
+      assert.equal(byRole(t1, ROLE.searchLogView).length, 1, "⑧b：视图仍在（无 Esc 关闭入口，零动作为结构保证）");
+    }
   });
 
-  // ── ×/点遮罩各关各层不穿透 ──
+  // ── 详情遮罩点击仅关详情（不穿透——列表为视图，无列表遮罩可穿透） ──
   await withEnv(makeState2(), async () => {
-    const { view, tree: tree0 } = await openPanel("005-16-close", {});
+    const { view, tree: tree0 } = await openPanel("005-16-backdrop", {});
     const tree = await openSearchLogList(view, tree0);
     const { after } = await openDetail(view, tree, 0);
-
-    // 详情遮罩点击→只关详情（列表层不穿透）
     const t1 = await act(view, () => fire(one(after, ROLE.searchLogDetailBackdrop), "onClick", { stopPropagation() {}, preventDefault() {} }));
-    assert.equal(overlayOf(t1).panels.length, 0, "⑦e：详情遮罩点击必须关详情层");
-    assert.equal(byRole(t1, ROLE.searchLogListBackdrop).length, 1, "⑦e：详情遮罩点击不得穿透关列表层");
-    assert.equal(byRole(t1, ROLE.searchLogSection).length, 1, "⑦e：列表层 section 必须仍在");
-
-    // 列表遮罩点击→关列表层（详情已关，此时列表为最上层）
-    const t2 = await act(view, () => fire(one(t1, ROLE.searchLogListBackdrop), "onClick", { stopPropagation() {}, preventDefault() {} }));
-    assert.equal(byRole(t2, ROLE.searchLogListBackdrop).length, 0, "⑦e：列表遮罩点击必须关列表层");
-    assert.equal(byRole(t2, ROLE.searchLogSection).length, 0, "⑦e：列表遮罩点击后 section 必须离场");
-
-    // × 关层：重开后详情 × 只关详情；列表 × 关列表
-    const treeR = await openSearchLogList(view, tree);
-    const { after: afterR } = await openDetail(view, treeR, 0);
-    const t3 = await act(view, () => fire(one(afterR, ROLE.searchLogDetailClose), "onClick"));
-    assert.equal(overlayOf(t3).panels.length, 0, "⑦e：详情 × 必须关详情层");
-    assert.equal(byRole(t3, ROLE.searchLogListBackdrop).length, 1, "⑦e：详情 × 不得穿透关列表层");
-    const t4 = await act(view, () => fire(one(t3, ROLE.searchLogListClose), "onClick"));
-    assert.equal(byRole(t4, ROLE.searchLogListBackdrop).length, 0, "⑦e：列表 × 必须关列表层");
-    assert.equal(byRole(t4, ROLE.searchLogSection).length, 0, "⑦e：列表 × 后 section 必须离场");
+    assert.equal(overlayOf(t1).panels.length, 0, "⑧b：详情遮罩点击必须关详情层");
+    assert.equal(byRole(t1, ROLE.searchLogView).length, 1, "⑧b：详情遮罩点击仅关详情（视图仍在）");
+    assert.equal(byRole(t1, ROLE.searchLogSection).length, 1, "⑧b：详情遮罩点击后 section 必须仍在（视图未关）");
   });
 });

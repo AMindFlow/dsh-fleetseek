@@ -111,8 +111,8 @@ async function openPanelWithLog(searchLog, extraUser = {}) {
   return { state, ...await withEnv(state, async ({ fetchStub }) => {
     const view = await loadSection(`agg-panel-${++tagCounter}`);
     const tree0 = await settle(view);
-    // ⑦a（Refs #231 第五轮返工）：搜索记录区块整块移入列表浮层——中心 helper 统一先开层，
-    // 本文件凡经此 helper 的格自动获得开层后稳态树（开层零 describe 由⑦a 契约承接）。
+    // ⑧b（Refs #231 第七轮）：搜索记录视图化——中心 helper 统一先开视图（设置视图整体 DOM 替换），
+    // 本文件凡经此 helper 的格自动获得视图态稳态树（开层零 describe 由契约承接）。
     const tree = await openSearchLogList(view, tree0);
     return { view, tree, fetchStub };
   }) };
@@ -286,7 +286,7 @@ for (const { id, code, bucket } of CODE_TO_BUCKET_19.slice(0, 11)) {
       async () => {
         const view = await loadSection(`bucket-${code}`);
         const tree0 = await settle(view);
-        const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（Refs #231）
+        const tree = await openSearchLogList(view, tree0); // ⑧b：先开搜索记录视图（Refs #231）
         const aggNodes = byRole(tree, ROLE.searchLogAggregate);
         assert.equal(aggNodes.length, 1, "单条目历史应渲染 1 张聚合卡");
         const aggText = textOf(aggNodes[0]);
@@ -352,7 +352,7 @@ test("O-SRH-004-12：CHAIN_CODES 五实值与 OK/OK_EMPTY/CANCELLED 仅作流水
     async () => {
       const view = await loadSection("end-badges");
       const tree0 = await settle(view);
-      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（Refs #231）
+      const tree = await openSearchLogList(view, tree0); // ⑧b：先开搜索记录视图（Refs #231）
       const rows = byRole(tree, ROLE.searchLogRow);
       assert.equal(rows.length, endCodes.length, "8 条纯终态记录均应渲染流水行");
       assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "无 hop 时不产生聚合失败卡");
@@ -870,7 +870,7 @@ test("O-SRH-004-16：冻结输入 L 迭代 100 次零变异、输出恒等、零
     await withEnv(state, async ({ fetchStub }) => {
       const view = await loadSection("agg-100-iter");
       let tree = await settle(view);
-      tree = await openSearchLogList(view, tree); // ⑦a：先开列表浮层（Refs #231）
+      tree = await openSearchLogList(view, tree); // ⑧b：先开搜索记录视图（Refs #231）
       assert.equal(fetchStub.describes().length, 1, "开层零 describe（⑦a）");
       for (let i = 0; i < 100; i++) {
         const detailBtn = byRole(tree, ROLE.searchLogDetail)[0];
@@ -926,7 +926,7 @@ test("O-SRH-004-17：诚实口径正负字面钉（含尝试次数/出站请求�
     await withEnv(makeSettingsState({ user: st.user }), async () => {
       const view = await loadSection(`copy-${st.label}`);
       let tree = await settle(view);
-      tree = await openSearchLogList(view, tree); // ⑦a：先开列表浮层（Refs #231）
+      tree = await openSearchLogList(view, tree); // ⑧b：先开搜索记录视图（Refs #231）
 
       // 依次打开 3 个 tooltip 收集全部披露文案
       const helpPairs = [
@@ -1138,7 +1138,7 @@ test("O-SRH-004-19：认证 URL entryId 的搜索记录聚合分组键与展示�
     async () => {
       const view = await loadSection("agg-auth-entryId");
       let tree = await settle(view);
-      tree = await openSearchLogList(view, tree); // ⑦a：先开列表浮层（Refs #231）
+      tree = await openSearchLogList(view, tree); // ⑧b：先开搜索记录视图（Refs #231）
 
       const aggNodes = byRole(tree, ROLE.searchLogAggregate);
       assert.equal(aggNodes.length, 1, "面板应渲染 1 张聚合卡");

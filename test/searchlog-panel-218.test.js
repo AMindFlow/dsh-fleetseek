@@ -434,32 +434,34 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
 // 改版行三列纯文本＋终态色三档矩阵＋行整体容器 CSS 钉＋frozen-copy「返回」退役。）
 // ═══════════════════════════════════════════════════════════════════════════════
 
-test("O-SRH-005-1（⑦a 入口移置改版）：未开列表浮层时 section/流水行/聚合卡零节点（负钉翻转）；入口钮「搜索记录」逐字；点开后 section 在列表浮层子树内＋ROLE 全覆盖唯一可定位；× 关层 section 离场（Refs #218/#231 ⑦a）", async () => {
+test("O-SRH-005-1（⑧ 视图化改版）：设置视图在场时 section/流水行/聚合卡零节点（负钉）；入口钮「搜索记录」逐字；点开后 section 在 searchlog-view 子树内＋设置内容负钉（条目卡缺席）；「← 返回」回设置视图（字面逐字＋复现正钉＋section 负钉回归）（Refs #218/#231 ⑦a/⑧b/⑧d）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
     const view = await loadSection("005-1");
     assert.equal(view.h.injects.filter((x) => x.name === "settings.section").length, 1, "不得另行注册第二张 section");
     const tree = await settle(view);
 
-    // ⑦a 负钉（旧「区块常驻底部＋DOM 序在条目列表后」正钉翻转）：未开列表浮层时
-    // 设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
-    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑦a：未开列表浮层时 searchlog-section 必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑦a：未开列表浮层时流水行必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑦a：未开列表浮层时聚合卡必须零节点在场");
-    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑦a：未开列表浮层时流水容器必须零节点在场");
+    // ⑧d（⑦a 负钉继承）：设置视图在场时设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
+    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑧d：未开搜索记录视图时 searchlog-section 必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑧d：未开搜索记录视图时流水行必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑧d：未开搜索记录视图时聚合卡必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑧d：未开搜索记录视图时流水容器必须零节点在场");
 
-    // ⑦a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、
-    // 两件套类名（钮两件套同形声明集，承 #228 纪律）。
+    // ⑧a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、两件套类名。
+    //（⑧a 贴邻排布＝台架 G14 rect 闸；假树无 rect 语义不钉——此仅钉字面/类名面。）
     const openBtn = one(tree, ROLE.searchLogOpen);
-    assert.equal(leafLabel(openBtn), "搜索记录", "⑦a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
+    assert.equal(leafLabel(openBtn), "搜索记录", "⑧a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
     const openCls = String(openBtn.props.className || "").split(/\s+/);
-    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑦a：入口钮须用 sc-button sc-button-secondary 两件套");
+    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑧a：入口钮须用 sc-button sc-button-secondary 两件套");
 
     // 旧区控件顺序未变（设置页本体零搜索记录内容，旧区纪律继承）
     assert.deepEqual(cardOrder(tree), fixtureEntries().map((e) => e.id));
 
-    // ⑦a：点入口钮开层——section 整块移入列表浮层子树；开层后核心 ROLE 全覆盖且唯一可定位
+    // ⑧b：点入口钮开视图——设置视图整体被搜索记录视图 DOM 替换（helper 断言 view 恰 1＋设置负钉
+    // searchlog-open/sc-description 零节点）；开层后核心 ROLE 全覆盖且唯一可定位。
     const opened = await openSearchLogList(view, tree);
+    // ⑧b 视图态负钉（设置内容缺席）：条目卡区亦被 DOM 替换缺席（入口钮/描述行 helper 内已断言零）。
+    assert.equal(byRole(opened, ROLE.card).length, 0, "⑧b：视图态条目卡区必须零节点（设置内容 DOM 替换非隐藏）");
     for (const r of [
       ROLE.searchLogSection,
       ROLE.searchLogTitle,
@@ -484,12 +486,21 @@ test("O-SRH-005-1（⑦a 入口移置改版）：未开列表浮层时 section/�
       assert.equal(btns.length, 1, "每行必须恰 1 个「详情」按钮");
       assert.equal(btns[0].props["data-record-id"], row.props["data-record-id"], "详情按钮 data-record-id 必须与所在行一致");
     }
+    // ⑧b 返回按钮：视图首行居左，冻结字面「← 返回」逐字＋两件套同形声明集。
+    const backBtn = one(opened, ROLE.searchLogBack);
+    assert.equal(leafLabel(backBtn), "← 返回", "⑧b：返回按钮字面必须逐字「← 返回」（icon glyph＋文本，冻结正字面）");
+    const backCls = String(backBtn.props.className || "").split(/\s+/);
+    assert.ok(backCls.includes("sc-button") && backCls.includes("sc-button-secondary"), "⑧b：返回按钮须两件套同形声明集");
 
-    // ⑦a：× 关层——section（整块）随列表浮层离场；入口钮仍在标题行
-    const closedTree = await act(view, () => fire(one(opened, ROLE.searchLogListClose), "onClick"));
-    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑦a：× 关层后 searchlog-section 必须离场");
-    assert.equal(byRole(closedTree, ROLE.searchLogListBackdrop).length, 0, "⑦a：× 关层后列表浮层遮罩必须离场");
-    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑦a：关层后入口钮必须仍在（标题行常驻）");
+    // ⑧b：「← 返回」回设置视图——section（整块）随视图离场（负钉回归）；设置视图复现（正钉：入口钮＋描述行再现）。
+    const closedTree = await act(view, () => fire(backBtn, "onClick"));
+    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑧b：回设置视图后 searchlog-section 必须离场（负钉回归）");
+    assert.equal(byRole(closedTree, ROLE.searchLogView).length, 0, "⑧b：回设置视图后 searchlog-view 必须离场");
+    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑧b：回设置视图后入口钮必须再现（视图复现正钉）");
+    const descsBack = allNodes(closedTree).filter(
+      (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-description"),
+    );
+    assert.ok(descsBack.length >= 1, "⑧b：回设置视图后描述行必须再现（视图复现正钉）");
   });
 });
 
@@ -1967,6 +1978,7 @@ const ALL_7_SEND_SURFACES = [
   {
     name: "commitSearchLogEnabled",
     expectCredSet: false,
+    needsSearchLogView: true, // ⑧b：触发钮在搜索记录视图内——V1 runner 仅此两面开视图
     prepare: (_view, tree) => tree,
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: true } })),
     verifyApplied: (st) => assert.equal(st.user.searchLogEnabled, true),
@@ -1976,6 +1988,7 @@ const ALL_7_SEND_SURFACES = [
     name: "clearSearchLog",
     expectCredSet: false,
     isClearLog: true,
+    needsSearchLogView: true, // ⑧b：清空钮/确认在搜索记录视图内——仅此两面开视图
     prepare: async (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick")),
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogConfirmClear), "onClick")),
     verifyApplied: (st) => assert.deepEqual(st.user.searchLog, []),
@@ -2068,7 +2081,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1a-${surface.name}`, state);
         viewRef.current = view;
-        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
         const prepared = await surface.prepare(view, openedTree);
         const descBefore = fetchStub.describes().length;
         const mutBefore = fetchStub.mutates().length;
@@ -2117,7 +2130,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1b-${surface.name}`, state);
         viewRef.current = view;
-        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
         const prepared = await surface.prepare(view, openedTree);
         const mutBefore = fetchStub.mutates().length;
         const afterTree = await surface.trigger(view, prepared);
@@ -2126,7 +2139,14 @@ for (const surface of ALL_7_SEND_SURFACES) {
         assert.equal(muts.length, 2, `${surface.name}: 再撞必须停在 2 次，不得发第 3 次`);
         assert.ok(byRole(afterTree, ROLE.saveError).length >= 1, `${surface.name}: 再撞须呈既有错误 alert`);
         // busy 必须解除
-        assert.equal(one(afterTree, ROLE.searchLogRefresh).props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
+        // ⑧b busy 探针按视图态分流：searchlog 视图态探刷新钮；设置视图态编辑器开（submitEditor，
+        // add-tool 与编辑器互斥缺席）探编辑器名称字段；素设置视图探 add-tool（三者均 disabled:locked）。
+        const busyNode = surface.needsSearchLogView
+          ? one(afterTree, ROLE.searchLogRefresh)
+          : surface.name === "submitEditor"
+            ? one(afterTree, ROLE.field, { field: "name" })
+            : one(afterTree, ROLE.add);
+        assert.equal(busyNode.props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
         if (surface.name === "submitEditor") {
           assert.equal(one(afterTree, ROLE.field, { field: "name" }).props.value, "Exa 冲突重放", "编辑器名称草稿须保留");
           assert.equal(one(afterTree, ROLE.field, { field: "key" }).props.value, KEY_A, "编辑器 key 草稿须保留");
@@ -2148,7 +2168,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1c-${secondMode}-${surface.name}`, state);
           viewRef.current = view;
-          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
           const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const credBefore = fetchStub.credentialSets().length;
@@ -2173,7 +2193,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1d-${firstMode}-${surface.name}`, state);
           viewRef.current = view;
-          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
           const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const afterTree = await surface.trigger(view, prepared);
@@ -2190,7 +2210,7 @@ for (const surface of ALL_7_SEND_SURFACES) {
     const state = makeSettingsState({ revision: 7, user: makeRichUser() });
     await withEnv(state, async ({ fetchStub }) => {
       const { view, tree } = await openPanel(`v1e-${surface.name}`, state);
-      const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+      const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
       const prepared = await surface.prepare(view, openedTree);
       const mutBefore = fetchStub.mutates().length;
       const descBefore = fetchStub.describes().length;
@@ -2383,20 +2403,24 @@ function makeDepAwareHookReact(onCommit) {
 }
 
 test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开聚焦 dialog、取消关闭回焦触发按钮（Refs #218）", async () => {
-  // (a) 复用 confirmDialogRef：删除确认框与清空确认框必须共享同一个 ref 对象
+  // (a) 复用 confirmDialogRef：删除确认框（设置视图条目卡）与清空确认框（搜索记录视图）必须共享同一个 ref 对象
+  //（⑧b：视图整页 DOM 替换设置页——两类确认框无法在同一开态到达，分两段：设置视图先发删除确认并取消，
+  //  再开搜索记录视图发清空确认；confirmDialogRef 为组件级 ref，跨视图切换存续，ref 对象恒同）。
   {
     const state = makeSettingsState({ user: makeRichUser() });
     await withEnv(state, async () => {
       const { view, tree: tree0 } = await openPanel("003-4-reuse", state);
-      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
-      let t = await act(view, () => fire(one(tree, ROLE.remove, { entryId: "exa-b" }), "onClick"));
+      // 设置视图段：删除确认框（条目卡 exa-b）→ 取消
+      let t = await act(view, () => fire(one(tree0, ROLE.remove, { entryId: "exa-b" }), "onClick"));
       const dlgRemove = findModal(t);
       assert.ok(dlgRemove, "删除确认模态应打开");
 
       t = await act(view, () => fire(modalButtons(dlgRemove).find((b) => leafLabel(b) === "取消"), "onClick"));
       assert.equal(findModal(t), null, "取消后删除确认模态应关闭");
 
-      t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
+      // 搜索记录视图段：开视图 → 清空确认框（confirmDialogRef 组件级跨视图存续）
+      const viewTree = await openSearchLogList(view, t);
+      t = await act(view, () => fire(one(viewTree, ROLE.searchLogClear), "onClick"));
       const dlgClear = findModal(t);
       assert.ok(dlgClear, "清空记录确认模态应打开");
       assert.ok(
