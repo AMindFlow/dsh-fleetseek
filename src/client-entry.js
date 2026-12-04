@@ -199,7 +199,7 @@ const SEARCH_LOG_LIST_DIALOG_STYLE = Object.freeze({
   overflowY: "auto",
 });
 const SEARCH_LOG_DETAIL_DIALOG_STYLE = Object.freeze({
-  width: "min(780px, calc(100vw - 32px))",
+  width: "min(920px, calc(100vw - 32px))",
   maxHeight: "calc(100vh - 64px)",
   overflowY: "auto",
 });
@@ -240,6 +240,7 @@ const SEARCH_LOG_TD_STYLE = Object.freeze({
   padding: "6px 8px",
   verticalAlign: "top",
   color: "var(--dsw-alias-label-primary)",
+  whiteSpace: "nowrap",
   overflowWrap: "anywhere",
   borderBottom: "1px solid var(--dsw-alias-settings-card-stroke)",
   borderRight: "1px solid var(--dsw-alias-settings-card-stroke)",
@@ -4302,7 +4303,7 @@ globalThis.window?.__ModuleLoader__?.load({
                       React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, `${hopMs}ms`),
                       React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, `出站 ${hopOut}`),
                       React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, hasKey ? `第 ${hop.key.index}/${hop.key.size} 把 key` : "—"),
-                      React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.reason) ? hop.reason : "—"),
+                      React.createElement("td", { style: { ...SEARCH_LOG_TD_STYLE, whiteSpace: "normal" } }, (hop && hop.reason) ? hop.reason : "—"),
                     );
                   }),
                 ),
