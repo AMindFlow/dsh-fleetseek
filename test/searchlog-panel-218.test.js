@@ -504,6 +504,27 @@ test("O-SRH-005-1（⑧ 视图化改版）：设置视图在场时 section/流�
   });
 });
 
+test("O-SRH-005-17（⑧b 修注）：视图态反馈槽跨视图共用——saveError 入 searchlog-view 子树可达（报错面不可吞）（Refs #231）", async () => {
+  // ⑧b 修注（lead 裁 5ab99e1＋agy 实现 5be17f7）：反馈槽（savedNode/sectionErrorNode）入视图根
+  //（视图根＝返回行→savedNode→sectionErrorNode→section）——视图态保存报错可达（报错面不可吞，
+  // 违红线修正）。src 已含，红先行无必要——结构＋行为钉（⑦ 先例）：视图态触发保存失败，
+  // saveError 必须为 searchlog-view 后代。saveStatus 共用 savedNode 槽（同机制）。
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const view = await loadSection("005-17");
+    const tree = await settle(view);
+    const opened = await openSearchLogList(view, tree); // 视图态
+    // 视图态触发保存失败 → saveError（⑧b 修注：反馈槽入视图根）
+    state.mutateMode = "save-failed";
+    const t = await act(view, () => fire(one(opened, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
+    state.mutateMode = "ok";
+    const errNodes = byRole(t, ROLE.saveError);
+    assert.ok(errNodes.length >= 1, "视图态保存失败必须呈 saveError（报错面不可吞）");
+    const viewNode = one(t, ROLE.searchLogView);
+    assert.ok(allNodes(viewNode).includes(errNodes[0]), "⑧b 修注：saveError 必须入 searchlog-view 子树可达（反馈槽跨视图共用）");
+  });
+});
+
 test("O-SRH-005-2（⑦改版）：行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态＋max-height 限高退役负钉（Refs #218/#226/#231）", async () => {
   const q160 = "字".repeat(SEARCH_LOG_QUERY_MAX);
   assert.equal(Array.from(q160).length, 160);
@@ -800,15 +821,16 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
   });
 });
 
-test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、保留未提交草稿且零写（Refs #218）", async () => {
+test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、草稿跨视图存活（回设置态编辑器在场＋字节保留）且零写（Refs #218/#231 ⑧b 修注）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub, hostStub }) => {
     const { view, tree: tree0 } = await openPanel("005-4", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     assert.equal(fetchStub.describes().length, 1);
 
-    // 制造未提交草稿：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器开合与草稿均在面板 model state，跨视图存活）：设置态先开编辑器
+    // 造草稿 → 进视图 → 点刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    // 制造未提交草稿（设置态）：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "未提交草稿名称" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "key" }), "onChange", { target: { value: SYNTH_KEY } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "12345" } }));
@@ -820,8 +842,12 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
       ...state.user.searchLog,
     ];
 
-    // 点击手动刷新
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+    // 进视图（⑧b：设置视图整体 DOM 替换，编辑器态存 model 跨视图存活）
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 1, "进视图零 describe");
+
+    // 点击手动刷新（视图内）
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.describes().length, 2, "手动刷新必须恰增 1 次 describe");
     const lastDesc = fetchStub.describes().at(-1);
     assert.equal(lastDesc.body?.method, "settings/describe");
@@ -830,14 +856,15 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
     assert.equal(fetchStub.mutates().length, 0, "手动刷新零 mutate");
     assert.equal(fetchStub.credentialCalls().length, 0, "手动刷新零 credentials 调用");
     assert.equal(hostStub.calls.length, 0, "手动刷新零 host.call");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见");
+    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见（视图态）");
     assert.ok(textOf(byRole(t, ROLE.searchLogRow)[0]).includes("外部新记录_218"));
 
-    // 未提交草稿全部保留
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称");
-    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY);
-    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345");
-    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080");
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活＝⑧b 修注新钉语义）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY, "⑧b 修注：回设置态 key 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345", "⑧b 修注：回设置态 timeoutMs 字节保留");
+    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080", "⑧b 修注：回设置态全局代理字节保留");
   });
 });
 
@@ -1294,47 +1321,49 @@ test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历�
   });
 });
 
-test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/草稿/失败/无op=0、各保存与刷新=+1（Refs #218/#226）", async () => {
+test("O-SRH-005-9：describes() 计数矩阵——open=1；设置态草稿/无op=0、旧区保存=+1；视图态详情开合/hover=0、失败保存=0、各保存与刷新=+1（Refs #218/#226/#231 ⑧b）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree: tree0 } = await openPanel("005-9", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（开层零 describe 由下行断言承接）
     assert.equal(fetchStub.describes().length, 1, "open = 1");
 
-    // 浮层打开/关闭 + hover tooltip + 草稿输入 = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    let t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "浮层打开 = +0");
-    t = await act(view, () => fire(one(t, ROLE.searchLogDetailClose), "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "浮层关闭 = +0");
-    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
-    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
-    t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
-    assert.equal(fetchStub.describes().length, 1, "浮层/hover/输入草稿 = +0");
-
-    // 无 op 同值失焦 timeout = 0
+    // ⑧b：设置操作置设置态（不开视图）——timeoutMs 草稿/无 op 提交 = 0、旧区一项保存 = +1。
+    //（旧版先开视图再 fire 设置字段/officialToggle——⑧b 视图替换设置页致其缺席，故设置操作前置设置态。）
+    let t = await act(view, () => fire(one(tree0, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "25000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onBlur", { currentTarget: { value: "25000" } }));
-    assert.equal(fetchStub.describes().length, 1, "无 op 提交 = +0");
+    assert.equal(fetchStub.describes().length, 1, "草稿输入/无 op 提交 = +0");
+    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
+    assert.equal(fetchStub.describes().length, 2, "保存旧区一项 = +1");
+
+    // ⑧b：搜索记录操作置视图态——进视图（零 describe）。
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 2, "进视图 = +0");
+
+    // 详情打开/关闭 + hover tooltip = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
+    const row0 = byRole(viewTree, ROLE.searchLogRow)[0];
+    t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情打开 = +0");
+    t = await act(view, () => fire(one(t, ROLE.searchLogDetailClose), "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情关闭 = +0");
+    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
+    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
+    assert.equal(fetchStub.describes().length, 2, "hover = +0");
 
     // 失败保存 = 0
     state.mutateMode = "save-failed";
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 1, "失败保存 = +0");
+    assert.equal(fetchStub.describes().length, 2, "失败保存 = +0");
     state.mutateMode = "ok";
 
     // 成功保存历史开关 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 2, "保存历史开关 = +1");
+    assert.equal(fetchStub.describes().length, 3, "保存历史开关 = +1");
 
     // 成功清空历史 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.searchLogConfirmClear), "onClick"));
-    assert.equal(fetchStub.describes().length, 3, "清空历史 = +1");
-
-    // 成功保存既有区域一项 = +1
-    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 4, "保存旧区一项 = +1");
+    assert.equal(fetchStub.describes().length, 4, "清空历史 = +1");
 
     // 手动刷新 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
@@ -2237,7 +2266,6 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
   const state = makeSettingsState({ revision: 7, user: makeRichUser() });
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree: tree0 } = await openPanel("v1f-draft", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（后续 searchLogRefresh 在层内）
     const contract = view.rec.Component.contract;
     const cache = new Map();
     cache.set("exa-b", { mode: "edit", type: "exa", fields: { name: "Exa 缓存草稿", credentialRef: "" }, key: SYNTH_KEY, baseRevision: 7 });
@@ -2250,15 +2278,23 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
     assert.equal(out.conflicts[0].kind, "version");
     assert.equal(out.draft.entries.find((e) => e.id === "exa-b").name, "Exa 缓存草稿");
 
-    // 真实面板在编草稿下，外部推进 revision 后点击手动刷新 → 保留草稿、提示冲突、0 mutate
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器态跨视图存活）：设置态先开编辑器造草稿 → 外部推进 revision →
+    // 进视图 → 点手动刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "Exa 缓存草稿" } }));
     state.revision = 9;
     state.user.searchLog = [{ ts: 1_700_000_888_000, q: "后台新落", end: "OK", ms: 3, hops: [] }, ...state.user.searchLog];
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+
+    // 进视图 → 手动刷新（视图内）：draftCache 版本冲突不得自动重放 mutate、呈冲突提示
+    //（⑧b 修注：反馈槽跨视图共用入视图根，saveError 视图态可达——报错面不可吞）。
+    const viewTree = await openSearchLogList(view, t);
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.mutates().length, 0, "draftCache 版本冲突不得自动重放 mutate");
     assert.match(textOf(one(t, ROLE.saveError)), /未静默丢弃|未自动重放/);
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿");
+
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
   });
 });
 
