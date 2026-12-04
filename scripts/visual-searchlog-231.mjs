@@ -3,6 +3,9 @@
 // **真实例编排＋CDP 截图**，整体承袭 v228（scripts/visual-searchlog-228.mjs，随本票删除）
 // 全部编排纪律：自拥有 profile／npm pack 解包注入／宿主 serve＋CDP 可信输入／明暗双主题／
 // SIGTERM→3s→SIGKILL await 清理／失败如实报「视觉验证不可得」／首启闸门两行配置／素材注入。
+// 坐标点击纪律（⑧ 教训，G11 首挂诊断）：宿主设置面板自带 overflowY 内滚容器（document 不滚，docH=winH）——
+// ⑧ 视图化后翻页钮等沉入容器深处，坐标点击（rectOf→trustedClick）落空（elementFromPoint=null、rect.y>winH）；
+// clickAndWait 每步先 scrollIntoView({block:"center"}) 再 rectOf 点击（⑦ 浮层时代 fixed 贴 viewport 不暴露，⑧ 视图化暴露）。
 //
 // 验收口径（2026-12-04 用户直令＋宿主 verification.md）：mock/静态 HTML 页面截图不构成对运行中
 // 插件的验证；不得仿 React/DOM 或自拼渲染器。本脚本：
@@ -554,6 +557,11 @@ async function connectCdp(cdpPort) {
   const clickAndWait = async (rectExpr, waitForExpr, label, { settle = 0, attempts = 4, pollMs = 4000 } = {}) => {
     for (let a = 1; a <= attempts; a++) {
       if (settle) await wait(settle);
+      // ⑧ 教训（G11 首挂诊断）：宿主设置面板自带 overflowY 内滚容器（document 不滚，docH=winH）——
+      // ⑧ 视图化后翻页钮等沉入容器深处，rectOf 返 viewport 坐标但元素被容器裁剪（elementFromPoint
+      // =null、rect.y>winH），坐标点击落空。⑦ 浮层时代不暴露（浮层 fixed 贴 viewport），⑧ 视图化暴露。
+      // scrollIntoView 先把元素滚入视野（内滚容器内），再 rectOf 点击——G14/G13b 等凡坐标点击处自然受益。
+      await ev(`(() => { const el = ${rectExpr}; if (!el) return false; el.scrollIntoView({ block: "center", behavior: "instant" }); return true; })()`);
       const pt = await rectOf(rectExpr);
       if (!pt) {
         await wait(300);
@@ -871,6 +879,12 @@ async function runTheme(theme, kernel) {
     ) {
       throw new Error(`G12 静止态四件套失败：${JSON.stringify(g12Static)}`);
     }
+    // ⑧c 溢出宽必须在静止态（hover 前）测——首挂教训：hover 溢出态产品把 span 置
+    // width=fullWidth＋overflow:visible（marquee 滚动所需），scrollWidth===clientWidth 溢出恒 0。
+    // 静止态＝maxWidth 360px 裁剪态，与产品 onMouseEnter handler 取值时机一致。
+    const g12StaticOverflow = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); return (el.scrollWidth||0)-(el.clientWidth||0); })())`),
+    );
     const g12Pt = await cdp.rectOf(`document.querySelector('[data-role="searchlog-detail-query"]')`);
     if (!g12Pt) throw new Error("G12：detail-query 中心点不可测");
     await cdp.trustedHover(g12Pt);
@@ -884,17 +898,19 @@ async function runTheme(theme, kernel) {
     if (g12Anim.name !== "sc-marquee" || g12Anim.iter !== "infinite" || g12Anim.dir !== "alternate") {
       throw new Error(`G12 inline animation 声明失败：${JSON.stringify(g12Anim)}（须 sc-marquee/infinite/alternate）`);
     }
-    // ⑧c 时长实测：animationDuration 必须 =(溢出宽/60)s ±20%（分母 60，提速 150%；⑦ 为 /40）。
-    const g12Dur = JSON.parse(
-      await cdp.ev(`JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); const overflow = (el.scrollWidth||0)-(el.clientWidth||0); return { overflow, dur: parseFloat(el.style.animationDuration)||0 }; })())`),
+    // ⑧c 时长实测：animationDuration 必须 =(静止溢出宽/60)s ±20%（分母 60，提速 150%；⑦ 为 /40）。
+    // dur＝产品 hover 时设置的 animationDuration（=静止溢出/60）；溢出宽取静止态实测 g12StaticOverflow
+    //（hover 前测——hover 溢出态 span width=fullWidth 致 scrollWidth===clientWidth 溢出恒 0）。
+    const g12DurSec = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => parseFloat(document.querySelector('[data-role="searchlog-detail-query"]').style.animationDuration)||0)())`),
     );
-    if (!(g12Dur.overflow > 0)) throw new Error(`G12/⑧c：溢出宽必须 >0（实得 ${g12Dur.overflow}）`);
-    const g12Expect = g12Dur.overflow / 60;
-    const g12Ratio = g12Dur.dur / g12Expect;
+    if (!(g12StaticOverflow > 0)) throw new Error(`G12/⑧c：静止溢出宽必须 >0（实得 ${g12StaticOverflow}）`);
+    const g12Expect = g12StaticOverflow / 60;
+    const g12Ratio = g12DurSec / g12Expect;
     if (!(g12Ratio >= 0.8 && g12Ratio <= 1.2)) {
-      throw new Error(`G12/⑧c：animationDuration=${g12Dur.dur}s 与 (溢出宽/60)s=${g12Expect.toFixed(2)}s 比率 ${g12Ratio.toFixed(2)} 超 ±20%（分母须 60，提速 150%）`);
+      throw new Error(`G12/⑧c：animationDuration=${g12DurSec}s 与 (静止溢出宽/60)s=${g12Expect.toFixed(2)}s 比率 ${g12Ratio.toFixed(2)} 超 ±20%（分母须 60，提速 150%）`);
     }
-    console.log(`[visual-231] G12/⑧c 时长实测：溢出=${g12Dur.overflow}px 时长=${g12Dur.dur}s（溢出/60=${g12Expect.toFixed(2)}s 比率=${g12Ratio.toFixed(2)} ±20%）`);
+    console.log(`[visual-231] G12/⑧c 时长实测：静止溢出=${g12StaticOverflow}px 时长=${g12DurSec}s（溢出/60=${g12Expect.toFixed(2)}s 比率=${g12Ratio.toFixed(2)} ±20%）`);
     // 移开停止＋复位（mouseleave 停＋复位 translate）
     await cdp.trustedHover({ x: 16, y: 16 });
     await cdp.waitFor(
@@ -909,7 +925,13 @@ async function runTheme(theme, kernel) {
       await cdp.ev(`JSON.stringify((() => {
         const q = document.querySelector('[data-role="searchlog-detail-query"]');
         if (!q) return null;
-        const h2 = q.parentElement && q.parentElement.querySelector("h2");
+        // ⑧ 教训：查询 span 被 maxWidth 360px wrapper div 包裹（marquee 滚动所需），h2 是 wrapper
+        // 的兄弟（详情标题行 [h2, wrapper→q]），不再是 q.parentElement 的后代——从 q 逐层上溯找同行
+        // h2（旧版 q.parentElement.querySelector("h2") 在 ⑧ 结构恒 null，G14(b) 首挂暴露）。
+        let h2 = null;
+        for (let el = q.parentElement; el && el !== document.body && !h2; el = el.parentElement) {
+          h2 = el.querySelector("h2");
+        }
         if (!h2) return null;
         const qr = q.getBoundingClientRect(), hr = h2.getBoundingClientRect();
         return { gap: qr.left - hr.right };
