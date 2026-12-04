@@ -1,26 +1,42 @@
 #!/usr/bin/env node
-// #228（Refs #228，搜索记录面板视觉返工·目检二驳）视觉台架 v2——**真实例编排＋CDP 截图**。
+// #231（Refs #231，搜索记录面板目检三驳改版：详情独立遮罩浮层＋行整体设计）视觉台架——
+// **真实例编排＋CDP 截图**，整体承袭 v228（scripts/visual-searchlog-228.mjs，随本票删除）
+// 全部编排纪律：自拥有 profile／npm pack 解包注入／宿主 serve＋CDP 可信输入／明暗双主题／
+// SIGTERM→3s→SIGKILL await 清理／失败如实报「视觉验证不可得」／首启闸门两行配置／素材注入。
 //
 // 验收口径（2026-12-04 用户直令＋宿主 verification.md）：mock/静态 HTML 页面截图不构成对运行中
-// 插件的验证；不得仿 React/DOM 或自拼渲染器。本脚本因此改为：
-//   1. 独立测试 profile `~/.dsh/profiles/228eyeball`（自拥有，幂等重建，事后清理）——结构照
+// 插件的验证；不得仿 React/DOM 或自拼渲染器。本脚本：
+//   1. 独立测试 profile `~/.dsh/profiles/231eyeball`（自拥有，幂等重建，事后清理）——结构照
 //      ~/.dsh/profiles/headless/（package.json dsh.profile.bundles＋cordis.yml/cordis.patch.yml＋
 //      pnpm-workspace.yaml）；主仓当前树（worktree）经 `npm pack` 解包进其 node_modules/dsh-fleetseek
-//      （零 install；artifacts 下 0.3.7 tgz 为 base 树旧包，不含 #228 修复，故自备打包）。
+//      （零 install；artifacts 下旧 tgz 不含 #231 改版，故自备打包）。
 //   2. 素材注入＝profile cordis.patch.yml 的 `search-chain` 行（宿主设置持久层即该层，desktop profile
 //      实机记录同形佐证）：≥6 条 SRH-001 形状 searchLog（短中文/40+ 字长中文/长英文/失败无供应商「—」/
 //      混合终态＋填充行使限高 420px 溢出→容器内滚动条在场）。零真实供应商出口（searchLog 仅历史呈现）。
-//   3. 起真实例：npx @deepseek-ai/dsh@0.2.2-rc.5 --profile 228eyeball --no-open --port 0（宿主自带
+//   3. 起真实例：npx @deepseek-ai/dsh@0.2.2-rc.5 --profile 231eyeball --no-open --port 0（宿主自带
 //      web 形态，window.__DSH_BOOT__ 由宿主注入）；唯一自用端口（OS 选口）；绝不碰 desktop profile。
-//   4. headless Chrome 经 CDP（Input.dispatchMouseEvent 可信输入）驱动**本脚本自拥有的实例**：
-//      账号菜单→设置→千帆→列表态截图→点详情→详情态截图；明暗双主题＝cordis.patch.yml `ui-theme`
-//      命名空间 preference 配置注入＋实例重启（主题切换走宿主配置，口径允许）。≥4 张 PNG 存主仓
-//      artifacts/agy/visual-228/。
+//   4. headless Chrome 经 CDP（Input.dispatchMouseEvent/dispatchKeyEvent 可信输入）驱动**本脚本自
+//      拥有的实例**：账号菜单→设置→千帆→列表态截图→点第 1 行「详情」→浮层态截图（明暗各一）→
+//      浮层在场采证（下闸表面）→Esc 关闭→焦点回「详情」钮→遮罩点击关闭路再验。≥4 张 PNG 存主仓
+//      artifacts/agy/visual-231/。
 //   5. 子进程纪律：唯一命名目录（profile/chrome user-data）与端口（--port 0＋CDP 探口）；绑定执行；
 //      结束 await 清理（实例/chrome 进程组 kill＋profile 删除，KEEP_PROFILE=1 可留）；任一步失败＝
 //      可操作错误＋清理＋exit 1，如实报「视觉验证不可得」，不造假证据。
+//
+// 闸表面清单（SRH-005 ⑤ 新增硬闸＋继承闸，浮层在场态采证；全部原始 rect/computed 值零容差）：
+//   G1 浮层四边对 viewport 居中：水平与垂直中心偏差均为 0（零容差；不取整掩盖 sub-pixel 漂移）。
+//   G2 遮罩 computed background-color 在场（非 transparent；.sc-confirm-backdrop 族 rgba(15,16,19,0.45)）。
+//   G3 行整体设计硬闸：行 computed background-color ≠ transparent 且 border-radius>0 且 padding-top>0。
+//   G4 浮层在场态列表行数与打开前相等（底层列表不被替换——旧两态「列表隐藏」废止的实机佐证）。
+//   G5 双定宽列（供应商 110px／终态 78px）全行 rect 极差=0——列表态与浮层态各测一次（继承闸）。
+//   G6 Esc 关闭（dialog keydown）后键盘焦点回该行「详情」钮（document.activeElement data-role 断言）。
+//   G7 × 关闭钮（searchlog-detail-close）关闭路再验＋焦点回「详情」钮。
+//   G8 点遮罩关闭路再验（遮罩容器自身 onClick）。
+//   G9 出图 ≥4 张：列表×2（明/暗）＋浮层×2（明/暗）。
+//
 // 首启闸门注：新 profile 须注入 ui-settings-account（onboarding 完成）与 ui-settings-general
 // （welcomeNoticeVersion 确认「预览版说明」）两行，否则首启遮罩盖住账号菜单入口（实探结论）。
+// 环境事实：web 设置列固定 ~575px 与窗宽无关（v228 实探结论，承袭）。
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -29,25 +45,25 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const OUT_DIR = process.argv[2] ?? path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-228");
+const OUT_DIR = process.argv[2] ?? path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-231");
 const CHROME = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const PROFILE = "228eyeball";
+const PROFILE = "231eyeball";
 const PROFILE_DIR = path.join(os.homedir(), ".dsh", "profiles", PROFILE);
 const DSH_CLI = "@deepseek-ai/dsh@0.2.2-rc.5";
 const KEEP_PROFILE = process.env.KEEP_PROFILE === "1";
 if (!existsSync(CHROME)) {
   console.error(
-    `[visual-228] 浏览器缺失：${CHROME}\n  请安装 Google Chrome 或以 CHROME_BIN=/path/to/chrome 改道后重跑。`,
+    `[visual-231] 浏览器缺失：${CHROME}\n  请安装 Google Chrome 或以 CHROME_BIN=/path/to/chrome 改道后重跑。`,
   );
   process.exit(1);
 }
 mkdirSync(OUT_DIR, { recursive: true });
 
-// ─── 子进程绑定与清理（verification.md 纪律）──────────────────────────────────────────────
+// ─── 子进程绑定与清理（verification.md 纪律；承袭 v228）───────────────────────────────────
 const liveProcs = [];
 const tmpDirs = [];
 async function cleanupAll() {
-  // 审查整改 P2-②：cleanupAll 仅在全部子进程终态（exit）后返回，逐 pid 报退出码。
+  // cleanupAll 仅在全部子进程终态（exit）后返回，逐 pid 报退出码。
   const procs = liveProcs.splice(0);
   const exits = [];
   for (const p of procs) exits.push(await killProc(p));
@@ -73,11 +89,11 @@ function track(proc) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// 审查整改 P2-②：SIGTERM→有界宽限（3s）→SIGKILL→await 终态 exit；沉默对端不得假归。
+// SIGTERM→有界宽限（3s）→SIGKILL→await 终态 exit；沉默对端不得假归。
 async function killProc(proc, label) {
   const name = label ?? `pid=${proc.pid}`;
   const report = (code, signal) => {
-    console.log(`[visual-228] cleanup: ${name} 终态 code=${code} signal=${signal}`);
+    console.log(`[visual-231] cleanup: ${name} 终态 code=${code} signal=${signal}`);
     return { code, signal };
   };
   if (proc.exitCode !== null || proc.signalCode !== null) return report(proc.exitCode, proc.signalCode);
@@ -99,8 +115,8 @@ async function killProc(proc, label) {
   return report(...Object.values(await exited));
 }
 async function fail(msg) {
-  console.error(`[visual-228] 失败：${msg}`);
-  console.error("[visual-228] 如实报告：视觉验证不可得（不造假证据）。");
+  console.error(`[visual-231] 失败：${msg}`);
+  console.error("[visual-231] 如实报告：视觉验证不可得（不造假证据）。");
   await cleanupAll();
   process.exit(1);
 }
@@ -113,7 +129,7 @@ async function pickPort() {
   return port;
 }
 
-// ─── profile 准备（幂等重建）──────────────────────────────────────────────────────────────
+// ─── profile 准备（幂等重建；素材承袭 v228）────────────────────────────────────────────────
 const BENCH_LOGS = (() => {
   const LONG_ZH =
     "比特币价格暴跌原因深度分析：2025年12月全球加密市场剧烈波动，冷钱包大额链上转账引发社区广泛讨论与监管持续关注";
@@ -121,7 +137,7 @@ const BENCH_LOGS = (() => {
     "bitcoin cold wallets moved on-chain amid rising security concerns and regulatory scrutiny in December 2026";
   const B = 1796400000000;
   const logs = [
-    // 详情态首行素材：长中文 query＋三型跳齐备（失败/跳过/成功携池位次）→ 供应商=末 OK 跳名。
+    // 浮层态首行素材：长中文 query＋三型跳齐备（失败/跳过/成功携池位次）→ 供应商=末 OK 跳名。
     {
       ts: B + 9000,
       q: LONG_ZH,
@@ -257,13 +273,13 @@ async function prepareProfile() {
     "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n",
   );
   // 当前树打包（零 install）：npm pack 尊重 files 字段；解包进 profile node_modules。
-  const packDir = mkdtempSync(path.join(os.tmpdir(), "visual-228-pack-"));
+  const packDir = mkdtempSync(path.join(os.tmpdir(), "visual-231-pack-"));
   tmpDirs.push(packDir);
   const tgz = execFileSync("npm", ["pack", "--pack-destination", packDir], { cwd: REPO_ROOT }).toString().trim().split("\n").pop();
   const dest = path.join(PROFILE_DIR, "node_modules", "dsh-fleetseek");
   mkdirSync(dest, { recursive: true });
   execFileSync("tar", ["-xzf", path.join(packDir, tgz), "-C", dest, "--strip-components=1"]);
-  console.log(`[visual-228] profile 就绪：${PROFILE_DIR}（插件树＝${tgz}）`);
+  console.log(`[visual-231] profile 就绪：${PROFILE_DIR}（插件树＝${tgz}）`);
 }
 
 // ─── 实例编排 ─────────────────────────────────────────────────────────────────────────────
@@ -319,7 +335,7 @@ async function connectCdp(cdpPort) {
       m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
     }
   };
-  // 审查整改 P2-②：socket close/error 拒绝路径——沉默对端不得永久 pending。
+  // socket close/error 拒绝路径——沉默对端不得永久 pending。
   ws.onclose = () => {
     const stuck = [...pending.values()];
     pending.clear();
@@ -328,7 +344,7 @@ async function connectCdp(cdpPort) {
   ws.onerror = () => {
     /* close 事件随后到达，由 onclose 统一拒绝 */
   };
-  // 审查整改 P2-②：显式超时（默认 15s）——超时即拒绝并清 pending。
+  // 显式超时（默认 15s）——超时即拒绝并清 pending。
   const send = (method, params = {}, timeoutMs = 15_000) =>
     new Promise((resolve, reject) => {
       const id = ++idSeq;
@@ -356,15 +372,20 @@ async function connectCdp(cdpPort) {
     await send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
   };
+  // 可信 Escape 键（rawKeyDown/keyUp；浮层 dialog 节点 onKeyDown 承接——先例＝确认弹窗族）。
+  const trustedEscape = async () => {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  };
   const waitFor = async (expr, label, ms = 20_000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
       if (await ev(expr)) return true;
       await wait(300);
     }
-    // 失败诊断：把现场状态并入错误（rows/空态/dialog/URL），供可操作排错。
+    // 失败诊断：把现场状态并入错误（rows/空态/浮层/遮罩/dialog/URL），供可操作排错。
     const diag = await ev(
-      `JSON.stringify({ rows: document.querySelectorAll('[data-role="searchlog-row"]').length, empty: !!document.querySelector('[data-role="searchlog-empty"]'), dialog: !!document.querySelector('[data-shortcut-modal="settings"]'), section: !!document.querySelector('[data-role="searchlog-section"]'), url: location.href.slice(0, 48) })`,
+      `JSON.stringify({ rows: document.querySelectorAll('[data-role="searchlog-row"]').length, empty: !!document.querySelector('[data-role="searchlog-empty"]'), overlay: !!document.querySelector('[data-role="searchlog-detail-panel"]'), backdrop: !!document.querySelector('[data-role="searchlog-detail-backdrop"]'), dialog: !!document.querySelector('[data-shortcut-modal="settings"]'), section: !!document.querySelector('[data-role="searchlog-section"]'), url: location.href.slice(0, 48) })`,
     ).catch(() => "diag-failed");
     throw new Error(`等待超时：${label}；现场=${diag}`);
   };
@@ -387,7 +408,7 @@ async function connectCdp(cdpPort) {
     }
     throw new Error(`点击未达目标态：${label}（attempts=${attempts}）`);
   };
-  return { send, ev, rectOf, trustedClick, waitFor, clickAndWait, close: () => ws.close() };
+  return { send, ev, rectOf, trustedClick, trustedEscape, waitFor, clickAndWait, close: () => ws.close() };
 }
 
 async function shootSection(cdp, outPng) {
@@ -410,14 +431,51 @@ async function shootSection(cdp, outPng) {
   };
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip });
   writeFileSync(outPng, Buffer.from(data, "base64"));
-  console.log(`[visual-228] 出图：${outPng}`);
+  console.log(`[visual-231] 出图：${outPng}`);
+}
+
+// 浮层态出图：浮层为 viewport 居中 fixed 面（遮罩 inset:0）——section 裁剪会切掉浮层，
+// 故浮层态用整 viewport 截图（无 clip）。
+async function shootViewport(cdp, outPng) {
+  await wait(700); // 字体/布局沉降
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
+  console.log(`[visual-231] 出图：${outPng}`);
+}
+
+// 双定宽列几何闸（继承 v228）：供应商列（110px）与终态列（78px）——**原始 rect 零容差**
+// （不取整掩盖：sub-pixel 漂移如实失败）；实测极差上报 stdout。列表态与浮层态各测一次。
+const geomProbeFor = (attr) =>
+  `[...document.querySelectorAll('[data-role="searchlog-row"] [${attr}]')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; })`;
+function makeGate(cdp) {
+  const spreadOf = (xs) => Math.max(...xs) - Math.min(...xs);
+  return async (label) => {
+    const provPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbeFor("data-final-provider")})`));
+    const endPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbeFor("data-end")})`));
+    const gate = (pairs, wantWidth, colLabel) => {
+      const wSpread = spreadOf(pairs.map((p) => p[2]));
+      const xSpread = spreadOf(pairs.map((p) => p[0]));
+      const rSpread = spreadOf(pairs.map((p) => p[1]));
+      console.log(
+        `[visual-231] ${label}/${colLabel}原始几何实测极差（零容差）：width=${wSpread} x=${xSpread} right=${rSpread}（${pairs.length} 行）`,
+      );
+      if (pairs.some((p) => p[2] !== wantWidth)) {
+        throw new Error(`${label}/${colLabel}宽度未全行一致 ${wantWidth}px（原始 rect）：${JSON.stringify(pairs)}`);
+      }
+      if (xSpread !== 0 || rSpread !== 0) {
+        throw new Error(`${label}/${colLabel}左右缘未全行一致（原始零容差）：x 极差=${xSpread} right 极差=${rSpread}`);
+      }
+    };
+    gate(provPairs, 110, "供应商列");
+    gate(endPairs, 78, "终态列");
+  };
 }
 
 async function runTheme(theme) {
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml(theme));
   const { proc: inst, url } = await bootInstance();
   const cdpPort = await pickPort();
-  const chromeDir = mkdtempSync(path.join(os.tmpdir(), `visual-228-chrome-${theme}-`));
+  const chromeDir = mkdtempSync(path.join(os.tmpdir(), `visual-231-chrome-${theme}-`));
   tmpDirs.push(chromeDir);
   const chrome = track(
     spawn(
@@ -460,38 +518,124 @@ async function runTheme(theme) {
       { settle: 500 },
     );
     await cdp.waitFor(`document.querySelectorAll('[data-role="searchlog-row"]').length >= 6`, "流水行素材在场");
-    await shootSection(cdp, path.join(OUT_DIR, `228-list-${theme}.png`));
-    // 几何断言层（lead 裁 2026-12-04＋二次裁＋审阅整改 P2-③）：供应商列（110px）与终态列（78px）
-    // 双硬闸——**原始 rect 零容差**（不取整掩盖：sub-pixel 漂移如实失败）；实测极差上报 stdout。
-    const geomProbe = `[...document.querySelectorAll('[data-role="searchlog-row"] [data-final-provider]')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; })`;
-    const endProbe = geomProbe.replace("[data-final-provider]", "[data-end]");
-    const provPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbe})`));
-    const endPairs = JSON.parse(await cdp.ev(`JSON.stringify(${endProbe})`));
-    const spreadOf = (xs) => Math.max(...xs) - Math.min(...xs);
-    const gate = (pairs, wantWidth, label) => {
-      const wSpread = spreadOf(pairs.map((p) => p[2]));
-      const xSpread = spreadOf(pairs.map((p) => p[0]));
-      const rSpread = spreadOf(pairs.map((p) => p[1]));
-      console.log(
-        `[visual-228] ${label}原始几何实测极差（零容差）：width=${wSpread} x=${xSpread} right=${rSpread}（${pairs.length} 行）`,
-      );
-      if (pairs.some((p) => p[2] !== wantWidth)) {
-        throw new Error(`${label}宽度未全行一致 ${wantWidth}px（原始 rect）：${JSON.stringify(pairs)}`);
+
+    // ── 列表态（G5 一次＋G9 出图）────────────────────────────────────────────────────────
+    await shootSection(cdp, path.join(OUT_DIR, `231-list-${theme}.png`));
+    const gateGeom = makeGate(cdp);
+    await gateGeom("列表态");
+    // G4 前置：打开前流水行数（浮层在场态等值比对基线）
+    const rowsBefore = await cdp.ev(`document.querySelectorAll('[data-role="searchlog-row"]').length`);
+
+    // ── 点第 1 行「详情」→ 浮层态 ────────────────────────────────────────────────────────
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `!!document.querySelector('[data-role="searchlog-detail-panel"]') && !!document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+      "详情浮层＋遮罩在场",
+      { settle: 300 },
+    );
+    // G9 浮层态出图（viewport 居中 fixed 面——整 viewport 截图）
+    await shootViewport(cdp, path.join(OUT_DIR, `231-overlay-${theme}.png`));
+
+    // G1 浮层四边对 viewport 居中：水平与垂直中心偏差均为 0（零容差；实测值上报）
+    const center = await cdp.ev(`(() => {
+      const el = document.querySelector('[data-role="searchlog-detail-panel"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { dx: (r.x + r.width / 2) - window.innerWidth / 2, dy: (r.y + r.height / 2) - window.innerHeight / 2, vw: window.innerWidth, vh: window.innerHeight };
+    })()`);
+    if (!center) throw new Error("浮层面板不可测（缺失）");
+    console.log(`[visual-231] 浮层居中断言实测：dx=${center.dx} dy=${center.dy}（viewport ${center.vw}x${center.vh}）`);
+    if (center.dx !== 0 || center.dy !== 0) {
+      throw new Error(`浮层未对 viewport 居中（零容差）：水平偏差=${center.dx} 垂直偏差=${center.dy}`);
+    }
+
+    // G2 遮罩 computed background-color 在场（非 transparent）
+    const backdropBg = await cdp.ev(`(() => {
+      const el = document.querySelector('[data-role="searchlog-detail-backdrop"]');
+      if (!el) return null;
+      return getComputedStyle(el).backgroundColor;
+    })()`);
+    if (backdropBg === null) throw new Error("遮罩节点不可测（缺失）");
+    console.log(`[visual-231] 遮罩 computed background-color=${backdropBg}`);
+    if (backdropBg === "rgba(0, 0, 0, 0)" || backdropBg === "transparent" || backdropBg === "") {
+      throw new Error(`遮罩 computed background-color 为 transparent（G2 失败）：${backdropBg}`);
+    }
+
+    // G4 浮层在场态列表行数与打开前相等（底层列表不被替换）
+    const rowsDuring = await cdp.ev(`document.querySelectorAll('[data-role="searchlog-row"]').length`);
+    console.log(`[visual-231] 行数等值断言：打开前=${rowsBefore} 浮层在场=${rowsDuring}`);
+    if (rowsDuring !== rowsBefore) {
+      throw new Error(`浮层在场态列表行数与打开前不等（G4 失败）：${rowsBefore} → ${rowsDuring}`);
+    }
+
+    // G3 行整体设计硬闸：行 computed background-color ≠ transparent 且 border-radius>0 且 padding-top>0
+    const rowStyles = JSON.parse(
+      await cdp.ev(`JSON.stringify([...document.querySelectorAll('[data-role="searchlog-row"]')].map((el) => {
+        const cs = getComputedStyle(el);
+        return { bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), padTop: parseFloat(cs.paddingTop) };
+      }))`),
+    );
+    for (const [i, rs] of rowStyles.entries()) {
+      if (rs.bg === "rgba(0, 0, 0, 0)" || rs.bg === "transparent") {
+        throw new Error(`第 ${i + 1} 行 computed background-color 为 transparent（G3 行整体设计硬闸失败）`);
       }
-      if (xSpread !== 0 || rSpread !== 0) {
-        throw new Error(`${label}左右缘未全行一致（原始零容差）：x 极差=${xSpread} right 极差=${rSpread}`);
-      }
-    };
-    gate(provPairs, 110, "供应商列");
-    gate(endPairs, 78, "终态列");
-    // 详情态：点首行「详情」→ 详情面板在场 → 出图
+      if (!(rs.radius > 0)) throw new Error(`第 ${i + 1} 行 border-radius 未 >0（G3）：${rs.radius}`);
+      if (!(rs.padTop > 0)) throw new Error(`第 ${i + 1} 行 padding-top 未 >0（G3）：${rs.padTop}`);
+    }
+    console.log(`[visual-231] 行整体设计硬闸通过：${rowStyles.length} 行 bg=${rowStyles[0]?.bg} radius=${rowStyles[0]?.radius} padTop=${rowStyles[0]?.padTop}`);
+
+    // G5 浮层态双定宽列 rect 极差=0（第二次测量）
+    await gateGeom("浮层态");
+
+    // ── G6 Esc 关闭 → 焦点回「详情」钮 ───────────────────────────────────────────────────
+    // 浮层打开即 dialog tabIndex:-1 ref 聚焦（规格 ②）；为键事件落点确定性，先显式聚焦 dialog
+    // 再发可信 Escape（rawKeyDown/keyUp）。
+    await cdp.ev(`(() => { const el = document.querySelector('[data-role="searchlog-detail-panel"]'); if (el && el.focus) el.focus(); return true; })()`);
+    await cdp.trustedEscape();
+    await cdp.waitFor(
+      `!document.querySelector('[data-role="searchlog-detail-panel"]') && !document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+      "Esc 关闭浮层＋遮罩",
+    );
+    await cdp.waitFor(
+      `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-detail"`,
+      "Esc 关闭后焦点回「详情」钮（G6）",
+    );
+    console.log(`[visual-231] G6 通过：Esc 关闭后 document.activeElement data-role=searchlog-detail`);
+
+    // ── G7 × 关闭路再验＋焦点回钮 ────────────────────────────────────────────────────────
     await cdp.clickAndWait(
       `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
       `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
-      "详情面板在场",
+      "重开详情浮层（× 路前置）",
       { settle: 300 },
     );
-    await shootSection(cdp, path.join(OUT_DIR, `228-detail-${theme}.png`));
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-detail-close"]')`,
+      `!document.querySelector('[data-role="searchlog-detail-panel"]') && !document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+      "× 关闭浮层＋遮罩（G7）",
+      { settle: 200 },
+    );
+    await cdp.waitFor(
+      `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-detail"`,
+      "× 关闭后焦点回「详情」钮（G7）",
+    );
+    console.log(`[visual-231] G7 通过：× 关闭后 document.activeElement data-role=searchlog-detail`);
+
+    // ── G8 点遮罩关闭路再验（遮罩容器自身 onClick；点击落点＝浮层外遮罩面）──────────────
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
+      "重开详情浮层（遮罩路前置）",
+      { settle: 300 },
+    );
+    // 浮层居中宽 min(560px, 100vw-32px)：viewport 左上角 (16,16) 必在浮层外、遮罩内。
+    await cdp.trustedClick({ x: 16, y: 16 });
+    await cdp.waitFor(
+      `!document.querySelector('[data-role="searchlog-detail-panel"]') && !document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+      "点遮罩关闭浮层＋遮罩（G8）",
+    );
+    console.log(`[visual-231] G8 通过：点遮罩后浮层与遮罩节点均消失`);
+
     cdp.close();
   } finally {
     await killProc(chrome);
@@ -503,10 +647,10 @@ async function runTheme(theme) {
 try {
   await prepareProfile();
   for (const theme of ["light", "dark"]) {
-    console.log(`[visual-228] 主题 ${theme}：起实例→CDP 截图`);
+    console.log(`[visual-231] 主题 ${theme}：起实例→CDP 截图＋浮层采证`);
     await runTheme(theme);
   }
-  console.log(`[visual-228] 完成：4 张 PNG → ${OUT_DIR}`);
+  console.log(`[visual-231] 完成：4 张 PNG（列表×2＋浮层×2）→ ${OUT_DIR}`);
 } catch (e) {
   await fail(e?.message ?? String(e));
 }
