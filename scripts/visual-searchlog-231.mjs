@@ -16,8 +16,9 @@
 //   3. 起真实例：npx @deepseek-ai/dsh@0.2.2-rc.5 --profile 231eyeball --no-open --port 0（宿主自带
 //      web 形态，window.__DSH_BOOT__ 由宿主注入）；唯一自用端口（OS 选口）；绝不碰 desktop profile。
 //   4. headless Chrome 经 CDP（Input.dispatchMouseEvent/dispatchKeyEvent 可信输入）驱动**本脚本自
-//      拥有的实例**：账号菜单→设置→千帆→列表态截图→点第 1 行「详情」→浮层态截图（明暗各一）→
-//      浮层在场采证（下闸表面）→Esc 关闭→焦点回「详情」钮→遮罩点击关闭路再验。≥4 张 PNG 存主仓
+//      拥有的实例**：账号菜单→设置→千帆→「搜索记录」入口钮→列表浮层截图（⑦a，明暗各一）→翻页闸
+//      （G11）→点第 1 行「详情」→浮层态截图（双层堆叠）→浮层在场采证（G1–G5/G10 表格版/G12）→
+//      三关闭路（G6/7/8）→双层分层（G13：zIndex＋Esc 两段＋焦点回链两跳）。≥4 张 PNG 存主仓
 //      artifacts/agy/visual-231/。
 //   5. 子进程纪律：唯一命名目录（profile/chrome user-data）与端口（--port 0＋CDP 探口）；绑定执行；
 //      结束 await 清理（实例/chrome 进程组 kill＋profile 删除，KEEP_PROFILE=1 可留）；任一步失败＝
@@ -32,7 +33,16 @@
 //   G6 Esc 关闭（dialog keydown）后键盘焦点回该行「详情」钮（document.activeElement data-role 断言）。
 //   G7 × 关闭钮（searchlog-detail-close）关闭路再验＋焦点回「详情」钮。
 //   G8 点遮罩关闭路再验（遮罩容器自身 onClick）。
-//   G9 出图 ≥4 张：列表×2（明/暗）＋浮层×2（明/暗）。
+//   G9 出图 ≥4 张：列表×2（明/暗）＋浮层×2（明/暗）（PNG 口径不变——列表态＝列表浮层态）。
+//   G10（表格版，⑦c/⑦f）：表头九列逐字＋DOM 序 ∧ 表容器与 dialog 零横向溢出 ∧ 表头行 sticky ∧
+//      hop <tr> 行计数沿用（⑥a/⑥b inline 钉格随徽标行族退役——表格承接 ⑥ 语义）。
+//   G11 翻页闸（⑦b/⑦f）：素材 16 行→首叶 10 行＋「第 1 / 2 页」逐字＋prev disabled→翻叶 6 行＋
+//      「第 2 / 2 页」＋next disabled→回首叶（详情目标行所在叶）。
+//   G12 查询 marquee 闸（⑦d）：静止态四件套 computed（360px/nowrap/hidden/ellipsis）＋hover 溢出态
+//      inline animation（sc-marquee/infinite/alternate）启动＋移开停止复位清空（首行长 ID 素材 q>40
+//      汉字→必溢出 360px；不溢出态零 animation 由假树 15 格钉）。
+//   G13 双层堆叠闸（⑦c/⑦e）：详情遮罩 computed zIndex=1010 ∧ 列表浮层=1000 ∧ Esc 分层两段（只关
+//      最上层）∧ 焦点回链两跳 activeElement data-role（searchlog-detail→searchlog-open）。
 //
 // 首启闸门注：新 profile 须注入 ui-settings-account（onboarding 完成）与 ui-settings-general
 // （welcomeNoticeVersion 确认「预览版说明」）两行，否则首启遮罩盖住账号菜单入口（实探结论）。
@@ -58,9 +68,10 @@
 // 窄窗档理由（Refs #231 目检再驳追补⑥，2026-12-04）：用户真实场景＝dsh desktop 非全屏窄窗
 // （实测逻辑窗宽 ~813px）——窗宽档 1920×1600 → **960×1400 非全屏真实档**（dialog 宽
 // min(560px, 100vw-32px) 不变，宽度不足场景必现）；素材集必含长 entryId＋长归因码跳
-// （BENCH_LOGS 长 ID 溢出素材）；新增闸 G10＝逐跳行 scrollWidth<=clientWidth ∧ 条目名
-// computed white-space=nowrap ∧ 面板 scrollWidth<=clientWidth（零横滚）。长 ID 素材必须居
-// 首行＝唯一点击目标（BENCH_LOGS ts=全列表最大值——否则 G10 与浮层 PNG 拍不到长 ID 场景）。
+// （BENCH_LOGS 长 ID 溢出素材）；G10 表格版（⑦c）＝表头九列逐字 ∧ 表容器与 dialog 零横向溢出 ∧
+// 表头 sticky（⑥a/⑥b inline 钉格随徽标行族退役——表格承接）。长 ID 素材必须居首行＝唯一点击
+// 目标（BENCH_LOGS ts=全列表最大值——否则 G10/G12 与浮层 PNG 拍不到长 ID 场景；其 q>40 汉字
+// 同时是 G12 marquee 溢出前提）。素材共 16 条（6 基础＋10 填充）→ 首叶 10＋次叶 6（G11）。
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -299,7 +310,9 @@ const BENCH_LOGS = (() => {
     // out/ms/path；成功跳 …/out/ms/path/key）。
     {
       ts: B + 9500,
-      q: "长ID溢出素材_窄窗逐跳行布局纪律验证",
+      // q>40 汉字（保留「长ID溢出素材_」前缀）：G12 marquee 溢出前提（360px maxWidth 必溢出）
+      // ＋⑥ 窄窗逐跳行布局纪律验证语义承袭。
+      q: "长ID溢出素材_窄窗逐跳行布局纪律验证：长条目编号与长归因码组合宽度超出面板内容宽度时逐跳行整行换行与条目名单行省略必须同时成立且查询文本溢出时悬停启动循环滚动动画移开停止复位",
       end: "OK_EMPTY",
       ms: 3698,
       hops: [
@@ -514,6 +527,10 @@ async function connectCdp(cdpPort) {
     await send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
   };
+  // 可信 hover（mouseMoved——G12 marquee onMouseEnter/onMouseLeave 承接）。
+  const trustedHover = async (pt) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+  };
   // 可信 Escape 键（rawKeyDown/keyUp；浮层 dialog 节点 onKeyDown 承接——先例＝确认弹窗族）。
   const trustedEscape = async () => {
     await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
@@ -527,7 +544,7 @@ async function connectCdp(cdpPort) {
     }
     // 失败诊断：把现场状态并入错误（rows/空态/浮层/遮罩/dialog/URL），供可操作排错。
     const diag = await ev(
-      `JSON.stringify({ rows: document.querySelectorAll('[data-role="searchlog-row"]').length, empty: !!document.querySelector('[data-role="searchlog-empty"]'), overlay: !!document.querySelector('[data-role="searchlog-detail-panel"]'), backdrop: !!document.querySelector('[data-role="searchlog-detail-backdrop"]'), dialog: !!document.querySelector('[data-shortcut-modal="settings"]'), section: !!document.querySelector('[data-role="searchlog-section"]'), url: location.href.slice(0, 48) })`,
+      `JSON.stringify({ rows: document.querySelectorAll('[data-role="searchlog-row"]').length, empty: !!document.querySelector('[data-role="searchlog-empty"]'), overlay: !!document.querySelector('[data-role="searchlog-detail-panel"]'), backdrop: !!document.querySelector('[data-role="searchlog-detail-backdrop"]'), dialog: !!document.querySelector('[data-shortcut-modal="settings"]'), section: !!document.querySelector('[data-role="searchlog-section"]'), listBackdrop: !!document.querySelector('[data-role="searchlog-list-backdrop"]'), open: !!document.querySelector('[data-role="searchlog-open"]'), url: location.href.slice(0, 48) })`,
     ).catch(() => "diag-failed");
     throw new Error(`等待超时：${label}；现场=${diag}`);
   };
@@ -550,7 +567,7 @@ async function connectCdp(cdpPort) {
     }
     throw new Error(`点击未达目标态：${label}（attempts=${attempts}）`);
   };
-  return { send, ev, rectOf, trustedClick, trustedEscape, waitFor, clickAndWait, close: () => ws.close() };
+  return { send, ev, rectOf, trustedClick, trustedHover, trustedEscape, waitFor, clickAndWait, close: () => ws.close() };
 }
 
 async function shootSection(cdp, outPng) {
@@ -658,24 +675,64 @@ async function runTheme(theme, kernel) {
     );
     await cdp.clickAndWait(
       `[...document.querySelectorAll('[data-shortcut-modal="settings"] button, [data-shortcut-modal="settings"] [role=tab], [data-shortcut-modal="settings"] a')].find((e) => /千帆/.test(e.textContent || ""))`,
-      `!!document.querySelector('[data-role="searchlog-section"]')`,
-      "千帆区搜索记录 section 挂载",
+      `!!document.querySelector('[data-role="searchlog-open"]')`,
+      "千帆区搜索记录入口钮挂载（⑦a：section 不再常驻）",
       { settle: 500 },
     );
-    await cdp.waitFor(`document.querySelectorAll('[data-role="searchlog-row"]').length >= 6`, "流水行素材在场");
+    // ⑦a/⑦f 入口链：标题行「搜索记录」钮 → 列表浮层（section 整块入层）。入口钮可能位于
+    // 设置面板折叠线下——先滚入视野再可信点击。
+    await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.scrollIntoView({ block: "center" })`);
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-open"]')`,
+      `!!document.querySelector('[data-role="searchlog-list-backdrop"]') && !!document.querySelector('[data-role="searchlog-section"]')`,
+      "列表浮层打开（⑦a 入口链）",
+      { settle: 500 },
+    );
+    await cdp.waitFor(
+      `document.querySelectorAll('[data-role="searchlog-list-backdrop"] [data-role="searchlog-row"]').length >= 6`,
+      "流水行素材在场（列表浮层内）",
+    );
 
-    // ── 列表态（G5 一次＋G9 出图）────────────────────────────────────────────────────────
+    // 列表浮层内行作用域（⑦f：G2/G3/G4 行族闸对象改列表浮层内行；首叶 10 行）
+    const scopedRows = '[data-role="searchlog-list-backdrop"] [data-role="searchlog-row"]';
+
+    // ── 列表态（G5 一次＋G9 出图＋G11 翻页闸）──────────────────────────────────────────────
     await shootSection(cdp, path.join(OUT_DIR, `231-list-${theme}.png`));
     const gateGeom = makeGate(cdp);
     await gateGeom("列表态");
-    // G4 前置：打开前流水行数（浮层在场态等值比对基线）
-    const rowsBefore = await cdp.ev(`document.querySelectorAll('[data-role="searchlog-row"]').length`);
-
-    // ── 点第 1 行「详情」→ 浮层态 ────────────────────────────────────────────────────────
+    // G11 翻页闸（⑦b/⑦f）：素材 16 行→首叶 10 行＋「第 1 / 2 页」逐字＋prev disabled；
+    // 翻叶→6 行＋「第 2 / 2 页」＋next disabled；回叶→首叶（详情目标行＝首叶最新记录）。
+    const rowsFirst = await cdp.ev(`document.querySelectorAll('${scopedRows}').length`);
+    if (rowsFirst !== 10) throw new Error(`G11：首叶行数必须=10（实得 ${rowsFirst}）`);
+    const ind1 = await cdp.ev(`document.querySelector('[data-role="searchlog-page-indicator"]')?.textContent?.trim() ?? null`);
+    if (ind1 !== "第 1 / 2 页") throw new Error(`G11：首页指示必须逐字「第 1 / 2 页」（实得 ${JSON.stringify(ind1)}）`);
+    const prevDis1 = await cdp.ev(`document.querySelector('[data-role="searchlog-page-prev"]')?.disabled === true`);
+    if (!prevDis1) throw new Error("G11：首叶「上一页」disabled 必须在场");
     await cdp.clickAndWait(
-      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `document.querySelector('[data-role="searchlog-page-next"]')`,
+      `document.querySelectorAll('${scopedRows}').length === 6`,
+      "翻至次叶（G11）",
+      { settle: 300 },
+    );
+    const ind2 = await cdp.ev(`document.querySelector('[data-role="searchlog-page-indicator"]')?.textContent?.trim() ?? null`);
+    if (ind2 !== "第 2 / 2 页") throw new Error(`G11：次叶指示必须逐字「第 2 / 2 页」（实得 ${JSON.stringify(ind2)}）`);
+    const nextDis2 = await cdp.ev(`document.querySelector('[data-role="searchlog-page-next"]')?.disabled === true`);
+    if (!nextDis2) throw new Error("G11：末叶「下一页」disabled 必须在场");
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-page-prev"]')`,
+      `document.querySelectorAll('${scopedRows}').length === 10`,
+      "回至首叶（G11，详情目标行所在叶）",
+      { settle: 300 },
+    );
+    console.log("[visual-231] G11 通过：首叶 10 行「第 1 / 2 页」→ 次叶 6 行「第 2 / 2 页」→ 回首叶（边界 disabled 在场）");
+    // G4 前置：打开前流水行数（列表浮层内首叶——浮层在场态等值比对基线，切片语义）
+    const rowsBefore = await cdp.ev(`document.querySelectorAll('${scopedRows}').length`);
+
+    // ── 点第 1 行「详情」→ 浮层态（⑦c/⑦e 双层堆叠：列表浮层仍在底层）───────────────────────
+    await cdp.clickAndWait(
+      `document.querySelector('${scopedRows} [data-role="searchlog-detail"]')`,
       `!!document.querySelector('[data-role="searchlog-detail-panel"]') && !!document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
-      "详情浮层＋遮罩在场",
+      "详情浮层＋遮罩在场（双层堆叠）",
       { settle: 300 },
     );
     // G9 浮层态出图（viewport 居中 fixed 面——整 viewport 截图）
@@ -706,16 +763,16 @@ async function runTheme(theme, kernel) {
       throw new Error(`遮罩 computed background-color 为 transparent（G2 失败）：${backdropBg}`);
     }
 
-    // G4 浮层在场态列表行数与打开前相等（底层列表不被替换）
-    const rowsDuring = await cdp.ev(`document.querySelectorAll('[data-role="searchlog-row"]').length`);
+    // G4 浮层在场态列表行数与打开前相等（底层列表不被替换——切片语义：首叶 10 行）
+    const rowsDuring = await cdp.ev(`document.querySelectorAll('${scopedRows}').length`);
     console.log(`[visual-231] 行数等值断言：打开前=${rowsBefore} 浮层在场=${rowsDuring}`);
     if (rowsDuring !== rowsBefore) {
       throw new Error(`浮层在场态列表行数与打开前不等（G4 失败）：${rowsBefore} → ${rowsDuring}`);
     }
 
-    // G3 行整体设计硬闸：行 computed background-color ≠ transparent 且 border-radius>0 且 padding-top>0
+    // G3 行整体设计硬闸（⑦f：列表浮层内行）：行 computed background-color ≠ transparent 且 border-radius>0 且 padding-top>0
     const rowStyles = JSON.parse(
-      await cdp.ev(`JSON.stringify([...document.querySelectorAll('[data-role="searchlog-row"]')].map((el) => {
+      await cdp.ev(`JSON.stringify([...document.querySelectorAll('${scopedRows}')].map((el) => {
         const cs = getComputedStyle(el);
         return { bg: cs.backgroundColor, radius: parseFloat(cs.borderTopLeftRadius), padTop: parseFloat(cs.paddingTop) };
       }))`),
@@ -732,45 +789,86 @@ async function runTheme(theme, kernel) {
     // G5 浮层态双定宽列 rect 极差=0（第二次测量）
     await gateGeom("浮层态");
 
-    // ── G10 窄窗布局纪律硬闸（SRH-005 ⑥，目检再驳追补⑥）：逐跳行 scrollWidth<=clientWidth
-    // ∧ 条目名 computed white-space=nowrap ∧ 浮层面板 scrollWidth<=clientWidth（零横滚）。
-    const g10Hops = JSON.parse(
-      await cdp.ev(`JSON.stringify([...document.querySelectorAll('[data-role="searchlog-hop"]')].map((el, i) => {
-        const nameSpan = el.querySelector(".sc-card-name");
-        return {
-          i,
-          hopOverflow: el.scrollWidth - el.clientWidth,
-          nameWhiteSpace: nameSpan ? getComputedStyle(nameSpan).whiteSpace : null,
-          hasNameSpan: !!nameSpan,
-        };
-      }))`),
+    // ── G10 表格版硬闸（⑦c/⑦f）：表头九列在场（逐字＋DOM 序）∧ 表容器与 dialog 零横向溢出
+    // ∧ 表头行 sticky ∧ hop <tr> 行计数闸沿用（⑥a/⑥b inline 钉格随徽标行族退役——表格承接 ⑥ 语义）。
+    const g10Th = JSON.parse(
+      await cdp.ev(`JSON.stringify([...document.querySelectorAll('[data-role="searchlog-table"] th')].map((el) => (el.textContent || "").trim()))`),
     );
-    if (g10Hops.length === 0) throw new Error("G10：浮层内未找到任何 searchlog-hop 行（素材或渲染缺失）");
-    const panelScroll = await cdp.ev(`(() => {
-      const el = document.querySelector('[data-role="searchlog-detail-panel"]');
-      if (!el) return null;
-      return { sw: el.scrollWidth, cw: el.clientWidth };
-    })()`);
-    if (!panelScroll) throw new Error("G10：浮层面板不可测（缺失）");
-    if (panelScroll.sw > panelScroll.cw) {
-      throw new Error(`G10 面板零横滚硬闸失败：scrollWidth=${panelScroll.sw} > clientWidth=${panelScroll.cw}（面板横向溢出）`);
+    const TH_NINE = ["条目名", "entryId", "类型", "归因码", "路径", "耗时", "出站", "key", "reason"];
+    if (JSON.stringify(g10Th) !== JSON.stringify(TH_NINE)) {
+      throw new Error(`G10 表头九列逐字/序失败：${JSON.stringify(g10Th)} ≠ ${JSON.stringify(TH_NINE)}`);
     }
-    for (const h of g10Hops) {
-      if (!h.hasNameSpan) {
-        throw new Error(`G10：第 ${h.i + 1} 跳行缺条目名（sc-card-name）节点`);
-      }
-      if (h.hopOverflow > 0) {
-        throw new Error(`G10 第 ${h.i + 1} 跳行横向溢出硬闸失败：scrollWidth-clientWidth=${h.hopOverflow}`);
-      }
-      if (h.nameWhiteSpace !== "nowrap") {
-        throw new Error(`G10 第 ${h.i + 1} 跳行条目名 computed white-space=${JSON.stringify(h.nameWhiteSpace)} ≠ nowrap（竖排路径未收口）`);
-      }
+    const g10Hops = await cdp.ev(`document.querySelectorAll('[data-role="searchlog-hop"]').length`);
+    if (g10Hops !== 3) throw new Error(`G10：hop <tr> 行计数必须=3（素材三跳，实得 ${g10Hops}）`);
+    const g10Sticky = await cdp.ev(`(() => {
+      const th = document.querySelector('[data-role="searchlog-table"] th');
+      return th ? getComputedStyle(th).position : null;
+    })()`);
+    if (g10Sticky !== "sticky") throw new Error(`G10 表头 sticky 失败：computed position=${JSON.stringify(g10Sticky)}`);
+    const g10Overflow = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => {
+        const panel = document.querySelector('[data-role="searchlog-detail-panel"]');
+        const table = document.querySelector('[data-role="searchlog-table"]');
+        const holder = table ? table.parentElement : null;
+        return {
+          panel: panel ? { sw: panel.scrollWidth, cw: panel.clientWidth } : null,
+          holder: holder ? { sw: holder.scrollWidth, cw: holder.clientWidth } : null,
+        };
+      })())`),
+    );
+    if (!g10Overflow.panel || !g10Overflow.holder) throw new Error("G10：表容器/面板不可测（缺失）");
+    if (g10Overflow.panel.sw > g10Overflow.panel.cw) {
+      throw new Error(`G10 dialog 零横滚失败：scrollWidth=${g10Overflow.panel.sw} > clientWidth=${g10Overflow.panel.cw}（dialog 横向溢出）`);
+    }
+    if (g10Overflow.holder.sw > g10Overflow.holder.cw) {
+      throw new Error(`G10 表容器零横滚失败：scrollWidth=${g10Overflow.holder.sw} > clientWidth=${g10Overflow.holder.cw}（表容器横向溢出）`);
     }
     console.log(
-      `[visual-231] G10 通过：${g10Hops.length} 跳行零横向溢出、条目名全 white-space=nowrap、面板 scrollWidth=${panelScroll.sw}<=clientWidth=${panelScroll.cw}（零横滚）`,
+      `[visual-231] G10（表格版）通过：表头九列逐字＋sticky＋hop 3 行＋dialog/表容器零横滚（panel ${g10Overflow.panel.sw}<=${g10Overflow.panel.cw}，holder ${g10Overflow.holder.sw}<=${g10Overflow.holder.cw}）`,
     );
 
-    // ── G6 Esc 关闭 → 焦点回「详情」钮 ───────────────────────────────────────────────────
+    // ── G12 查询 marquee 硬闸（⑦d）：静止态四件套 computed ＋ hover 溢出态 inline animation
+    // 启动（sc-marquee/infinite/alternate）＋ 移开停止复位清空。首行长 ID 素材 q>40 汉字→必溢出
+    // 360px maxWidth（onMouseEnter 测 scrollWidth>clientWidth 启动）。
+    const g12Static = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => {
+        const el = document.querySelector('[data-role="searchlog-detail-query"]');
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { maxWidth: cs.maxWidth, whiteSpace: cs.whiteSpace, overflow: cs.overflow, textOverflow: cs.textOverflow };
+      })())`),
+    );
+    if (!g12Static) throw new Error("G12：detail-query span 不可测（缺失）");
+    if (
+      g12Static.maxWidth !== "360px" ||
+      g12Static.whiteSpace !== "nowrap" ||
+      g12Static.overflow !== "hidden" ||
+      g12Static.textOverflow !== "ellipsis"
+    ) {
+      throw new Error(`G12 静止态四件套失败：${JSON.stringify(g12Static)}`);
+    }
+    const g12Pt = await cdp.rectOf(`document.querySelector('[data-role="searchlog-detail-query"]')`);
+    if (!g12Pt) throw new Error("G12：detail-query 中心点不可测");
+    await cdp.trustedHover(g12Pt);
+    await cdp.waitFor(
+      `(() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); return !!el && el.style.animationName === "sc-marquee"; })()`,
+      "hover 溢出态 inline animationName=sc-marquee（G12）",
+    );
+    const g12Anim = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); return { name: el.style.animationName, iter: el.style.animationIterationCount, dir: el.style.animationDirection }; })())`),
+    );
+    if (g12Anim.name !== "sc-marquee" || g12Anim.iter !== "infinite" || g12Anim.dir !== "alternate") {
+      throw new Error(`G12 inline animation 声明失败：${JSON.stringify(g12Anim)}（须 sc-marquee/infinite/alternate）`);
+    }
+    // 移开停止＋复位（mouseleave 停＋复位 translate）
+    await cdp.trustedHover({ x: 16, y: 16 });
+    await cdp.waitFor(
+      `(() => { const el = document.querySelector('[data-role="searchlog-detail-query"]'); return !!el && el.style.animationName === ""; })()`,
+      "移开停止复位 animationName 清空（G12）",
+    );
+    console.log("[visual-231] G12 通过：静止四件套＋hover sc-marquee/infinite/alternate 启动＋移开复位清空");
+
+    // ── G6 Esc 关闭 → 焦点回「详情」钮＋列表层仍在（⑦e 分层：只关最上层）───────────────────
     // 浮层打开即 dialog tabIndex:-1 ref 聚焦（规格 ②）；为键事件落点确定性，先显式聚焦 dialog
     // 再发可信 Escape（rawKeyDown/keyUp）。
     await cdp.ev(`(() => { const el = document.querySelector('[data-role="searchlog-detail-panel"]'); if (el && el.focus) el.focus(); return true; })()`);
@@ -780,14 +878,18 @@ async function runTheme(theme, kernel) {
       "Esc 关闭浮层＋遮罩",
     );
     await cdp.waitFor(
+      `!!document.querySelector('[data-role="searchlog-list-backdrop"]')`,
+      "Esc 后列表层仍在（⑦e 分层：只关最上层）",
+    );
+    await cdp.waitFor(
       `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-detail"`,
       "Esc 关闭后焦点回「详情」钮（G6）",
     );
-    console.log(`[visual-231] G6 通过：Esc 关闭后 document.activeElement data-role=searchlog-detail`);
+    console.log("[visual-231] G6 通过：Esc 关闭详情后列表层仍在＋document.activeElement data-role=searchlog-detail");
 
-    // ── G7 × 关闭路再验＋焦点回钮 ────────────────────────────────────────────────────────
+    // ── G7 × 关闭路再验＋焦点回钮＋列表层仍在 ────────────────────────────────────────────────
     await cdp.clickAndWait(
-      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `document.querySelector('${scopedRows} [data-role="searchlog-detail"]')`,
       `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
       "重开详情浮层（× 路前置）",
       { settle: 300 },
@@ -799,25 +901,74 @@ async function runTheme(theme, kernel) {
       { settle: 200 },
     );
     await cdp.waitFor(
+      `!!document.querySelector('[data-role="searchlog-list-backdrop"]')`,
+      "× 关闭后列表层仍在（⑦e 分层）",
+    );
+    await cdp.waitFor(
       `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-detail"`,
       "× 关闭后焦点回「详情」钮（G7）",
     );
-    console.log(`[visual-231] G7 通过：× 关闭后 document.activeElement data-role=searchlog-detail`);
+    console.log("[visual-231] G7 通过：× 关闭后列表层仍在＋document.activeElement data-role=searchlog-detail");
 
-    // ── G8 点遮罩关闭路再验（遮罩容器自身 onClick；点击落点＝浮层外遮罩面）──────────────
+    // ── G8 点遮罩关闭路再验（遮罩容器自身 onClick；点击落点＝浮层外遮罩面）＋列表层仍在 ──────
     await cdp.clickAndWait(
-      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `document.querySelector('${scopedRows} [data-role="searchlog-detail"]')`,
       `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
       "重开详情浮层（遮罩路前置）",
       { settle: 300 },
     );
-    // 浮层居中宽 min(560px, 100vw-32px)：viewport 左上角 (16,16) 必在浮层外、遮罩内。
+    // 浮层居中宽 min(780px, 100vw-32px)：viewport 左上角 (16,16) 必在浮层外、详情遮罩内（z-1010 最上）。
     await cdp.trustedClick({ x: 16, y: 16 });
     await cdp.waitFor(
       `!document.querySelector('[data-role="searchlog-detail-panel"]') && !document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
       "点遮罩关闭浮层＋遮罩（G8）",
     );
-    console.log(`[visual-231] G8 通过：点遮罩后浮层与遮罩节点均消失`);
+    await cdp.waitFor(
+      `!!document.querySelector('[data-role="searchlog-list-backdrop"]')`,
+      "点遮罩关闭后列表层仍在（⑦e 分层）",
+    );
+    console.log("[visual-231] G8 通过：点遮罩后浮层与遮罩节点均消失＋列表层仍在");
+
+    // ── G13 双层堆叠硬闸（⑦c/⑦e）：详情遮罩 computed zIndex=1010 ∧ 列表浮层=1000 ∧ Esc 分层
+    // 两段（段 1 只关详情＋焦点回「详情」钮；段 2 关列表层＋焦点回入口钮）。
+    await cdp.clickAndWait(
+      `document.querySelector('${scopedRows} [data-role="searchlog-detail"]')`,
+      `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
+      "重开详情浮层（G13 前置）",
+      { settle: 300 },
+    );
+    const g13Z = JSON.parse(
+      await cdp.ev(`JSON.stringify((() => {
+        const d = document.querySelector('[data-role="searchlog-detail-backdrop"]');
+        const l = document.querySelector('[data-role="searchlog-list-backdrop"]');
+        return { detail: d ? getComputedStyle(d).zIndex : null, list: l ? getComputedStyle(l).zIndex : null };
+      })())`),
+    );
+    if (g13Z.detail !== "1010" || g13Z.list !== "1000") {
+      throw new Error(`G13 双层 zIndex 失败：detail=${JSON.stringify(g13Z.detail)} list=${JSON.stringify(g13Z.list)}（须 1010/1000）`);
+    }
+    // 段 1：Esc 只关详情（列表层仍在）＋焦点回链段 1（activeElement=searchlog-detail）
+    await cdp.ev(`(() => { const el = document.querySelector('[data-role="searchlog-detail-panel"]'); if (el && el.focus) el.focus(); return true; })()`);
+    await cdp.trustedEscape();
+    await cdp.waitFor(
+      `!document.querySelector('[data-role="searchlog-detail-panel"]') && !!document.querySelector('[data-role="searchlog-list-backdrop"]')`,
+      "G13 段 1：只关详情层（列表层仍在）",
+    );
+    await cdp.waitFor(
+      `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-detail"`,
+      "G13 焦点回链段 1：activeElement=searchlog-detail",
+    );
+    // 段 2：Esc 关列表层＋焦点回链段 2（activeElement=searchlog-open 入口钮）
+    await cdp.trustedEscape();
+    await cdp.waitFor(
+      `!document.querySelector('[data-role="searchlog-list-backdrop"]') && !document.querySelector('[data-role="searchlog-section"]')`,
+      "G13 段 2：关列表层",
+    );
+    await cdp.waitFor(
+      `document.activeElement && document.activeElement.getAttribute("data-role") === "searchlog-open"`,
+      "G13 焦点回链段 2：activeElement=searchlog-open",
+    );
+    console.log("[visual-231] G13 通过：zIndex 1010/1000＋Esc 两段分层关闭＋焦点回链两跳（searchlog-detail→searchlog-open）");
 
     cdp.close();
   } finally {

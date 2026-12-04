@@ -109,7 +109,7 @@ export const ROLE = Object.freeze({
   // SRH-226（Refs #226 面板返工，纯增键＋旧锚退役/改写）：
   // 旧锚 searchlog-expand 退役——原地「全貌/收起」展开废止（#226 目检否决），退役断言以字面串
   // byRole 查询（承 officialToggle 退役注惯例）；详情按钮取代其位，逐行携 data-record-id 稳定定位。
-  searchLogList: "searchlog-list", // 流水区限高滚动容器（max-height 内联样式，O-SRH-005-2）
+  searchLogList: "searchlog-list", // 流水容器（⑦a/⑦b 改版：位于列表浮层内、翻页容器——max-height 限高 inline 退役）
   searchLogDetail: "searchlog-detail", // 流水行「详情」按钮（冻结正字面「详情」）
   // SRH-231（Refs #231 目检三驳改版：详情两态面板内元素替换 → 独立遮罩浮层）：
   // 旧锚 searchlog-back 注销——「返回」按钮随两态废止退役（冻结正字面「返回」退役，
@@ -117,6 +117,15 @@ export const ROLE = Object.freeze({
   searchLogDetailPanel: "searchlog-detail-panel", // 浮层面板面（role=dialog＋aria-modal；data-record-id 稳定定位不变，语义面由面板内视图迁移至浮层）
   searchLogDetailBackdrop: "searchlog-detail-backdrop", // 浮层遮罩容器（复用 .sc-confirm-backdrop 族，inset:0/z-index:1000）
   searchLogDetailClose: "searchlog-detail-close", // 浮层关闭钮（复用 .sc-confirm-close 族）
+  // SRH-231 第五轮返工（Refs #231 ⑦a–⑦f，用户直令：入口移置＋翻页＋详情表格化＋查询 hover 循环）：
+  searchLogOpen: "searchlog-open", // ⑦a 面板一级标题行「搜索记录」入口钮（冻结正字面，两件套同形声明集）
+  searchLogListBackdrop: "searchlog-list-backdrop", // ⑦a 列表浮层遮罩容器（模态族完全同构另一实例；section 整块移入其子树）
+  searchLogListClose: "searchlog-list-close", // ⑦a 列表浮层关闭钮 ×（sc-confirm-close 族）
+  searchLogPagePrev: "searchlog-page-prev", // ⑦b 翻页「上一页」钮（首叶 disabled 属性在场）
+  searchLogPageIndicator: "searchlog-page-indicator", // ⑦b 页码指示（冻结形「第 N / M 页」）
+  searchLogPageNext: "searchlog-page-next", // ⑦b 翻页「下一页」钮（末叶 disabled 属性在场）
+  searchLogDetailQuery: "searchlog-detail-query", // ⑦d 详情标题行右侧查询 span（maxWidth 360px＋ellipsis；hover 循环滚动）
+  searchLogTable: "searchlog-table", // ⑦c 详情逐跳原生 <table>（表头九列冻结序；data-role=searchlog-hop 迁移至 <tr>）
   // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情浮层（列表态 hop 节点数=0 负钉）。
   searchLogHop: "searchlog-hop",
   searchLogBillingHelp: "searchlog-billing-help",
@@ -435,6 +444,27 @@ export function fireEscape(node) {
   };
   fire(node, "onKeyDown", event);
   return event;
+}
+
+/**
+ * ⑦a（Refs #231 第五轮返工）：打开「搜索记录」列表浮层流程 helper——点面板一级标题行入口钮
+ * （data-role=searchlog-open）→ 沉降并断言列表浮层在场（遮罩恰 1 ＋ searchlog-section 位于
+ * 遮罩子树内，整块移入）。三族测试（panel-218/agg-218/overlay-231）凡查搜索记录 section 子树
+ * 一律先经本 helper 开层——⑦a 后 section 不再常驻设置页（未开层负钉另立格）。
+ * 返回开层后的稳态树。
+ */
+export async function openSearchLogList(view, tree) {
+  const btn = one(tree, ROLE.searchLogOpen);
+  const next = await act(view, () => fire(btn, "onClick"));
+  const backdrops = byRole(next, ROLE.searchLogListBackdrop);
+  assert.equal(backdrops.length, 1, "开层后列表浮层遮罩必须恰 1 枚（⑦a）");
+  const sections = byRole(next, ROLE.searchLogSection);
+  assert.equal(sections.length, 1, "开层后 searchlog-section 必须在场（⑦a 整块移入列表浮层）");
+  assert.ok(
+    allNodes(backdrops[0]).includes(sections[0]),
+    "searchlog-section 必须位于列表浮层遮罩子树内（⑦a 整块移入）",
+  );
+  return next;
 }
 
 /**
