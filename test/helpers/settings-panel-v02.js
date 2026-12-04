@@ -111,9 +111,13 @@ export const ROLE = Object.freeze({
   // byRole 查询（承 officialToggle 退役注惯例）；详情按钮取代其位，逐行携 data-record-id 稳定定位。
   searchLogList: "searchlog-list", // 流水区限高滚动容器（max-height 内联样式，O-SRH-005-2）
   searchLogDetail: "searchlog-detail", // 流水行「详情」按钮（冻结正字面「详情」）
-  searchLogBack: "searchlog-back", // 详情视图左上「返回」按钮（冻结正字面「返回」，DOM 序先于内容节点）
-  searchLogDetailPanel: "searchlog-detail-panel", // 详情容器（两态切换：与流水列表互斥在场）
-  // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情视图（列表态 hop 节点数=0 负钉）。
+  // SRH-231（Refs #231 目检三驳改版：详情两态面板内元素替换 → 独立遮罩浮层）：
+  // 旧锚 searchlog-back 注销——「返回」按钮随两态废止退役（冻结正字面「返回」退役，
+  // 「搜索记录详情」入册补位），退役断言以字面串 byRole 查询（承 searchLogBack 退役注惯例）。
+  searchLogDetailPanel: "searchlog-detail-panel", // 浮层面板面（role=dialog＋aria-modal；data-record-id 稳定定位不变，语义面由面板内视图迁移至浮层）
+  searchLogDetailBackdrop: "searchlog-detail-backdrop", // 浮层遮罩容器（复用 .sc-confirm-backdrop 族，inset:0/z-index:1000）
+  searchLogDetailClose: "searchlog-detail-close", // 浮层关闭钮（复用 .sc-confirm-close 族）
+  // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情浮层（列表态 hop 节点数=0 负钉）。
   searchLogHop: "searchlog-hop",
   searchLogBillingHelp: "searchlog-billing-help",
   searchLogBillingDisclosure: "searchlog-billing-disclosure",
@@ -408,6 +412,29 @@ export function one(tree, role, filter = {}) {
 export function fire(node, prop, event = {}) {
   assert.ok(node && node.props && typeof node.props[prop] === "function", `控件缺少回调 ${prop}`);
   return node.props[prop](event);
+}
+
+/**
+ * #231（Refs #231）：Escape 键派发能力。先例＝O-SRH-003-4 清空确认弹窗 Esc 格
+ * （fire(dlg, "onKeyDown", { key:"Escape", preventDefault(){}, stopPropagation(){} })）；
+ * 本工具在其上补 preventDefault/stopPropagation 记录面——浮层 Esc 契约（dialog 节点
+ * onKeyDown，preventDefault＋stopPropagation，沿 onSearchLogConfirmKeyDown 先例）需要
+ * 实证「调用过」，而非仅「不抛错」。返回事件对象（defaultPrevented/propagationStopped）。
+ */
+export function fireEscape(node) {
+  const event = {
+    key: "Escape",
+    defaultPrevented: false,
+    propagationStopped: false,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+    stopPropagation() {
+      this.propagationStopped = true;
+    },
+  };
+  fire(node, "onKeyDown", event);
+  return event;
 }
 
 /**
