@@ -3936,7 +3936,6 @@ globalThis.window?.__ModuleLoader__?.load({
               "aria-modal": "true",
               "aria-labelledby": "sc-searchlog-list-title",
               className: "sc-dialog",
-              "data-role": "searchlog-list",
               tabIndex: -1,
               ref: searchLogListDialogRef,
               onKeyDown: onSearchLogListKeyDown,
@@ -4062,6 +4061,7 @@ globalThis.window?.__ModuleLoader__?.load({
                       `暂无搜索记录（仅保留最近至多 ${SEARCH_LOG_MAX} 条自定义搜索链记录；官方分支不记录）。`)
                   : React.createElement("div", {
                       className: "sc-searchlog-list",
+                      "data-role": "searchlog-list",
                     },
                     ...searchLogPagedRecords.map((rec, idx) => {
                       const rowId = searchLogRecordIdAt(rec, searchLogPageStart + idx);
