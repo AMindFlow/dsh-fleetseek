@@ -22,6 +22,7 @@ import {
   applyOps,
   cardOrder,
   hoverHelpTip,
+  openSearchLogList,
   SECTION_SLOT,
   importSelfRegister,
   makeLiveCtx,
@@ -36,7 +37,6 @@ import {
   SEARCH_LOG_CONFIG_KEYS,
   SKIPPED_MIN_BUDGET,
 } from "../src/constants.js";
-import { assertNoSecrets, assertNoCredentialUserinfo } from "./helpers/redact.js";
 import {
   entrySource,
   helpConstantNames,
@@ -48,10 +48,8 @@ const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const KEY_A = "sk-TEST-218-A";
 const KEY_B = "sk-TEST-218-B";
 const PROXY_URL_218 = "http://srh-user:srh-pass@proxy218.invalid:8080/secret-path?token=srh-token#srh-frag";
-// 净室审阅整改 P1-3（Refs #226，SRH-002/Oracle §2/§8.1）：结构层隐私负扫秘密集——程序自有秘密
-//（池凭据值/带认证代理 URL 本体/认证段/代理域名）。结构层用例以无秘密 q/name 运行——自由文本
-// 注入用例与结构层隔离（逐字段 equal(sanitizeLogText(input)) 语义不动，不误禁 SRH-002(b) 裸串留存边界）。
-const STRUCT_SECRETS_226 = [KEY_A, KEY_B, PROXY_URL_218, "srh-user", "srh-pass", "srh-token", "srh-frag", "secret-path", "proxy218.invalid"];
+// #231（Refs #231）：结构层隐私负扫秘密集（原 STRUCT_SECRETS_226）随旧 O-SRH-005-10 格
+// 迁至 test/searchlog-overlay-231.test.js（STRUCT_SECRETS_231，浮层渲染树负扫沿用同口径）。
 
 let tagSeq = 0;
 
@@ -216,7 +214,8 @@ test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set 
   const baseSnapshot = JSON.stringify(state.base);
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-3", state);
+    const { view, tree: tree0 } = await openPanel("003-3", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：搜索记录控件已移入列表浮层——先开层
     assert.equal(byRole(tree, ROLE.searchLogRow).length, 2, "初始应呈现 2 条历史行");
 
     const clearBtn = one(tree, ROLE.searchLogClear);
@@ -279,7 +278,8 @@ test("O-SRH-003-4：清空确认弹窗取消 / × / Escape 三格均零 mutate �
     const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
     const beforeUser = JSON.stringify(state.user);
     await withEnv(state, async ({ fetchStub }) => {
-      const { view, tree } = await openPanel(`003-4-${mode.name}`, state);
+      const { view, tree: tree0 } = await openPanel(`003-4-${mode.name}`, state);
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       let t = await act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick"));
       const dlg = findModal(t);
       assert.ok(dlg, `${mode.name}: 弹窗必须开启`);
@@ -303,7 +303,8 @@ test("O-SRH-003-5：searchLogEnabled 开关默认开不实体化、拨关/拨开
     },
   });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-5-default", state);
+    const { view, tree: tree0 } = await openPanel("003-5-default", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     const sw = one(tree, ROLE.searchLogEnabled);
     assert.equal(sw.props.checked, true, "缺省必须呈现 checked=true");
     assert.equal(sw.props["aria-checked"], true);
@@ -336,7 +337,8 @@ test("O-SRH-003-5：searchLogEnabled 开关默认开不实体化、拨关/拨开
   ];
   for (const pc of priorityCases) {
     await withEnv(makeSettingsState({ base: pc.base, user: pc.user }), async () => {
-      const { tree } = await openPanel("003-5-prio", {});
+      const { view, tree: tree0 } = await openPanel("003-5-prio", {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       assert.equal(one(tree, ROLE.searchLogEnabled).props.checked, pc.expected);
     });
   }
@@ -351,7 +353,8 @@ test("O-SRH-003-6：有记录态 / 空态 / 关闭态三态均披露最近至多
 
   for (const c of cases) {
     await withEnv(makeSettingsState({ user: c.user }), async () => {
-      const { view, tree } = await openPanel(`003-6-${c.label}`, {});
+      const { view, tree: tree0 } = await openPanel(`003-6-${c.label}`, {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       const opened = await hoverHelpTip(view, tree, ROLE.searchLogLimitHelp, ROLE.searchLogLimitDisclosure);
       const secText = textOf(one(opened.tree, ROLE.searchLogSection));
       assert.ok(secText.includes(String(SEARCH_LOG_MAX)), `${c.label}: 必须包含上限数字 200`);
@@ -369,7 +372,8 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
   });
   const beforeLogs = JSON.stringify(stToggle.user.searchLog);
   await withEnv(stToggle, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-7-toggle", stToggle);
+    const { view, tree: tree0 } = await openPanel("003-7-toggle", stToggle);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: false } });
     const busyTree = await settle(view);
     assert.equal(fetchStub.pendingMutates(), 1, "开关提交应挂起 1 个 mutate");
@@ -405,7 +409,8 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
     user: makeRichUser({ searchLogEnabled: true }),
   });
   await withEnv(stClear, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-7-clear", stClear);
+    const { view, tree: tree0 } = await openPanel("003-7-clear", stClear);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     let t = await act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick"));
     const confirmBtn = one(t, ROLE.searchLogConfirmClear);
     fire(confirmBtn, "onClick");
@@ -423,37 +428,40 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §5 SRH-005 呈现、刷新与无轮询钉（O-SRH-005-1 .. O-SRH-005-12；Refs #226 改版：
-// 限高流水列表＋详情两态——「展开/全貌」全文=点「详情」进详情视图，原地展开废止）
+// 限高流水列表＋详情两态——「展开/全貌」全文=点「详情」进详情视图，原地展开废止。
+// Refs #231 目检三驳再改版：详情两态 → 独立遮罩浮层——O-SRH-005-10/11/12 三格迁移至
+// test/searchlog-overlay-231.test.js（浮层改版）；本格文件保留列表态/呈现/计数钉并
+// 改版行三列纯文本＋终态色三档矩阵＋行整体容器 CSS 钉＋frozen-copy「返回」退役。）
 // ═══════════════════════════════════════════════════════════════════════════════
 
-test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，ROLE 全覆盖且唯一可定位（Refs #218）", async () => {
+test("O-SRH-005-1（⑧ 视图化改版）：设置视图在场时 section/流水行/聚合卡零节点（负钉）；入口钮「搜索记录」逐字；点开后 section 在 searchlog-view 子树内＋设置内容负钉（条目卡缺席）；「← 返回」回设置视图（字面逐字＋复现正钉＋section 负钉回归）（Refs #218/#231 ⑦a/⑧b/⑧d）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
     const view = await loadSection("005-1");
     assert.equal(view.h.injects.filter((x) => x.name === "settings.section").length, 1, "不得另行注册第二张 section");
     const tree = await settle(view);
-    const nodes = allNodes(tree);
-    const panelNode = nodes.find((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-panel"));
-    assert.ok(panelNode, "必须存在 .sc-panel 根容器");
 
-    const section = one(tree, ROLE.searchLogSection);
-    assert.ok(allNodes(panelNode).includes(section), "searchlog-section 必须位于 .sc-panel 内部");
-    const title = one(section, ROLE.searchLogTitle);
-    assert.ok(textOf(title).includes("搜索记录"), "区块标题必须含「搜索记录」");
+    // ⑧d（⑦a 负钉继承）：设置视图在场时设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
+    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑧d：未开搜索记录视图时 searchlog-section 必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑧d：未开搜索记录视图时流水行必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑧d：未开搜索记录视图时聚合卡必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑧d：未开搜索记录视图时流水容器必须零节点在场");
 
-    const idxOf = (node) => nodes.indexOf(node);
-    const cards = byRole(tree, ROLE.card);
-    assert.equal(cards.length, 3);
-    const lastCardIdx = idxOf(cards.at(-1));
-    const addBtnIdx = idxOf(one(tree, ROLE.add));
-    const secIdx = idxOf(section);
-    assert.ok(secIdx > lastCardIdx, "searchlog-section 必须位于全部旧 card 之后");
-    assert.ok(secIdx > addBtnIdx, "searchlog-section 必须位于 add-tool 之后");
+    // ⑧a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、两件套类名。
+    //（⑧a 贴邻排布＝台架 G14 rect 闸；假树无 rect 语义不钉——此仅钉字面/类名面。）
+    const openBtn = one(tree, ROLE.searchLogOpen);
+    assert.equal(leafLabel(openBtn), "搜索记录", "⑧a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
+    const openCls = String(openBtn.props.className || "").split(/\s+/);
+    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑧a：入口钮须用 sc-button sc-button-secondary 两件套");
 
-    // 旧区控件顺序未变
+    // 旧区控件顺序未变（设置页本体零搜索记录内容，旧区纪律继承）
     assert.deepEqual(cardOrder(tree), fixtureEntries().map((e) => e.id));
 
-    // 新区静态/呈现核心 ROLE 全部在场（Refs #226：＋限高滚动容器 searchlog-list）
+    // ⑧b：点入口钮开视图——设置视图整体被搜索记录视图 DOM 替换（helper 断言 view 恰 1＋设置负钉
+    // searchlog-open/sc-description 零节点）；开层后核心 ROLE 全覆盖且唯一可定位。
+    const opened = await openSearchLogList(view, tree);
+    // ⑧b 视图态负钉（设置内容缺席）：条目卡区亦被 DOM 替换缺席（入口钮/描述行 helper 内已断言零）。
+    assert.equal(byRole(opened, ROLE.card).length, 0, "⑧b：视图态条目卡区必须零节点（设置内容 DOM 替换非隐藏）");
     for (const r of [
       ROLE.searchLogSection,
       ROLE.searchLogTitle,
@@ -465,9 +473,9 @@ test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，R
       ROLE.searchLogOfficialHelp,
       ROLE.searchLogLimitHelp,
     ]) {
-      assert.equal(byRole(tree, r).length, 1, `ROLE ${r} 必须恰好 1 个`);
+      assert.equal(byRole(opened, r).length, 1, `开层后 ROLE ${r} 必须恰好 1 个`);
     }
-    const rows = byRole(tree, ROLE.searchLogRow);
+    const rows = byRole(opened, ROLE.searchLogRow);
     assert.equal(rows.length, 2);
     // 多行行锚点需具备稳定区分属性（如 data-record-id / data-ts / data-entry-id）
     const rowIds = rows.map((r) => r.props["data-record-id"] ?? r.props["data-ts"] ?? r.props.id ?? r.key);
@@ -478,10 +486,46 @@ test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，R
       assert.equal(btns.length, 1, "每行必须恰 1 个「详情」按钮");
       assert.equal(btns[0].props["data-record-id"], row.props["data-record-id"], "详情按钮 data-record-id 必须与所在行一致");
     }
+    // ⑧b 返回按钮：视图首行居左，冻结字面「← 返回」逐字＋两件套同形声明集。
+    const backBtn = one(opened, ROLE.searchLogBack);
+    assert.equal(leafLabel(backBtn), "← 返回", "⑧b：返回按钮字面必须逐字「← 返回」（icon glyph＋文本，冻结正字面）");
+    const backCls = String(backBtn.props.className || "").split(/\s+/);
+    assert.ok(backCls.includes("sc-button") && backCls.includes("sc-button-secondary"), "⑧b：返回按钮须两件套同形声明集");
+
+    // ⑧b：「← 返回」回设置视图——section（整块）随视图离场（负钉回归）；设置视图复现（正钉：入口钮＋描述行再现）。
+    const closedTree = await act(view, () => fire(backBtn, "onClick"));
+    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑧b：回设置视图后 searchlog-section 必须离场（负钉回归）");
+    assert.equal(byRole(closedTree, ROLE.searchLogView).length, 0, "⑧b：回设置视图后 searchlog-view 必须离场");
+    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑧b：回设置视图后入口钮必须再现（视图复现正钉）");
+    const descsBack = allNodes(closedTree).filter(
+      (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-description"),
+    );
+    assert.ok(descsBack.length >= 1, "⑧b：回设置视图后描述行必须再现（视图复现正钉）");
   });
 });
 
-test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态（Refs #218/#226 净室审阅整改）", async () => {
+test("O-SRH-005-17（⑧b 修注）：视图态反馈槽跨视图共用——saveError 入 searchlog-view 子树可达（报错面不可吞）（Refs #231）", async () => {
+  // ⑧b 修注（lead 裁 5ab99e1＋agy 实现 5be17f7）：反馈槽（savedNode/sectionErrorNode）入视图根
+  //（视图根＝返回行→savedNode→sectionErrorNode→section）——视图态保存报错可达（报错面不可吞，
+  // 违红线修正）。src 已含，红先行无必要——结构＋行为钉（⑦ 先例）：视图态触发保存失败，
+  // saveError 必须为 searchlog-view 后代。saveStatus 共用 savedNode 槽（同机制）。
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const view = await loadSection("005-17");
+    const tree = await settle(view);
+    const opened = await openSearchLogList(view, tree); // 视图态
+    // 视图态触发保存失败 → saveError（⑧b 修注：反馈槽入视图根）
+    state.mutateMode = "save-failed";
+    const t = await act(view, () => fire(one(opened, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
+    state.mutateMode = "ok";
+    const errNodes = byRole(t, ROLE.saveError);
+    assert.ok(errNodes.length >= 1, "视图态保存失败必须呈 saveError（报错面不可吞）");
+    const viewNode = one(t, ROLE.searchLogView);
+    assert.ok(allNodes(viewNode).includes(errNodes[0]), "⑧b 修注：saveError 必须入 searchlog-view 子树可达（反馈槽跨视图共用）");
+  });
+});
+
+test("O-SRH-005-2（⑦改版）：行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态＋max-height 限高退役负钉（Refs #218/#226/#231）", async () => {
   const q160 = "字".repeat(SEARCH_LOG_QUERY_MAX);
   assert.equal(Array.from(q160).length, 160);
   // Oracle O-SRH-005-2 修订素材（e9a3c6d/c9b6f8c）：4 记录=成功2跳(末OK跳有名，两跳皆OK以别首个/末个)/
@@ -556,13 +600,14 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
   };
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-2", state);
+    const { view, tree: tree0 } = await openPanel("005-2", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
 
-    // 限高滚动容器：唯一可定位＋内联样式含 max-height 与溢出滚动（O-SRH-005-2 容器断言）
+    // ⑦a/⑦b（Refs #231 第五轮返工）：流水列表限高容器纪律退役——max-height 内联废止，
+    // 改翻页容器（⑦b，翻页格见 searchlog-overlay-231.test.js）。负钉：内联不再携 max-height。
     const list = one(tree, ROLE.searchLogList);
     const listStyle = list.props.style ?? {};
-    assert.ok(typeof listStyle.maxHeight === "string" && listStyle.maxHeight.length > 0, "流水容器内联样式必须含 max-height");
-    assert.ok(["auto", "scroll"].includes(listStyle.overflowY), "流水容器必须溢出可滚动（overflowY 内联样式）");
+    assert.equal(listStyle.maxHeight, undefined, "⑦a：流水容器内联 max-height 必须退役（限高纪律→翻页容器 ⑦b）");
 
     const rows = byRole(tree, ROLE.searchLogRow);
     assert.equal(rows.length, 5);
@@ -605,6 +650,16 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
       assert.equal(/\d+ms/.test(rowText), false, `第 ${i + 1} 行不得出现「Nms」徽标（#226 允许字段不含行耗时）`);
     });
 
+    // #231（Refs #231 目检三驳改版）：时刻/供应商/终态三列撤 sc-type-badge 描边徽标改纯文本
+    //（描边盒＝输入框观感，用户直令根除）——流水行整行 sc-type-badge 节点数必须=0。
+    // 聚合卡徽标族不受本钉约束（另见 O-SRH-005-7 徽标族格）。
+    rows.forEach((row, i) => {
+      const badgeCount = allNodes(row).filter(
+        (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
+      ).length;
+      assert.equal(badgeCount, 0, `第 ${i + 1} 行：流水行三列必须零 sc-type-badge 纯文本（#231）`);
+    });
+
     // 负钉（O-SRH-005-2 修订）：列表态逐跳明细节点数=0——聚合卡与流水行均无原地展开面
     assert.equal(byRole(tree, ROLE.searchLogHop).length, 0, "列表态 hop 明细节点数必须为 0（原地展开废止）");
     assert.equal(byRole(tree, "searchlog-expand").length, 0, "旧锚 searchlog-expand 退役（字面串查询）");
@@ -621,17 +676,95 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
     // 空态提示在场（O-SRH-005-2 验收尾；零记录态）
     const emptyState = makeSettingsState({ user: makeRichUser({ searchLog: [], searchLogEnabled: true }) });
     await withEnv(emptyState, async () => {
-      const { tree: emptyTree } = await openPanel("005-2-empty", emptyState);
+      const { view: viewE, tree: treeE0 } = await openPanel("005-2-empty", emptyState);
+      const emptyTree = await openSearchLogList(viewE, treeE0); // ⑦a：先开列表浮层
       assert.ok(one(emptyTree, ROLE.searchLogEmpty), "零记录态空态提示必须在场");
       assert.equal(byRole(emptyTree, ROLE.searchLogRow).length, 0, "零记录态不得渲染假行");
     });
   });
 });
 
-test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「返回」）且按钮文案逐字（Refs #218/#226）", async () => {
+test("O-SRH-005-2-endcolor（#231 改版）：终态色三档值域闭集全矩阵——OK→success／OK_EMPTY、CANCELLED→secondary／其余 CHAIN_*＋未知码→error（内联 style color var(--dsw-alias-…) 全串比对，#176 矩阵）（Refs #231）", async () => {
+  // 契约源：SRH-005 ④（2026-12-04 目检三驳改版）＋验收 2b——终态三档语义色，
+  // SEARCH_LOG_END_LABELS 值域闭集全矩阵（八码＋未知码），内联 color 列册㉚㉛㉜。
+  // token 全串比对（var(--dsw-alias-…) 原样，与既有 .sc-status-dot 色板同源词表）。
+  const TOKEN_SUCCESS = "var(--dsw-alias-state-success-primary)";
+  const TOKEN_SECONDARY = "var(--dsw-alias-label-secondary)";
+  const TOKEN_ERROR = "var(--dsw-alias-state-error-primary)";
+  // 值域闭集：OK/OK_EMPTY/CANCELLED 三展示层字面＋CHAIN_CODES 五键实值（src/constants.js 现值）
+  // ＋未知码（未知码兜底档＝error，与「其余」同档——值域闭集外不造第 4 档）。
+  const UNKNOWN_END_CODE = "SYNTH_UNKNOWN_END_CODE_231";
+  const matrix = [
+    ["OK", TOKEN_SUCCESS],
+    ["OK_EMPTY", TOKEN_SECONDARY],
+    ["CANCELLED", TOKEN_SECONDARY],
+    [CHAIN_CODES.NOT_CONFIGURED, TOKEN_ERROR],
+    [CHAIN_CODES.ALL_KEYS_MISSING, TOKEN_ERROR],
+    [CHAIN_CODES.UPSTREAM_FAILURES, TOKEN_ERROR],
+    [CHAIN_CODES.BUDGET_EXHAUSTED, TOKEN_ERROR],
+    [CHAIN_CODES.CONTENT_POLICY, TOKEN_ERROR],
+    [UNKNOWN_END_CODE, TOKEN_ERROR],
+  ];
+  const logs = matrix.map(([end], i) => ({
+    ts: 1_700_000_200_000 - i, // 倒序注入，行序按 ts 降序由 data-end 定位（不赌行序）
+    q: `终态色矩阵_${end}`,
+    end,
+    ms: 1,
+    hops: [],
+  }));
+  const state = makeSettingsState({ user: makeRichUser({ searchLog: logs, searchLogEnabled: true }) });
+
+  await withEnv(state, async () => {
+    const { view, tree: tree0 } = await openPanel("005-2-endcolor", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
+    const rows = byRole(tree, ROLE.searchLogRow);
+    assert.equal(rows.length, matrix.length, "矩阵全行必须渲染");
+    for (const [endCode, expectedToken] of matrix) {
+      const row = rows.find((r) => allNodes(r).some((n) => n.props?.["data-end"] === endCode));
+      assert.ok(row, `终态码 ${endCode} 对应行必须在场`);
+      const endCell = allNodes(row).find((n) => n.props?.["data-end"] === endCode);
+      const color = endCell?.props?.style?.color;
+      assert.equal(color, expectedToken, `终态码 ${endCode} 的内联 color 必须全串等于 ${expectedToken}（实得 ${JSON.stringify(color)}）`);
+    }
+  });
+});
+
+test("O-SRH-005-2-rowcss（#231 改版）：行整体容器钉——PANEL_CSS `.sc-searchlog-row` 规则内含 background/border-radius/padding 声明（背景在 CSS 选择器上不在行内联）（Refs #231）", async () => {
+  // 契约源：SRH-005 ④——行整体设计（填充圆角整体行，原生观感清除）：`.sc-searchlog-row`
+  // 在已白名单选择器上扩展规则（白名单两选择器不变、零新增选择器）：
+  // background: var(--dsw-alias-settings-card-fill)＋border: 0.5px solid
+  // var(--dsw-alias-settings-card-stroke)＋border-radius: var(--dsw-radius-md)＋padding: 10px 12px。
+  // 钉法沿 O-SRH-005-7 提取 PANEL_CSS 的做法：CSS 文本规则面断言（computed 几何归真实例台架
+  // scripts/visual-searchlog-231.mjs 硬闸：行 computed background≠transparent＋radius>0＋padding>0）。
+  const src = entrySource();
+  const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
+  assert.ok(cssMatch, "PANEL_CSS 必须存在");
+  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const ruleMatch = /\.sc-searchlog-row\s*\{([\s\S]*?)\}/.exec(strippedCss);
+  assert.ok(ruleMatch, "PANEL_CSS 必须含 .sc-searchlog-row 规则（#231 行整体容器）");
+  const decls = ruleMatch[1];
+  assert.match(decls, /background:\s*var\(--dsw-alias-settings-card-fill\)/, ".sc-searchlog-row 规则必须含 background: var(--dsw-alias-settings-card-fill)（#231 ④）");
+  assert.match(decls, /border:\s*0\.5px solid var\(--dsw-alias-settings-card-stroke\)/, ".sc-searchlog-row 规则必须含 border: 0.5px solid var(--dsw-alias-settings-card-stroke)（#231 ④）");
+  assert.match(decls, /border-radius:\s*var\(--dsw-radius-md\)/, ".sc-searchlog-row 规则必须含 border-radius: var(--dsw-radius-md)（#231 ④）");
+  assert.match(decls, /padding:\s*10px 12px/, ".sc-searchlog-row 规则必须含 padding: 10px 12px（#231 ④）");
+
+  // 负钉：行背景在 CSS 选择器上不在行内联——行内联样式不得携 background（行整体设计单源）。
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-copy8", state);
+    const { view, tree: tree0 } = await openPanel("005-2-rowcss", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
+    for (const [i, row] of byRole(tree, ROLE.searchLogRow).entries()) {
+      const rowStyle = row.props.style ?? {};
+      assert.equal(rowStyle.background, undefined, `第 ${i + 1} 行：行内联样式不得携 background（#231：行背景在 .sc-searchlog-row CSS 规则上）`);
+    }
+  });
+});
+
+test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜索记录详情」；「返回」退役转负字面）且按钮文案逐字（Refs #218/#226/#231）", async () => {
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const { view, tree: tree0 } = await openPanel("005-copy8", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     // 既有六条
     assert.ok(textOf(one(tree, ROLE.searchLogTitle)).includes("搜索记录"), "冻结正字面「搜索记录」");
     const secText = textOf(one(tree, ROLE.searchLogSection));
@@ -640,12 +773,23 @@ test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「返�
     assert.ok(secText.includes("出站请求数（估算）"), "冻结正字面「出站请求数（估算）」（聚合卡）");
     assert.equal(leafLabel(one(tree, ROLE.searchLogRefresh)), "刷新", "按钮文案必须恰为「刷新」");
     assert.equal(leafLabel(one(tree, ROLE.searchLogClear)), "清空记录", "按钮文案必须恰为「清空记录」");
-    // 新增两条（六→八）：按钮文案就用这两个词
+    // 新增两条（六→八，#231 换代：「返回」退役、「搜索记录详情」入册补位）：
+    // 「详情」按钮文案逐字；点详情后浮层标题=冻结正字面「搜索记录详情」正字面钉。
     const detailBtns = byRole(tree, ROLE.searchLogDetail);
     assert.ok(detailBtns.length >= 1, "流水行「详情」按钮在场");
     for (const b of detailBtns) assert.equal(leafLabel(b), "详情", "按钮文案必须恰为「详情」（冻结正字面六→八）");
     const t = await act(view, () => fire(detailBtns[0], "onClick"));
-    assert.equal(leafLabel(one(t, ROLE.searchLogBack)), "返回", "按钮文案必须恰为「返回」（冻结正字面六→八）");
+    const panel = one(t, ROLE.searchLogDetailPanel);
+    const titleId = panel.props["aria-labelledby"];
+    assert.equal(typeof titleId, "string", "浮层必须携 aria-labelledby 指向标题节点（#231 ①）");
+    const titleNode = allNodes(t).find((n) => typeof n?.props?.id === "string" && n.props.id === titleId);
+    assert.ok(titleNode, "浮层标题节点必须在场");
+    assert.equal(textOf(titleNode).trim(), "搜索记录详情", "浮层标题冻结正字面必须恰「搜索记录详情」（#231 入册补位）");
+    // ⑧b（Refs #231 第七轮）：searchlog-back 复活为视图返回钮（「← 返回」）——在场钉（旧 #231
+    // 注销负钉翻转）；旧裸「返回」文案钮（无箭头）仍退役缺席（视图与详情同开态，searchlog-back 在视图）。
+    assert.equal(byRole(t, "searchlog-back").length, 1, "⑧b：searchlog-back 视图返回钮必须恰 1（复活，冻结字面「← 返回」）");
+    const backBtns = allNodes(t).filter((n) => n.type === "button" && leafLabel(n) === "返回");
+    assert.equal(backBtns.length, 0, "旧裸「返回」文案按钮必须仍全树缺席（#231 退役负字面钉）");
   });
 });
 
@@ -658,7 +802,8 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
   ];
   for (const combo of emptyCombos) {
     await withEnv(makeSettingsState(combo), async () => {
-      const { tree } = await openPanel("005-3-empty", {});
+      const { view, tree: tree0 } = await openPanel("005-3-empty", {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       assert.ok(one(tree, ROLE.searchLogEmpty), "空态提示须恰 1 个");
       assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "空态不得渲染假行");
       assert.equal(textOf(one(tree, ROLE.searchLogSection)).includes("NaN"), false, "不得出现 NaN");
@@ -667,7 +812,8 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
 
   // E=false 且仍有旧历史：保留显示旧行 + 「记录已关闭」状态提示
   await withEnv(makeSettingsState({ user: makeRichUser({ searchLogEnabled: false }) }), async () => {
-    const { tree } = await openPanel("005-3-disabled-with-history", {});
+    const { view, tree: tree0 } = await openPanel("005-3-disabled-with-history", {});
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     assert.equal(byRole(tree, ROLE.searchLogRow).length, 2, "关闭态有历史时旧行必须继续展示");
     const dis = one(tree, ROLE.searchLogDisabled);
     assert.ok(textOf(dis).includes("记录已关闭"), "关闭态必须显示「记录已关闭」");
@@ -675,14 +821,16 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
   });
 });
 
-test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、保留未提交草稿且零写（Refs #218）", async () => {
+test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、草稿跨视图存活（回设置态编辑器在场＋字节保留）且零写（Refs #218/#231 ⑧b 修注）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub, hostStub }) => {
-    const { view, tree } = await openPanel("005-4", state);
+    const { view, tree: tree0 } = await openPanel("005-4", state);
     assert.equal(fetchStub.describes().length, 1);
 
-    // 制造未提交草稿：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器开合与草稿均在面板 model state，跨视图存活）：设置态先开编辑器
+    // 造草稿 → 进视图 → 点刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    // 制造未提交草稿（设置态）：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "未提交草稿名称" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "key" }), "onChange", { target: { value: SYNTH_KEY } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "12345" } }));
@@ -694,8 +842,12 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
       ...state.user.searchLog,
     ];
 
-    // 点击手动刷新
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+    // 进视图（⑧b：设置视图整体 DOM 替换，编辑器态存 model 跨视图存活）
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 1, "进视图零 describe");
+
+    // 点击手动刷新（视图内）
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.describes().length, 2, "手动刷新必须恰增 1 次 describe");
     const lastDesc = fetchStub.describes().at(-1);
     assert.equal(lastDesc.body?.method, "settings/describe");
@@ -704,14 +856,15 @@ test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新
     assert.equal(fetchStub.mutates().length, 0, "手动刷新零 mutate");
     assert.equal(fetchStub.credentialCalls().length, 0, "手动刷新零 credentials 调用");
     assert.equal(hostStub.calls.length, 0, "手动刷新零 host.call");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见");
+    assert.equal(byRole(t, ROLE.searchLogRow).length, 3, "刷新后新历史记录必须可见（视图态）");
     assert.ok(textOf(byRole(t, ROLE.searchLogRow)[0]).includes("外部新记录_218"));
 
-    // 未提交草稿全部保留
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称");
-    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY);
-    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345");
-    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080");
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活＝⑧b 修注新钉语义）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "未提交草稿名称", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "key" }).props.value, SYNTH_KEY, "⑧b 修注：回设置态 key 字节保留");
+    assert.equal(one(t, ROLE.field, { field: "timeoutMs" }).props.value, "12345", "⑧b 修注：回设置态 timeoutMs 字节保留");
+    assert.equal(one(t, ROLE.globalProxyInput).props.value, "http://proxy218.invalid:8080", "⑧b 修注：回设置态全局代理字节保留");
   });
 });
 
@@ -755,7 +908,8 @@ test("O-SRH-005-5：600×1000ms 十分钟无轮询、无订阅/timer 注册、�
   try {
     const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
     await withEnv(state, async ({ fetchStub }) => {
-      const { view, tree: initialTree } = await openPanel("005-5", state);
+      const { view, tree: initialTree0 } = await openPanel("005-5", state);
+      const initialTree = await openSearchLogList(view, initialTree0); // ⑦a：先开列表浮层
       const d0 = fetchStub.describes().length;
       assert.equal(d0, 1);
 
@@ -828,7 +982,8 @@ test("O-SRH-005-6：3 个 helpTip tooltip（hover/focus 开、leave/blur 关、a
 
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-6", state);
+    const { view, tree: tree0 } = await openPanel("005-6", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     for (const sp of specs) {
       const closedBtn = one(tree, sp.trigger);
       assert.equal(byRole(tree, sp.bubble).length, 0, `${sp.trigger}: 默认闭合不挂载气泡`);
@@ -878,6 +1033,10 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     // #228（Refs #228，视觉返工）：流水行族预批白名单扩格——仅两枚族选择器（容器/行），
     // 列级样式走内联（列册），零列级新选择器；其余新选择器一律仍拒。
     ".sc-searchlog-list", ".sc-searchlog-row",
+    // #231（Refs #231 目检三驳改版）：行整体设计在已白名单选择器上扩展规则——
+    // `@media (hover: hover)` 内 `.sc-searchlog-row:hover` hover 背景属同族扩格
+    //（白名单仍仅 .sc-searchlog-list/.sc-searchlog-row 两枚族选择器，零新增族）。
+    ".sc-searchlog-row:hover",
     ".sc-card-name", ".sc-card-name-placeholder", ".sc-type-badge", ".sc-pin-badge",
     ".sc-type-duplicate", ".sc-status-dot",
     ".sc-status-dot[data-state=\"ready\"]", ".sc-status-dot[data-state=\"missing\"]", ".sc-status-dot[data-state=\"disabled\"]",
@@ -921,7 +1080,12 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
   const src = entrySource();
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
-  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  // ⑦d（Refs #231 第五轮返工）：@keyframes 属 at-rule 非 class 选择器——sc-marquee 入册
+  // 口径＝O-SRH-005-7 class 级限制的在册扩注；选择器提取前整块剥离 @keyframes（含其内
+  // from/to 子规则），class 级白名单不适用于 at-rule。
+  const strippedCss = cssMatch[1]
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, "");
   const selectors = [...strippedCss.matchAll(/([^{}@]+)\{/g)]
     .map((m) => m[1].trim())
     .filter((s) => !s.startsWith("media "));
@@ -932,7 +1096,8 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
   // 检查各态节点类名
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: false }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-7", state);
+    const { view, tree: tree0 } = await openPanel("005-7", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     const sec = one(tree, ROLE.searchLogSection);
     assert.equal(allNodes(sec).filter((n) => n.type === "select").length, 0, "搜索记录区不得新增 <select>");
 
@@ -940,11 +1105,13 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     const detailBtnCls = String(byRole(tree, ROLE.searchLogDetail)[0].props.className || "");
     assert.ok(detailBtnCls.includes("sc-button") && detailBtnCls.includes("sc-button-secondary"), "详情按钮须用 sc-button sc-button-secondary");
 
-    // 打开第 1 行详情后检查按钮和徽标类名（原地展开废止，详情两态锚）
+    // #231（Refs #231 目检三驳改版）：点第 1 行「详情」→ 浮层在场（「返回」钮退役废止）；
+    // 关闭钮复用 .sc-confirm-close 族（SRH-005 ①：弹层骨架全复用既有模态族）。
     const expanded = await act(view, () => fire(byRole(byRole(tree, ROLE.searchLogRow)[0], ROLE.searchLogDetail)[0], "onClick"));
     const expSec = one(expanded, ROLE.searchLogSection);
-    const backCls = String(one(expSec, ROLE.searchLogBack).props.className || "");
-    assert.ok(backCls.includes("sc-button") && backCls.includes("sc-button-secondary"), "返回按钮须用 sc-button sc-button-secondary");
+    // #231：浮层与清空确认模态同槽挂面板根（section 兄弟位），类名检查自全树定位（V4-2 同槽先例）
+    const closeCls = String(one(expanded, ROLE.searchLogDetailClose).props.className || "");
+    assert.ok(closeCls.includes("sc-confirm-close"), "浮层关闭钮须复用 sc-confirm-close 族（#231 ①）");
     const refreshCls = String(one(expSec, ROLE.searchLogRefresh).props.className || "");
     assert.ok(refreshCls.includes("sc-button") && refreshCls.includes("sc-button-secondary"), "刷新按钮须用 sc-button sc-button-secondary");
     const clearCls = String(one(expSec, ROLE.searchLogClear).props.className || "");
@@ -955,11 +1122,18 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     const confirmCls = String(one(withConfirm, ROLE.searchLogConfirmClear).props.className || "");
     assert.ok(confirmCls.includes("sc-button-danger") && confirmCls.includes("sc-delete-confirm"));
 
-    // 徽标类沿用 sc-type-badge / sc-pin-badge（详情视图徽标同族）
-    const badges = allNodes(expSec).filter(
+    // 徽标类沿用 sc-type-badge / sc-pin-badge（聚合卡徽标族不动）；流水行三列零徽标
+    //（#231 撤描边改纯文本——行内负钉另见 O-SRH-005-2，此处钉聚合卡族复用阳性）。
+    // 聚合卡=逐活动条目一枚（O-SRH-004 家族语义，src `agg-${agg.entryId}`，非 #231 变更面），
+    // 取首枚钉族复用（恰1语义不适用于本格——sampleLogs 动 3 条目即 3 枚）。
+    const aggBadges = allNodes(byRole(expSec, ROLE.searchLogAggregate)[0]).filter(
       (n) => typeof n?.props?.className === "string" && (n.props.className.includes("sc-type-badge") || n.props.className.includes("sc-pin-badge")),
     );
-    assert.ok(badges.length > 0, "记录行与聚合卡徽标须复用 sc-type-badge / sc-pin-badge 家族");
+    assert.ok(aggBadges.length > 0, "聚合卡徽标须复用 sc-type-badge / sc-pin-badge 家族（#231 不改聚合卡）");
+    const rowBadgeCount = allNodes(byRole(expSec, ROLE.searchLogRow)[0]).filter(
+      (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
+    ).length;
+    assert.equal(rowBadgeCount, 0, "流水行三列必须零 sc-type-badge（#231 改纯文本）");
   });
 });
 
@@ -995,7 +1169,7 @@ function pathToNode(tree, target) {
   return found;
 }
 
-test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标题 ellipsis 字数上限＋供应商列上限＋四钮同形（Refs #228）", async () => {
+test("O-SRH-005-2 视觉钉（#228 改版 #231）：流水行去卡片化五列单行＋标题 ellipsis 字数上限＋供应商列上限＋三钮同形（Refs #228/#231）", async () => {
   const src = entrySource();
   // 静态钉①：260px 标题写死删除（标题上限改字数等效值，列册在案）——钉代码形态而非散文：
   // 旧常量形态 `maxWidth: "260px"` 不得在场（注释提及不构成违约；动态面另钉标题列样式值）。
@@ -1003,7 +1177,12 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
   // 静态钉②：PANEL_CSS 新选择器仅限预批白名单两枚族选择器在场（列级样式走内联，零列级新选择器）。
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
-  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  // ⑦d（Refs #231 第五轮返工）：@keyframes 属 at-rule 非 class 选择器——sc-marquee 入册
+  // 口径＝O-SRH-005-7 class 级限制的在册扩注；选择器提取前整块剥离 @keyframes（含其内
+  // from/to 子规则），class 级白名单不适用于 at-rule。
+  const strippedCss = cssMatch[1]
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, "");
   const selectors = [...strippedCss.matchAll(/([^{}@]+)\{/g)]
     .map((m) => m[1].trim())
     .filter((s) => !s.startsWith("media "));
@@ -1013,7 +1192,8 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
 
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-2-visual", state);
+    const { view, tree: tree0 } = await openPanel("005-2-visual", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
 
     // 容器去卡片化：流水容器携 sc-searchlog-list、不属 sc-card 家族（卡片堆叠废止）。
     const list = one(tree, ROLE.searchLogList);
@@ -1039,6 +1219,17 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
         0,
         `${tag}行内不得存在 flexWrap:"wrap" 内联（#228 行内换行废止）`,
       );
+      // 时刻列（第六轮定宽纠偏，规格④增注 242ea96＋agy acd0944）：第一列 ts span——无 data
+      // 属性／无 className（与供应商 data-final-provider／终态 data-end 异），按行首子定位。
+      // width:132px 定宽＝第五轮增注教训（⑦ 列表 dialog 分数起点暴露比例数字 2.1px——#228 时代
+      // 575px 整数起点是零容差隐含前提；定宽列＝唯一可靠对齐法），收编进供应商 110／终态 78
+      // 双定宽对齐家族（台架三列极差零容差，G5 三列闸）。
+      const tsCell = row.children.find((c) => c && typeof c === "object" && c.type === "span");
+      assert.ok(tsCell, `${tag}必须具时刻列单元格（第一列 ts span）`);
+      const tm = tsCell.props.style ?? {};
+      assert.equal(tm.flex, "none", `${tag}时刻列必须 flex:none（定宽不收缩，与供应商/终态列同族）`);
+      assert.equal(tm.width, "132px", `${tag}时刻列必须 width:132px 定宽（规格④增注 242ea96——定宽列＝唯一可靠对齐法）`);
+      assert.equal(tm.whiteSpace, "nowrap", `${tag}时刻列必须 white-space:nowrap（定宽单行，掉行根因废止）`);
       // 标题列：ellipsis 四件套＋min-width:0＋flex:1＋maxWidth 字数等效上限（无 260px）。
       const titleCells = allNodes(row).filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
       assert.equal(titleCells.length, 1, `${tag}必须恰 1 个查询标题单元格`);
@@ -1077,12 +1268,12 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       assert.equal(es.whiteSpace, "nowrap", `${tag}终态徽标列 ellipsis 四件套（white-space）`);
     }
 
-    // 四钮同形家族（#176 同形格＝同声明集）：详情/返回/刷新/清空——两件套类名＋flex:none＋nowrap＋同尺寸。
+    // 三钮同形家族（#176 同形格＝同声明集；#231 ④：同形家族收缩为「详情/刷新/清空记录」三钮，
+    // 「返回」随两态废止退役）：两件套类名＋flex:none＋nowrap＋同尺寸。
     const detailBtn = byRole(rows[0], ROLE.searchLogDetail)[0];
     const detailTree = await act(view, () => fire(detailBtn, "onClick"));
     const family = [
       ["详情", detailBtn, "sc-button-secondary"],
-      ["返回", one(detailTree, ROLE.searchLogBack), "sc-button-secondary"],
       ["刷新", one(detailTree, ROLE.searchLogRefresh), "sc-button-secondary"],
       ["清空", one(detailTree, ROLE.searchLogClear), "sc-button-danger"],
     ];
@@ -1096,10 +1287,10 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       assert.equal(st.whiteSpace, "nowrap", `${name}钮必须 white-space:nowrap（竖排形变根因废止）`);
       declSets.push(JSON.stringify(st));
     }
-    assert.equal(new Set(declSets).size, 1, "详情/返回/刷新/清空四钮必须同声明集（同形家族＝同声明集，#176 同形格）");
+    assert.equal(new Set(declSets).size, 1, "详情/刷新/清空三钮必须同声明集（同形家族＝同声明集，#176 同形格；#231 收缩为三钮）");
 
-    // 祖先负钉：详情/返回不得再落入带 flex-wrap 的父族（sc-card-actions 或任何内联 wrap 祖先）。
-    for (const [name, btn, ownerTree] of [["详情", detailBtn, tree], ["返回", one(detailTree, ROLE.searchLogBack), detailTree]]) {
+    // 祖先负钉：详情钮不得再落入带 flex-wrap 的父族（sc-card-actions 或任何内联 wrap 祖先）。
+    for (const [name, btn, ownerTree] of [["详情", detailBtn, tree]]) {
       const path = pathToNode(ownerTree, btn);
       assert.ok(path && path.length > 0, `${name}钮必须在渲染树内可寻径`);
       for (const anc of path.slice(0, -1)) {
@@ -1111,35 +1302,9 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
   });
 });
 
-test("O-SRH-005-10 视觉钉（#228）：详情视图去卡片化＋逐跳紧凑单行＋查询全文可换行（Refs #228）", async () => {
-  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
-  await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-10-visual", state);
-    const rows = byRole(tree, ROLE.searchLogRow);
-    const detailTree = await act(view, () => fire(byRole(rows[0], ROLE.searchLogDetail)[0], "onClick"));
-    const panel = one(detailTree, ROLE.searchLogDetailPanel);
-    // 详情容器去卡片化：不属 sc-card 家族（大卡片形态废止）。
-    const cls = String(panel.props.className || "").split(/\s+/);
-    assert.equal(cls.includes("sc-card"), false, "详情容器不得属 sc-card 家族（#228 去卡片化）");
-    // 详情内零 flexWrap:"wrap" 内联（逐跳/徽标行紧凑单行）。
-    assert.equal(
-      allNodes(panel).filter((n) => n?.props?.style?.flexWrap === "wrap").length,
-      0,
-      "详情视图内不得存在 flexWrap:\"wrap\" 内联（#228）",
-    );
-    // 逐跳行复用 sc-key-slot-row 既有紧凑行家族（复用优先直令）。
-    const hops = byRole(panel, ROLE.searchLogHop);
-    assert.ok(hops.length >= 1, "详情逐跳行在场");
-    for (const [i, hop] of hops.entries()) {
-      const hopCls = String(hop.props.className || "").split(/\s+/);
-      assert.ok(hopCls.includes("sc-key-slot-row"), `逐跳行 ${i + 1} 必须复用 sc-key-slot-row 家族（#228）`);
-    }
-    // 查询全文可换行：详情＝完整信息，不得强制单行截断。
-    const queryNode = allNodes(panel).find((n) => typeof n.children?.[0] === "string" && n.children[0].startsWith("查询："));
-    assert.ok(queryNode, "详情查询全文节点在场");
-    assert.notEqual(queryNode.props?.style?.whiteSpace, "nowrap", "详情查询全文不得强制单行（#228：可换行）");
-  });
-});
+// #231（Refs #231）：旧「O-SRH-005-10 视觉钉（#228）：详情视图去卡片化…」整格删除——
+// 详情视图两态面废止，浮层面板面契约（.sc-dialog/.sc-confirm-backdrop/.sc-confirm-close 族
+// 复用）迁至 test/searchlog-overlay-231.test.js（O-SRH-005-10-A/B）。
 
 test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历史数据不外泄到卡片或编辑器（Refs #218）", async () => {
   const src = entrySource();
@@ -1156,46 +1321,49 @@ test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历�
   });
 });
 
-test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/草稿/失败/无op=0、各保存与刷新=+1（Refs #218/#226）", async () => {
+test("O-SRH-005-9：describes() 计数矩阵——open=1；设置态草稿/无op=0、旧区保存=+1；视图态详情开合/hover=0、失败保存=0、各保存与刷新=+1（Refs #218/#226/#231 ⑧b）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-9", state);
+    const { view, tree: tree0 } = await openPanel("005-9", state);
     assert.equal(fetchStub.describes().length, 1, "open = 1");
 
-    // 详情打开/返回 + hover tooltip + 草稿输入 = 0（Refs #226：原地展开废止，详情两态=纯局部态）
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    let t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "详情打开 = +0");
-    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
-    assert.equal(fetchStub.describes().length, 1, "详情返回 = +0");
-    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
-    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
-    t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
-    assert.equal(fetchStub.describes().length, 1, "详情/hover/输入草稿 = +0");
-
-    // 无 op 同值失焦 timeout = 0
+    // ⑧b：设置操作置设置态（不开视图）——timeoutMs 草稿/无 op 提交 = 0、旧区一项保存 = +1。
+    //（旧版先开视图再 fire 设置字段/officialToggle——⑧b 视图替换设置页致其缺席，故设置操作前置设置态。）
+    let t = await act(view, () => fire(one(tree0, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "26000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onChange", { target: { value: "25000" } }));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "timeoutMs" }), "onBlur", { currentTarget: { value: "25000" } }));
-    assert.equal(fetchStub.describes().length, 1, "无 op 提交 = +0");
+    assert.equal(fetchStub.describes().length, 1, "草稿输入/无 op 提交 = +0");
+    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
+    assert.equal(fetchStub.describes().length, 2, "保存旧区一项 = +1");
+
+    // ⑧b：搜索记录操作置视图态——进视图（零 describe）。
+    const viewTree = await openSearchLogList(view, t);
+    assert.equal(fetchStub.describes().length, 2, "进视图 = +0");
+
+    // 详情打开/关闭 + hover tooltip = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
+    const row0 = byRole(viewTree, ROLE.searchLogRow)[0];
+    t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情打开 = +0");
+    t = await act(view, () => fire(one(t, ROLE.searchLogDetailClose), "onClick"));
+    assert.equal(fetchStub.describes().length, 2, "详情关闭 = +0");
+    const tip = await hoverHelpTip(view, t, ROLE.searchLogBillingHelp, ROLE.searchLogBillingDisclosure);
+    t = await act(view, () => fire(tip.trigger, "onMouseLeave"));
+    assert.equal(fetchStub.describes().length, 2, "hover = +0");
 
     // 失败保存 = 0
     state.mutateMode = "save-failed";
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 1, "失败保存 = +0");
+    assert.equal(fetchStub.describes().length, 2, "失败保存 = +0");
     state.mutateMode = "ok";
 
     // 成功保存历史开关 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 2, "保存历史开关 = +1");
+    assert.equal(fetchStub.describes().length, 3, "保存历史开关 = +1");
 
     // 成功清空历史 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.searchLogConfirmClear), "onClick"));
-    assert.equal(fetchStub.describes().length, 3, "清空历史 = +1");
-
-    // 成功保存既有区域一项 = +1
-    t = await act(view, () => fire(one(t, ROLE.officialToggle), "onChange", { target: { checked: false } }));
-    assert.equal(fetchStub.describes().length, 4, "保存旧区一项 = +1");
+    assert.equal(fetchStub.describes().length, 4, "清空历史 = +1");
 
     // 手动刷新 = +1
     t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
@@ -1203,229 +1371,10 @@ test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/�
   });
 });
 
-test("O-SRH-005-10：点第 1 行「详情」→ 列表态隐藏、详情视图=「返回」先于内容＋记录全貌逐字段等值零换算（三型跳逐字段各自断言＋结构层隐私负扫）（Refs #218/#226 净室审阅整改）", async (t) => {
-  // 素材（e9a3c6d 修订）：首记录 3 跳=成功跳＋失败跳＋跳过跳三型齐备，含池位次与改道腿。
-  const logs = [
-    {
-      ts: 1_700_000_003_000,
-      q: "详情三跳_池改道",
-      end: "OK",
-      ms: 48,
-      hops: [
-        { entryId: "e-direct", name: "直连条目一", type: "tavily", code: ENTRY_CODES.NETWORK, reason: "直连失败_合成", out: 1, ms: 12, path: "直连" },
-        { entryId: "e-skip", name: "跳过条目二", type: "openai", code: SKIPPED_MIN_BUDGET, reason: "低于预算下限_合成", out: 0, ms: 0, path: "直连" },
-        { entryId: "e-pool-esc", name: "池改道条目三", type: "openai", code: "OK", out: 3, ms: 25, path: "经全局代理", key: { index: 2, size: 3 } },
-      ],
-    },
-    {
-      ts: 1_700_000_001_000,
-      q: "第二行_失败记录",
-      end: CHAIN_CODES.UPSTREAM_FAILURES,
-      ms: 9,
-      hops: [
-        { entryId: "bing-c", name: "Bing 公开", type: "bing", code: ENTRY_CODES.TIMEOUT, reason: "超时 9ms", out: 1, ms: 9, path: "直连" },
-      ],
-    },
-  ];
-  const state = makeSettingsState({ user: makeRichUser({ searchLog: logs, searchLogEnabled: true }) });
-
-  await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-10", state);
-    const rows = byRole(tree, ROLE.searchLogRow);
-    assert.equal(rows.length, 2);
-    const recordIdsBefore = rows.map((r) => r.props["data-record-id"]);
-
-    // 点第 1 行（最新 ts）「详情」（树变量名避开 TestContext t——负扫断言需要 t）
-    const detailBtn = byRole(rows[0], ROLE.searchLogDetail)[0];
-    const detailOpenTree = await act(view, () => fire(detailBtn, "onClick"));
-
-    // 列表态整块隐藏（两态互斥，无残留双视图并存节点）
-    assert.equal(byRole(detailOpenTree, ROLE.searchLogList).length, 0, "详情打开后流水列表容器必须隐藏");
-    assert.equal(byRole(detailOpenTree, ROLE.searchLogRow).length, 0, "详情打开后流水行必须隐藏");
-
-    // 详情视图在场；「返回」按钮文案逐字＋DOM 序先于详情内容节点
-    const detail = one(detailOpenTree, ROLE.searchLogDetailPanel);
-    const backBtn = one(detailOpenTree, ROLE.searchLogBack);
-    assert.equal(leafLabel(backBtn), "返回", "「返回」按钮文案必须恰为「返回」（冻结正字面六→八）");
-    const nodesInDetail = allNodes(detail);
-    const backIdx = nodesInDetail.indexOf(backBtn);
-    assert.ok(backIdx >= 0, "「返回」按钮必须在详情容器内");
-    const hopNodes = byRole(detail, ROLE.searchLogHop);
-    assert.equal(hopNodes.length, 3, "详情必须呈现该记录全部 3 个逐跳行");
-    for (const hopNode of hopNodes) {
-      assert.ok(backIdx < nodesInDetail.indexOf(hopNode), "「返回」按钮必须先于逐跳内容节点（DOM 序钉）");
-    }
-
-    // 详情=存储记录全貌逐字段等值零换算
-    const detailText = textOf(detail);
-    const expectedTsLabel = new Date(1_700_000_003_000).toISOString().replace("T", " ").slice(0, 19) + "Z";
-    assert.ok(detailText.includes(expectedTsLabel), "详情时刻必须为存储 ts 的渲染值");
-    assert.ok(detailText.includes("查询：详情三跳_池改道"), "详情查询全文=存储 q 原样（无补齐）");
-    const endBadge = nodesInDetail.find((n) => n.props?.["data-end"] === "OK");
-    assert.ok(endBadge, "详情终态徽标（data-end=OK）在场");
-    assert.ok(textOf(endBadge).includes("成功"), "终态徽标标签=成功（存储 end 码展示映射）");
-    assert.ok(detailText.includes("总耗时 48ms"), "详情总耗时=存储 ms 原值");
-    const queryNodeIdx = nodesInDetail.findIndex((n) => typeof n.children?.[0] === "string" && n.children[0].startsWith("查询："));
-    assert.ok(backIdx < queryNodeIdx, "「返回」按钮必须先于查询内容节点（DOM 序钉）");
-
-    // 逐跳 3 行（失败/跳过/成功三型齐备）逐字段值等值、每字段各自断言（净室审阅整改 P1-2：
-    // 漏型或漏字段不算钉；任一字段注入错值须杀死本用例——审阅变异②。徽标面以精确序列 deepEqual 钉，
-    // 名称/reason 以精确值钉；「成功跳省略 reason」钉 reason 键不渲染，而非特定文本 not-includes）
-    const badgeTextsOf = (hopNode) =>
-      allNodes(hopNode)
-        .filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"))
-        .map((n) => textOf(n));
-    const nameTextOf = (hopNode) => {
-      const cell = allNodes(hopNode).find((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
-      assert.ok(cell, "hop 行必须具条目名单元格");
-      return textOf(cell);
-    };
-    const reasonTextsOf = (hopNode) =>
-      allNodes(hopNode)
-        .filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-proxy-hint"))
-        .map((n) => textOf(n));
-
-    // hop1 失败型：条目名/type/code/reason 在场/ms/路径词/out 逐字段精确值
-    assert.equal(nameTextOf(hopNodes[0]), "直连条目一", "hop1 条目名精确值");
-    assert.deepEqual(
-      badgeTextsOf(hopNodes[0]),
-      ["e-direct", "tavily", ENTRY_CODES.NETWORK, "直连", "12ms", "出站 1"],
-      "hop1 徽标面精确值序列（entryId/type/code/路径词/ms/out——任一字段注入错值须被杀死）",
-    );
-    assert.deepEqual(reasonTextsOf(hopNodes[0]), ["直连失败_合成"], "hop1 reason 在场（失败跳）精确值");
-
-    // hop2 跳过型：reason 在场（跳过跳）、out=0 原值（跳过=0）
-    assert.equal(nameTextOf(hopNodes[1]), "跳过条目二", "hop2 条目名精确值");
-    assert.deepEqual(
-      badgeTextsOf(hopNodes[1]),
-      ["e-skip", "openai", SKIPPED_MIN_BUDGET, "直连", "0ms", "出站 0"],
-      "hop2 徽标面精确值序列（跳过型：out=0 原值）",
-    );
-    assert.deepEqual(reasonTextsOf(hopNodes[1]), ["低于预算下限_合成"], "hop2 reason 在场（跳过跳）精确值");
-
-    // hop3 成功型（池位次＋改道腿）：池位次「第 N/M 把」零换算；成功跳 reason 键不存在→零渲染
-    assert.equal(nameTextOf(hopNodes[2]), "池改道条目三", "hop3 条目名精确值");
-    assert.deepEqual(
-      badgeTextsOf(hopNodes[2]),
-      ["e-pool-esc", "openai", "OK", "经全局代理", "25ms", "出站 3", "第 2/3 把 key"],
-      "hop3 徽标面精确值序列（成功型：池位次 N/M 零换算＋改道腿路径词＋code=OK）",
-    );
-    assert.deepEqual(reasonTextsOf(hopNodes[2]), [], "成功跳省略 reason：reason 键不存在→零渲染（存储封闭集成功本无 reason 键，详情不新造）");
-
-    // 结构层隐私负扫（净室审阅整改 P1-3，SRH-002/Oracle §2/§8.1）：详情态渲染树（props＋文本）与
-    // 记录 JSON 负扫程序自有秘密；本用例以无秘密 q/name 运行（自由文本注入用例隔离，双层纪律）。
-    // agg 004-19 专项（闸后 entryId 不还原）不等价于本负扫，两处并存。
-    assertNoSecrets(t, detail, STRUCT_SECRETS_226, "O-SRH-005-10 详情渲染树（props＋文本）");
-    assertNoSecrets(t, JSON.stringify(detail), STRUCT_SECRETS_226, "O-SRH-005-10 详情渲染树 JSON（键名面）");
-    assertNoSecrets(t, state.user.searchLog, STRUCT_SECRETS_226, "O-SRH-005-10 记录 JSON");
-    assertNoSecrets(t, JSON.stringify(state.user.searchLog), STRUCT_SECRETS_226, "O-SRH-005-10 记录 JSON 字符串");
-    assertNoCredentialUserinfo(t, detail, "O-SRH-005-10 详情 userinfo");
-
-    // 点「返回」→ 回列表态，数据不丢
-    const backTree = await act(view, () => fire(one(detailOpenTree, ROLE.searchLogBack), "onClick"));
-    assert.equal(byRole(backTree, ROLE.searchLogDetailPanel).length, 0, "「返回」后详情容器不在场");
-    assert.equal(byRole(backTree, ROLE.searchLogList).length, 1, "「返回」后列表容器恢复");
-    assert.deepEqual(
-      byRole(backTree, ROLE.searchLogRow).map((r) => r.props["data-record-id"]),
-      recordIdsBefore,
-      "「返回」后行集与返回前一致（数据不丢）",
-    );
-
-    // 详情开合纯局部态：零 describe/mutate
-    assert.equal(fetchStub.describes().length, 1, "详情打开/返回零额外 describe");
-    assert.equal(fetchStub.mutates().length, 0, "详情打开/返回零 mutate");
-  });
-});
-
-test("O-SRH-005-11：详情打开/停留全程纯局部态——describe/mutate 增量=0、零新 timer；返回后行集一致（Refs #218/#226）", async () => {
-  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
-  let timerRegs = 0;
-  const origSetTimeout = globalThis.setTimeout;
-  const origSetInterval = globalThis.setInterval;
-  globalThis.setTimeout = (...args) => { timerRegs += 1; return origSetTimeout(...args); };
-  globalThis.setInterval = (...args) => { timerRegs += 1; return origSetInterval(...args); };
-  try {
-    await withEnv(state, async ({ fetchStub }) => {
-      const { view, tree } = await openPanel("005-11", state);
-      assert.equal(fetchStub.describes().length, 1);
-      const rows = byRole(tree, ROLE.searchLogRow);
-      assert.equal(rows.length, 2);
-      const rowIdsBefore = rows.map((r) => r.props["data-record-id"]);
-
-      const descBefore = fetchStub.describes().length;
-      const mutBefore = fetchStub.mutates().length;
-      const timerBefore = timerRegs;
-
-      // 打开详情（第 1 行）
-      let t = await act(view, () => fire(byRole(rows[0], ROLE.searchLogDetail)[0], "onClick"));
-      assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 1, "详情视图必须在场");
-      // 停留（再沉降重渲染，详情数据全部来自已加载投影）
-      t = await settle(view, 4);
-      assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 1, "停留期间详情视图持续在场");
-      // 点「返回」
-      t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
-
-      assert.equal(fetchStub.describes().length, descBefore, "详情打开/停留/返回全程 describe 增量必须=0");
-      assert.equal(fetchStub.mutates().length, mutBefore, "详情打开/停留/返回全程 mutate 必须=0");
-      assert.equal(timerRegs, timerBefore, "详情打开/停留/返回全程零新 timer");
-      assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 0, "返回后详情容器不在场");
-      assert.deepEqual(
-        byRole(t, ROLE.searchLogRow).map((r) => r.props["data-record-id"]),
-        rowIdsBefore,
-        "返回后列表态恢复、行集与返回前一致",
-      );
-    });
-  } finally {
-    globalThis.setTimeout = origSetTimeout;
-    globalThis.setInterval = origSetInterval;
-  }
-});
-
-test("O-SRH-005-12：三刷新时刻（手动刷新/打开面板/本面板成功保存）均回列表态且各恰 describe+1、无双视图残留（Refs #218/#226）", async () => {
-  const makeState = () => makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
-
-  // 1) 手动「刷新」：详情打开态 → 刷新 → 回列表态＋恰 describe+1
-  await withEnv(makeState(), async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-12-refresh", {});
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    let t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 1, "前置：详情态打开");
-    assert.equal(fetchStub.describes().length, 1);
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
-    assert.equal(fetchStub.describes().length, 2, "手动刷新必须恰 describe+1");
-    assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 0, "手动刷新必须回列表态（详情容器不在场）");
-    assert.equal(byRole(t, ROLE.searchLogList).length, 1, "手动刷新后列表容器唯一（无残留双视图并存节点）");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 2, "列表态行集完整");
-  });
-
-  // 2) 打开面板（视图态不持久化：新装面板直接列表态起，其初始 load 恰 describe+1）
-  await withEnv(makeState(), async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-12-open-a", {});
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    const t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 1, "前置：面板 A 详情态打开");
-    // 模拟打开面板（新装载=新会话，视图态不得跨面板持久化）
-    const panelB = await openPanel("005-12-open-b", {});
-    assert.equal(fetchStub.describes().length, 2, "打开面板时刻恰 describe+1（面板 B 初始 load）");
-    assert.equal(byRole(panelB.tree, ROLE.searchLogDetailPanel).length, 0, "打开面板必须列表态起（视图态不持久化）");
-    assert.equal(byRole(panelB.tree, ROLE.searchLogRow).length, 2, "面板 B 列表态行集完整");
-  });
-
-  // 3) 本面板成功保存（记录开关）→ load(true) → 回列表态＋恰 describe+1
-  await withEnv(makeState(), async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-12-save", {});
-    const row0 = byRole(tree, ROLE.searchLogRow)[0];
-    let t = await act(view, () => fire(byRole(row0, ROLE.searchLogDetail)[0], "onClick"));
-    assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 1, "前置：详情态打开");
-    t = await act(view, () => fire(one(t, ROLE.searchLogEnabled), "onChange", { target: { checked: false }, currentTarget: { checked: false } }));
-    assert.equal(fetchStub.mutates().length, 1, "开关保存必须发出 mutate");
-    assert.equal(fetchStub.describes().length, 2, "本面板成功保存后必须恰 describe+1");
-    assert.equal(byRole(t, ROLE.searchLogDetailPanel).length, 0, "成功保存后必须回列表态（详情容器不在场）");
-    assert.equal(byRole(t, ROLE.searchLogList).length, 1, "保存后列表容器唯一（无残留双视图并存节点）");
-    assert.equal(byRole(t, ROLE.searchLogRow).length, 2, "保存后列表态行集完整");
-    assert.equal(one(t, ROLE.searchLogEnabled).props.checked, false, "开关保存态正确回显");
-  });
-});
+// #231（Refs #231 目检三驳改版）：旧 O-SRH-005-10（详情两态逐字段等值）／O-SRH-005-11（详情态纯局部态）／
+// O-SRH-005-12（三刷新时刻回列表态）三格**整格删除**——详情容器语义面迁移至独立遮罩浮层，
+// 改版后继承（浮层在场反钉/三关闭路/stopPropagation/浮层纯局部态/浮层三刷新复位）见
+// test/searchlog-overlay-231.test.js（O-SRH-005-10-A/B/C/D、O-SRH-005-11、O-SRH-005-12 改版格）。
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §7 SRH-007 全 23 条保存路径写域隔离矩阵（O-SRH-007-1 .. O-SRH-007-24）
@@ -2059,6 +2008,7 @@ const ALL_7_SEND_SURFACES = [
   {
     name: "commitSearchLogEnabled",
     expectCredSet: false,
+    needsSearchLogView: true, // ⑧b：触发钮在搜索记录视图内——V1 runner 仅此两面开视图
     prepare: (_view, tree) => tree,
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: true } })),
     verifyApplied: (st) => assert.equal(st.user.searchLogEnabled, true),
@@ -2068,6 +2018,7 @@ const ALL_7_SEND_SURFACES = [
     name: "clearSearchLog",
     expectCredSet: false,
     isClearLog: true,
+    needsSearchLogView: true, // ⑧b：清空钮/确认在搜索记录视图内——仅此两面开视图
     prepare: async (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick")),
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogConfirmClear), "onClick")),
     verifyApplied: (st) => assert.deepEqual(st.user.searchLog, []),
@@ -2160,7 +2111,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1a-${surface.name}`, state);
         viewRef.current = view;
-        const prepared = await surface.prepare(view, tree);
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
+        const prepared = await surface.prepare(view, openedTree);
         const descBefore = fetchStub.describes().length;
         const mutBefore = fetchStub.mutates().length;
         const credBefore = fetchStub.credentialSets().length;
@@ -2208,7 +2160,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1b-${surface.name}`, state);
         viewRef.current = view;
-        const prepared = await surface.prepare(view, tree);
+        const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
+        const prepared = await surface.prepare(view, openedTree);
         const mutBefore = fetchStub.mutates().length;
         const afterTree = await surface.trigger(view, prepared);
         const muts = fetchStub.mutates().slice(mutBefore);
@@ -2216,7 +2169,14 @@ for (const surface of ALL_7_SEND_SURFACES) {
         assert.equal(muts.length, 2, `${surface.name}: 再撞必须停在 2 次，不得发第 3 次`);
         assert.ok(byRole(afterTree, ROLE.saveError).length >= 1, `${surface.name}: 再撞须呈既有错误 alert`);
         // busy 必须解除
-        assert.equal(one(afterTree, ROLE.searchLogRefresh).props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
+        // ⑧b busy 探针按视图态分流：searchlog 视图态探刷新钮；设置视图态编辑器开（submitEditor，
+        // add-tool 与编辑器互斥缺席）探编辑器名称字段；素设置视图探 add-tool（三者均 disabled:locked）。
+        const busyNode = surface.needsSearchLogView
+          ? one(afterTree, ROLE.searchLogRefresh)
+          : surface.name === "submitEditor"
+            ? one(afterTree, ROLE.field, { field: "name" })
+            : one(afterTree, ROLE.add);
+        assert.equal(busyNode.props.disabled, false, `${surface.name}: 再撞后 busy 须解除`);
         if (surface.name === "submitEditor") {
           assert.equal(one(afterTree, ROLE.field, { field: "name" }).props.value, "Exa 冲突重放", "编辑器名称草稿须保留");
           assert.equal(one(afterTree, ROLE.field, { field: "key" }).props.value, KEY_A, "编辑器 key 草稿须保留");
@@ -2238,7 +2198,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1c-${secondMode}-${surface.name}`, state);
           viewRef.current = view;
-          const prepared = await surface.prepare(view, tree);
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
+          const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const credBefore = fetchStub.credentialSets().length;
           const afterTree = await surface.trigger(view, prepared);
@@ -2262,7 +2223,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1d-${firstMode}-${surface.name}`, state);
           viewRef.current = view;
-          const prepared = await surface.prepare(view, tree);
+          const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图（视图整页替换设置页——非 searchlog 面须设置视图）
+          const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const afterTree = await surface.trigger(view, prepared);
           assert.equal(fetchStub.mutates().length - mutBefore, 1, `${surface.name} (${firstMode}): 非冲突拒绝不得重放`);
@@ -2278,7 +2240,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
     const state = makeSettingsState({ revision: 7, user: makeRichUser() });
     await withEnv(state, async ({ fetchStub }) => {
       const { view, tree } = await openPanel(`v1e-${surface.name}`, state);
-      const prepared = await surface.prepare(view, tree);
+      const openedTree = surface.needsSearchLogView ? await openSearchLogList(view, tree) : tree; // ⑧b：仅 searchlog 面开视图
+      const prepared = await surface.prepare(view, openedTree);
       const mutBefore = fetchStub.mutates().length;
       const descBefore = fetchStub.describes().length;
       await surface.trigger(view, prepared);
@@ -2302,7 +2265,7 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
   // V1-f：draftCacheApply 版本变化 + 真实刷新均不自动重放 mutate
   const state = makeSettingsState({ revision: 7, user: makeRichUser() });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("v1f-draft", state);
+    const { view, tree: tree0 } = await openPanel("v1f-draft", state);
     const contract = view.rec.Component.contract;
     const cache = new Map();
     cache.set("exa-b", { mode: "edit", type: "exa", fields: { name: "Exa 缓存草稿", credentialRef: "" }, key: SYNTH_KEY, baseRevision: 7 });
@@ -2315,15 +2278,23 @@ test("O-SRH-007-26 V1-d/f：校验拒绝 0 mutate；draftCacheApply 版本变化
     assert.equal(out.conflicts[0].kind, "version");
     assert.equal(out.draft.entries.find((e) => e.id === "exa-b").name, "Exa 缓存草稿");
 
-    // 真实面板在编草稿下，外部推进 revision 后点击手动刷新 → 保留草稿、提示冲突、0 mutate
-    let t = await act(view, () => fire(one(tree, ROLE.edit, { entryId: "exa-b" }), "onClick"));
+    // ⑧b 修注序列（agy 实证：编辑器态跨视图存活）：设置态先开编辑器造草稿 → 外部推进 revision →
+    // 进视图 → 点手动刷新（视图内）→ 点「← 返回」→ 回设置态编辑器在场＋草稿字节保留。
+    let t = await act(view, () => fire(one(tree0, ROLE.edit, { entryId: "exa-b" }), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.field, { field: "name" }), "onChange", { target: { value: "Exa 缓存草稿" } }));
     state.revision = 9;
     state.user.searchLog = [{ ts: 1_700_000_888_000, q: "后台新落", end: "OK", ms: 3, hops: [] }, ...state.user.searchLog];
-    t = await act(view, () => fire(one(t, ROLE.searchLogRefresh), "onClick"));
+
+    // 进视图 → 手动刷新（视图内）：draftCache 版本冲突不得自动重放 mutate、呈冲突提示
+    //（⑧b 修注：反馈槽跨视图共用入视图根，saveError 视图态可达——报错面不可吞）。
+    const viewTree = await openSearchLogList(view, t);
+    t = await act(view, () => fire(one(viewTree, ROLE.searchLogRefresh), "onClick"));
     assert.equal(fetchStub.mutates().length, 0, "draftCache 版本冲突不得自动重放 mutate");
     assert.match(textOf(one(t, ROLE.saveError)), /未静默丢弃|未自动重放/);
-    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿");
+
+    // 点「← 返回」→ 回设置态：编辑器在场＋草稿字节保留（草稿跨视图存活）
+    t = await act(view, () => fire(one(t, ROLE.searchLogBack), "onClick"));
+    assert.equal(one(t, ROLE.field, { field: "name" }).props.value, "Exa 缓存草稿", "⑧b 修注：草稿跨视图存活——回设置态 name 字节保留");
   });
 });
 
@@ -2340,7 +2311,8 @@ test("O-SRH-007-27：搜索记录清空与开关保存仅写各自单一键，�
   );
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("007-27", state);
+    const { view, tree: tree0 } = await openPanel("007-27", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     let t = await act(view, () => fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: true } }));
     assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["searchLogEnabled"], value: true }]);
     for (const [k, raw] of Object.entries(otherKeysSnapshot)) {
@@ -2468,19 +2440,24 @@ function makeDepAwareHookReact(onCommit) {
 }
 
 test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开聚焦 dialog、取消关闭回焦触发按钮（Refs #218）", async () => {
-  // (a) 复用 confirmDialogRef：删除确认框与清空确认框必须共享同一个 ref 对象
+  // (a) 复用 confirmDialogRef：删除确认框（设置视图条目卡）与清空确认框（搜索记录视图）必须共享同一个 ref 对象
+  //（⑧b：视图整页 DOM 替换设置页——两类确认框无法在同一开态到达，分两段：设置视图先发删除确认并取消，
+  //  再开搜索记录视图发清空确认；confirmDialogRef 为组件级 ref，跨视图切换存续，ref 对象恒同）。
   {
     const state = makeSettingsState({ user: makeRichUser() });
     await withEnv(state, async () => {
-      const { view, tree } = await openPanel("003-4-reuse", state);
-      let t = await act(view, () => fire(one(tree, ROLE.remove, { entryId: "exa-b" }), "onClick"));
+      const { view, tree: tree0 } = await openPanel("003-4-reuse", state);
+      // 设置视图段：删除确认框（条目卡 exa-b）→ 取消
+      let t = await act(view, () => fire(one(tree0, ROLE.remove, { entryId: "exa-b" }), "onClick"));
       const dlgRemove = findModal(t);
       assert.ok(dlgRemove, "删除确认模态应打开");
 
       t = await act(view, () => fire(modalButtons(dlgRemove).find((b) => leafLabel(b) === "取消"), "onClick"));
       assert.equal(findModal(t), null, "取消后删除确认模态应关闭");
 
-      t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
+      // 搜索记录视图段：开视图 → 清空确认框（confirmDialogRef 组件级跨视图存续）
+      const viewTree = await openSearchLogList(view, t);
+      t = await act(view, () => fire(one(viewTree, ROLE.searchLogClear), "onClick"));
       const dlgClear = findModal(t);
       assert.ok(dlgClear, "清空记录确认模态应打开");
       assert.ok(
@@ -2544,6 +2521,7 @@ test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开�
         let t = await settle(view);
         assert.equal(fakeDialogFocusCalls.length, 0);
         assert.equal(fakeTriggerFocusCalls.length, 0);
+        t = await openSearchLogList(view, t); // ⑦a：先开列表浮层（清空记录钮在层内；part b dep-aware 挂载段）
 
         t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick", { currentTarget: fakeTriggerBtn }));
         const dlgClear = findModal(t);

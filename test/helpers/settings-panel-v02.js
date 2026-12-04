@@ -109,11 +109,26 @@ export const ROLE = Object.freeze({
   // SRH-226（Refs #226 面板返工，纯增键＋旧锚退役/改写）：
   // 旧锚 searchlog-expand 退役——原地「全貌/收起」展开废止（#226 目检否决），退役断言以字面串
   // byRole 查询（承 officialToggle 退役注惯例）；详情按钮取代其位，逐行携 data-record-id 稳定定位。
-  searchLogList: "searchlog-list", // 流水区限高滚动容器（max-height 内联样式，O-SRH-005-2）
+  searchLogList: "searchlog-list", // 流水容器（⑦a/⑦b 改版：位于列表浮层内、翻页容器——max-height 限高 inline 退役）
   searchLogDetail: "searchlog-detail", // 流水行「详情」按钮（冻结正字面「详情」）
-  searchLogBack: "searchlog-back", // 详情视图左上「返回」按钮（冻结正字面「返回」，DOM 序先于内容节点）
-  searchLogDetailPanel: "searchlog-detail-panel", // 详情容器（两态切换：与流水列表互斥在场）
-  // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情视图（列表态 hop 节点数=0 负钉）。
+  // SRH-231（Refs #231 目检三驳改版：详情两态面板内元素替换 → 独立遮罩浮层）：
+  // 旧锚 searchlog-back 注销——「返回」按钮随两态废止退役（冻结正字面「返回」退役，
+  // 「搜索记录详情」入册补位），退役断言以字面串 byRole 查询（承 searchLogBack 退役注惯例）。
+  searchLogDetailPanel: "searchlog-detail-panel", // 浮层面板面（role=dialog＋aria-modal；data-record-id 稳定定位不变，语义面由面板内视图迁移至浮层）
+  searchLogDetailBackdrop: "searchlog-detail-backdrop", // 浮层遮罩容器（复用 .sc-confirm-backdrop 族，inset:0/z-index:1000）
+  searchLogDetailClose: "searchlog-detail-close", // 浮层关闭钮（复用 .sc-confirm-close 族）
+  // SRH-231 第五轮返工（Refs #231 ⑦a–⑦f，用户直令：入口移置＋翻页＋详情表格化＋查询 hover 循环）：
+  searchLogOpen: "searchlog-open", // ⑦a 面板一级标题行「搜索记录」入口钮（冻结正字面，两件套同形声明集；⑧a 贴邻标题右缘禁靠右）
+  searchLogView: "searchlog-view", // ⑧b 搜索记录视图根（列表去模态化——设置视图内容整体 DOM 替换，视图非模态）
+  searchLogBack: "searchlog-back", // ⑧b 返回按钮（冻结字面「← 返回」＝icon glyph＋文本，视图首行居左，两件套同形声明集）
+  searchLogListBackdrop: "searchlog-list-backdrop", // ⑧b 退役（列表去模态化——遮罩/dialog/aria-modal 整族退役；锚仅余退役负钉用）
+  searchLogListClose: "searchlog-list-close", // ⑧b 退役（× 钮随模态退役；锚仅余退役负钉用）
+  searchLogPagePrev: "searchlog-page-prev", // ⑦b 翻页「上一页」钮（首叶 disabled 属性在场）
+  searchLogPageIndicator: "searchlog-page-indicator", // ⑦b 页码指示（冻结形「第 N / M 页」）
+  searchLogPageNext: "searchlog-page-next", // ⑦b 翻页「下一页」钮（末叶 disabled 属性在场）
+  searchLogDetailQuery: "searchlog-detail-query", // ⑦d 详情标题行右侧查询 span（maxWidth 360px＋ellipsis；hover 循环滚动）
+  searchLogTable: "searchlog-table", // ⑦c 详情逐跳原生 <table>（表头九列冻结序；data-role=searchlog-hop 迁移至 <tr>）
+  // searchlog-hop 锚保留但按新契约改写：hop 行唯一存在面=详情浮层（列表态 hop 节点数=0 负钉）。
   searchLogHop: "searchlog-hop",
   searchLogBillingHelp: "searchlog-billing-help",
   searchLogBillingDisclosure: "searchlog-billing-disclosure",
@@ -408,6 +423,52 @@ export function one(tree, role, filter = {}) {
 export function fire(node, prop, event = {}) {
   assert.ok(node && node.props && typeof node.props[prop] === "function", `控件缺少回调 ${prop}`);
   return node.props[prop](event);
+}
+
+/**
+ * #231（Refs #231）：Escape 键派发能力。先例＝O-SRH-003-4 清空确认弹窗 Esc 格
+ * （fire(dlg, "onKeyDown", { key:"Escape", preventDefault(){}, stopPropagation(){} })）；
+ * 本工具在其上补 preventDefault/stopPropagation 记录面——浮层 Esc 契约（dialog 节点
+ * onKeyDown，preventDefault＋stopPropagation，沿 onSearchLogConfirmKeyDown 先例）需要
+ * 实证「调用过」，而非仅「不抛错」。返回事件对象（defaultPrevented/propagationStopped）。
+ */
+export function fireEscape(node) {
+  const event = {
+    key: "Escape",
+    defaultPrevented: false,
+    propagationStopped: false,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+    stopPropagation() {
+      this.propagationStopped = true;
+    },
+  };
+  fire(node, "onKeyDown", event);
+  return event;
+}
+
+/**
+ * ⑧b（Refs #231 第七轮）：打开「搜索记录」视图流程 helper——点标题行入口钮 → 沉降并断言
+ * searchlog-view 恰 1（视图根）＋设置视图负钉（searchlog-open 钮与 sc-description 视图态零
+ * 节点——入口钮属设置视图，视图态设置内容整体 DOM 替换非隐藏）。⑦a 遮罩断言随模态退役
+ *（视图非模态）。三族测试凡查搜索记录 section 子树一律先经本 helper 开层。返视图态稳态树。
+ */
+export async function openSearchLogList(view, tree) {
+  const btn = one(tree, ROLE.searchLogOpen);
+  const next = await act(view, () => fire(btn, "onClick"));
+  const views = byRole(next, ROLE.searchLogView);
+  assert.equal(views.length, 1, "开层后 searchlog-view 必须恰 1 枚（⑧b 视图根）");
+  // ⑧b 设置视图负钉：开层后设置内容整体缺席（DOM 替换非隐藏）——入口钮属设置视图自删、描述行缺席。
+  assert.equal(byRole(next, ROLE.searchLogOpen).length, 0, "⑧b：视图态 searchlog-open 入口钮必须零节点（入口钮属设置视图，视图态自删）");
+  const descriptions = allNodes(next).filter(
+    (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-description"),
+  );
+  assert.equal(descriptions.length, 0, "⑧b：视图态设置描述行（sc-description）必须零节点（设置内容不渲染）");
+  const sections = byRole(next, ROLE.searchLogSection);
+  assert.equal(sections.length, 1, "开层后 searchlog-section 必须在场（⑧b 视图内容）");
+  assert.ok(allNodes(views[0]).includes(sections[0]), "searchlog-section 必须位于 searchlog-view 子树内（⑧b）");
+  return next;
 }
 
 /**
