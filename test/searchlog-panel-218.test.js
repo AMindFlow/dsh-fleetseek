@@ -1180,6 +1180,17 @@ test("O-SRH-005-2 视觉钉（#228 改版 #231）：流水行去卡片化五列�
         0,
         `${tag}行内不得存在 flexWrap:"wrap" 内联（#228 行内换行废止）`,
       );
+      // 时刻列（第六轮定宽纠偏，规格④增注 242ea96＋agy acd0944）：第一列 ts span——无 data
+      // 属性／无 className（与供应商 data-final-provider／终态 data-end 异），按行首子定位。
+      // width:132px 定宽＝第五轮增注教训（⑦ 列表 dialog 分数起点暴露比例数字 2.1px——#228 时代
+      // 575px 整数起点是零容差隐含前提；定宽列＝唯一可靠对齐法），收编进供应商 110／终态 78
+      // 双定宽对齐家族（台架三列极差零容差，G5 三列闸）。
+      const tsCell = row.children.find((c) => c && typeof c === "object" && c.type === "span");
+      assert.ok(tsCell, `${tag}必须具时刻列单元格（第一列 ts span）`);
+      const tm = tsCell.props.style ?? {};
+      assert.equal(tm.flex, "none", `${tag}时刻列必须 flex:none（定宽不收缩，与供应商/终态列同族）`);
+      assert.equal(tm.width, "132px", `${tag}时刻列必须 width:132px 定宽（规格④增注 242ea96——定宽列＝唯一可靠对齐法）`);
+      assert.equal(tm.whiteSpace, "nowrap", `${tag}时刻列必须 white-space:nowrap（定宽单行，掉行根因废止）`);
       // 标题列：ellipsis 四件套＋min-width:0＋flex:1＋maxWidth 字数等效上限（无 260px）。
       const titleCells = allNodes(row).filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
       assert.equal(titleCells.length, 1, `${tag}必须恰 1 个查询标题单元格`);
