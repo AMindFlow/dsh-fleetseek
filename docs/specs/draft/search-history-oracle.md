@@ -158,7 +158,7 @@
 | O-SRH-005-4 | 完成初次describe后，外部仅改state.user.L（不通知组件） | 手动刷新一次 | describes恰+1，args恰{}、method=settings/describe；新历史可见、无mutate/credentials/host.call；刷新不清条目名称/key/超时未提交草稿 | P fetchStub/opsOf/leaksIn；A |
 | O-SRH-005-5 | 有记录面板已沉降、无操作 | 执行§5.2十分钟拨钟 | describes增量=0、记录区无订阅注册、无轮询timer注册；手动刷新阳性对照恰+1 | P/T；A |
 | O-SRH-005-6 | 列表两记录；选新控件三披露 | 分别hover/focus开、leave/blur关 | 每组恰一个role=tooltip，`aria-describedby`对应bubble id；无原生title重影；三句口径=计费不可见/官方分支不记/最近至多200，不串台；全走既有helpTip与注册册，不复制第二模板 | P hoverHelpTip/fire＋静态R；A+D（A8） |
-| O-SRH-005-7 | 新区默认/展开/空/关闭/确认/在途各态 | 提取所有select/button/badge类，审CSS diff；另实机dark/light各一轮 | select必含`sc-input sc-select-input`；普通按钮`sc-button sc-button-secondary`，主/危险遵既有对应族（危险确认`sc-button-danger sc-delete-confirm`），badge沿`sc-type-badge`/既有同族；零新选择器（例外需lead逐条签核）。computed色/几何/键盘焦点 **SKIP**：fake树不计算CSS、不真实挂DOM；须独立profile双主题截图/实测 | P/R＋H/SKIP |
+| O-SRH-005-7 | 新区默认/展开/空/关闭/确认/在途各态 | 提取所有select/button/badge类，审CSS diff；另实机dark/light各一轮 | select必含`sc-input sc-select-input`；普通按钮`sc-button sc-button-secondary`，主/危险遵既有对应族（危险确认`sc-button-danger sc-delete-confirm`），badge沿`sc-type-badge`/既有同族；零新选择器（例外需lead逐条签核）。computed 色/几何 fake 树不算——视觉验证已升级＝真实例编排＋CDP 截图台架 `scripts/visual-searchlog-228.mjs`（独立 profile＋宿主 serve web 实例＋双主题四态出图，Refs #228；`.sc-searchlog-list`/`.sc-searchlog-row` 两选择器 lead 签核入白名单）；桌面 app 真实形态的键盘焦点与配色终验仍 **SKIP**（归发布目检轮） | P/R＋H/SKIP |
 | O-SRH-005-8 | 基线即时面钉文件/fixture hash与本分支对照 | 审diff并按§8回归 | FB-002/PX-007/POOL-006既有钉文件零diff且执行全绿；不得通过改快照/删断言放宽首行/attempts契约 | R、node:test；A/R |
 | O-SRH-005-9 | 先open，再成功保存历史开关、清空、旧区各一项；另仅展开/hover/改草稿 | 每动作独立抓describes增量 | 打开=1；实际成功mutate后的load(true)=1；每次手动刷新=1；展开/hover/草稿输入=0。失败保存/无op提交是否刷新保留既有行为，不虚设额外轮询；计数以实际调用而非重渲染次数为准 | P fetchStub；A |
 
