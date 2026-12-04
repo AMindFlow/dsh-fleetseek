@@ -52,6 +52,9 @@
 // window-size 等旗标两档同持；CDP 用法两档一致（trusted Input／captureScreenshot／
 // Emulation.setEmulatedMedia 均兼容）。--resolve-only 开关：只走解析链打印内核绝对路径
 // 后退出（供主控与 CI 预检，不起任何实例）。
+// 语言纪律（Refs #231，lead CDP 探针实证）：宿主界面语言随浏览器语言——headless-shell 无系统
+// 语言环境时默认 en-US（UI 全英文，中文选择器永不命中）；两档内核同加 --lang=zh-CN
+// --accept-lang=zh-CN,zh，本台架选择器与目检图面均须中文界面。
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -594,6 +597,9 @@ async function runTheme(theme, kernel) {
   tmpDirs.push(chromeDir);
   // 启动参数按内核类型分档（Refs #231 环境纪律）：full Chrome 保留 --headless=new；
   // chrome-headless-shell 自带 headless（去 --headless=new 免未知旗标噪音）；其余旗标两档同持。
+  // 语言纪律（Refs #231，lead CDP 探针实证）：宿主界面语言随浏览器语言——headless-shell 无系统
+  // 语言环境时默认 en-US，本台架的选择器（aria-label="账号菜单"等）与目检图面均须中文界面；
+  // full Chrome 档带上是双保险，不依赖系统语言。
   const chromeFlags = [
     ...(kernel.kind === "headless-shell" ? [] : ["--headless=new"]),
     "--no-first-run",
@@ -601,6 +607,8 @@ async function runTheme(theme, kernel) {
     "--no-sandbox",
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${chromeDir}`,
+    "--lang=zh-CN",
+    "--accept-lang=zh-CN,zh",
     "--window-size=1920,1600",
     "--force-device-scale-factor=2",
     "about:blank",
