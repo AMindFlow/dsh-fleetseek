@@ -118,6 +118,17 @@ const GLOBAL_PROXY_KEYS = ["globalProxy", "proxyEscalation", "allowUnsandboxedPa
 // SRH-003/004/007（Refs #218）：搜索记录配置键与聚合分桶常量（镜像 src/constants.js，经典脚本零 import 约束）。
 const SEARCH_LOG_KEYS = ["searchLog", "searchLogEnabled"];
 const SEARCH_LOG_MAX = 200;
+// #226（Refs #226，SRH-005 目检返工）：流水区限高与查询标题截断内联样式——零样式表新选择器
+//（O-SRH-005-7 纪律），限高/ellipsis 全走内联样式并逐条列册（列册①②=容器 maxHeight+overflowY；
+// 列册③④⑤⑥=标题 maxWidth/overflow/textOverflow/whiteSpace）。computed CSS 几何归实机补证
+//（#176 SKIP 口径，test/searchlog-panel-218 O-SRH-005-7 SKIP 格）。
+const SEARCH_LOG_LIST_MAX_HEIGHT = "420px";
+const SEARCH_LOG_TITLE_ELLIPSIS_STYLE = Object.freeze({
+  maxWidth: "260px",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
 const SEARCH_LOG_BUCKET_ORDER = Object.freeze([
   "超时",
   "网络失败",
@@ -955,6 +966,26 @@ globalThis.window?.__ModuleLoader__?.load({
       return Array.from(groups.values());
     }
 
+    /**
+     * #226（Refs #226，SRH-005 改版；净室审阅整改 P0-1）：流水行「最终供应商」——定义=最后一个
+     * code==="OK" 跳的条目名〔闸后值原样〕；无任何 OK 跳才显示占位「—」。**列与终态解耦**（lead 裁
+     * 2026-12-04）：end=OK_EMPTY 记录可携空返回 OK 跳（链事实：升级成功空返回后续轮至空 sources
+     * 终局→OK_EMPTY，search.js 可达），本列不得以 end 作门（违「零新判定」句）；终态差异由终态徽标
+     * 承载。纯展示判形，零换算零新判定——字段全部取自存储记录。
+     */
+    function searchLogFinalProviderOf(rec) {
+      const FALLBACK = "—";
+      if (!rec || typeof rec !== "object") return FALLBACK;
+      const hops = Array.isArray(rec.hops) ? rec.hops : [];
+      for (let i = hops.length - 1; i >= 0; i--) {
+        const hop = hops[i];
+        if (hop && hop.code === "OK") {
+          return typeof hop.name === "string" && hop.name !== "" ? hop.name : FALLBACK;
+        }
+      }
+      return FALLBACK;
+    }
+
     const contract = Object.freeze({
       // #175 条目4（Refs #175）：merge 死面摘除（生产零调用方 + 与 constants.js 明文闭集矛盾，
       // 定义上方注）；测试等价面 = test/helpers/panel-form-merge.js。
@@ -1626,7 +1657,10 @@ globalThis.window?.__ModuleLoader__?.load({
         // SRH-003/005（Refs #218）：搜索记录视图与瞬时交互态（不入 draftCache）。
         searchLog: [],
         searchLogEnabled: true,
-        searchLogExpanded: {},
+        // #226（Refs #226，SRH-005 改版）：详情两态视图态（面板局部态，不持久化）——
+        // null=列表态；非 null=该 record-id 的详情视图。三刷新时刻（打开面板/本面板成功保存/
+        // 手动刷新）经 load() 统一复位 null（回列表态，视图态不持久化）。
+        searchLogDetailId: null,
         searchLogConfirmClear: false,
         searchLogHelpOpen: {},
         // 三轮修复（B-012）：重排回焦意图——被移动条目 id；渲染提交后 effect 据此回焦（焦点跟随条目）。
@@ -1843,6 +1877,10 @@ globalThis.window?.__ModuleLoader__?.load({
               handshakeMode: effHandshakeModeOf(proj),
               searchLog: effectiveSearchLogOf(proj),
               searchLogEnabled: effectiveSearchLogEnabledOf(proj),
+              // #226（Refs #226，SRH-005 改版）：三刷新时刻（打开面板初始 load/本面板成功保存后
+              // load(true)/手动「刷新」load(true)）全部经本收口点复位详情视图态——回列表态，
+              // 视图态不持久化、无残留双视图并存节点（O-SRH-005-12）。
+              searchLogDetailId: null,
               draft,
               keys: nextKeys,
               poolKeys: nextPoolKeys,
@@ -3593,6 +3631,22 @@ globalThis.window?.__ModuleLoader__?.load({
               return "";
             }
           };
+          // #226（Refs #226，SRH-005 改版）：流水行稳定标识（ts 降序位）与详情视图态解析——
+          // 详情数据全部来自已加载投影（纯局部态，O-SRH-005-11）；record 不匹配（如清空后）
+          // 自动回落列表态。视图态不持久化，三刷新时刻经 load() 复位（O-SRH-005-12）。
+          const recordIdAt = (rec, idx) => `${rec && rec.ts !== undefined ? rec.ts : "0"}-${idx}`;
+          const detailRecordId = typeof model.searchLogDetailId === "string" ? model.searchLogDetailId : null;
+          let detailRec = null;
+          let detailRecId = null;
+          if (detailRecordId !== null) {
+            for (let i = 0; i < sortedRecords.length; i++) {
+              if (recordIdAt(sortedRecords[i], i) === detailRecordId) {
+                detailRec = sortedRecords[i];
+                detailRecId = detailRecordId;
+                break;
+              }
+            }
+          }
           const disclosureRow = (key, label, tip) =>
             React.createElement("div", {
               key,
@@ -3709,10 +3763,12 @@ globalThis.window?.__ModuleLoader__?.load({
             records.length === 0
               ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty" },
                   `暂无搜索记录（仅保留最近至多 ${SEARCH_LOG_MAX} 条自定义搜索链记录；官方分支不记录）。`)
-              : React.createElement("div", { className: "sc-card-list" },
-                  ...sortedRecords.map((rec, idx) => {
-                    const rowId = `${rec && rec.ts !== undefined ? rec.ts : "0"}-${idx}`;
-                    const expanded = Boolean(model.searchLogExpanded && model.searchLogExpanded[rowId]);
+              : detailRec
+                ? (() => {
+                    // #226（Refs #226，SRH-005 改版）：详情视图——流水列表整块切换为该记录详情
+                    //（非新窗口非弹层；两态互斥，无残留双视图并存节点）。全字段取自存储记录，
+                    // 零新判定零换算（O-SRH-005-10）；纯局部态零 describe/mutate/timer（O-SRH-005-11）。
+                    const rec = detailRec;
                     const hops = Array.isArray(rec && rec.hops) ? rec.hops : [];
                     const endCode = rec && typeof rec.end === "string" ? rec.end : "";
                     const endLabel = Object.prototype.hasOwnProperty.call(SEARCH_LOG_END_LABELS, endCode)
@@ -3721,6 +3777,72 @@ globalThis.window?.__ModuleLoader__?.load({
                     const recMs = rec && typeof rec.ms === "number" && Number.isFinite(rec.ms) ? rec.ms : 0;
                     const tsLabel = formatLogTime(rec && rec.ts);
                     const queryText = rec && typeof rec.q === "string" ? rec.q : "";
+                    return React.createElement("div", {
+                      key: `detail-${detailRecId}`,
+                      className: "sc-card",
+                      "data-role": "searchlog-detail-panel",
+                      "data-record-id": detailRecId,
+                    },
+                      // DOM 序钉：「返回」按钮先于详情内容节点（冻结正字面「返回」，两件套类名）。
+                      React.createElement("div", { className: "sc-card-row" },
+                        React.createElement("button", {
+                          className: "sc-button sc-button-secondary",
+                          type: "button",
+                          "data-role": "searchlog-back",
+                          onClick: () => setModel((m) => (m.searchLogDetailId === null ? m : { ...m, searchLogDetailId: null })),
+                        }, "返回"),
+                      ),
+                      React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
+                        tsLabel ? React.createElement("span", { className: "sc-type-badge" }, tsLabel) : null,
+                        React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
+                        React.createElement("span", { className: "sc-type-badge" }, `总耗时 ${recMs}ms`),
+                      ),
+                      // 查询全文=存储文本原样（160 截断发生在存储侧，详情视图不再截断/不补齐）。
+                      React.createElement("p", { className: "sc-proxy-hint" }, `查询：${queryText}`),
+                      // 逐跳明细：自废止的原地展开块迁入 markup（逐跳唯一入口=流水详情），字段零换算；
+                      // reason 仅失败/跳过跳在场，成功跳省略（存储封闭集成功本无 reason 键，不新造）。
+                      ...hops.map((hop, hIdx) => {
+                        const hopOut = hop && typeof hop.out === "number" && Number.isFinite(hop.out) ? hop.out : 0;
+                        const hopMs = hop && typeof hop.ms === "number" && Number.isFinite(hop.ms) ? hop.ms : 0;
+                        const hasKey = hop && isPlainObject(hop.key) && Number.isInteger(hop.key.index) && Number.isInteger(hop.key.size);
+                        return React.createElement("div", {
+                          key: `hop-${detailRecId}-${hIdx}`,
+                          className: "sc-key-slot-row",
+                          "data-role": "searchlog-hop",
+                          "data-entry-id": hop && hop.entryId,
+                          style: { flexWrap: "wrap" },
+                        },
+                          React.createElement("span", { className: "sc-card-name" }, (hop && hop.name) || (hop && hop.entryId) || "未知条目"),
+                          hop && hop.entryId ? React.createElement("span", { className: "sc-type-badge" }, hop.entryId) : null,
+                          hop && hop.type ? React.createElement("span", { className: "sc-type-badge" }, hop.type) : null,
+                          hop && hop.code ? React.createElement("span", { className: "sc-type-badge" }, hop.code) : null,
+                          hop && hop.path ? React.createElement("span", { className: "sc-type-badge" }, hop.path) : null,
+                          React.createElement("span", { className: "sc-type-badge" }, `${hopMs}ms`),
+                          React.createElement("span", { className: "sc-type-badge" }, `出站 ${hopOut}`),
+                          hasKey ? React.createElement("span", { className: "sc-type-badge" }, `第 ${hop.key.index}/${hop.key.size} 把 key`) : null,
+                          hop && hop.reason ? React.createElement("span", { className: "sc-proxy-hint" }, hop.reason) : null,
+                        );
+                      }),
+                    );
+                  })()
+                : React.createElement("div", {
+                    className: "sc-card-list",
+                    // #226（Refs #226，SRH-005 改版）：流水区=限高滚动容器——内联样式列册①②
+                    //（maxHeight+overflowY），容器内一次浏览全部记录；行内不得原地展开（O-SRH-005-2 负钉）。
+                    "data-role": "searchlog-list",
+                    style: { maxHeight: SEARCH_LOG_LIST_MAX_HEIGHT, overflowY: "auto" },
+                  },
+                  ...sortedRecords.map((rec, idx) => {
+                    const rowId = recordIdAt(rec, idx);
+                    const endCode = rec && typeof rec.end === "string" ? rec.end : "";
+                    const endLabel = Object.prototype.hasOwnProperty.call(SEARCH_LOG_END_LABELS, endCode)
+                      ? SEARCH_LOG_END_LABELS[endCode]
+                      : (endCode || "未知");
+                    const tsLabel = formatLogTime(rec && rec.ts);
+                    const queryText = rec && typeof rec.q === "string" ? rec.q : "";
+                    // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
+                    //（列与终态解耦，净室审阅整改 P0-1——终态差异由终态徽标承载）。
+                    const finalProvider = searchLogFinalProviderOf(rec);
                     return React.createElement("div", {
                       key: `log-${rowId}`,
                       className: "sc-card",
@@ -3731,51 +3853,22 @@ globalThis.window?.__ModuleLoader__?.load({
                       React.createElement("div", { className: "sc-card-row" },
                         React.createElement("div", { className: "sc-card-info", style: { flexWrap: "wrap" } },
                           tsLabel ? React.createElement("span", { className: "sc-type-badge" }, tsLabel) : null,
-                          React.createElement("span", { className: "sc-card-name" }, queryText || "（空查询）"),
+                          // 查询标题：存储文本，内联样式 CSS ellipsis 单行截断（列册③④⑤⑥）；
+                          // 「N 跳」「Nms」徽标不在 #226 允许字段内，撤下（数据在详情视图呈现）。
+                          React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_ELLIPSIS_STYLE }, queryText || "（空查询）"),
+                          React.createElement("span", { className: "sc-type-badge", "data-final-provider": finalProvider }, finalProvider),
                           React.createElement("span", { className: "sc-type-badge", "data-end": endCode }, endLabel),
-                          React.createElement("span", { className: "sc-type-badge" }, `${hops.length} 跳`),
-                          React.createElement("span", { className: "sc-type-badge" }, `${recMs}ms`),
                         ),
                         React.createElement("div", { className: "sc-card-actions" },
                           React.createElement("button", {
                             className: "sc-button sc-button-secondary",
                             type: "button",
-                            "data-role": "searchlog-expand",
+                            "data-role": "searchlog-detail",
                             "data-record-id": rowId,
-                            "aria-expanded": expanded,
-                            onClick: () => setModel((m) => ({
-                              ...m,
-                              searchLogExpanded: { ...(m.searchLogExpanded || {}), [rowId]: !expanded },
-                            })),
-                          }, expanded ? "收起" : "全貌"),
+                            onClick: () => setModel((m) => ({ ...m, searchLogDetailId: rowId })),
+                          }, "详情"),
                         ),
                       ),
-                      expanded ? React.createElement("div", { className: "sc-field" },
-                        React.createElement("div", { className: "sc-proxy-hint" },
-                          `查询：${queryText}${tsLabel ? ` · 时间 ${tsLabel}` : ""} · 耗时 ${recMs}ms · 终态 ${endLabel}（${endCode || "未知"}）`),
-                        ...hops.map((hop, hIdx) => {
-                          const hopOut = hop && typeof hop.out === "number" && Number.isFinite(hop.out) ? hop.out : 0;
-                          const hopMs = hop && typeof hop.ms === "number" && Number.isFinite(hop.ms) ? hop.ms : 0;
-                          const hasKey = hop && isPlainObject(hop.key) && Number.isInteger(hop.key.index) && Number.isInteger(hop.key.size);
-                          return React.createElement("div", {
-                            key: `hop-${rowId}-${hIdx}`,
-                            className: "sc-key-slot-row",
-                            "data-role": "searchlog-hop",
-                            "data-entry-id": hop && hop.entryId,
-                            style: { flexWrap: "wrap" },
-                          },
-                            React.createElement("span", { className: "sc-card-name" }, (hop && hop.name) || (hop && hop.entryId) || "未知条目"),
-                            hop && hop.entryId ? React.createElement("span", { className: "sc-type-badge" }, hop.entryId) : null,
-                            hop && hop.type ? React.createElement("span", { className: "sc-type-badge" }, hop.type) : null,
-                            hop && hop.code ? React.createElement("span", { className: "sc-type-badge" }, hop.code) : null,
-                            hop && hop.path ? React.createElement("span", { className: "sc-type-badge" }, hop.path) : null,
-                            React.createElement("span", { className: "sc-type-badge" }, `${hopMs}ms`),
-                            React.createElement("span", { className: "sc-type-badge" }, `出站 ${hopOut}`),
-                            hasKey ? React.createElement("span", { className: "sc-type-badge" }, `第 ${hop.key.index}/${hop.key.size} 把 key`) : null,
-                            hop && hop.reason ? React.createElement("span", { className: "sc-proxy-hint" }, hop.reason) : null,
-                          );
-                        }),
-                      ) : null,
                     );
                   }),
                 ),
