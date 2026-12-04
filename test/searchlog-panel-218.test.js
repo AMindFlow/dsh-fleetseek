@@ -22,6 +22,7 @@ import {
   applyOps,
   cardOrder,
   hoverHelpTip,
+  openSearchLogList,
   SECTION_SLOT,
   importSelfRegister,
   makeLiveCtx,
@@ -213,7 +214,8 @@ test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set 
   const baseSnapshot = JSON.stringify(state.base);
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-3", state);
+    const { view, tree: tree0 } = await openPanel("003-3", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：搜索记录控件已移入列表浮层——先开层
     assert.equal(byRole(tree, ROLE.searchLogRow).length, 2, "初始应呈现 2 条历史行");
 
     const clearBtn = one(tree, ROLE.searchLogClear);
@@ -276,7 +278,8 @@ test("O-SRH-003-4：清空确认弹窗取消 / × / Escape 三格均零 mutate �
     const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
     const beforeUser = JSON.stringify(state.user);
     await withEnv(state, async ({ fetchStub }) => {
-      const { view, tree } = await openPanel(`003-4-${mode.name}`, state);
+      const { view, tree: tree0 } = await openPanel(`003-4-${mode.name}`, state);
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       let t = await act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick"));
       const dlg = findModal(t);
       assert.ok(dlg, `${mode.name}: 弹窗必须开启`);
@@ -300,7 +303,8 @@ test("O-SRH-003-5：searchLogEnabled 开关默认开不实体化、拨关/拨开
     },
   });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-5-default", state);
+    const { view, tree: tree0 } = await openPanel("003-5-default", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     const sw = one(tree, ROLE.searchLogEnabled);
     assert.equal(sw.props.checked, true, "缺省必须呈现 checked=true");
     assert.equal(sw.props["aria-checked"], true);
@@ -333,7 +337,8 @@ test("O-SRH-003-5：searchLogEnabled 开关默认开不实体化、拨关/拨开
   ];
   for (const pc of priorityCases) {
     await withEnv(makeSettingsState({ base: pc.base, user: pc.user }), async () => {
-      const { tree } = await openPanel("003-5-prio", {});
+      const { view, tree: tree0 } = await openPanel("003-5-prio", {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       assert.equal(one(tree, ROLE.searchLogEnabled).props.checked, pc.expected);
     });
   }
@@ -348,7 +353,8 @@ test("O-SRH-003-6：有记录态 / 空态 / 关闭态三态均披露最近至多
 
   for (const c of cases) {
     await withEnv(makeSettingsState({ user: c.user }), async () => {
-      const { view, tree } = await openPanel(`003-6-${c.label}`, {});
+      const { view, tree: tree0 } = await openPanel(`003-6-${c.label}`, {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       const opened = await hoverHelpTip(view, tree, ROLE.searchLogLimitHelp, ROLE.searchLogLimitDisclosure);
       const secText = textOf(one(opened.tree, ROLE.searchLogSection));
       assert.ok(secText.includes(String(SEARCH_LOG_MAX)), `${c.label}: 必须包含上限数字 200`);
@@ -366,7 +372,8 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
   });
   const beforeLogs = JSON.stringify(stToggle.user.searchLog);
   await withEnv(stToggle, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-7-toggle", stToggle);
+    const { view, tree: tree0 } = await openPanel("003-7-toggle", stToggle);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: false } });
     const busyTree = await settle(view);
     assert.equal(fetchStub.pendingMutates(), 1, "开关提交应挂起 1 个 mutate");
@@ -402,7 +409,8 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
     user: makeRichUser({ searchLogEnabled: true }),
   });
   await withEnv(stClear, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("003-7-clear", stClear);
+    const { view, tree: tree0 } = await openPanel("003-7-clear", stClear);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     let t = await act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick"));
     const confirmBtn = one(t, ROLE.searchLogConfirmClear);
     fire(confirmBtn, "onClick");
@@ -426,34 +434,32 @@ test("O-SRH-003-7：deferMutate 在途禁用防连点；拒绝后 L 不变、呈
 // 改版行三列纯文本＋终态色三档矩阵＋行整体容器 CSS 钉＋frozen-copy「返回」退役。）
 // ═══════════════════════════════════════════════════════════════════════════════
 
-test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，ROLE 全覆盖且唯一可定位（Refs #218）", async () => {
+test("O-SRH-005-1（⑦a 入口移置改版）：未开列表浮层时 section/流水行/聚合卡零节点（负钉翻转）；入口钮「搜索记录」逐字；点开后 section 在列表浮层子树内＋ROLE 全覆盖唯一可定位；× 关层 section 离场（Refs #218/#231 ⑦a）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
     const view = await loadSection("005-1");
     assert.equal(view.h.injects.filter((x) => x.name === "settings.section").length, 1, "不得另行注册第二张 section");
     const tree = await settle(view);
-    const nodes = allNodes(tree);
-    const panelNode = nodes.find((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-panel"));
-    assert.ok(panelNode, "必须存在 .sc-panel 根容器");
 
-    const section = one(tree, ROLE.searchLogSection);
-    assert.ok(allNodes(panelNode).includes(section), "searchlog-section 必须位于 .sc-panel 内部");
-    const title = one(section, ROLE.searchLogTitle);
-    assert.ok(textOf(title).includes("搜索记录"), "区块标题必须含「搜索记录」");
+    // ⑦a 负钉（旧「区块常驻底部＋DOM 序在条目列表后」正钉翻转）：未开列表浮层时
+    // 设置页本体零搜索记录内容——section/流水行/聚合卡/流水容器全零节点在场。
+    assert.equal(byRole(tree, ROLE.searchLogSection).length, 0, "⑦a：未开列表浮层时 searchlog-section 必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "⑦a：未开列表浮层时流水行必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑦a：未开列表浮层时聚合卡必须零节点在场");
+    assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑦a：未开列表浮层时流水容器必须零节点在场");
 
-    const idxOf = (node) => nodes.indexOf(node);
-    const cards = byRole(tree, ROLE.card);
-    assert.equal(cards.length, 3);
-    const lastCardIdx = idxOf(cards.at(-1));
-    const addBtnIdx = idxOf(one(tree, ROLE.add));
-    const secIdx = idxOf(section);
-    assert.ok(secIdx > lastCardIdx, "searchlog-section 必须位于全部旧 card 之后");
-    assert.ok(secIdx > addBtnIdx, "searchlog-section 必须位于 add-tool 之后");
+    // ⑦a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、
+    // 两件套类名（钮两件套同形声明集，承 #228 纪律）。
+    const openBtn = one(tree, ROLE.searchLogOpen);
+    assert.equal(leafLabel(openBtn), "搜索记录", "⑦a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
+    const openCls = String(openBtn.props.className || "").split(/\s+/);
+    assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑦a：入口钮须用 sc-button sc-button-secondary 两件套");
 
-    // 旧区控件顺序未变
+    // 旧区控件顺序未变（设置页本体零搜索记录内容，旧区纪律继承）
     assert.deepEqual(cardOrder(tree), fixtureEntries().map((e) => e.id));
 
-    // 新区静态/呈现核心 ROLE 全部在场（Refs #226：＋限高滚动容器 searchlog-list）
+    // ⑦a：点入口钮开层——section 整块移入列表浮层子树；开层后核心 ROLE 全覆盖且唯一可定位
+    const opened = await openSearchLogList(view, tree);
     for (const r of [
       ROLE.searchLogSection,
       ROLE.searchLogTitle,
@@ -465,9 +471,9 @@ test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，R
       ROLE.searchLogOfficialHelp,
       ROLE.searchLogLimitHelp,
     ]) {
-      assert.equal(byRole(tree, r).length, 1, `ROLE ${r} 必须恰好 1 个`);
+      assert.equal(byRole(opened, r).length, 1, `开层后 ROLE ${r} 必须恰好 1 个`);
     }
-    const rows = byRole(tree, ROLE.searchLogRow);
+    const rows = byRole(opened, ROLE.searchLogRow);
     assert.equal(rows.length, 2);
     // 多行行锚点需具备稳定区分属性（如 data-record-id / data-ts / data-entry-id）
     const rowIds = rows.map((r) => r.props["data-record-id"] ?? r.props["data-ts"] ?? r.props.id ?? r.key);
@@ -478,10 +484,16 @@ test("O-SRH-005-1：DOM 序位于 cards 与 add-tool 之后，属同 section，R
       assert.equal(btns.length, 1, "每行必须恰 1 个「详情」按钮");
       assert.equal(btns[0].props["data-record-id"], row.props["data-record-id"], "详情按钮 data-record-id 必须与所在行一致");
     }
+
+    // ⑦a：× 关层——section（整块）随列表浮层离场；入口钮仍在标题行
+    const closedTree = await act(view, () => fire(one(opened, ROLE.searchLogListClose), "onClick"));
+    assert.equal(byRole(closedTree, ROLE.searchLogSection).length, 0, "⑦a：× 关层后 searchlog-section 必须离场");
+    assert.equal(byRole(closedTree, ROLE.searchLogListBackdrop).length, 0, "⑦a：× 关层后列表浮层遮罩必须离场");
+    assert.equal(byRole(closedTree, ROLE.searchLogOpen).length, 1, "⑦a：关层后入口钮必须仍在（标题行常驻）");
   });
 });
 
-test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态（Refs #218/#226 净室审阅整改）", async () => {
+test("O-SRH-005-2（⑦改版）：行序 ts 降序＋行字段（时刻/标题/最终供应商四态精确值钉/终态/详情钮）＋负钉零逐跳面＋空态＋max-height 限高退役负钉（Refs #218/#226/#231）", async () => {
   const q160 = "字".repeat(SEARCH_LOG_QUERY_MAX);
   assert.equal(Array.from(q160).length, 160);
   // Oracle O-SRH-005-2 修订素材（e9a3c6d/c9b6f8c）：4 记录=成功2跳(末OK跳有名，两跳皆OK以别首个/末个)/
@@ -556,13 +568,14 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
   };
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-2", state);
+    const { view, tree: tree0 } = await openPanel("005-2", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
 
-    // 限高滚动容器：唯一可定位＋内联样式含 max-height 与溢出滚动（O-SRH-005-2 容器断言）
+    // ⑦a/⑦b（Refs #231 第五轮返工）：流水列表限高容器纪律退役——max-height 内联废止，
+    // 改翻页容器（⑦b，翻页格见 searchlog-overlay-231.test.js）。负钉：内联不再携 max-height。
     const list = one(tree, ROLE.searchLogList);
     const listStyle = list.props.style ?? {};
-    assert.ok(typeof listStyle.maxHeight === "string" && listStyle.maxHeight.length > 0, "流水容器内联样式必须含 max-height");
-    assert.ok(["auto", "scroll"].includes(listStyle.overflowY), "流水容器必须溢出可滚动（overflowY 内联样式）");
+    assert.equal(listStyle.maxHeight, undefined, "⑦a：流水容器内联 max-height 必须退役（限高纪律→翻页容器 ⑦b）");
 
     const rows = byRole(tree, ROLE.searchLogRow);
     assert.equal(rows.length, 5);
@@ -631,7 +644,8 @@ test("O-SRH-005-2（改版）：限高滚动容器＋行序 ts 降序＋行字�
     // 空态提示在场（O-SRH-005-2 验收尾；零记录态）
     const emptyState = makeSettingsState({ user: makeRichUser({ searchLog: [], searchLogEnabled: true }) });
     await withEnv(emptyState, async () => {
-      const { tree: emptyTree } = await openPanel("005-2-empty", emptyState);
+      const { view: viewE, tree: treeE0 } = await openPanel("005-2-empty", emptyState);
+      const emptyTree = await openSearchLogList(viewE, treeE0); // ⑦a：先开列表浮层
       assert.ok(one(emptyTree, ROLE.searchLogEmpty), "零记录态空态提示必须在场");
       assert.equal(byRole(emptyTree, ROLE.searchLogRow).length, 0, "零记录态不得渲染假行");
     });
@@ -669,7 +683,8 @@ test("O-SRH-005-2-endcolor（#231 改版）：终态色三档值域闭集全矩�
   const state = makeSettingsState({ user: makeRichUser({ searchLog: logs, searchLogEnabled: true }) });
 
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-2-endcolor", state);
+    const { view, tree: tree0 } = await openPanel("005-2-endcolor", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     const rows = byRole(tree, ROLE.searchLogRow);
     assert.equal(rows.length, matrix.length, "矩阵全行必须渲染");
     for (const [endCode, expectedToken] of matrix) {
@@ -704,7 +719,8 @@ test("O-SRH-005-2-rowcss（#231 改版）：行整体容器钉——PANEL_CSS `.
   // 负钉：行背景在 CSS 选择器上不在行内联——行内联样式不得携 background（行整体设计单源）。
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { tree } = await openPanel("005-2-rowcss", state);
+    const { view, tree: tree0 } = await openPanel("005-2-rowcss", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     for (const [i, row] of byRole(tree, ROLE.searchLogRow).entries()) {
       const rowStyle = row.props.style ?? {};
       assert.equal(rowStyle.background, undefined, `第 ${i + 1} 行：行内联样式不得携 background（#231：行背景在 .sc-searchlog-row CSS 规则上）`);
@@ -715,7 +731,8 @@ test("O-SRH-005-2-rowcss（#231 改版）：行整体容器钉——PANEL_CSS `.
 test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜索记录详情」；「返回」退役转负字面）且按钮文案逐字（Refs #218/#226/#231）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-copy8", state);
+    const { view, tree: tree0 } = await openPanel("005-copy8", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     // 既有六条
     assert.ok(textOf(one(tree, ROLE.searchLogTitle)).includes("搜索记录"), "冻结正字面「搜索记录」");
     const secText = textOf(one(tree, ROLE.searchLogSection));
@@ -752,7 +769,8 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
   ];
   for (const combo of emptyCombos) {
     await withEnv(makeSettingsState(combo), async () => {
-      const { tree } = await openPanel("005-3-empty", {});
+      const { view, tree: tree0 } = await openPanel("005-3-empty", {});
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       assert.ok(one(tree, ROLE.searchLogEmpty), "空态提示须恰 1 个");
       assert.equal(byRole(tree, ROLE.searchLogRow).length, 0, "空态不得渲染假行");
       assert.equal(textOf(one(tree, ROLE.searchLogSection)).includes("NaN"), false, "不得出现 NaN");
@@ -761,7 +779,8 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
 
   // E=false 且仍有旧历史：保留显示旧行 + 「记录已关闭」状态提示
   await withEnv(makeSettingsState({ user: makeRichUser({ searchLogEnabled: false }) }), async () => {
-    const { tree } = await openPanel("005-3-disabled-with-history", {});
+    const { view, tree: tree0 } = await openPanel("005-3-disabled-with-history", {});
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     assert.equal(byRole(tree, ROLE.searchLogRow).length, 2, "关闭态有历史时旧行必须继续展示");
     const dis = one(tree, ROLE.searchLogDisabled);
     assert.ok(textOf(dis).includes("记录已关闭"), "关闭态必须显示「记录已关闭」");
@@ -772,7 +791,8 @@ test("O-SRH-005-3：L 缺省/[] × E 开/关四组合空态 + E 关含旧历史�
 test("O-SRH-005-4：手动刷新恰发 1 次 describe(args:{})、拉取外部新历史、保留未提交草稿且零写（Refs #218）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub, hostStub }) => {
-    const { view, tree } = await openPanel("005-4", state);
+    const { view, tree: tree0 } = await openPanel("005-4", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     assert.equal(fetchStub.describes().length, 1);
 
     // 制造未提交草稿：打开 exa-b 编辑器修改 name/key + 修改超时 + 修改全局代理输入
@@ -849,7 +869,8 @@ test("O-SRH-005-5：600×1000ms 十分钟无轮询、无订阅/timer 注册、�
   try {
     const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
     await withEnv(state, async ({ fetchStub }) => {
-      const { view, tree: initialTree } = await openPanel("005-5", state);
+      const { view, tree: initialTree0 } = await openPanel("005-5", state);
+      const initialTree = await openSearchLogList(view, initialTree0); // ⑦a：先开列表浮层
       const d0 = fetchStub.describes().length;
       assert.equal(d0, 1);
 
@@ -922,7 +943,8 @@ test("O-SRH-005-6：3 个 helpTip tooltip（hover/focus 开、leave/blur 关、a
 
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-6", state);
+    const { view, tree: tree0 } = await openPanel("005-6", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     for (const sp of specs) {
       const closedBtn = one(tree, sp.trigger);
       assert.equal(byRole(tree, sp.bubble).length, 0, `${sp.trigger}: 默认闭合不挂载气泡`);
@@ -1030,7 +1052,8 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
   // 检查各态节点类名
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: false }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-7", state);
+    const { view, tree: tree0 } = await openPanel("005-7", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     const sec = one(tree, ROLE.searchLogSection);
     assert.equal(allNodes(sec).filter((n) => n.type === "select").length, 0, "搜索记录区不得新增 <select>");
 
@@ -1120,7 +1143,8 @@ test("O-SRH-005-2 视觉钉（#228 改版 #231）：流水行去卡片化五列�
 
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
-    const { view, tree } = await openPanel("005-2-visual", state);
+    const { view, tree: tree0 } = await openPanel("005-2-visual", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
 
     // 容器去卡片化：流水容器携 sc-searchlog-list、不属 sc-card 家族（卡片堆叠废止）。
     const list = one(tree, ROLE.searchLogList);
@@ -1240,7 +1264,8 @@ test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历�
 test("O-SRH-005-9：describes() 计数矩阵——open=1、详情开合/hover/草稿/失败/无op=0、各保存与刷新=+1（Refs #218/#226）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("005-9", state);
+    const { view, tree: tree0 } = await openPanel("005-9", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层（开层零 describe 由下行断言承接）
     assert.equal(fetchStub.describes().length, 1, "open = 1");
 
     // 浮层打开/关闭 + hover tooltip + 草稿输入 = 0（#231：详情两态 → 独立遮罩浮层，纯局部态）
@@ -2022,7 +2047,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1a-${surface.name}`, state);
         viewRef.current = view;
-        const prepared = await surface.prepare(view, tree);
+        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const prepared = await surface.prepare(view, openedTree);
         const descBefore = fetchStub.describes().length;
         const mutBefore = fetchStub.mutates().length;
         const credBefore = fetchStub.credentialSets().length;
@@ -2070,7 +2096,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
       try {
         const { view, tree } = await openPanel(`v1b-${surface.name}`, state);
         viewRef.current = view;
-        const prepared = await surface.prepare(view, tree);
+        const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+        const prepared = await surface.prepare(view, openedTree);
         const mutBefore = fetchStub.mutates().length;
         const afterTree = await surface.trigger(view, prepared);
         const muts = fetchStub.mutates().slice(mutBefore);
@@ -2100,7 +2127,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1c-${secondMode}-${surface.name}`, state);
           viewRef.current = view;
-          const prepared = await surface.prepare(view, tree);
+          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const credBefore = fetchStub.credentialSets().length;
           const afterTree = await surface.trigger(view, prepared);
@@ -2124,7 +2152,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
         try {
           const { view, tree } = await openPanel(`v1d-${firstMode}-${surface.name}`, state);
           viewRef.current = view;
-          const prepared = await surface.prepare(view, tree);
+          const openedTree = await openSearchLogList(view, tree); // ⑦a：searchlog 控件已移入列表浮层——统一开层
+          const prepared = await surface.prepare(view, openedTree);
           const mutBefore = fetchStub.mutates().length;
           const afterTree = await surface.trigger(view, prepared);
           assert.equal(fetchStub.mutates().length - mutBefore, 1, `${surface.name} (${firstMode}): 非冲突拒绝不得重放`);
@@ -2140,7 +2169,8 @@ for (const surface of ALL_7_SEND_SURFACES) {
     const state = makeSettingsState({ revision: 7, user: makeRichUser() });
     await withEnv(state, async ({ fetchStub }) => {
       const { view, tree } = await openPanel(`v1e-${surface.name}`, state);
-      const prepared = await surface.prepare(view, tree);
+      const openedTree = await openSearchLogList(view, tree); // ⑦a：统一开层
+      const prepared = await surface.prepare(view, openedTree);
       const mutBefore = fetchStub.mutates().length;
       const descBefore = fetchStub.describes().length;
       await surface.trigger(view, prepared);
@@ -2202,7 +2232,8 @@ test("O-SRH-007-27：搜索记录清空与开关保存仅写各自单一键，�
   );
 
   await withEnv(state, async ({ fetchStub }) => {
-    const { view, tree } = await openPanel("007-27", state);
+    const { view, tree: tree0 } = await openPanel("007-27", state);
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
     let t = await act(view, () => fire(one(tree, ROLE.searchLogEnabled), "onChange", { target: { checked: true } }));
     assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["searchLogEnabled"], value: true }]);
     for (const [k, raw] of Object.entries(otherKeysSnapshot)) {
@@ -2334,7 +2365,8 @@ test("O-SRH-003-4-focus-reuse：清空确认框复用 confirmDialogRef，打开�
   {
     const state = makeSettingsState({ user: makeRichUser() });
     await withEnv(state, async () => {
-      const { view, tree } = await openPanel("003-4-reuse", state);
+      const { view, tree: tree0 } = await openPanel("003-4-reuse", state);
+      const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
       let t = await act(view, () => fire(one(tree, ROLE.remove, { entryId: "exa-b" }), "onClick"));
       const dlgRemove = findModal(t);
       assert.ok(dlgRemove, "删除确认模态应打开");
