@@ -149,6 +149,11 @@ export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 /** FB-003 默认总预算（毫秒）。 */
 export const DEFAULT_TIMEOUT_MS = 25000;
 
+/** SRH-003/002/007 搜索记录保留上限、查询码点截断上限与挥发配置键（Refs #218）。 */
+export const SEARCH_LOG_MAX = 200;
+export const SEARCH_LOG_QUERY_MAX = 160;
+export const SEARCH_LOG_CONFIG_KEYS = Object.freeze(["searchLog", "searchLogEnabled"]);
+
 /**
  * #196（Refs #195/#196）handshakeTimeout 三态：直连（含 PAC 判定直连）握手相位超时闸。
  * - off = Issue #61 原口径：直连不建独立握手计时器，globalThis.fetch 照常出站（零变化）；
@@ -308,6 +313,23 @@ export function isLegitGlobalProxyRef(key, value) {
   );
 }
 
+/** 合法形态豁免（Refs #218）：searchLog[i].hops[j].key 为脱敏池序号对象 { index, size }，非明文凭据。 */
+export function isLegitSearchLogKey(path, key, value) {
+  return (
+    Array.isArray(path) &&
+    path.length === 4 &&
+    path[0] === "searchLog" &&
+    path[2] === "hops" &&
+    key === "key" &&
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Number.isInteger(value.index) &&
+    Number.isInteger(value.size) &&
+    Object.keys(value).length === 2
+  );
+}
+
 /**
  * 递归收集 user 层（任意深度、任意位置）命中 secret 闭集的字段路径。
  * 路径段：对象键原样、数组下标字符串化（与 ops path 形态一致）。
@@ -321,7 +343,7 @@ export function secretClosurePaths(value, path = [], out = []) {
   }
   for (const [k, v] of Object.entries(value)) {
     const p = [...path, k];
-    if (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v)) {
+    if (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v) && !isLegitSearchLogKey(path, k, v)) {
       // 第六批（Refs #88）：命中即将删除的父键→只输出父路径、不扫后代——父+子双 unset 会让
       // apply 在子条上重建已删父键（extra/password 清不掉；globalProxy={password:…} 先删后建 {}
       // 致终检抛错堵死保存）。与 stripSecretClosure 同口径，保证 ops 应用结果与剥离结果相等。
@@ -334,13 +356,13 @@ export function secretClosurePaths(value, path = [], out = []) {
 }
 
 /** 递归剥离 secret 闭集命中字段（任意深度），返回新结构（writeConfig 保留面；Refs #88 第二批②）。 */
-export function stripSecretClosure(value) {
+export function stripSecretClosure(value, path = []) {
   if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((v) => stripSecretClosure(v));
+  if (Array.isArray(value)) return value.map((v, i) => stripSecretClosure(v, [...path, String(i)]));
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    if (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v)) continue;
-    out[k] = stripSecretClosure(v);
+    if (isSecretClosureKey(k) && !isLegitGlobalProxyRef(k, v) && !isLegitSearchLogKey(path, k, v)) continue;
+    out[k] = stripSecretClosure(v, [...path, k]);
   }
   return out;
 }
