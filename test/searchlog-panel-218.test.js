@@ -1060,6 +1060,16 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       assert.equal(ps.overflow, "hidden", `${tag}供应商列 ellipsis 四件套（overflow）`);
       assert.equal(ps.textOverflow, "ellipsis", `${tag}供应商列 ellipsis 四件套（text-overflow）`);
       assert.equal(ps.whiteSpace, "nowrap", `${tag}供应商列 ellipsis 四件套（white-space）`);
+      // 终态徽标列（lead 二次裁 2026-12-04 定宽）：width:78px（6 字「内容策略拒绝」等效＝列宽）
+      // ＋box-sizing:border-box＋文字左排＋ellipsis 四件套——全行左缘随供应商列刚性对齐
+      //（「宽度即信息」让位「列边缘全行对齐」）。
+      const es = endCellOf(row).props.style ?? {};
+      assert.equal(es.width, "78px", `${tag}终态徽标列必须 width:78px 定宽（lead 二次裁 2026-12-04）`);
+      assert.equal(es.boxSizing, "border-box", `${tag}终态徽标列必须 box-sizing:border-box（78px＝列外宽）`);
+      assert.equal(es.textAlign, "left", `${tag}终态徽标列必须文字左排`);
+      assert.equal(es.overflow, "hidden", `${tag}终态徽标列 ellipsis 四件套（overflow）`);
+      assert.equal(es.textOverflow, "ellipsis", `${tag}终态徽标列 ellipsis 四件套（text-overflow）`);
+      assert.equal(es.whiteSpace, "nowrap", `${tag}终态徽标列 ellipsis 四件套（white-space）`);
     }
 
     // 四钮同形家族（#176 同形格＝同声明集）：详情/返回/刷新/清空——两件套类名＋flex:none＋nowrap＋同尺寸。
