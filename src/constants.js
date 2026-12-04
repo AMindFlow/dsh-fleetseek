@@ -199,6 +199,30 @@ export const SEARCH_LOG_ENDS = Object.freeze([
   ...Object.values(CONFIG_CODES),
 ]);
 
+/**
+ * SRH-006/007 warn 降级日志安全错误码封闭枚举白名单（Refs #218）。
+ * 仅允许既定结构化错误码透传至宿主 warn.code，拒绝任意大写字符串或凭据/注入载荷。
+ */
+export const WARN_SAFE_CODES = Object.freeze(new Set([
+  ...Object.values(ENTRY_CODES), // 条目级失败分类
+  ...Object.values(FETCH_ENTRY_CODES), // fetch 预检拒绝码
+  SKIPPED_NO_KEY, // 条目零出站跳过诊断标记（无凭据）
+  SKIPPED_MIN_BUDGET, // 条目零出站跳过诊断标记（预算下限）
+  ...Object.values(CHAIN_CODES), // 链级终态码
+  ...Object.values(CONFIG_CODES), // 配置与 PAC 阶段码
+  ...Object.values(FETCH_CODES), // fetch 接管终码
+  ...Object.values(WEB_CODES), // WebError 终码
+  ...Object.values(TRANSPORT_CODES), // 传输释放码
+  "PAC_FETCH_FAILED", // 来源：src/transport.js PAC_CODES 本地导出错码
+  "PAC_EVAL_FAILED", // 来源：src/transport.js PAC_CODES 本地导出错码
+  "PAC_ROUTE_FAILED", // 来源：src/transport.js PAC_CODES 本地导出错码
+  "PAC_ISOLATION_REQUIRED", // 来源：src/transport.js PAC_CODES 本地导出错码
+  "SETTINGS_CONFLICT", // 来源：宿主 dsh-settings 乐观锁版本冲突错误码
+  "CONFIG_CONFLICT", // 来源：src/settings/catalog.js CONFLICT_CODE
+  "settings/conflict", // 来源：宿主 dsh-settings RPC 乐观锁冲突 wire 错误码
+  "settings/invalid", // 来源：宿主 dsh-settings RPC 配置校验拒绝 wire 错误码
+]));
+
 const PASSTHROUGH_CODE_VALUES = new Set([
   ...Object.values(ENTRY_CODES),
   ...Object.values(CONFIG_CODES),

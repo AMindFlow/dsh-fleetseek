@@ -1042,3 +1042,120 @@ test("O-SRH-004-18 [SKIP]：fetch 链 ENTRY_BLOCKED_URL 不进搜索留底（#17
   assert.equal(FETCH_ENTRY_CODES.BLOCKED_URL, "ENTRY_BLOCKED_URL");
   t.skip("ENTRY_BLOCKED_URL 仅 fetch 接管链可达，不在搜索链留底与 SRH-004 19 码失败域内（Refs #218 / #176）");
 });
+
+test("O-SRH-004-19：认证 URL entryId 的搜索记录聚合分组键与展示值恒等于存储闸后值，不还原、不与现行配置 join（Refs #218）", async (t) => {
+  const searchMod = await loadSearchMod(t);
+  const contract = await getContract();
+  assert.equal(typeof contract.aggregateSearchLog, "function", "contract.aggregateSearchLog 必须导出");
+
+  const rawId1 = "https://u1:p1@synthetic-agg-entry.invalid:8443/p1?k=sk-synthetic-a1";
+  const rawId2 = "https://u2:p2@synthetic-agg-entry.invalid:8443/p2?k=sk-synthetic-a2";
+  const postGateId = "https://synthetic-agg-entry.invalid:8443";
+
+  const logs = [];
+  const runSearch = async ({ rawId, name, credRef, credKey, ts, query }) => {
+    const clock = createControlledClock({ now: ts });
+    const credentials = createFakeCredentials({ refs: { [credRef]: credKey } });
+    const fetchFn = createFakeFetch({ default: "never", clock });
+    const transport = createFakeTransportFactory({ fetchImpl: fetchFn });
+    const backends = new Map([
+      ["tavily", createScriptedBackend("tavily", { [rawId]: [stepSuccess({ sources: [{ url: "https://synthetic-host.invalid/ok", title: "OK" }], consumeMs: 5 })] })],
+    ]);
+    const cfg = makeSavedConfig(
+      [{ id: rawId, type: "tavily", name, enabled: true, credentialRef: credRef }],
+      { useOfficialDeepSeekSearch: false, timeoutMs: 25000 },
+    );
+    const chain = searchMod.createSearchChain({
+      getConfig: () => cfg,
+      backends,
+      transport,
+      credentials,
+      env: {},
+      clock,
+      log: createLogCapture().log,
+      onSearchLog: (r) => logs.push(r),
+    });
+    const out = await driveClock(clock, chain.search({ query }));
+    assert.equal(out.ok, true);
+    await flush(3);
+  };
+
+  await runSearch({
+    rawId: rawId1,
+    name: "存储记录名称一",
+    credRef: REF_A,
+    credKey: KEY_A,
+    ts: 1_700_000_010_000,
+    query: "agg-entryId-1",
+  });
+  await runSearch({
+    rawId: rawId2,
+    name: "存储记录名称二",
+    credRef: REF_B,
+    credKey: KEY_B,
+    ts: 1_700_000_020_000,
+    query: "agg-entryId-2",
+  });
+
+  assert.equal(logs.length, 2);
+  // 存储按 ts 降序，records[0] 为最新记录
+  const records = deepFreeze([logs[1], logs[0]]);
+  assert.equal(records[0].hops[0].entryId, postGateId);
+  assert.equal(records[1].hops[0].entryId, postGateId);
+
+  const agg = contract.aggregateSearchLog(records);
+  assert.equal(agg.length, 1, "同一脱敏端点 entryId 必须合并为单个聚合分组");
+  assert.equal(agg[0].attempts, 2);
+  assert.equal(agg[0].entryId, records[0].hops[0].entryId, "agg.entryId 必须恒等于存储闸后值");
+  assert.equal(agg[0].name, records[0].hops[0].name, "agg.name 必须取存储记录名称，不得与现行配置 join");
+  assert.notEqual(agg[0].name, "现行配置冲突名称不得出现");
+
+  // 渲染面板：现行配置 user.entries 含同闸后 id 及原始认证 URL id，均不得影响聚合卡展示
+  const forbidden = ["u1", "p1", "sk-synthetic-a1", "u2", "p2", "sk-synthetic-a2", "现行配置冲突名称不得出现"];
+  await withEnv(
+    makeSettingsState({
+      user: {
+        entries: [
+          { id: postGateId, type: "tavily", name: "现行配置冲突名称不得出现", enabled: true },
+          { id: rawId1, type: "tavily", name: "现行配置冲突名称不得出现", enabled: true },
+        ],
+        useOfficialDeepSeekSearch: true,
+        timeoutMs: 25000,
+        searchLog: structuredClone(records),
+      },
+    }),
+    async () => {
+      const view = await loadSection("agg-auth-entryId");
+      let tree = await settle(view);
+
+      const aggNodes = byRole(tree, ROLE.searchLogAggregate);
+      assert.equal(aggNodes.length, 1, "面板应渲染 1 张聚合卡");
+      const aggCard = aggNodes[0];
+      const cardText = textOf(aggCard);
+      const cardAll = [cardText, ...collectStrings(aggCard)].join("\n");
+
+      assert.equal(aggCard.props["data-entry-id"], agg[0].entryId);
+      assert.equal(records[0].hops[0].entryId, agg[0].entryId);
+      assert.ok(cardText.includes(agg[0].name), `聚合卡必须展示存储名称「${agg[0].name}」`);
+      for (const bad of forbidden) {
+        assert.ok(!cardAll.includes(bad), `聚合卡不得还原或 join 出「${bad}」`);
+      }
+
+      // 展开流水行校验 hop 展示也恒等于存储闸后值
+      const expands = byRole(tree, ROLE.searchLogExpand);
+      for (let i = 0; i < expands.length; i++) {
+        const curExpand = byRole(tree, ROLE.searchLogExpand)[i];
+        tree = await act(view, () => fire(curExpand, "onClick"));
+      }
+      const hops = byRole(tree, ROLE.searchLogHop);
+      assert.equal(hops.length, 2);
+      for (const hopNode of hops) {
+        assert.equal(hopNode.props["data-entry-id"], postGateId);
+        const hopAll = [textOf(hopNode), ...collectStrings(hopNode)].join("\n");
+        for (const bad of forbidden) {
+          assert.ok(!hopAll.includes(bad), `流水 hop 不得还原或 join 出「${bad}」`);
+        }
+      }
+    },
+  );
+});

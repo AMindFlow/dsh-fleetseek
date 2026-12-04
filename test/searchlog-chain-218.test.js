@@ -14,9 +14,10 @@ import { createHostShapeFakeHost } from "./helpers/fake-host.js";
 import { hermeticEnvKeys } from "./helpers/assembly-harness.js";
 import { makeIssuingBackend, scriptAttempts } from "./helpers/pool-oracle-kit.js";
 import { assertNoSecrets, assertNoCredentialUserinfo, collectStrings, createLogCapture } from "./helpers/redact.js";
-import { sanitizeLogText } from "../src/host-log.js";
+import { sanitizeLogText, warnSearchLogFailure } from "../src/host-log.js";
 import { SKIPPED_MIN_BUDGET, TRANSPORT_CODES, stripSecretClosure, secretClosurePaths } from "../src/constants.js";
 import * as constantsMod from "../src/constants.js";
+import * as catalogMod from "../src/settings/catalog.js";
 
 const WP_SEARCH = "SRH-218 src/search.js";
 const WP_INDEX = "SRH-218 src/index.js";
@@ -2691,4 +2692,342 @@ test("O-SRH-007-29：Config schema volatile 声明 + normalizeConfig 剥离两�
 
 test("O-SRH-007-29 [SKIP]：真实宿主 volatile 原地更新不重挂与 patch/revision 广播（#176 不可达格，Refs #218）", (t) => {
   t.skip("fake-host 不模拟 dsh-settings _commitVolatile 与 patch revision 广播，需独立测试 profile 实机补证");
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// §8 Round 3 补充验收：P0-b warn 枚举白名单 + getter 防御 + entryId 载荷矩阵（Refs #218）
+// ═══════════════════════════════════════════════════════════════════════════════
+
+test("O-SRH-006-warn-whitelist：仅枚举白名单 WARN_SAFE_CODES 可入 warn.code，全大写秘密拒入（Refs #218）", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  const searchMod = await loadSearchMod(t);
+  hermeticEnvKeys(t);
+
+  // (a) 注入全大写伪 code（旧正则会误放行）与前缀型秘密 code → code 不得入 warn 载荷
+  for (const injectedCode of ["SYNTHETIC218SECRET", "sk-synthetic-218-secret"]) {
+    // a-1: 直接经 warnSearchLogFailure
+    const directCapture = createLogCapture();
+    const err = new Error(`boom ${KEY_A}`);
+    err.code = injectedCode;
+    warnSearchLogFailure(directCapture.log, "persist", err);
+    const directWarns = directCapture.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+    assert.equal(directWarns.length, 1, `direct warn 数量=1 (${injectedCode})`);
+    const directPayload = directWarns[0].rest[0];
+    assert.equal(directPayload.phase, "persist");
+    assert.equal(Object.hasOwn(directPayload, "code"), false, `注入 code=${injectedCode} 不得入 warn 载荷`);
+    assert.ok(!directCapture.text().includes(injectedCode), `日志文本不得含 ${injectedCode}`);
+
+    // a-2: 经真实 createSearchChain onSearchLog 拒绝路径
+    const { chain, clock, logCapture } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "tavily", "Tavily")],
+      credentialRefs: { [refOf("e1")]: KEY_A },
+      extraConfig: { proxyEscalation: false },
+      steps: { e1: [stepSuccess({ sources: [C.makeSource(1)], consumeMs: 5 })] },
+      onSearchLog: () => Promise.reject(Object.assign(new Error("persist fail"), { code: injectedCode })),
+    });
+    const chainRes = await driveClock(clock, chain.search({ query: "whitelist-chain" }));
+    assert.equal(chainRes.ok, true);
+    await flush(5);
+    const chainWarns = logCapture.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+    assert.equal(chainWarns.length, 1);
+    assert.equal(Object.hasOwn(chainWarns[0].rest[0], "code"), false);
+    assert.ok(!logCapture.text().includes(injectedCode));
+
+    // a-3: 经真实 setupHostAssembly editor.edit 拒绝路径
+    const hostClock = createControlledClock({ now: 1_700_000_000_000 });
+    const cfg = C.makeSavedConfig(
+      [{ id: "e1", type: "tavily", name: "Tavily", enabled: true, credentialRef: REF_A }],
+      { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+    );
+    const fetchFn = createScriptedClockFetch(hostClock, async (_rec, { delay, jsonRes }) => {
+      await delay(5);
+      return jsonRes(200, { results: [{ url: "https://synthetic-host.invalid/ok", title: "T", content: "c" }] });
+    });
+    const { host, cleanup, provider } = setupHostAssembly(indexMod, cfg, {
+      refs: { [REF_A]: KEY_A },
+      clock: hostClock,
+      fetchFn,
+    });
+    host.editor.edit = () => Promise.reject(Object.assign(new Error("edit reject"), { code: injectedCode }));
+    const hostRes = await driveClock(hostClock, provider.search({ query: "whitelist-host" }));
+    assert.equal(hostRes.ok, true);
+    await flush(5);
+    assertSafeLogWarn(t, host.logger.records, { expectedCount: 1 });
+    const warnRec = host.logger.records.find(
+      (r) => r.level === "warn" && r.args.some((a) => typeof a === "string" && a.includes("留底失败")),
+    );
+    const hostPayload = warnRec.args.find((a) => a && typeof a === "object");
+    assert.equal(hostPayload.phase, "persist");
+    assert.equal(Object.hasOwn(hostPayload, "code"), false);
+    assert.ok(!host.logger.text().includes(injectedCode));
+    await cleanup();
+    await host.disposeAll();
+  }
+
+  // (b) 合法枚举全族抽样 + 冲突/settings 码 → 原样保留 code
+  const legalCodes = [
+    constantsMod.ENTRY_CODES.NETWORK,
+    constantsMod.FETCH_ENTRY_CODES.BLOCKED_URL,
+    constantsMod.SKIPPED_NO_KEY,
+    constantsMod.SKIPPED_MIN_BUDGET,
+    constantsMod.CHAIN_CODES.UPSTREAM_FAILURES,
+    constantsMod.CONFIG_CODES.SAVE_FAILED,
+    constantsMod.FETCH_CODES.CONFIG,
+    constantsMod.WEB_CODES.PROVIDER_ERROR,
+    constantsMod.TRANSPORT_CODES.RELEASED,
+    "PAC_FETCH_FAILED",
+    "SETTINGS_CONFLICT",
+    "CONFIG_CONFLICT",
+    "settings/conflict",
+    "settings/invalid",
+  ];
+  for (const code of legalCodes) {
+    const cap = createLogCapture();
+    warnSearchLogFailure(cap.log, "persist", { code });
+    const warns = cap.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+    assert.equal(warns.length, 1, `合法码 ${code} 应产生 1 条 warn`);
+    assert.deepEqual(warns[0].rest[0], { phase: "persist", code }, `合法码 ${code} 必须原样保留在 warn 载荷`);
+  }
+});
+
+test("O-SRH-006-warn-whitelist-source：constantsMod.WARN_SAFE_CODES 为冻结 Set 且覆盖全常量族与冲突码（Refs #218）", () => {
+  assert.ok(constantsMod.WARN_SAFE_CODES instanceof Set, "constants.WARN_SAFE_CODES 必须导出且为 Set");
+  assert.equal(Object.isFrozen(constantsMod.WARN_SAFE_CODES), true, "WARN_SAFE_CODES 必须被 Object.freeze 冻结");
+
+  const expectedCodes = new Set([
+    "PAC_FETCH_FAILED",
+    "PAC_EVAL_FAILED",
+    "PAC_ROUTE_FAILED",
+    "PAC_ISOLATION_REQUIRED",
+    "SETTINGS_CONFLICT",
+    "CONFIG_CONFLICT",
+    "settings/conflict",
+    "settings/invalid",
+  ]);
+
+  for (const [exportName, exportVal] of Object.entries(constantsMod)) {
+    if (exportName === "WARN_SAFE_CODES") continue;
+    if (exportName.endsWith("_CODES") && exportVal && typeof exportVal === "object") {
+      for (const v of Object.values(exportVal)) {
+        if (typeof v === "string") expectedCodes.add(v);
+      }
+    } else if (exportName.startsWith("SKIPPED_") && typeof exportVal === "string") {
+      expectedCodes.add(exportVal);
+    }
+  }
+
+  for (const v of Object.values(catalogMod.CONFIG_CODES)) expectedCodes.add(v);
+  expectedCodes.add(catalogMod.CONFLICT_CODE);
+
+  for (const code of expectedCodes) {
+    assert.ok(constantsMod.WARN_SAFE_CODES.has(code), `WARN_SAFE_CODES 必须包含 ${code}`);
+  }
+});
+
+test("O-SRH-006-throwing-code-getter：err.code getter 抛错在 sanitize / persist / read 三相全吞且不产生未捕获拒绝（Refs #218）", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  const searchMod = await loadSearchMod(t);
+  hermeticEnvKeys(t);
+
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.off("unhandledRejection", onUnhandled));
+
+  function makeThrowingCodeErr(msg) {
+    const err = new Error(msg);
+    Object.defineProperty(err, "code", {
+      get() {
+        throw new Error("getter-boom");
+      },
+      enumerable: true,
+      configurable: true,
+    });
+    return err;
+  }
+
+  // (a) sanitize 相：sanitizeText 抛出带炸弹 code getter 的 Error
+  {
+    const { chain, clock, logs, logCapture } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "tavily", "Tavily")],
+      credentialRefs: { [refOf("e1")]: KEY_A },
+      extraConfig: { proxyEscalation: false },
+      steps: { e1: [stepSuccess({ sources: [C.makeSource(1)], consumeMs: 5 })] },
+      sanitizeText: () => {
+        throw makeThrowingCodeErr("sanitize");
+      },
+    });
+    const res = await driveClock(clock, chain.search({ query: "ok" }));
+    assert.equal(res.ok, true, "sanitize 相 getter 抛错不得阻断搜索");
+    await flush(5);
+    assert.equal(logs.length, 0);
+    const warns = logCapture.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+    assert.equal(warns.length, 1, "sanitize 相恰 1 条 warn");
+    assert.deepEqual(warns[0].rest[0], { phase: "sanitize" });
+    assert.equal(Object.hasOwn(warns[0].rest[0], "code"), false);
+  }
+
+  // (b) persist 相：同步 throw、Promise.reject 及 setupHostAssembly editor.edit 同步/异步抛错
+  for (const mode of ["sync", "async"]) {
+    const { chain, clock, logCapture } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "tavily", "Tavily")],
+      credentialRefs: { [refOf("e1")]: KEY_A },
+      extraConfig: { proxyEscalation: false },
+      steps: { e1: [stepSuccess({ sources: [C.makeSource(1)], consumeMs: 5 })] },
+      onSearchLog: () => {
+        const err = makeThrowingCodeErr(`persist-${mode}`);
+        if (mode === "sync") throw err;
+        return Promise.reject(err);
+      },
+    });
+    const res = await driveClock(clock, chain.search({ query: "ok" }));
+    assert.equal(res.ok, true, `persist (${mode}) getter 抛错不得阻断搜索`);
+    await flush(5);
+    const warns = logCapture.entries.filter((e) => e.level === "warn" && String(e.message).includes("留底失败"));
+    assert.equal(warns.length, 1, `persist (${mode}) 恰 1 条 warn`);
+    assert.deepEqual(warns[0].rest[0], { phase: "persist" });
+    assert.equal(Object.hasOwn(warns[0].rest[0], "code"), false);
+  }
+
+  for (const mode of ["sync", "async"]) {
+    const clock = createControlledClock({ now: 1_700_000_000_000 });
+    const cfg = C.makeSavedConfig(
+      [{ id: "e1", type: "tavily", name: "Tavily", enabled: true, credentialRef: REF_A }],
+      { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+    );
+    const fetchFn = createScriptedClockFetch(clock, async (_rec, { delay, jsonRes }) => {
+      await delay(5);
+      return jsonRes(200, { results: [{ url: "https://synthetic-host.invalid/ok", title: "T", content: "c" }] });
+    });
+    const { host, cleanup, provider } = setupHostAssembly(indexMod, cfg, {
+      refs: { [REF_A]: KEY_A },
+      clock,
+      fetchFn,
+    });
+    host.editor.edit = () => {
+      const err = makeThrowingCodeErr(`edit-persist-${mode}`);
+      if (mode === "sync") throw err;
+      return Promise.reject(err);
+    };
+    const res = await driveClock(clock, provider.search({ query: "ok" }));
+    assert.equal(res.ok, true, `host editor.edit (${mode}) getter 抛错不得阻断搜索`);
+    await flush(5);
+    assertSafeLogWarn(t, host.logger.records, { expectedCount: 1 });
+    const warnRec = host.logger.records.find(
+      (r) => r.level === "warn" && r.args.some((a) => typeof a === "string" && a.includes("留底失败")),
+    );
+    const payload = warnRec.args.find((a) => a && typeof a === "object");
+    assert.deepEqual(payload, { phase: "persist" });
+    assert.equal(Object.hasOwn(payload, "code"), false);
+    await cleanup();
+    await host.disposeAll();
+  }
+
+  // (c) read 相：首次 configuration() 供搜索读取正常，留底 append 取数时抛带炸弹 code getter 的 Error
+  {
+    const clock = createControlledClock({ now: 1_700_000_000_000 });
+    const cfg = C.makeSavedConfig(
+      [{ id: "e1", type: "tavily", name: "Tavily", enabled: true, credentialRef: REF_A }],
+      { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+    );
+    const fetchFn = createScriptedClockFetch(clock, async (_rec, { delay, jsonRes }) => {
+      await delay(5);
+      return jsonRes(200, { results: [{ url: "https://synthetic-host.invalid/ok", title: "T", content: "c" }] });
+    });
+    const { host, cleanup, provider } = setupHostAssembly(indexMod, cfg, {
+      refs: { [REF_A]: KEY_A },
+      clock,
+      fetchFn,
+    });
+    let configReads = 0;
+    const origConfig = host.editor.configuration.bind(host.editor);
+    host.editor.configuration = () => {
+      configReads += 1;
+      // liveOwnConfig 会把 configuration() 自身抛出的异常包装为 ConfigError(CONFIG_ROW_UNAVAILABLE)；
+      // 返回带抛错 entry getter 的行，使异常在 rows.find(...) 处抛出并直达 warnSearchLogFailure("read", err)。
+      if (configReads >= 2) {
+        return [{ get entry() { throw makeThrowingCodeErr("read"); } }];
+      }
+      return origConfig();
+    };
+    const res = await driveClock(clock, provider.search({ query: "ok" }));
+    assert.equal(res.ok, true, "read 相 getter 抛错不得阻断搜索");
+    await flush(5);
+    assertSafeLogWarn(t, host.logger.records, { expectedCount: 1 });
+    const warnRec = host.logger.records.find(
+      (r) => r.level === "warn" && r.args.some((a) => typeof a === "string" && a.includes("留底失败")),
+    );
+    const payload = warnRec.args.find((a) => a && typeof a === "object");
+    assert.deepEqual(payload, { phase: "read" });
+    assert.equal(Object.hasOwn(payload, "code"), false);
+    await cleanup();
+    await host.disposeAll();
+  }
+
+  assert.equal(unhandled.length, 0, "全三相信令 getter 抛错不得产生任何 unhandledRejection");
+});
+
+test("O-SRH-002-entryId-matrix-payload：三形态 entryId 经真实写入捕获载荷均过闸，公共 attempts 保留原值（Refs #218）", async (t) => {
+  const indexMod = await loadIndexMod(t);
+  hermeticEnvKeys(t);
+
+  const cases = [
+    {
+      label: "纯标识 e1",
+      rawEntryId: "e1",
+      expectedPostGate: "e1",
+      forbidden: [KEY_A],
+    },
+    {
+      label: "完整认证 URL",
+      rawEntryId: "https://srh-m-user:srh-m-pass@synthetic-entry.invalid:8443/secret/path?apiKey=sk-synthetic-m1#frag",
+      expectedPostGate: "https://synthetic-entry.invalid:8443",
+      forbidden: ["srh-m-user", "srh-m-pass", "sk-synthetic-m1", "secret/path", "frag", KEY_A],
+    },
+    {
+      label: "非认证带查询 URL",
+      rawEntryId: "https://synthetic-entry.invalid/v1/search?apiKey=sk-synthetic-m2&q=test",
+      expectedPostGate: "https://synthetic-entry.invalid/v1/search",
+      forbidden: ["sk-synthetic-m2", "q=test", KEY_A],
+    },
+  ];
+
+  for (const item of cases) {
+    const clock = createControlledClock({ now: 1_700_000_000_000 });
+    const cfg = C.makeSavedConfig(
+      [{ id: item.rawEntryId, type: "tavily", name: `条目-${item.label}`, enabled: true, credentialRef: REF_A, proxyPin: "directOnly" }],
+      { useOfficialDeepSeekSearch: false, proxyEscalation: false },
+    );
+    const fetchFn = createScriptedClockFetch(clock, async () => {
+      const err = new Error("connect ECONNREFUSED");
+      err.code = "ECONNREFUSED";
+      err.syscall = "connect";
+      throw err;
+    });
+
+    const { host, cleanup, provider, persistedPayloads } = setupHostAssembly(indexMod, cfg, {
+      refs: { [REF_A]: KEY_A },
+      clock,
+      fetchFn,
+    });
+
+    const outcome = await driveClock(clock, provider.search({ query: `entryId-matrix-${item.label}` }));
+    assert.equal(outcome.ok, false, `${item.label} 应失败以产生 attempts`);
+    await flush(5);
+
+    assert.equal(persistedPayloads.length, 1, `${item.label} 恰 1 次 editor.edit 写入`);
+    const payload = persistedPayloads[0].payload;
+    assertClosedRecordShape(payload.searchLog[0]);
+    assert.equal(
+      payload.searchLog[0].hops[0].entryId,
+      item.expectedPostGate,
+      `${item.label} 落盘写入载荷 hops[0].entryId 必须为闸后值`,
+    );
+    assertNoSecrets(t, payload, item.forbidden, `${item.label} 持久写载荷无秘密`);
+    assertNoCredentialUserinfo(t, payload, `${item.label} 持久写载荷无 userinfo`);
+    assert.equal(outcome.error.details.attempts[0].entryId, item.rawEntryId, `${item.label} 公共 attempts[0].entryId 必须保留原始值`);
+
+    await cleanup();
+    await host.disposeAll();
+  }
 });

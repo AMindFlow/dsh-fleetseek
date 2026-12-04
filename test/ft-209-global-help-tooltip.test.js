@@ -9,7 +9,7 @@
 //     对账迁移前常驻 p 原文（「文案内容一字不动」字符级钉）；aria-label=同串；零星号残留；mouseleave 收起。
 //   L3 键盘可达格：onFocus 开泡且 aria-describedby 挂 bubble id；onBlur 收且 aria-describedby 卸。
 //   L4 单一来源格（源码级静钉）：「?」家族模板（anchor/button/bubble/aria-describedby 挂接/helpBubbleLines 调用）
-//     全部收敛唯一 helpTip，零模板复刻；六点位恒 helpTip({ 调用；六常量全入 TOOLTIP_HELP_TEXTS 注册册（#185 矩阵随迁）。
+//     全部收敛唯一 helpTip，零模板复刻；既有六点＋新增三点（Refs #218）恒 helpTip({ 调用；既有六点（FAMILY）常量全入 TOOLTIP_HELP_TEXTS 注册册（#185 矩阵随迁）。
 //     变异自证（去掉 aria-describedby 挂接/改 bubble class 应致六处 L3/L2 同红）在交付报告转录，变异不进提交。
 //   跨文件漂移钉：client-entry OFFICIAL_HELP_TEXT 剥标记 === src/settings/catalog.js OFFICIAL_HINT（#209 lead 追加
 //     裁决：经典脚本零 import 无法单一来源，两处分列以字符级恒等钉防单侧改文案漂移）。
@@ -176,10 +176,10 @@ for (const spec of FAMILY) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────
-// L4 单一来源格（源码级静钉，#176 反「各写各的」）：家族模板唯一 helpTip；六点位恒 helpTip({ 调用；
-//   六常量全入 TOOLTIP_HELP_TEXTS（#185 注册册矩阵随迁全覆盖）。变异自证见交付报告。
+// L4 单一来源格（源码级静钉，#176 反「各写各的」）：家族模板唯一 helpTip；既有六点＋新增三点（Refs #218）恒 helpTip({ 调用；
+//   既有六点（FAMILY）常量全入 TOOLTIP_HELP_TEXTS（#185 注册册矩阵随迁全覆盖）。变异自证见交付报告。
 // ────────────────────────────────────────────────────────────────────────────────────────
-test("#209-L4 单一来源：「?」家族模板收敛唯一 helpTip（零模板复刻）＋六点恒经 helpTip＋六常量入注册册（#185 矩阵）", () => {
+test("#209-L4 单一来源：「?」家族模板收敛唯一 helpTip（零模板复刻）＋既有六点＋新增三点（Refs #218）恒经 helpTip＋既有六点（FAMILY）常量入注册册（#185 矩阵）", () => {
   const src = entrySource();
   const count = (needle) => src.split(needle).length - 1;
   assert.equal(count("const helpTip ="), 1, "单一来源辅助恰一处定义（const helpTip =）");
