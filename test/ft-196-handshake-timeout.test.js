@@ -23,7 +23,8 @@
 //   M6 cause 链钉（合成 ConnectTimeoutError → ENTRY_NETWORK 且相位可证）+ PX-004 直连 armed 改道链钉；
 //   M7 closed 闸门（卸载后握手 Agent 路由拒绝新建=ENTRY_NETWORK+post-connect 标记；off 放行注记面保留）；
 //   M8 生产接线（apply→createProductionChain→真实 transport→注入出站：route.handshake 落 fetchFn 边界）；
-//   M9 面板三态控件（默认回显/回显优先序/单键 mutate 落盘/locked 门/toOps unset 保护）。
+//   M9 面板三态控件（默认回显/回显优先序/单键 mutate 落盘/locked 门/toOps unset 保护）；
+//   M10 select 两件套样式钉固（#219 补：握手下拉漏挂 sc-select-input 的钉固＋全 select 矩阵，Refs #219）。
 //   SKIP：真实黑洞/毒化 DNS 的「握手超时真到点」格——CI 不可构造（#127 T5 口径），以
 //   「装配面 connectTimeout 装配钉 + 合成 ConnectTimeoutError 链钉」双段等价覆盖。
 import test from "node:test";
@@ -48,6 +49,7 @@ import { createLogCapture } from "./helpers/redact.js";
 import { tryImportSrc } from "./helpers/impl.js";
 import { createHostShapeFakeHost } from "./helpers/fake-host.js";
 import {
+  ROLE,
   makeSettingsState,
   withEnv,
   loadSection,
@@ -698,6 +700,58 @@ test(`${CLAUSES} M9-e：toOps unset 保护——他表单保存不得清 handsha
     for (const key of ["proxyEscalation", "globalProxy", "allowUnsandboxedPac"]) {
       assert.equal(ops.filter((o) => o.op === "unset" && String(o.path) === key).length, 0, `${key} 既有护栏`);
     }
+  });
+});
+
+// ─── M10 select 两件套样式钉固（Refs #219）────────────────────────────────────────────
+// #219：握手下拉 className 只挂 "sc-input"，漏挂既有类 "sc-select-input"（厂商下拉
+// L~2877 同款两件套，样式单一来源在 client-entry 样式块 .sc-select-input），落回原生
+// 箭头渲染。矩阵口径：全 src/client-entry.js 静态 grep `createElement("select"` 恰两处
+// ——厂商下拉（编辑器，仅 editorIsCreate 渲染）与握手下拉（全局区常驻）；两形态均可
+// 渲染覆盖 = 矩阵 2/2 全装架，零 SKIP。编辑态编辑器（editorIsCreate=false）厂商下拉
+// 不渲染、树内无该 select 节点，无格可钉——留痕即「未覆盖形态注因」口径（#176）。
+
+/** 渲染树内全部 select 节点（与静态 createElement("select") 扫查同口径的渲染面枚举）。 */
+function selectNodes(tree) {
+  return allNodes(tree).filter((n) => n && n.type === "select");
+}
+
+/** 矩阵同形断言：树内每个 select 节点都必须 sc-input + sc-select-input 两件套（Refs #219）。 */
+function assertSelectPair(tree, form, expectedCount) {
+  const sels = selectNodes(tree);
+  assert.equal(sels.length, expectedCount, `${form}：渲染面 select 节点数与静态扫查一致（矩阵计数钉）`);
+  for (const n of sels) {
+    const cls = String(n.props.className ?? "");
+    const label = n.props["data-role"] ?? n.props.id ?? n.props["data-entry-id"] ?? "unknown";
+    const classes = cls.split(/\s+/);
+    assert.ok(classes.includes("sc-input"), `${form} select(${label})：保留 sc-input（现状 className="${cls}"）`);
+    assert.ok(
+      classes.includes("sc-select-input"),
+      `${form} select(${label})：须挂既有类 sc-select-input——与厂商下拉同样式单一来源（Refs #219，现状 className="${cls}"）`,
+    );
+  }
+}
+
+test(`${CLAUSES} M10-a：握手下拉 className 含 sc-select-input（两件套补挂钉，Refs #219）`, async (t) => {
+  await withEnv(hsState(), async () => {
+    const { tree } = await openPanel("ft196-p-10a");
+    const sel = one(tree, "handshake-timeout");
+    assert.equal(sel.props.id, "sc-handshake-select", "反查身份钉：节点即 #196 握手 select");
+    const classes = String(sel.props.className ?? "").split(/\s+/);
+    assert.ok(classes.includes("sc-input"), `sc-input 在场（现状钉，零回退）`);
+    assert.ok(classes.includes("sc-select-input"), `#219 钉：补挂 sc-select-input（现状 className="${sel.props.className}"）`);
+  });
+});
+
+test(`${CLAUSES} M10-b：矩阵同形格——全渲染 select 两件套（默认面板 1 格 + 新建编辑器 2 格，Refs #219）`, async (t) => {
+  await withEnv(hsState(), async () => {
+    // 形态①：默认面板——握手下拉 ×1（全局区常驻，SET-006 家族位）。
+    const { view, tree } = await openPanel("ft196-p-10b");
+    assertSelectPair(tree, "默认面板", 1);
+    // 形态②：打开新建编辑器——厂商下拉 ×1（editorIsCreate）+ 握手下拉 ×1 = 2 节点全两件套。
+    const next = await act(view, () => fire(one(tree, ROLE.add), "onClick"));
+    assert.ok(one(next, ROLE.editor), "新建编辑器已打开（形态②前置）");
+    assertSelectPair(next, "新建编辑器打开", 2);
   });
 });
 
