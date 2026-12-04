@@ -764,10 +764,11 @@ test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜�
     const titleNode = allNodes(t).find((n) => typeof n?.props?.id === "string" && n.props.id === titleId);
     assert.ok(titleNode, "浮层标题节点必须在场");
     assert.equal(textOf(titleNode).trim(), "搜索记录详情", "浮层标题冻结正字面必须恰「搜索记录详情」（#231 入册补位）");
-    // 负字面钉：「返回」按钮全树缺席（searchlog-back 格注销；字面串查询承退役注惯例）
-    assert.equal(byRole(t, "searchlog-back").length, 0, "searchlog-back 格必须全树缺席（#231 注销）");
+    // ⑧b（Refs #231 第七轮）：searchlog-back 复活为视图返回钮（「← 返回」）——在场钉（旧 #231
+    // 注销负钉翻转）；旧裸「返回」文案钮（无箭头）仍退役缺席（视图与详情同开态，searchlog-back 在视图）。
+    assert.equal(byRole(t, "searchlog-back").length, 1, "⑧b：searchlog-back 视图返回钮必须恰 1（复活，冻结字面「← 返回」）");
     const backBtns = allNodes(t).filter((n) => n.type === "button" && leafLabel(n) === "返回");
-    assert.equal(backBtns.length, 0, "「返回」文案按钮必须全树缺席（#231 退役负字面钉）");
+    assert.equal(backBtns.length, 0, "旧裸「返回」文案按钮必须仍全树缺席（#231 退役负字面钉）");
   });
 });
 
