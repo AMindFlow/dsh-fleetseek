@@ -95,6 +95,25 @@ export const ROLE = Object.freeze({
   // 问号 tooltip 走 spec 建议锚点（PX-012 设计决定：retry-toggle/retry-help 随 ROLE 登记）。
   retryToggle: "retry-toggle",
   retryHelp: "retry-help",
+  // SRH-218（Refs #218 搜索记录面板，纯增键，不改任何旧键）：
+  searchLogSection: "searchlog-section",
+  searchLogTitle: "searchlog-title",
+  searchLogEnabled: "searchlog-enabled",
+  searchLogDisabled: "searchlog-disabled",
+  searchLogRefresh: "searchlog-refresh",
+  searchLogClear: "searchlog-clear",
+  searchLogConfirmClear: "searchlog-confirm-clear",
+  searchLogEmpty: "searchlog-empty",
+  searchLogAggregate: "searchlog-aggregate",
+  searchLogRow: "searchlog-row",
+  searchLogExpand: "searchlog-expand",
+  searchLogHop: "searchlog-hop",
+  searchLogBillingHelp: "searchlog-billing-help",
+  searchLogBillingDisclosure: "searchlog-billing-disclosure",
+  searchLogOfficialHelp: "searchlog-official-help",
+  searchLogOfficialDisclosure: "searchlog-official-disclosure",
+  searchLogLimitHelp: "searchlog-limit-help",
+  searchLogLimitDisclosure: "searchlog-limit-disclosure",
 });
 
 export function clone(v) {
