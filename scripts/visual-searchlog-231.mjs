@@ -3,6 +3,9 @@
 // **真实例编排＋CDP 截图**，整体承袭 v228（scripts/visual-searchlog-228.mjs，随本票删除）
 // 全部编排纪律：自拥有 profile／npm pack 解包注入／宿主 serve＋CDP 可信输入／明暗双主题／
 // SIGTERM→3s→SIGKILL await 清理／失败如实报「视觉验证不可得」／首启闸门两行配置／素材注入。
+// 坐标点击纪律（⑧ 教训，G11 首挂诊断）：宿主设置面板自带 overflowY 内滚容器（document 不滚，docH=winH）——
+// ⑧ 视图化后翻页钮等沉入容器深处，坐标点击（rectOf→trustedClick）落空（elementFromPoint=null、rect.y>winH）；
+// clickAndWait 每步先 scrollIntoView({block:"center"}) 再 rectOf 点击（⑦ 浮层时代 fixed 贴 viewport 不暴露，⑧ 视图化暴露）。
 //
 // 验收口径（2026-12-04 用户直令＋宿主 verification.md）：mock/静态 HTML 页面截图不构成对运行中
 // 插件的验证；不得仿 React/DOM 或自拼渲染器。本脚本：
@@ -554,6 +557,11 @@ async function connectCdp(cdpPort) {
   const clickAndWait = async (rectExpr, waitForExpr, label, { settle = 0, attempts = 4, pollMs = 4000 } = {}) => {
     for (let a = 1; a <= attempts; a++) {
       if (settle) await wait(settle);
+      // ⑧ 教训（G11 首挂诊断）：宿主设置面板自带 overflowY 内滚容器（document 不滚，docH=winH）——
+      // ⑧ 视图化后翻页钮等沉入容器深处，rectOf 返 viewport 坐标但元素被容器裁剪（elementFromPoint
+      // =null、rect.y>winH），坐标点击落空。⑦ 浮层时代不暴露（浮层 fixed 贴 viewport），⑧ 视图化暴露。
+      // scrollIntoView 先把元素滚入视野（内滚容器内），再 rectOf 点击——G14/G13b 等凡坐标点击处自然受益。
+      await ev(`(() => { const el = ${rectExpr}; if (!el) return false; el.scrollIntoView({ block: "center", behavior: "instant" }); return true; })()`);
       const pt = await rectOf(rectExpr);
       if (!pt) {
         await wait(300);
