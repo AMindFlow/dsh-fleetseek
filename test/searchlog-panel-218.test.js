@@ -1050,16 +1050,16 @@ test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标�
       assert.equal(ts.whiteSpace, "nowrap", `${tag}标题列 ellipsis 四件套（white-space）`);
       assert.ok(typeof ts.maxWidth === "string" && /^\d+px$/.test(ts.maxWidth), `${tag}标题列必须含 maxWidth 字数等效上限`);
       assert.notEqual(ts.maxWidth, "260px", `${tag}标题列上限不得为 260px 写死（#228）`);
-      // 供应商列：flex:0 1 auto＋min-width:0＋ellipsis 四件套＋maxWidth 上限（覆盖徽标族 flex:none）。
+      // 供应商列（lead 裁 2026-12-04 定宽）：flex:0 0 auto＋width:110px 定宽（10 汉字等效＝列宽）
+      // ＋ellipsis 四件套保持（超长名省略号、短名/「—」留白占位）——各行列左右缘对齐（excel 列感）。
       const provCells = allNodes(row).filter((n) => n?.props?.["data-final-provider"] !== undefined);
       assert.equal(provCells.length, 1, `${tag}必须恰 1 个最终供应商单元格`);
       const ps = provCells[0].props.style ?? {};
-      assert.equal(ps.flex, "0 1 auto", `${tag}供应商列必须 flex:0 1 auto`);
-      assert.equal(ps.minWidth, "0", `${tag}供应商列必须 min-width:0`);
+      assert.equal(ps.flex, "0 0 auto", `${tag}供应商列必须 flex:0 0 auto（定宽不收缩，lead 裁 2026-12-04）`);
+      assert.equal(ps.width, "110px", `${tag}供应商列必须 width:110px 定宽（10 汉字等效＝列宽）`);
       assert.equal(ps.overflow, "hidden", `${tag}供应商列 ellipsis 四件套（overflow）`);
       assert.equal(ps.textOverflow, "ellipsis", `${tag}供应商列 ellipsis 四件套（text-overflow）`);
       assert.equal(ps.whiteSpace, "nowrap", `${tag}供应商列 ellipsis 四件套（white-space）`);
-      assert.ok(typeof ps.maxWidth === "string" && /^\d+px$/.test(ps.maxWidth), `${tag}供应商列必须含 maxWidth 字数等效上限`);
     }
 
     // 四钮同形家族（#176 同形格＝同声明集）：详情/返回/刷新/清空——两件套类名＋flex:none＋nowrap＋同尺寸。
