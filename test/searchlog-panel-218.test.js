@@ -875,6 +875,9 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     ".sc-card[data-drop-target='before']::before,\n      .sc-card[data-drop-target='after']::after",
     ".sc-card[data-drop-target='before']::before", ".sc-card[data-drop-target='after']::after",
     ".sc-card-drag-preview", ".sc-card-row", ".sc-card-info", ".sc-card-actions",
+    // #228（Refs #228，视觉返工）：流水行族预批白名单扩格——仅两枚族选择器（容器/行），
+    // 列级样式走内联（列册），零列级新选择器；其余新选择器一律仍拒。
+    ".sc-searchlog-list", ".sc-searchlog-row",
     ".sc-card-name", ".sc-card-name-placeholder", ".sc-type-badge", ".sc-pin-badge",
     ".sc-type-duplicate", ".sc-status-dot",
     ".sc-status-dot[data-state=\"ready\"]", ".sc-status-dot[data-state=\"missing\"]", ".sc-status-dot[data-state=\"disabled\"]",
@@ -962,6 +965,164 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
 
 test("O-SRH-005-7 [SKIP]：computed CSS 双主题视觉与真实 DOM 焦点（#176 不可达格，Refs #218）", (t) => {
   t.skip("fake hook-React 渲染树不计算 CSS、不真实挂载 DOM；须由独立测试 profile 进行明暗主题截图与键盘焦点实测（Refs #218 / #176）");
+});
+
+// ─── #228（Refs #228，搜索记录面板视觉返工·目检二驳）视觉契约钉 ───────────────────────────
+// 上一轮（#226）全部断言跑假树、真实几何格 SKIP，真渲染被用户目检否决（卡片堆叠/「详情」竖排/
+// 行内换行/列不对齐）。本组钉把呈现层契约钉进假树：行族去卡片化五列单行、标题 ellipsis 上限、
+// 供应商列上限、四钮同形家族（同声明集）、新选择器白名单扩格。真 Chromium 几何证据链归
+// scripts/visual-searchlog-228.mjs 视觉台架（明暗两主题×列表/详情两态截图，迭代纪律见派单书）。
+
+/** 树内寻径：返回 root→target 的节点路径（含 target 自身）；未找到返回 null。 */
+function pathToNode(tree, target) {
+  let found = null;
+  const visit = (n, pathAcc) => {
+    if (found || n === null || n === undefined || typeof n !== "object") return;
+    if (Array.isArray(n)) {
+      for (const c of n) {
+        if (found) return;
+        visit(c, pathAcc);
+      }
+      return;
+    }
+    if (n === target) {
+      found = pathAcc;
+      return;
+    }
+    if (n.children !== undefined) visit(n.children, [...pathAcc, n]);
+  };
+  visit(tree, []);
+  return found;
+}
+
+test("O-SRH-005-2 视觉钉（#228）：流水行去卡片化五列单行＋标题 ellipsis 字数上限＋供应商列上限＋四钮同形（Refs #228）", async () => {
+  const src = entrySource();
+  // 静态钉①：260px 标题写死删除（标题上限改字数等效值，列册在案）。
+  assert.equal(src.includes("260px"), false, "260px 标题写死必须删除（#228 目检否决面）");
+  // 静态钉②：PANEL_CSS 新选择器仅限预批白名单两枚族选择器在场（列级样式走内联，零列级新选择器）。
+  const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
+  assert.ok(cssMatch, "PANEL_CSS 必须存在");
+  const strippedCss = cssMatch[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const selectors = [...strippedCss.matchAll(/([^{}@]+)\{/g)]
+    .map((m) => m[1].trim())
+    .filter((s) => !s.startsWith("media "));
+  for (const sel of [".sc-searchlog-list", ".sc-searchlog-row"]) {
+    assert.ok(selectors.includes(sel), `PANEL_CSS 必须含预批选择器 ${sel}（#228 流水行族）`);
+  }
+
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const { view, tree } = await openPanel("005-2-visual", state);
+
+    // 容器去卡片化：流水容器携 sc-searchlog-list、不属 sc-card 家族（卡片堆叠废止）。
+    const list = one(tree, ROLE.searchLogList);
+    const listCls = String(list.props.className || "").split(/\s+/);
+    assert.ok(listCls.includes("sc-searchlog-list"), "流水容器必须携 sc-searchlog-list 类（#228）");
+    assert.equal(listCls.includes("sc-card") || listCls.includes("sc-card-list"), false, "流水容器不得属 sc-card 家族（#228 去卡片化）");
+
+    const rows = byRole(tree, ROLE.searchLogRow);
+    assert.ok(rows.length >= 1, "样本记录须渲染出流水行");
+    for (const [i, row] of rows.entries()) {
+      const tag = `第 ${i + 1} 行`;
+      const rowCls = String(row.props.className || "").split(/\s+/);
+      assert.ok(rowCls.includes("sc-searchlog-row"), `${tag}必须携 sc-searchlog-row 类（#228）`);
+      assert.equal(rowCls.includes("sc-card"), false, `${tag}不得属 sc-card 家族（#228 去卡片化）`);
+      // 行族钉：内联样式含 flex 单行声明集（flex-wrap:nowrap 在场——竖排/掉行根因废止）。
+      const rowStyle = row.props.style ?? {};
+      assert.equal(rowStyle.display, "flex", `${tag}行内联样式必须 display:flex`);
+      assert.equal(rowStyle.alignItems, "center", `${tag}行内联样式必须 align-items:center`);
+      assert.equal(rowStyle.flexWrap, "nowrap", `${tag}行内联样式必须含 flex-wrap:nowrap 声明（#228）`);
+      // 负钉：行内任何节点不得再挂 flexWrap:"wrap"（徽标掉第二行根因废止）。
+      assert.equal(
+        allNodes(row).filter((n) => n?.props?.style?.flexWrap === "wrap").length,
+        0,
+        `${tag}行内不得存在 flexWrap:"wrap" 内联（#228 行内换行废止）`,
+      );
+      // 标题列：ellipsis 四件套＋min-width:0＋flex:1＋maxWidth 字数等效上限（无 260px）。
+      const titleCells = allNodes(row).filter((n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-card-name"));
+      assert.equal(titleCells.length, 1, `${tag}必须恰 1 个查询标题单元格`);
+      const ts = titleCells[0].props.style ?? {};
+      assert.equal(ts.flex, "1 1 auto", `${tag}标题列必须 flex:1 1 auto`);
+      assert.equal(ts.minWidth, "0", `${tag}标题列必须 min-width:0`);
+      assert.equal(ts.overflow, "hidden", `${tag}标题列 ellipsis 四件套（overflow）`);
+      assert.equal(ts.textOverflow, "ellipsis", `${tag}标题列 ellipsis 四件套（text-overflow）`);
+      assert.equal(ts.whiteSpace, "nowrap", `${tag}标题列 ellipsis 四件套（white-space）`);
+      assert.ok(typeof ts.maxWidth === "string" && /^\d+px$/.test(ts.maxWidth), `${tag}标题列必须含 maxWidth 字数等效上限`);
+      assert.notEqual(ts.maxWidth, "260px", `${tag}标题列上限不得为 260px 写死（#228）`);
+      // 供应商列：flex:0 1 auto＋min-width:0＋ellipsis 四件套＋maxWidth 上限（覆盖徽标族 flex:none）。
+      const provCells = allNodes(row).filter((n) => n?.props?.["data-final-provider"] !== undefined);
+      assert.equal(provCells.length, 1, `${tag}必须恰 1 个最终供应商单元格`);
+      const ps = provCells[0].props.style ?? {};
+      assert.equal(ps.flex, "0 1 auto", `${tag}供应商列必须 flex:0 1 auto`);
+      assert.equal(ps.minWidth, "0", `${tag}供应商列必须 min-width:0`);
+      assert.equal(ps.overflow, "hidden", `${tag}供应商列 ellipsis 四件套（overflow）`);
+      assert.equal(ps.textOverflow, "ellipsis", `${tag}供应商列 ellipsis 四件套（text-overflow）`);
+      assert.equal(ps.whiteSpace, "nowrap", `${tag}供应商列 ellipsis 四件套（white-space）`);
+      assert.ok(typeof ps.maxWidth === "string" && /^\d+px$/.test(ps.maxWidth), `${tag}供应商列必须含 maxWidth 字数等效上限`);
+    }
+
+    // 四钮同形家族（#176 同形格＝同声明集）：详情/返回/刷新/清空——两件套类名＋flex:none＋nowrap＋同尺寸。
+    const detailBtn = byRole(rows[0], ROLE.searchLogDetail)[0];
+    const detailTree = await act(view, () => fire(detailBtn, "onClick"));
+    const family = [
+      ["详情", detailBtn, "sc-button-secondary"],
+      ["返回", one(detailTree, ROLE.searchLogBack), "sc-button-secondary"],
+      ["刷新", one(detailTree, ROLE.searchLogRefresh), "sc-button-secondary"],
+      ["清空", one(detailTree, ROLE.searchLogClear), "sc-button-danger"],
+    ];
+    const declSets = [];
+    for (const [name, btn, second] of family) {
+      const cls = String(btn.props.className || "").split(/\s+/);
+      assert.ok(cls.includes("sc-button"), `${name}钮必须携 sc-button（两件套类名）`);
+      assert.ok(cls.includes(second), `${name}钮必须携 ${second}（两件套类名；清空＝危险族不变）`);
+      const st = btn.props.style ?? {};
+      assert.equal(st.flex, "none", `${name}钮必须 flex:none（竖排形变根因废止）`);
+      assert.equal(st.whiteSpace, "nowrap", `${name}钮必须 white-space:nowrap（竖排形变根因废止）`);
+      declSets.push(JSON.stringify(st));
+    }
+    assert.equal(new Set(declSets).size, 1, "详情/返回/刷新/清空四钮必须同声明集（同形家族＝同声明集，#176 同形格）");
+
+    // 祖先负钉：详情/返回不得再落入带 flex-wrap 的父族（sc-card-actions 或任何内联 wrap 祖先）。
+    for (const [name, btn, ownerTree] of [["详情", detailBtn, tree], ["返回", one(detailTree, ROLE.searchLogBack), detailTree]]) {
+      const path = pathToNode(ownerTree, btn);
+      assert.ok(path && path.length > 0, `${name}钮必须在渲染树内可寻径`);
+      for (const anc of path.slice(0, -1)) {
+        const ancCls = String(anc.props?.className || "").split(/\s+/);
+        assert.equal(ancCls.includes("sc-card-actions"), false, `${name}钮不得落入 sc-card-actions 父族（flex-wrap 面）`);
+        assert.notEqual(anc.props?.style?.flexWrap, "wrap", `${name}钮不得有 flexWrap:"wrap" 内联祖先`);
+      }
+    }
+  });
+});
+
+test("O-SRH-005-10 视觉钉（#228）：详情视图去卡片化＋逐跳紧凑单行＋查询全文可换行（Refs #228）", async () => {
+  const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
+  await withEnv(state, async () => {
+    const { view, tree } = await openPanel("005-10-visual", state);
+    const rows = byRole(tree, ROLE.searchLogRow);
+    const detailTree = await act(view, () => fire(byRole(rows[0], ROLE.searchLogDetail)[0], "onClick"));
+    const panel = one(detailTree, ROLE.searchLogDetailPanel);
+    // 详情容器去卡片化：不属 sc-card 家族（大卡片形态废止）。
+    const cls = String(panel.props.className || "").split(/\s+/);
+    assert.equal(cls.includes("sc-card"), false, "详情容器不得属 sc-card 家族（#228 去卡片化）");
+    // 详情内零 flexWrap:"wrap" 内联（逐跳/徽标行紧凑单行）。
+    assert.equal(
+      allNodes(panel).filter((n) => n?.props?.style?.flexWrap === "wrap").length,
+      0,
+      "详情视图内不得存在 flexWrap:\"wrap\" 内联（#228）",
+    );
+    // 逐跳行复用 sc-key-slot-row 既有紧凑行家族（复用优先直令）。
+    const hops = byRole(panel, ROLE.searchLogHop);
+    assert.ok(hops.length >= 1, "详情逐跳行在场");
+    for (const [i, hop] of hops.entries()) {
+      const hopCls = String(hop.props.className || "").split(/\s+/);
+      assert.ok(hopCls.includes("sc-key-slot-row"), `逐跳行 ${i + 1} 必须复用 sc-key-slot-row 家族（#228）`);
+    }
+    // 查询全文可换行：详情＝完整信息，不得强制单行截断。
+    const queryNode = allNodes(panel).find((n) => typeof n.children?.[0] === "string" && n.children[0].startsWith("查询："));
+    assert.ok(queryNode, "详情查询全文节点在场");
+    assert.notEqual(queryNode.props?.style?.whiteSpace, "nowrap", "详情查询全文不得强制单行（#228：可换行）");
+  });
 });
 
 test("O-SRH-005-8：既有即时面（CATALOG_UI / 卡片行）零改动，历史数据不外泄到卡片或编辑器（Refs #218）", async () => {
