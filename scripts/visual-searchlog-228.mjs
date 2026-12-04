@@ -1,257 +1,107 @@
 #!/usr/bin/env node
-// #228（Refs #228，搜索记录面板视觉返工·目检二驳）视觉台架——真 Chromium 截图证据链（测试基建，非产品码）。
+// #228（Refs #228，搜索记录面板视觉返工·目检二驳）视觉台架 v2——**真实例编排＋CDP 截图**。
 //
-// 原理：复用 test/helpers/settings-panel-v02.js 台架走 openPanel 真渲染路取**真结构**
-//（className/内联 style/文本序列化），拼接 src/client-entry.js 的**真 CSS 字符串**
-//（同一 PANEL_CSS 常量正则提取，零第二份复制）＋ --dsw-alias-* 变量兜底表（light/dark 两套
-// **近似**色值——几何与形变是真判据，配色以宿主实机目检终验），固定视口 900px 宽出图：
-//   列表态（素材含短中文 query／40+ 字符长中文 query／长英文 query／失败无供应商「—」行／
-//   填充行使内容超 420px 限高→容器内滚动条在场）× 明暗两主题 ＋ 详情态 × 明暗两主题 ≥4 张 PNG。
-// 出图："/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=…
-// 浏览器缺失时报可操作错误（CHROME_BIN 环境变量可改道）。
-// 迭代纪律（派单书）：截图里仍有竖排钮/换行/列不对齐＝继续修，不得交差。
-// 终稿 PNG 存主仓 artifacts/agy/visual-228/（可用 argv[2] 改道）。
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+// 验收口径（2026-12-04 用户直令＋宿主 verification.md）：mock/静态 HTML 页面截图不构成对运行中
+// 插件的验证；不得仿 React/DOM 或自拼渲染器。本脚本因此改为：
+//   1. 独立测试 profile `~/.dsh/profiles/228eyeball`（自拥有，幂等重建，事后清理）——结构照
+//      ~/.dsh/profiles/headless/（package.json dsh.profile.bundles＋cordis.yml/cordis.patch.yml＋
+//      pnpm-workspace.yaml）；主仓当前树（worktree）经 `npm pack` 解包进其 node_modules/dsh-fleetseek
+//      （零 install；artifacts 下 0.3.7 tgz 为 base 树旧包，不含 #228 修复，故自备打包）。
+//   2. 素材注入＝profile cordis.patch.yml 的 `search-chain` 行（宿主设置持久层即该层，desktop profile
+//      实机记录同形佐证）：≥6 条 SRH-001 形状 searchLog（短中文/40+ 字长中文/长英文/失败无供应商「—」/
+//      混合终态＋填充行使限高 420px 溢出→容器内滚动条在场）。零真实供应商出口（searchLog 仅历史呈现）。
+//   3. 起真实例：npx @deepseek-ai/dsh@0.2.2-rc.5 --profile 228eyeball --no-open --port 0（宿主自带
+//      web 形态，window.__DSH_BOOT__ 由宿主注入）；唯一自用端口（OS 选口）；绝不碰 desktop profile。
+//   4. headless Chrome 经 CDP（Input.dispatchMouseEvent 可信输入）驱动**本脚本自拥有的实例**：
+//      账号菜单→设置→千帆→列表态截图→点详情→详情态截图；明暗双主题＝cordis.patch.yml `ui-theme`
+//      命名空间 preference 配置注入＋实例重启（主题切换走宿主配置，口径允许）。≥4 张 PNG 存主仓
+//      artifacts/agy/visual-228/。
+//   5. 子进程纪律：唯一命名目录（profile/chrome user-data）与端口（--port 0＋CDP 探口）；绑定执行；
+//      结束 await 清理（实例/chrome 进程组 kill＋profile 删除，KEEP_PROFILE=1 可留）；任一步失败＝
+//      可操作错误＋清理＋exit 1，如实报「视觉验证不可得」，不造假证据。
+// 首启闸门注：新 profile 须注入 ui-settings-account（onboarding 完成）与 ui-settings-general
+// （welcomeNoticeVersion 确认「预览版说明」）两行，否则首启遮罩盖住账号菜单入口（实探结论）。
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  ROLE,
-  byRole,
-  makeSettingsState,
-  withEnv,
-  loadSection,
-  settle,
-  act,
-  fire,
-  allNodes,
-} from "../test/helpers/settings-panel-v02.js";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const OUT_ARG = process.argv[2];
-const OUT_DIR =
-  OUT_ARG ??
-  path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-228");
-const CHROME =
-  process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const OUT_DIR = process.argv[2] ?? path.resolve(REPO_ROOT, "../../dsh-fleetseek/artifacts/agy/visual-228");
+const CHROME = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const PROFILE = "228eyeball";
+const PROFILE_DIR = path.join(os.homedir(), ".dsh", "profiles", PROFILE);
+const DSH_CLI = "@deepseek-ai/dsh@0.2.2-rc.5";
+const KEEP_PROFILE = process.env.KEEP_PROFILE === "1";
 if (!existsSync(CHROME)) {
   console.error(
-    `[visual-228] 浏览器缺失：${CHROME}\n` +
-      "  请安装 Google Chrome，或以 CHROME_BIN=/path/to/chrome 指定可执行文件后重跑：\n" +
-      "  CHROME_BIN=… node scripts/visual-searchlog-228.mjs",
+    `[visual-228] 浏览器缺失：${CHROME}\n  请安装 Google Chrome 或以 CHROME_BIN=/path/to/chrome 改道后重跑。`,
   );
   process.exit(1);
 }
 mkdirSync(OUT_DIR, { recursive: true });
 
-// ─── 真 CSS：同一 PANEL_CSS 常量（正则提取，禁复制第二份）────────────────────────────────
-const entrySrc = readFileSync(path.join(REPO_ROOT, "src/client-entry.js"), "utf8");
-const cssMatch = entrySrc.match(/const PANEL_CSS = `([\s\S]*?)`;/);
-if (!cssMatch) {
-  console.error("[visual-228] 未能从 src/client-entry.js 提取 PANEL_CSS 常量");
+// ─── 子进程绑定与清理（verification.md 纪律）──────────────────────────────────────────────
+const liveProcs = [];
+const tmpDirs = [];
+async function cleanupAll() {
+  for (const p of liveProcs.splice(0)) {
+    try {
+      process.kill(-p.pid, "SIGKILL");
+    } catch {}
+    try {
+      p.kill("SIGKILL");
+    } catch {}
+  }
+  // npx 派生子进程兜底（进程组 kill 不覆盖时按唯一 profile 名清）
+  try {
+    execFileSync("pkill", ["-f", `--profile ${PROFILE}`], { stdio: "ignore" });
+  } catch {}
+  for (const d of tmpDirs.splice(0)) {
+    try {
+      rmSync(d, { recursive: true, force: true });
+    } catch {}
+  }
+  if (!KEEP_PROFILE) {
+    try {
+      rmSync(PROFILE_DIR, { recursive: true, force: true });
+    } catch {}
+  }
+}
+function track(proc) {
+  liveProcs.push(proc);
+  return proc;
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function fail(msg) {
+  console.error(`[visual-228] 失败：${msg}`);
+  console.error("[visual-228] 如实报告：视觉验证不可得（不造假证据）。");
+  await cleanupAll();
   process.exit(1);
 }
-const PANEL_CSS = cssMatch[1];
 
-// ─── --dsw-alias-* / --dsw-radius-* 兜底表（近似色值，注明近似；几何与形变是真判据）──────
-const RADIUS_VARS = {
-  "--dsw-radius-xs": "4px",
-  "--dsw-radius-sm": "6px",
-  "--dsw-radius-md": "8px",
-  "--dsw-radius-lg": "10px",
-  "--dsw-radius-l": "12px",
-  "--dsw-radius-xl": "16px",
-  "--dsw-radius-panel": "12px",
-  "--dsw-radius-full": "9999px",
-};
-const LIGHT_ALIASES = {
-  "--dsw-alias-label-primary": "#1f2329",
-  "--dsw-alias-label-secondary": "#57606a",
-  "--dsw-alias-label-tertiary": "#8b949e",
-  "--dsw-alias-label-dimmed": "#9aa0a6",
-  "--dsw-alias-label-primary-foreground": "#ffffff",
-  "--dsw-alias-settings-card-fill": "#ffffff",
-  "--dsw-alias-settings-card-stroke": "#d0d7de",
-  "--dsw-alias-border-l3": "#d0d7de",
-  "--dsw-alias-border-l4": "#e4e8ee",
-  "--dsw-alias-bg-layer-1": "#f6f8fa",
-  "--dsw-alias-bg-module-platform": "#eaeef2",
-  "--dsw-alias-button-primary-fill": "#0969da",
-  "--dsw-alias-button-primary-hover": "#0858bc",
-  "--dsw-alias-interactive-bg-hover": "#eaeef2",
-  "--dsw-alias-interactive-bg-hover-solid": "#eaeef2",
-  "--dsw-alias-interactive-bg-hover-danger": "#ffebe9",
-  "--dsw-alias-state-business-primary": "#0969da",
-  "--dsw-alias-state-success-primary": "#1a7f37",
-  "--dsw-alias-state-error-primary": "#cf222e",
-  "--dsw-alias-state-idle-primary": "#8b949e",
-  "--dsw-alias-switch-thumb": "#ffffff",
-  "--dsw-alias-brand-primary": "#0969da",
-  "--dsw-focus-ring-color": "#0969da",
-  "--dsw-focus-ring-width": "2px",
-};
-const DARK_ALIASES = {
-  "--dsw-alias-label-primary": "#e6edf3",
-  "--dsw-alias-label-secondary": "#9198a1",
-  "--dsw-alias-label-tertiary": "#6e7681",
-  "--dsw-alias-label-dimmed": "#555e68",
-  "--dsw-alias-label-primary-foreground": "#0d1117",
-  "--dsw-alias-settings-card-fill": "#161b22",
-  "--dsw-alias-settings-card-stroke": "#30363d",
-  "--dsw-alias-border-l3": "#30363d",
-  "--dsw-alias-border-l4": "#21262d",
-  "--dsw-alias-bg-layer-1": "#0d1117",
-  "--dsw-alias-bg-module-platform": "#1c2128",
-  "--dsw-alias-button-primary-fill": "#2f81f7",
-  "--dsw-alias-button-primary-hover": "#1f6feb",
-  "--dsw-alias-interactive-bg-hover": "#21262d",
-  "--dsw-alias-interactive-bg-hover-solid": "#21262d",
-  "--dsw-alias-interactive-bg-hover-danger": "#490202",
-  "--dsw-alias-state-business-primary": "#2f81f7",
-  "--dsw-alias-state-success-primary": "#3fb950",
-  "--dsw-alias-state-error-primary": "#f85149",
-  "--dsw-alias-state-idle-primary": "#6e7681",
-  "--dsw-alias-switch-thumb": "#f0f6fc",
-  "--dsw-alias-brand-primary": "#2f81f7",
-  "--dsw-focus-ring-color": "#2f81f7",
-  "--dsw-focus-ring-width": "2px",
-};
-const THEME_BODY_BG = { light: "#ffffff", dark: "#0d1117" };
-
-// ─── 渲染树 → HTML 序列化（真结构：className/内联 style/文本/data-* 全量）────────────────
-const VOID_TAGS = new Set(["input", "br", "hr", "img", "meta", "link"]);
-const SKIP_PROPS = new Set(["key", "children"]);
-
-function escText(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+async function pickPort() {
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const { port } = srv.address();
+  await new Promise((r) => srv.close(r));
+  return port;
 }
 
-function styleToCss(style) {
-  return Object.entries(style)
-    .map(([k, v]) => {
-      const prop = k.startsWith("--") ? k : k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-      return `${prop}:${v}`;
-    })
-    .join(";");
-}
-
-function serializeNode(node) {
-  if (node === null || node === undefined || node === false || node === true) return "";
-  if (typeof node === "string" || typeof node === "number") return escText(node);
-  if (Array.isArray(node)) return node.map(serializeNode).join("");
-  const { type, props, children } = node;
-  if (typeof type !== "string") return serializeNode(children); // Fragment/函数组件（本子树不应出现）
-  const p = props ?? {};
-  const attrs = [];
-  if (typeof p.className === "string" && p.className) attrs.push(`class="${escText(p.className)}"`);
-  if (p.style && typeof p.style === "object") attrs.push(`style="${escText(styleToCss(p.style))}"`);
-  for (const [k, v] of Object.entries(p)) {
-    if (SKIP_PROPS.has(k) || k === "className" || k === "style") continue;
-    if (typeof v === "function" || v === undefined || v === null) continue;
-    if (typeof v === "boolean") {
-      if (v) attrs.push(k);
-      continue;
-    }
-    attrs.push(`${k}="${escText(v)}"`);
-  }
-  const inner = serializeNode(children);
-  if (VOID_TAGS.has(type)) return `<${type} ${attrs.join(" ")}>`;
-  return `<${type} ${attrs.join(" ")}>${inner}</${type}>`;
-}
-
-function serializeSection(tree) {
-  const section = allNodes(tree).find((n) => n?.props?.["data-role"] === ROLE.searchLogSection);
-  if (!section) throw new Error("渲染树内未找到 searchlog-section 节点");
-  return serializeNode(section);
-}
-
-// ─── 台架页面组装（真 CSS ＋ 兜底变量表 ＋ 台架专用滚动条可见性规则）──────────────────────
-function buildPage(sectionHtml, theme) {
-  const aliases = theme === "dark" ? DARK_ALIASES : LIGHT_ALIASES;
-  const varLines = Object.entries({ ...RADIUS_VARS, ...aliases })
-    .map(([k, v]) => `  ${k}: ${v};`)
-    .join("\n");
-  // 兜底表未覆盖的 var 名扫描（内联 style 亦参与）——缺失即中性灰兜底＋告警，防静默失配。
-  const used = new Set(
-    [...`${PANEL_CSS}\n${sectionHtml}`.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)].map((m) => m[1]),
-  );
-  const missing = [...used].filter((n) => !Object.hasOwn(RADIUS_VARS, n) && !Object.hasOwn(aliases, n));
-  if (missing.length) console.warn(`[visual-228] 兜底表缺项（以中性灰近似）：${missing.join(", ")}`);
-  const missingLines = missing.map((n) => `  ${n}: #888888;`).join("\n");
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-:root {
-${varLines}
-${missingLines}
-}
-html, body { margin: 0; padding: 0; }
-body {
-  background: ${THEME_BODY_BG[theme]};
-  color: var(--dsw-alias-label-primary);
-  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  padding: 24px;
-}
-/* 台架宽度模拟：宿主 settings 面板设计宽 720px（.sc-panel max-width 同值）。 */
-.bench-wrap { max-width: 720px; }
-${PANEL_CSS}
-/* 台架专用（非产品 CSS）：macOS headless 默认 overlay 滚动条截图不可见——以 ::-webkit-scrollbar
-   强制经典滚动条，令「容器内滚动条在场」可截图核验；宿主实机滚动条样式归宿主，不受本规则影响。 */
-.sc-searchlog-list::-webkit-scrollbar { width: 10px; }
-.sc-searchlog-list::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.55); border-radius: 6px; }
-.sc-searchlog-list::-webkit-scrollbar-track { background: transparent; }
-</style>
-</head>
-<body>
-<div class="bench-wrap">
-${sectionHtml}
-</div>
-</body>
-</html>
-`;
-}
-
-function shoot(html, outPng, height) {
-  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "visual-228-"));
-  const htmlPath = path.join(tmpDir, `${path.basename(outPng, ".png")}.html`);
-  writeFileSync(htmlPath, html);
-  execFileSync(
-    CHROME,
-    [
-      "--headless=new",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--virtual-time-budget=2500",
-      "--force-device-scale-factor=2",
-      `--window-size=900,${height}`,
-      `--screenshot=${outPng}`,
-      `file://${htmlPath}`,
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-}
-
-// ─── 素材：复现截图变形组合＋填充至超 420px 限高（滚动条在场）────────────────────────────
-const BASE_TS = 1_700_000_100_000;
-const LONG_ZH =
-  "比特币价格暴跌原因深度分析：2025年12月全球加密市场剧烈波动，冷钱包大额链上转账引发社区广泛讨论与监管持续关注";
-const LONG_EN =
-  "bitcoin cold wallets moved on-chain amid rising security concerns and regulatory scrutiny in December 2026";
-
-function benchLogs() {
+// ─── profile 准备（幂等重建）──────────────────────────────────────────────────────────────
+const BENCH_LOGS = (() => {
+  const LONG_ZH =
+    "比特币价格暴跌原因深度分析：2025年12月全球加密市场剧烈波动，冷钱包大额链上转账引发社区广泛讨论与监管持续关注";
+  const LONG_EN =
+    "bitcoin cold wallets moved on-chain amid rising security concerns and regulatory scrutiny in December 2026";
+  const B = 1796400000000;
   const logs = [
-    // A（最新 ts＝详情态首行素材）：长中文 query＋三型跳齐备（失败/跳过/成功携池位次）→ 供应商=末 OK 跳名。
+    // 详情态首行素材：长中文 query＋三型跳齐备（失败/跳过/成功携池位次）→ 供应商=末 OK 跳名。
     {
-      ts: BASE_TS + 9000,
+      ts: B + 9000,
       q: LONG_ZH,
       end: "OK",
       ms: 48,
@@ -261,9 +111,8 @@ function benchLogs() {
         { entryId: "pool-entry", name: "OpenAI 主", type: "openai", code: "OK", out: 3, ms: 25, path: "经全局代理", key: { index: 2, size: 3 } },
       ],
     },
-    // B：短中文 query（成功，供应商 OpenAI 主）。
     {
-      ts: BASE_TS + 8000,
+      ts: B + 8000,
       q: "比特币 冷钱包 启动",
       end: "OK",
       ms: 35,
@@ -272,41 +121,33 @@ function benchLogs() {
         { entryId: "pool-entry", name: "OpenAI 主", type: "openai", code: "OK", out: 2, ms: 21, path: "直连" },
       ],
     },
-    // C：长英文 query（成功，供应商 Tavily 备用）。
     {
-      ts: BASE_TS + 7000,
+      ts: B + 7000,
       q: LONG_EN,
       end: "OK",
       ms: 41,
-      hops: [
-        { entryId: "pool-entry", name: "Tavily 备用", type: "tavily", code: "OK", out: 2, ms: 41, path: "直连" },
-      ],
+      hops: [{ entryId: "pool-entry", name: "Tavily 备用", type: "tavily", code: "OK", out: 2, ms: 41, path: "直连" }],
     },
-    // D：失败无供应商「—」行（0 个 OK 跳；终态=全部失败）。
+    // 失败无供应商「—」行＋空结果「—」行（混合终态）。
     {
-      ts: BASE_TS + 6000,
+      ts: B + 6000,
       q: "全链失败_无供应商行",
       end: "CHAIN_UPSTREAM_FAILURES",
       ms: 14,
-      hops: [
-        { entryId: "bing-c", name: "Bing 公开", type: "bing", code: "ENTRY_TIMEOUT", reason: "超时 14ms", out: 1, ms: 14, path: "直连" },
-      ],
+      hops: [{ entryId: "bing-c", name: "Bing 公开", type: "bing", code: "ENTRY_TIMEOUT", reason: "超时 14ms", out: 1, ms: 14, path: "直连" }],
     },
-    // E：空成功无 OK 跳「—」行。
     {
-      ts: BASE_TS + 5000,
+      ts: B + 5000,
       q: "空结果_无供应商行",
       end: "OK_EMPTY",
       ms: 8,
-      hops: [
-        { entryId: "exa-b", name: "Exa 备用", type: "exa", code: "SKIPPED_MIN_BUDGET", reason: "低于预算下限", out: 0, ms: 0, path: "直连" },
-      ],
+      hops: [{ entryId: "exa-b", name: "Exa 备用", type: "exa", code: "SKIPPED_MIN_BUDGET", reason: "低于预算下限", out: 0, ms: 0, path: "直连" }],
     },
   ];
-  // 填充行：使流水内容超 420px 限高→容器内滚动条在场（截图自检面）。
+  // 填充行使流水内容超 420px 限高→容器内滚动条在场（截图自检面）。
   for (let i = 1; i <= 10; i++) {
     logs.push({
-      ts: BASE_TS + i * 100,
+      ts: B + i * 100,
       q: `填充查询素材第${i}条_中等长度中文查询文本`,
       end: i % 3 === 0 ? "OK_EMPTY" : "OK",
       ms: 10 + i,
@@ -316,46 +157,299 @@ function benchLogs() {
     });
   }
   return logs;
+})();
+
+function yamlOf(v, ind = 0) {
+  const pad = " ".repeat(ind);
+  if (Array.isArray(v)) return v.map((x) => `${pad}- ${yamlOf(x, ind + 2).trimStart()}`).join("\n");
+  if (v && typeof v === "object")
+    return Object.entries(v)
+      .map(([k, x]) => (x && typeof x === "object" ? `${pad}${k}:\n${yamlOf(x, ind + 2)}` : `${pad}${k}: ${JSON.stringify(x)}`))
+      .join("\n");
+  return JSON.stringify(v);
 }
 
-// ─── 主流程：真渲染路取列表态/详情态真结构 → 明暗两主题出图 ───────────────────────────────
-const state = makeSettingsState({
-  user: {
-    entries: [
-      { id: "tavily-a", type: "tavily", name: "Tavily 主", enabled: true, credentialRef: "TAVILY_KEY_A" },
-      { id: "exa-b", type: "exa", name: "Exa 备用", enabled: true },
-      { id: "bing-c", type: "bing", name: "Bing 公开", enabled: true },
-    ],
-    useOfficialDeepSeekSearch: true,
-    timeoutMs: 25000,
-    searchLog: benchLogs(),
-    searchLogEnabled: true,
-  },
-});
+function patchYaml(preference) {
+  const doc = [
+    // 主题（ui-theme 命名空间 preference：light|dark|system——宿主主题持久层同形）。
+    { id: "ui-theme", name: "@deepseek-ai/dsh-client-ui-theme", config: { preference } },
+    // 插件设置持久层（search-chain 命名空间＝本插件 cordis 行 config）。
+    {
+      id: "search-chain",
+      name: "dsh-fleetseek",
+      config: {
+        entries: [
+          { id: "tavily-a", type: "tavily", name: "Tavily 主", enabled: true },
+          { id: "exa-b", type: "exa", name: "Exa 备用", enabled: true },
+          { id: "bing-c", type: "bing", name: "Bing 公开", enabled: true },
+        ],
+        useOfficialDeepSeekSearch: false,
+        timeoutMs: 25000,
+        searchLogEnabled: true,
+        searchLog: BENCH_LOGS,
+      },
+    },
+    // 首启闸门①：账号 onboarding 完成（desktop profile 同形）——否则首启遮罩盖住账号菜单入口。
+    {
+      id: "ui-settings-account",
+      name: "@deepseek-ai/dsh-client-ui-settings-account",
+      config: {
+        version: 1,
+        step: "done",
+        purpose: "both",
+        process: "standard",
+        completion: "completed",
+        usage: "detailed",
+        developerTools: true,
+      },
+    },
+    // 首启闸门②：「预览版说明」welcome notice 确认（WELCOME_NOTICE_VERSION 同值）。
+    {
+      id: "ui-settings-general",
+      name: "@deepseek-ai/dsh-client-ui-settings-general",
+      config: { welcomeNoticeVersion: "2026-09-28.1" },
+    },
+  ];
+  return yamlOf(doc) + "\n";
+}
 
-let listHtml = null;
-let detailHtml = null;
-await withEnv(state, async () => {
-  const view = await loadSection("visual-228");
-  let tree = await settle(view);
-  listHtml = serializeSection(tree);
-  const rows = byRole(tree, ROLE.searchLogRow);
-  if (rows.length === 0) throw new Error("台架素材未渲染出流水行");
-  tree = await act(view, () => fire(byRole(rows[0], ROLE.searchLogDetail)[0], "onClick"));
-  detailHtml = serializeSection(tree);
-});
+async function prepareProfile() {
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
+  mkdirSync(path.join(PROFILE_DIR, "node_modules"), { recursive: true });
+  writeFileSync(
+    path.join(PROFILE_DIR, "package.json"),
+    JSON.stringify(
+      {
+        name: `dsh-profile-${PROFILE}`,
+        private: true,
+        dependencies: {},
+        dsh: { profile: { bundles: ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-fleetseek"] } },
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  writeFileSync(path.join(PROFILE_DIR, "cordis.yml"), "[]\n");
+  writeFileSync(
+    path.join(PROFILE_DIR, "pnpm-workspace.yaml"),
+    "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n",
+  );
+  // 当前树打包（零 install）：npm pack 尊重 files 字段；解包进 profile node_modules。
+  const packDir = mkdtempSync(path.join(os.tmpdir(), "visual-228-pack-"));
+  tmpDirs.push(packDir);
+  const tgz = execFileSync("npm", ["pack", "--pack-destination", packDir], { cwd: REPO_ROOT }).toString().trim().split("\n").pop();
+  const dest = path.join(PROFILE_DIR, "node_modules", "dsh-fleetseek");
+  mkdirSync(dest, { recursive: true });
+  execFileSync("tar", ["-xzf", path.join(packDir, tgz), "-C", dest, "--strip-components=1"]);
+  console.log(`[visual-228] profile 就绪：${PROFILE_DIR}（插件树＝${tgz}）`);
+}
 
-const jobs = [
-  ["list-light", listHtml, "light", 1250],
-  ["list-dark", listHtml, "dark", 1250],
-  ["detail-light", detailHtml, "light", 1000],
-  ["detail-dark", detailHtml, "dark", 1000],
-];
-const written = [];
-for (const [name, html, theme, height] of jobs) {
-  const outPng = path.join(OUT_DIR, `228-${name}.png`);
-  shoot(buildPage(html, theme), outPng, height);
-  written.push(outPng);
+// ─── 实例编排 ─────────────────────────────────────────────────────────────────────────────
+async function bootInstance() {
+  const proc = track(
+    spawn("npx", ["-y", DSH_CLI, "--profile", PROFILE, "--no-open", "--port", "0"], {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
+  let stdoutBuf = "";
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("实例 90s 未打印 web URL")), 90_000);
+    proc.stdout.on("data", (d) => {
+      stdoutBuf += d.toString();
+      const m = stdoutBuf.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m[0]);
+      }
+    });
+    proc.on("exit", (code) => reject(new Error(`实例提前退出 code=${code}: ${stdoutBuf.slice(0, 300)}`)));
+  });
+  return { proc, url };
+}
+
+async function killProc(proc) {
+  try {
+    process.kill(-proc.pid, "SIGKILL");
+  } catch {}
+  try {
+    proc.kill("SIGKILL");
+  } catch {}
+  await wait(400);
+}
+
+// ─── CDP 客户端（Node 全局 WebSocket；可信输入事件）───────────────────────────────────────
+async function connectCdp(cdpPort) {
+  let list = null;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+      list = await res.json();
+      if (list?.length) break;
+    } catch {}
+    await wait(250);
+  }
+  const page = list?.find((t) => t.type === "page");
+  if (!page) throw new Error(`CDP ${cdpPort} 无 page target`);
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r, j) => {
+    ws.onopen = r;
+    ws.onerror = j;
+  });
+  let idSeq = 0;
+  const pending = new Map();
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const p = pending.get(m.id);
+      pending.delete(m.id);
+      m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
+    }
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++idSeq;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
+  const rectOf = (expr) =>
+    ev(`(() => { const el = ${expr}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const trustedClick = async (pt) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  };
+  const waitFor = async (expr, label, ms = 20_000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (await ev(expr)) return true;
+      await wait(300);
+    }
+    // 失败诊断：把现场状态并入错误（rows/空态/dialog/URL），供可操作排错。
+    const diag = await ev(
+      `JSON.stringify({ rows: document.querySelectorAll('[data-role="searchlog-row"]').length, empty: !!document.querySelector('[data-role="searchlog-empty"]'), dialog: !!document.querySelector('[data-shortcut-modal="settings"]'), section: !!document.querySelector('[data-role="searchlog-section"]'), url: location.href.slice(0, 48) })`,
+    ).catch(() => "diag-failed");
+    throw new Error(`等待超时：${label}；现场=${diag}`);
+  };
+  // 动画竞态稳定层：菜单/导航入场动画期间坐标会漂—— settle 后重测 rect 再可信点击；
+  // 未达目标态则重试（最多 attempts 轮），全败抛可操作错误。
+  const clickAndWait = async (rectExpr, waitForExpr, label, { settle = 0, attempts = 4, pollMs = 4000 } = {}) => {
+    for (let a = 1; a <= attempts; a++) {
+      if (settle) await wait(settle);
+      const pt = await rectOf(rectExpr);
+      if (!pt) {
+        await wait(300);
+        continue;
+      }
+      await trustedClick(pt);
+      const t0 = Date.now();
+      while (Date.now() - t0 < pollMs) {
+        if (await ev(waitForExpr)) return true;
+        await wait(250);
+      }
+    }
+    throw new Error(`点击未达目标态：${label}（attempts=${attempts}）`);
+  };
+  return { send, ev, rectOf, trustedClick, waitFor, clickAndWait, close: () => ws.close() };
+}
+
+async function shootSection(cdp, outPng) {
+  const rect = await cdp.ev(`(() => {
+    const el = document.querySelector('[data-role="searchlog-section"]');
+    if (!el) return null;
+    el.scrollIntoView({ block: "start" });
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight };
+  })()`);
+  if (!rect) throw new Error("searchlog-section 不可测（缺失）");
+  await wait(700); // 字体/布局沉降
+  const rect2 = await cdp.ev(`(() => { const r = document.querySelector('[data-role="searchlog-section"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight }; })()`);
+  const clip = {
+    x: Math.max(0, rect2.x - 8),
+    y: Math.max(0, rect2.y - 8),
+    width: Math.min(rect2.width + 16, 1920),
+    height: Math.min(rect2.height + 16, rect2.vh - Math.max(0, rect2.y - 8) - 8),
+    scale: 1,
+  };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
   console.log(`[visual-228] 出图：${outPng}`);
 }
-console.log(`[visual-228] 完成：${written.length} 张 PNG → ${OUT_DIR}`);
+
+async function runTheme(theme) {
+  writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml(theme));
+  const { proc: inst, url } = await bootInstance();
+  const cdpPort = await pickPort();
+  const chromeDir = mkdtempSync(path.join(os.tmpdir(), `visual-228-chrome-${theme}-`));
+  tmpDirs.push(chromeDir);
+  const chrome = track(
+    spawn(
+      CHROME,
+      [
+        "--headless=new",
+        "--no-first-run",
+        "--no-default-browser-check",
+        `--remote-debugging-port=${cdpPort}`,
+        `--user-data-dir=${chromeDir}`,
+        "--window-size=1920,1600",
+        "--force-device-scale-factor=2",
+        "about:blank",
+      ],
+      { detached: true, stdio: "ignore" },
+    ),
+  );
+  try {
+    const cdp = await connectCdp(cdpPort);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.navigate", { url });
+    await cdp.waitFor(`typeof window.__DSH_BOOT__ !== "undefined" && document.readyState === "complete"`, "GUI boot");
+    // 账号菜单→设置（可信输入；首启遮罩已由 profile 闸门行解除）
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll("button")].find((x) => (x.getAttribute("aria-label") || "") === "账号菜单")`,
+      `!!document.querySelector('[role=menu]')`,
+      "账号菜单展开",
+      { settle: 500 },
+    );
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll("[role=menuitem], [role=menu] button, [role=menu] li, [role=option]")].find((e) => /^设置/.test((e.textContent || "").trim()))`,
+      `!!document.querySelector('[data-shortcut-modal="settings"]')`,
+      "设置对话框打开",
+      { settle: 400 },
+    );
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll('[data-shortcut-modal="settings"] button, [data-shortcut-modal="settings"] [role=tab], [data-shortcut-modal="settings"] a')].find((e) => /千帆/.test(e.textContent || ""))`,
+      `!!document.querySelector('[data-role="searchlog-section"]')`,
+      "千帆区搜索记录 section 挂载",
+      { settle: 500 },
+    );
+    await cdp.waitFor(`document.querySelectorAll('[data-role="searchlog-row"]').length >= 6`, "流水行素材在场");
+    await shootSection(cdp, path.join(OUT_DIR, `228-list-${theme}.png`));
+    // 详情态：点首行「详情」→ 详情面板在场 → 出图
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-row"] [data-role="searchlog-detail"]')`,
+      `!!document.querySelector('[data-role="searchlog-detail-panel"]')`,
+      "详情面板在场",
+      { settle: 300 },
+    );
+    await shootSection(cdp, path.join(OUT_DIR, `228-detail-${theme}.png`));
+    cdp.close();
+  } finally {
+    await killProc(chrome);
+    await killProc(inst);
+  }
+}
+
+// ─── 主流程 ───────────────────────────────────────────────────────────────────────────────
+try {
+  await prepareProfile();
+  for (const theme of ["light", "dark"]) {
+    console.log(`[visual-228] 主题 ${theme}：起实例→CDP 截图`);
+    await runTheme(theme);
+  }
+  console.log(`[visual-228] 完成：4 张 PNG → ${OUT_DIR}`);
+} catch (e) {
+  await fail(e?.message ?? String(e));
+}
+await cleanupAll();
