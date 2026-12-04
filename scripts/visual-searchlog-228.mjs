@@ -47,14 +47,10 @@ mkdirSync(OUT_DIR, { recursive: true });
 const liveProcs = [];
 const tmpDirs = [];
 async function cleanupAll() {
-  for (const p of liveProcs.splice(0)) {
-    try {
-      process.kill(-p.pid, "SIGKILL");
-    } catch {}
-    try {
-      p.kill("SIGKILL");
-    } catch {}
-  }
+  // 审查整改 P2-②：cleanupAll 仅在全部子进程终态（exit）后返回，逐 pid 报退出码。
+  const procs = liveProcs.splice(0);
+  const exits = [];
+  for (const p of procs) exits.push(await killProc(p));
   // npx 派生子进程兜底（进程组 kill 不覆盖时按唯一 profile 名清）
   try {
     execFileSync("pkill", ["-f", `--profile ${PROFILE}`], { stdio: "ignore" });
@@ -69,6 +65,7 @@ async function cleanupAll() {
       rmSync(PROFILE_DIR, { recursive: true, force: true });
     } catch {}
   }
+  return exits;
 }
 function track(proc) {
   liveProcs.push(proc);
@@ -76,6 +73,31 @@ function track(proc) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// 审查整改 P2-②：SIGTERM→有界宽限（3s）→SIGKILL→await 终态 exit；沉默对端不得假归。
+async function killProc(proc, label) {
+  const name = label ?? `pid=${proc.pid}`;
+  const report = (code, signal) => {
+    console.log(`[visual-228] cleanup: ${name} 终态 code=${code} signal=${signal}`);
+    return { code, signal };
+  };
+  if (proc.exitCode !== null || proc.signalCode !== null) return report(proc.exitCode, proc.signalCode);
+  const exited = new Promise((resolve) => proc.once("exit", (code, signal) => resolve({ code, signal })));
+  try {
+    process.kill(-proc.pid, "SIGTERM");
+  } catch {}
+  try {
+    proc.kill("SIGTERM");
+  } catch {}
+  const grace = await Promise.race([exited, wait(3000).then(() => null)]);
+  if (grace) return report(grace.code, grace.signal);
+  try {
+    process.kill(-proc.pid, "SIGKILL");
+  } catch {}
+  try {
+    proc.kill("SIGKILL");
+  } catch {}
+  return report(...Object.values(await exited));
+}
 async function fail(msg) {
   console.error(`[visual-228] 失败：${msg}`);
   console.error("[visual-228] 如实报告：视觉验证不可得（不造假证据）。");
@@ -269,16 +291,6 @@ async function bootInstance() {
   return { proc, url };
 }
 
-async function killProc(proc) {
-  try {
-    process.kill(-proc.pid, "SIGKILL");
-  } catch {}
-  try {
-    proc.kill("SIGKILL");
-  } catch {}
-  await wait(400);
-}
-
 // ─── CDP 客户端（Node 全局 WebSocket；可信输入事件）───────────────────────────────────────
 async function connectCdp(cdpPort) {
   let list = null;
@@ -307,10 +319,33 @@ async function connectCdp(cdpPort) {
       m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
     }
   };
-  const send = (method, params = {}) =>
+  // 审查整改 P2-②：socket close/error 拒绝路径——沉默对端不得永久 pending。
+  ws.onclose = () => {
+    const stuck = [...pending.values()];
+    pending.clear();
+    for (const p of stuck) p.reject(new Error("CDP socket 已关闭：沉默对端拒绝路径触发"));
+  };
+  ws.onerror = () => {
+    /* close 事件随后到达，由 onclose 统一拒绝 */
+  };
+  // 审查整改 P2-②：显式超时（默认 15s）——超时即拒绝并清 pending。
+  const send = (method, params = {}, timeoutMs = 15_000) =>
     new Promise((resolve, reject) => {
       const id = ++idSeq;
-      pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`CDP ${method} 超时（${timeoutMs}ms）`));
+      }, timeoutMs);
+      pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       ws.send(JSON.stringify({ id, method, params }));
     });
   const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
@@ -426,23 +461,26 @@ async function runTheme(theme) {
     );
     await cdp.waitFor(`document.querySelectorAll('[data-role="searchlog-row"]').length >= 6`, "流水行素材在场");
     await shootSection(cdp, path.join(OUT_DIR, `228-list-${theme}.png`));
-    // 几何断言层（lead 裁 2026-12-04＋二次裁）：供应商列（110px）与终态列（78px）双硬闸——
-    // 列宽全行一致＋左右缘全行一致（列内 rect 极差=0）；不齐即失败不交差。
-    const geomProbe = `[...document.querySelectorAll('[data-role="searchlog-row"] [data-final-provider]')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.right), Math.round(r.width)]; })`;
+    // 几何断言层（lead 裁 2026-12-04＋二次裁＋审阅整改 P2-③）：供应商列（110px）与终态列（78px）
+    // 双硬闸——**原始 rect 零容差**（不取整掩盖：sub-pixel 漂移如实失败）；实测极差上报 stdout。
+    const geomProbe = `[...document.querySelectorAll('[data-role="searchlog-row"] [data-final-provider]')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; })`;
     const endProbe = geomProbe.replace("[data-final-provider]", "[data-end]");
     const provPairs = JSON.parse(await cdp.ev(`JSON.stringify(${geomProbe})`));
     const endPairs = JSON.parse(await cdp.ev(`JSON.stringify(${endProbe})`));
+    const spreadOf = (xs) => Math.max(...xs) - Math.min(...xs);
     const gate = (pairs, wantWidth, label) => {
-      const widths = new Set(pairs.map((p) => p[2]));
-      const xs = new Set(pairs.map((p) => p[0]));
-      const rights = new Set(pairs.map((p) => p[1]));
-      if (widths.size !== 1 || [...widths][0] !== wantWidth) {
-        throw new Error(`${label}宽度未全行一致 ${wantWidth}px：${JSON.stringify(pairs)}`);
+      const wSpread = spreadOf(pairs.map((p) => p[2]));
+      const xSpread = spreadOf(pairs.map((p) => p[0]));
+      const rSpread = spreadOf(pairs.map((p) => p[1]));
+      console.log(
+        `[visual-228] ${label}原始几何实测极差（零容差）：width=${wSpread} x=${xSpread} right=${rSpread}（${pairs.length} 行）`,
+      );
+      if (pairs.some((p) => p[2] !== wantWidth)) {
+        throw new Error(`${label}宽度未全行一致 ${wantWidth}px（原始 rect）：${JSON.stringify(pairs)}`);
       }
-      if (xs.size !== 1 || rights.size !== 1) {
-        throw new Error(`${label}左右缘未全行一致：x∈{${[...xs].join(",")}} right∈{${[...rights].join(",")}}`);
+      if (xSpread !== 0 || rSpread !== 0) {
+        throw new Error(`${label}左右缘未全行一致（原始零容差）：x 极差=${xSpread} right 极差=${rSpread}`);
       }
-      console.log(`[visual-228] ${label}对齐：x=${pairs[0][0]} right=${pairs[0][1]} w=${wantWidth}（${pairs.length} 行极差=0）`);
     };
     gate(provPairs, 110, "供应商列");
     gate(endPairs, 78, "终态列");
