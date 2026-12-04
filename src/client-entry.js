@@ -3526,7 +3526,8 @@ globalThis.window?.__ModuleLoader__?.load({
       // 二轮修复（B-017）：超时输入非法态——非空且非正整数 → aria-invalid（与节级 alert 双通道）。
       const timeoutDraftText = String(model.draft.timeoutText ?? "").trim();
       const timeoutInvalid = timeoutDraftText !== "" && (!Number.isSafeInteger(Number(timeoutDraftText)) || Number(timeoutDraftText) <= 0);
-      // SET-007：节级顶部槽——成功（role=status）与错误/冲突（role=alert）互斥，位于首个卡片之前；面板底部零状态节点。
+      // SET-007：节级顶部槽——成功（role=status）与错误/冲突（role=alert）互斥，位于首个卡片之前
+      // （#231 SRH-005 ⑧b 修注：搜索记录视图态位于返回钮行之下、section 之上，跨视图共用）；面板底部零状态节点。
       const savedNode = model.savedNotice ? React.createElement("p", {
         className: "sc-saved-notice", "data-role": "save-status", "data-state": "saved", role: "status", "aria-live": "polite",
       }, model.savedNotice.text) : null;
@@ -3713,6 +3714,9 @@ globalThis.window?.__ModuleLoader__?.load({
               onClick: backToSettings,
             }, "← 返回"),
           ),
+          // #231（Refs #231，SRH-005 ⑧b 修注）：反馈槽跨视图共用——渲染于返回钮行之下、section 之上，避免清空/开关/刷新的报错与成功提示被吞。
+          savedNode,
+          sectionErrorNode,
           React.createElement("div", { className: "sc-field", "data-role": "searchlog-section" },
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
               React.createElement("h4", { className: "sc-title", "data-role": "searchlog-title" }, "搜索记录"),
