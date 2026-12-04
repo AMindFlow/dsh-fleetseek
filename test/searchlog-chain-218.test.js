@@ -978,6 +978,26 @@ test("O-SRH-001-end-whitelist-reject：非白名单 err.code 从 run() 逃逸时
   }
 });
 
+for (const pseudoCode of ["OK", "OK_EMPTY", "CANCELLED"]) {
+  test(`O-SRH-001-reject-pseudo-${pseudoCode}：run() 拒绝携伪展示终态码 ${pseudoCode}（非 AbortError）时不留底且原错误原样抛且零新增 warn（Refs #218）`, async (t) => {
+    const searchMod = await loadSearchMod(t);
+    const err = Object.assign(new Error(`pseudo ${pseudoCode}`), { code: pseudoCode });
+    assert.equal(err.name, "Error");
+    const warnCapture = createLogCapture();
+    const { chain, clock, logs } = setupChainWithLog(searchMod, {
+      entries: [keyedEntry("e1", "bing", "伪展示终态拒记")],
+      steps: { e1: [stepProgramError({ error: err })] },
+      log: warnCapture.log,
+    });
+    const out = await driveClock(clock, chain.search({ query: `拒绝伪码_${pseudoCode}` }));
+    assert.equal(out.ok, false);
+    assert.equal(out.error, err, `${pseudoCode}: 原错误对象须原样抛出`);
+    await flush(3);
+    assert.equal(logs.length, 0, `${pseudoCode}: 伪展示终态拒绝不得写入搜索留底`);
+    assert.equal(warnCapture.entries.length, 0, `${pseudoCode}: 不得产生新增 warn`);
+  });
+}
+
 test("O-SRH-001-end-whitelist-allow：全部白名单终态（OK/OK_EMPTY/CANCELLED/CHAIN_*/TRANSPORT_RELEASED/CONFIG_*）均正常留底（Refs #218）", async (t) => {
   const searchMod = await loadSearchMod(t);
   const seenEnds = new Set();
@@ -1153,6 +1173,25 @@ test("O-SRH-001-end-whitelist-source：src/constants.js 导出冻结的 SEARCH_L
   for (const forbidden of [...Object.values(C.ENTRY_CODES), C.SKIPPED_NO_KEY, SKIPPED_MIN_BUDGET]) {
     assert.ok(!list.includes(forbidden), `SEARCH_LOG_ENDS 不得包含条目码或跳过标记: ${forbidden}`);
   }
+
+  const rejectSet = constantsMod.SEARCH_LOG_REJECT_CODES;
+  assert.ok(rejectSet instanceof Set, "constants.js 必须导出 SEARCH_LOG_REJECT_CODES Set");
+  assert.ok(Object.isFrozen(rejectSet), "SEARCH_LOG_REJECT_CODES 必须为冻结 Set");
+  const displayOnlyCodes = ["OK", "OK_EMPTY", "CANCELLED"];
+  const expectedReject = new Set(list.filter((c) => !displayOnlyCodes.includes(c)));
+  assert.deepEqual(
+    [...rejectSet].sort(),
+    [...expectedReject].sort(),
+    "SEARCH_LOG_REJECT_CODES 必须精确等于 SEARCH_LOG_ENDS 减去三展示词（OK/OK_EMPTY/CANCELLED）",
+  );
+  for (const displayOnly of displayOnlyCodes) {
+    assert.ok(!rejectSet.has(displayOnly), `SEARCH_LOG_REJECT_CODES 不得包含展示终态词: ${displayOnly}`);
+  }
+  assert.equal(
+    list.length,
+    rejectSet.size + displayOnlyCodes.length,
+    "SEARCH_LOG_ENDS 长度必须等于 SEARCH_LOG_REJECT_CODES.size + 3",
+  );
 });
 
 test("O-SRH-001-12：既有历史 LOCAL_HISTORY_218 永不外流给供应商或结果或 host.call（Refs #218）", async (t) => {

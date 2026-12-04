@@ -189,15 +189,21 @@ export const TRANSPORT_CODES = Object.freeze({
   RELEASED: "TRANSPORT_RELEASED",
 });
 
+/** SRH-001 仅用于搜索成功/取消展示与存储的终态词（非 reject 错误码，Refs #218）。 */
+const SEARCH_LOG_DISPLAY_ENDS = new Set(["OK", "OK_EMPTY", "CANCELLED"]);
+
 /** SRH-001 搜索记录合法终态白名单单源（Refs #218）。 */
 export const SEARCH_LOG_ENDS = Object.freeze([
-  "OK",
-  "OK_EMPTY",
-  "CANCELLED",
+  ...SEARCH_LOG_DISPLAY_ENDS,
   ...Object.values(CHAIN_CODES),
   TRANSPORT_CODES.RELEASED,
   ...Object.values(CONFIG_CODES),
 ]);
+
+/** SRH-001 reject 分支允许透传写入 end 的错误码白名单（从 SEARCH_LOG_ENDS 扣除三展示词派生，Refs #218）。 */
+export const SEARCH_LOG_REJECT_CODES = Object.freeze(
+  new Set(SEARCH_LOG_ENDS.filter((code) => !SEARCH_LOG_DISPLAY_ENDS.has(code))),
+);
 
 /**
  * SRH-006/007 warn 降级日志安全错误码封闭枚举白名单（Refs #218）。
