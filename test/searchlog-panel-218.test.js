@@ -1057,7 +1057,9 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
 
     // 徽标类沿用 sc-type-badge / sc-pin-badge（聚合卡徽标族不动）；流水行三列零徽标
     //（#231 撤描边改纯文本——行内负钉另见 O-SRH-005-2，此处钉聚合卡族复用阳性）。
-    const aggBadges = allNodes(one(expSec, ROLE.searchLogAggregate)).filter(
+    // 聚合卡=逐活动条目一枚（O-SRH-004 家族语义，src `agg-${agg.entryId}`，非 #231 变更面），
+    // 取首枚钉族复用（恰1语义不适用于本格——sampleLogs 动 3 条目即 3 枚）。
+    const aggBadges = allNodes(byRole(expSec, ROLE.searchLogAggregate)[0]).filter(
       (n) => typeof n?.props?.className === "string" && (n.props.className.includes("sc-type-badge") || n.props.className.includes("sc-pin-badge")),
     );
     assert.ok(aggBadges.length > 0, "聚合卡徽标须复用 sc-type-badge / sc-pin-badge 家族（#231 不改聚合卡）");
