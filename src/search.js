@@ -32,9 +32,12 @@ import {
   DEFAULT_HANDSHAKE_TIMEOUT,
   HANDSHAKE_TIMEOUT_MODES,
   PROXY_PINS,
+  SEARCH_LOG_REJECT_CODES,
+  SEARCH_LOG_QUERY_MAX,
   supplierOfToolType,
   isPostConnectPhase,
 } from "./constants.js";
+import { sanitizeLogText, warnSearchLogFailure } from "./host-log.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
 
@@ -179,6 +182,8 @@ export function createSearchChain(deps) {
   const { getConfig, backends, transport, credentials, clock, log } = deps;
   const env = deps.env ?? {};
   const legacyYaml = deps.legacyYaml;
+  const onSearchLog = deps.onSearchLog;
+  const sanitizeText = deps.sanitizeText ?? sanitizeLogText;
 
   return { search };
 
@@ -227,6 +232,7 @@ export function createSearchChain(deps) {
     }
 
     const attempts = []; // A7/FB-004：跳过与失败条目，按尝试顺序
+    const hops = []; // SRH-001：独立于 attempts 的留底跳记录（不改变公开 attempts/WebError/返回形）
     const issues = []; // FB-002：此前被跳过/失败的启用条目（接管提示素材）
     let failed = 0;
     let stoppedByBudget = false;
@@ -257,6 +263,11 @@ export function createSearchChain(deps) {
         const budgetMs = Math.floor(remaining / denominator);
         if (budgetMs <= 0) continue; // FB-003：无可用时间不得发出请求（不计入 attempts）
 
+        const hasOwnProxy =
+          typeof entry.proxy === "string"
+            ? entry.proxy.trim() !== ""
+            : Boolean(entry.proxy && typeof entry.proxy === "object");
+
         // #197（Refs #195/#197）：条目级预算下限门（minBudgetMs，缺省/脏值=禁用）。FB-003 分配后、
         // 凭据解析前——分配预算低于条目下限则该条目本次搜索必然超时，零出站跳过：不发请求、
         // 不触适配器、不读凭据（CFG-002 只读实际尝试者）。归因=FB-001 SKIPPED_NO_KEY 同款跳过行
@@ -269,6 +280,13 @@ export function createSearchChain(deps) {
           const reason = `预算不足未发出：FB-003 分配预算 ${budgetMs}ms < 条目下限 minBudgetMs ${minBudgetMs}ms，零出站跳过（不发请求、不触适配器、不读凭据）`;
           attempts.push(attemptOf(entry, SKIPPED_MIN_BUDGET, reason));
           issues.push({ kind: "skip", name: entry.name, minBudgetMs });
+          pushHop(entry, {
+            code: SKIPPED_MIN_BUDGET,
+            reason,
+            out: 0,
+            ms: 0,
+            path: hasOwnProxy ? "自有代理" : "直连",
+          });
           log?.("warn", "search-chain 条目零出站跳过", { entryId: entry.id, type: entry.type, code: SKIPPED_MIN_BUDGET, budgetMs, minBudgetMs });
           continue;
         }
@@ -276,6 +294,7 @@ export function createSearchChain(deps) {
         // CFG-002：只为实际准备尝试的启用条目解析 key；免 key 类型（bing）不读凭据。
         // #86 POOL-004/007：credentialRefs 池形态 = 唯一轮替候选集；池全 absent → 下层兜底单 key。
         const envName = KEY_ENV_BY_TYPE[entry.type];
+        const credStartAt = clock.now();
         let plan = null;
         let credentialReadError = null;
         if (envName) {
@@ -292,20 +311,30 @@ export function createSearchChain(deps) {
           // 链级映射为该条目凭据失败（可降级），原文不入错误/日志（CFG-003）。
           const reason = "凭据引用读取失败（凭据服务不可用或引用损坏，内容已脱敏）";
           recordFailure(entry, ENTRY_CODES.CREDENTIALS, reason);
+          pushHop(entry, {
+            code: ENTRY_CODES.CREDENTIALS,
+            reason,
+            out: 0,
+            ms: Math.max(0, clock.now() - credStartAt),
+            path: hasOwnProxy ? "自有代理" : "直连",
+          });
           continue;
         }
         if (envName && plan === null) {
           const reason = `缺少凭据：${envName} 未配置（条目引用、环境变量与 DSH 托管记录均未提供）`;
           attempts.push(attemptOf(entry, SKIPPED_NO_KEY, reason));
           issues.push({ kind: "skip", name: entry.name, envName });
+          pushHop(entry, {
+            code: SKIPPED_NO_KEY,
+            reason,
+            out: 0,
+            ms: Math.max(0, clock.now() - credStartAt),
+            path: hasOwnProxy ? "自有代理" : "直连",
+          });
           continue;
         }
 
         const entryStartAt = clock.now();
-        const hasOwnProxy =
-          typeof entry.proxy === "string"
-            ? entry.proxy.trim() !== ""
-            : Boolean(entry.proxy && typeof entry.proxy === "object");
         // #120（PX-003/PX-004）+ #142（PX-003/PX-004 修订注）：自有代理两种形态（固定字符串代理与
         // PAC 对象形）均为可改道路由——固定代理触发族=ENTRY_PROXY（建连相位，查询未提交供应商）；
         // PAC 触发族=PAC_FETCH/PAC_EVAL/PAC_ROUTE（三者均先于查询提交供应商）。双态「关」= proxyPin
@@ -330,16 +359,28 @@ export function createSearchChain(deps) {
           );
           if (externalSignal?.aborted || state.cancelled) throw abortError(externalSignal);
           if (!gp.ok) {
-            recordFailure(
-              entry,
-              ENTRY_CODES.NETWORK,
-              "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站",
-            );
+            const reason = "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站";
+            recordFailure(entry, ENTRY_CODES.NETWORK, reason);
+            pushHop(entry, {
+              code: ENTRY_CODES.NETWORK,
+              reason,
+              out: 0,
+              ms: Math.max(0, clock.now() - entryStartAt),
+              path: "经全局代理",
+            });
             continue;
           }
           const pinBudget = Math.min(budgetMs - (clock.now() - entryStartAt), totalBudget - (clock.now() - startAt));
           if (pinBudget <= 0) {
-            recordFailure(entry, ENTRY_CODES.NETWORK, "条目钉死仅代理：剩余预算不足，未执行全局代理出站");
+            const reason = "条目钉死仅代理：剩余预算不足，未执行全局代理出站";
+            recordFailure(entry, ENTRY_CODES.NETWORK, reason);
+            pushHop(entry, {
+              code: ENTRY_CODES.NETWORK,
+              reason,
+              out: 0,
+              ms: Math.max(0, clock.now() - entryStartAt),
+              path: "经全局代理",
+            });
             continue;
           }
           // §7（Refs #88 #86）：钉死路径与 key 池轮替正交——同一池运行器、全局代理路由（plan 原样透传）。
@@ -357,7 +398,16 @@ export function createSearchChain(deps) {
           if (outcome.kind === "cancelled") throw abortError(externalSignal);
           if (outcome.kind === "timeout") {
             // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）；单 key 时 poolOf → undefined，形状不变。
-            recordFailure(entry, ENTRY_CODES.TIMEOUT, `条目钉死仅代理：全局代理失败（${gp.target}，在途超时已取消）`, poolOf(outcome));
+            const reason = `条目钉死仅代理：全局代理失败（${gp.target}，在途超时已取消）`;
+            recordFailure(entry, ENTRY_CODES.TIMEOUT, reason, poolOf(outcome));
+            pushHop(entry, {
+              code: ENTRY_CODES.TIMEOUT,
+              reason,
+              out: outcome.outboundCount,
+              ms: Math.max(0, clock.now() - entryStartAt),
+              path: "经全局代理",
+              key: hopKeyOf(outcome),
+            });
             continue;
           }
           if (outcome.kind === "error") {
@@ -375,11 +425,26 @@ export function createSearchChain(deps) {
             const reason = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
             // R1（lead 裁决）：失败呈现恒带池明细。
             recordFailure(entry, code, reason, poolOf(outcome));
+            pushHop(entry, {
+              code,
+              reason,
+              out: outcome.outboundCount,
+              ms: Math.max(0, clock.now() - entryStartAt),
+              path: "经全局代理",
+              key: hopKeyOf(outcome),
+            });
             if (code === ENTRY_CODES.CONTENT_POLICY) break;
             continue;
           }
           // R1（lead 裁决·呈现共用）：钉死路由成功同走三路由共用 finalizer——POOL-006② 用量要素补上（此前钉死成功无注记）。
           const built = finalizeSuccess(entry, outcome, { maxResults, issues });
+          pushHop(entry, {
+            code: "OK",
+            out: outcome.outboundCount,
+            ms: Math.max(0, clock.now() - entryStartAt),
+            path: "经全局代理",
+            key: hopKeyOf(outcome),
+          });
           if (built.sources.length > 0) {
             log?.("debug", "search-chain 条目命中", { entryId: entry.id, type: entry.type });
             return built;
@@ -449,17 +514,15 @@ export function createSearchChain(deps) {
                 poolOf(outcome),
                 "重试失败",
               );
-              continue;
+            } else {
+              // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）。
+              recordFailure(entry, ENTRY_CODES.NETWORK, `${sourceWord}失败；剩余预算不足，未执行全局代理重试`, poolOf(outcome));
             }
-            // R1（lead 裁决）：失败呈现恒带池明细（池形态 attempts.pool 不丢）。
-            recordFailure(entry, ENTRY_CODES.NETWORK, `${sourceWord}失败；剩余预算不足，未执行全局代理重试`, poolOf(outcome));
-            continue;
-          }
-          // #197（Refs #195/#197）：在途超时计费归属——post-connect 相位证据成立（预算到期收敛后
-          // 迟到的已分类标记拒绝回写 outcome.latePhase，见 raceEntry 注；受控时钟下证据先于归因、
-          // 真实网络下未收敛=视同无证据=保守不注）→ 原 TIMEOUT 文案逐字 + 计费注记 + 追加布尔键。
-          // 零新增公开码；无证据/可证 connect 面文案与事件形状逐字节不变（M4-b 钉）。
-          if (outcome.latePhase === "post-connect") {
+          } else if (outcome.latePhase === "post-connect") {
+            // #197（Refs #195/#197）：在途超时计费归属——post-connect 相位证据成立（预算到期收敛后
+            // 迟到的已分类标记拒绝回写 outcome.latePhase，见 raceEntry 注；受控时钟下证据先于归因、
+            // 真实网络下未收敛=视同无证据=保守不注）→ 原 TIMEOUT 文案逐字 + 计费注记 + 追加布尔键。
+            // 零新增公开码；无证据/可证 connect 面文案与事件形状逐字节不变（M4-b 钉）。
             recordFailure(
               entry,
               ENTRY_CODES.TIMEOUT,
@@ -471,6 +534,13 @@ export function createSearchChain(deps) {
           } else {
             recordFailure(entry, ENTRY_CODES.TIMEOUT, FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs), poolOf(outcome));
           }
+          const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
+          pushAttemptHop(entry, {
+            out: outcome.outboundCount,
+            ms: Math.max(0, clock.now() - entryStartAt),
+            path: hasEscOut ? "经全局代理" : sourceWord,
+            key: hopKeyOf(outcome),
+          });
           continue; // FB-003：剩余总预算允许时继续下一条
         }
         if (outcome.kind === "error") {
@@ -490,6 +560,7 @@ export function createSearchChain(deps) {
           // PX-002..PX-008 + R2（lead 裁决·升级不重放）：升级已在池运行器内完成——网络族拒绝处对失败 candidate
           // 经全局代理改道重试一次（升级状态经 outcome.esc 上抛）；此处仅做终态归因。码归因契约不变：
           // 升级仍失败记录码恒 NETWORK（PROXY 相位仅文案面映射）、升级在途预算到期 = TIMEOUT。
+          let shouldBreak = false;
           if (outcome.esc) {
             const esc = outcome.esc;
             if (esc.state === "no-budget") {
@@ -550,24 +621,31 @@ export function createSearchChain(deps) {
               );
             }
             // FB-001/FB-005：终止类不降级——升级腿 code2 或（续轮分支的）末次候选码任一为 CONTENT_POLICY 即断链。
-            if (esc.code === ENTRY_CODES.CONTENT_POLICY || (esc.continued && code === ENTRY_CODES.CONTENT_POLICY)) break;
-            continue;
+            shouldBreak = esc.code === ENTRY_CODES.CONTENT_POLICY || (esc.continued && code === ENTRY_CODES.CONTENT_POLICY);
+          } else {
+            // §7（Refs #88 #86）：升级块不命中（条件不满足/升级已终记）才落主失败——池明细随 recordFailure 透传（POOL-006①）。
+            // #197（Refs #195/#197）：TIMEOUT 且 post-connect 标记（带内证据：请求已写出后进入响应相位，
+            // 如正文读取在途到期）→ 同注记；可证 connect（transport 归因层不标记 ConnectTimeoutError 族）
+            // 或无标记=零变化（保守假阴性）。非 TIMEOUT 码零变化。
+            const inFlightBill = code === ENTRY_CODES.TIMEOUT && isPostConnectPhase(outcome.error);
+            recordFailure(
+              entry,
+              code,
+              inFlightBill ? `${reason}；${INFLIGHT_TIMEOUT_NOTE}` : reason,
+              poolOf(outcome),
+              undefined,
+              inFlightBill || undefined,
+            );
+            shouldBreak = code === ENTRY_CODES.CONTENT_POLICY; // FB-001/FB-005：终止类，不降级（POOL-004⑦ 零轮替）
           }
-
-          // §7（Refs #88 #86）：升级块不命中（条件不满足/升级已终记）才落主失败——池明细随 recordFailure 透传（POOL-006①）。
-          // #197（Refs #195/#197）：TIMEOUT 且 post-connect 标记（带内证据：请求已写出后进入响应相位，
-          // 如正文读取在途到期）→ 同注记；可证 connect（transport 归因层不标记 ConnectTimeoutError 族）
-          // 或无标记=零变化（保守假阴性）。非 TIMEOUT 码零变化。
-          const inFlightBill = code === ENTRY_CODES.TIMEOUT && isPostConnectPhase(outcome.error);
-          recordFailure(
-            entry,
-            code,
-            inFlightBill ? `${reason}；${INFLIGHT_TIMEOUT_NOTE}` : reason,
-            poolOf(outcome),
-            undefined,
-            inFlightBill || undefined,
-          );
-          if (code === ENTRY_CODES.CONTENT_POLICY) break; // FB-001/FB-005：终止类，不降级（POOL-004⑦ 零轮替）
+          const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
+          pushAttemptHop(entry, {
+            out: outcome.outboundCount,
+            ms: Math.max(0, clock.now() - entryStartAt),
+            path: hasEscOut ? "经全局代理" : sourceWord,
+            key: hopKeyOf(outcome),
+          });
+          if (shouldBreak) break;
           continue;
         }
         // 成功结果（A5 resolve）：非空有效来源 → 首个返回有效来源的条目结束搜索（FB-001）；
@@ -583,6 +661,14 @@ export function createSearchChain(deps) {
           issues,
           escalationTarget: outcome.escalationTarget,
           escalationSource: outcome.escalationSource,
+        });
+        const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
+        pushHop(entry, {
+          code: "OK",
+          out: outcome.outboundCount,
+          ms: Math.max(0, clock.now() - entryStartAt),
+          path: hasEscOut ? "经全局代理" : sourceWord,
+          key: hopKeyOf(outcome),
         });
         if (built.sources.length > 0) {
           log?.("debug", "search-chain 条目命中", { entryId: entry.id, type: entry.type });
@@ -610,6 +696,26 @@ export function createSearchChain(deps) {
       if (totalBudget - (clock.now() - startAt) <= 0) stoppedByBudget = true;
       return terminalResult();
     };
+
+    function pushHop(entry, { code, reason, out, ms, path, key }) {
+      const hop = {
+        entryId: entry.id,
+        name: entry.name,
+        type: entry.type,
+        code,
+        ...(code !== "OK" ? { reason } : {}),
+        out,
+        ms,
+        path,
+        ...(key ? { key } : {}),
+      };
+      hops.push(hop);
+    }
+
+    function pushAttemptHop(entry, { out, ms, path, key }) {
+      const last = attempts[attempts.length - 1];
+      pushHop(entry, { code: last.code, reason: last.reason, out, ms, path, key });
+    }
 
     // §7 合同合并（Refs #88 #86）：第 4 参 pool = #86 池明细（attemptOf 透传）；第 5 参 issueSummary = #88 升级失败要素（issues 通道）。
     // #197（Refs #195/#197）：第 6 参 billing = 在途超时计费归属注记——attempts 追加 billingNote 布尔键
@@ -739,7 +845,9 @@ export function createSearchChain(deps) {
       const poolSize = Number.isInteger(plan?.poolSize) ? plan.poolSize : 0;
       const entryStartAt = clock.now();
       const triedList = []; // 逐 key 脱敏明细 { index, code }：index 为池内序号（1 起），下层兜底单 key 为 0
-      const meta = () => ({ tried: triedList.length, fromPool, poolSize, triedList });
+      let outboundCount = 0;
+      let escAttempted = false;
+      const meta = () => ({ tried: triedList.length, fromPool, poolSize, triedList, outboundCount, escAttempted });
       let escMeta = null; // R2：升级状态单槽（每条目至多一次升级）
       const rotateOrEnd = (code, prevCand, nextCand) => {
         // POOL-004 脱敏轮替事件：每次换 key 恰一条（事件数 = 换 key 次数）；只含条目 id 与池内序号，
@@ -748,7 +856,7 @@ export function createSearchChain(deps) {
       };
       // 单候选一次出站（open + race + close）。route 缺省 = 直连；nominalMs = ctx 名义预算
       // （直连 = FB-003 公式值，POOL-005①a 钉；升级重试 = 该时点条目剩余，PX-005 硬限）。
-      const attemptCandidate = async (cand, route, nominalMs) => {
+      const attemptCandidate = async (cand, route, nominalMs, isEscalation = false) => {
         const entryAc = new AbortController();
         let handle;
         try {
@@ -763,12 +871,22 @@ export function createSearchChain(deps) {
           // 无码/TRANSPORT_RELEASED 裸上抛（A5/FB-005）。
           return { kind: "open-error", error };
         }
+        const hasTransportCounter = typeof handle?.outboundCount === "number";
+        const beforeOutbound = hasTransportCounter ? handle.outboundCount : 0;
+        let wrappedFetchCalls = 0;
+        const ctxFetch =
+          !hasTransportCounter && typeof handle.fetch === "function"
+            ? (...args) => {
+                wrappedFetchCalls += 1;
+                return handle.fetch(...args);
+              }
+            : handle.fetch;
         const ctx = {
           entry,
           query,
           maxResults,
           key: cand.key,
-          fetch: handle.fetch,
+          fetch: ctxFetch,
           budgetMs: nominalMs, // 名义预算（直连恒为 FB-003 公式值，POOL-005①a 钉）
           signal: entryAc.signal,
           clock,
@@ -794,6 +912,11 @@ export function createSearchChain(deps) {
             },
           });
         } finally {
+          const attemptOut = hasTransportCounter
+            ? Math.max(0, handle.outboundCount - beforeOutbound)
+            : wrappedFetchCalls;
+          outboundCount += attemptOut;
+          if (isEscalation && attemptOut > 0) escAttempted = true;
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
         if (outcome.kind === "cancelled") return { kind: "cancelled" };
@@ -825,7 +948,7 @@ export function createSearchChain(deps) {
         }
         if (res.kind === "success") {
           // 成功即止（含空结果：停止轮次、非池耗尽，POOL-004⑤）——usedIndex 供「已使用第 N/M 把 key」。
-          return { kind: "success", value: res.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize, ...(escMeta ? { esc: escMeta } : {}) };
+          return { kind: "success", value: res.value, switched: ci > 0, usedIndex: cand.index, fromPool, poolSize, outboundCount, escAttempted, ...(escMeta ? { esc: escMeta } : {}) };
         }
         const code = isEntryPhaseCode(res.error?.code) ? res.error.code : null;
         if (code === null) {
@@ -867,7 +990,7 @@ export function createSearchChain(deps) {
                 escMeta = { state: "no-budget" };
               } else {
                 log?.("debug", "search-chain 全局代理重试", { entryId: entry.id, type: entry.type, target: gp.target });
-                const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2);
+                const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2, true);
                 if (res2.kind === "cancelled") return { kind: "cancelled" };
                 if (res2.kind === "success") {
                   // 改道成功 → 条目完成（空结果与否由主循环统一判定）；来源路径字样随 outcome 上抛
@@ -879,6 +1002,8 @@ export function createSearchChain(deps) {
                     usedIndex: cand.index,
                     fromPool,
                     poolSize,
+                    outboundCount,
+                    escAttempted,
                     escalated: true,
                     escalationTarget: gp.target,
                     escalationSource: escalation.source,
@@ -981,10 +1106,63 @@ export function createSearchChain(deps) {
       });
     }
 
+    function emitSearchLog(end) {
+      if (typeof onSearchLog !== "function") return;
+      let record;
+      try {
+        const ms = Math.max(0, clock.now() - startAt);
+        const q = Array.from(String(sanitizeText(query))).slice(0, SEARCH_LOG_QUERY_MAX).join("");
+        const sanitizedHops = hops.map((h) => ({
+          entryId: String(sanitizeText(h.entryId ?? "")),
+          name: String(sanitizeText(h.name ?? "")),
+          type: h.type,
+          code: h.code,
+          ...(h.code !== "OK" ? { reason: String(sanitizeText(h.reason ?? "")) } : {}),
+          out: h.out,
+          ms: h.ms,
+          path: h.path,
+          ...(h.key ? { key: { index: h.key.index, size: h.key.size } } : {}),
+        }));
+        record = { ts: startAt, q, end, ms, hops: sanitizedHops };
+      } catch (err) {
+        warnSearchLogFailure(log, "sanitize", err);
+        return;
+      }
+      try {
+        const ret = onSearchLog(record);
+        if (ret && typeof ret.then === "function") {
+          ret.catch((err) => {
+            warnSearchLogFailure(log, "persist", err);
+          });
+        }
+      } catch (err) {
+        warnSearchLogFailure(log, "persist", err);
+      }
+    }
+
     // 结算即摘除外部信号监听（成功、终态拒绝、取消均经此路径）。
-    return run().finally(() => {
-      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
-    });
+    // SRH-001/006：在 .finally() 之前通过 .then(onResolve, onReject) 触发非阻塞留底。
+    return run()
+      .then(
+        (value) => {
+          const end = Array.isArray(value?.sources) && value.sources.length > 0 ? "OK" : "OK_EMPTY";
+          emitSearchLog(end);
+          return value;
+        },
+        (err) => {
+          const end =
+            err?.name === "AbortError"
+              ? "CANCELLED"
+              : typeof err?.code === "string" && SEARCH_LOG_REJECT_CODES.has(err.code)
+                ? err.code
+                : null;
+          if (end !== null) emitSearchLog(end);
+          throw err;
+        },
+      )
+      .finally(() => {
+        if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+      });
   }
 
   /** #88 第五批⑤（Refs #88）：全局引用 resolve 不得越过条目/总剩余预算，也不得逃脱宿主取消——
@@ -1114,6 +1292,17 @@ export function createSearchChain(deps) {
     }
     return null;
   }
+}
+
+function hopKeyOf(outcome) {
+  if (!outcome?.fromPool || !(outcome.poolSize > 0)) return undefined;
+  const index =
+    outcome.kind === "success"
+      ? outcome.usedIndex
+      : outcome.triedList?.length > 0
+        ? outcome.triedList[outcome.triedList.length - 1].index
+        : 1;
+  return { index, size: outcome.poolSize };
 }
 
 /** #86 POOL-005①b/POOL-006①：条目终态 pool 明细（仅池形态；单 key/legacy 不带，v0.2.0 形状零变化）。 */

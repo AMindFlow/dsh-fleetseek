@@ -8,9 +8,9 @@ import { createRequire } from "node:module";
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
 import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent, Agent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, SEARCH_LOG_MAX, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
-import { deriveHostLog } from "./host-log.js";
+import { deriveHostLog, warnSearchLogFailure } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
@@ -164,6 +164,9 @@ export const Config = z
           "握手超时按直连失败归因，配置了全局代理的条目按各自「自动全局代理」开关自动经全局代理重试一次（判定快而幂等，" +
           "响应阶段的正常慢响应不受影响）。「关闭」维持既有行为（直连不设独立握手计时）。代理与 PAC 命中代理的条目不受本开关影响。",
       ),
+    // SRH-007（Refs #218）：搜索记录留底与开关（挥发字段：宿主原地更新不重挂；缺省归 normalizeConfig 剥离）。
+    searchLog: z.array(z.any()).default(undefined).volatile(),
+    searchLogEnabled: z.boolean().volatile(),
   })
   .required();
 
@@ -190,6 +193,9 @@ const CONFIG_OWN_KEYS = [
   // #196（Refs #195/#196）：handshakeTimeout 同受「缺键不进 value / null 拒绝」写闸约束
   //（懒持久键——在场才受管，缺省 relaxed 不实体化，#175 条件实体化口径）。
   "handshakeTimeout",
+  // SRH-007（Refs #218）：searchLog / searchLogEnabled 同受缺键不实体化与 null 拒绝约束。
+  "searchLog",
+  "searchLogEnabled",
 ];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
@@ -399,7 +405,7 @@ function productionBackends() {
 }
 
 /** 生产搜索编排（search.js createSearchChain）：每条目经 transport 路由、凭据经宿主服务解析。 */
-function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
+function createProductionChain(ctx, { getConfig, fetchFn, clock, log, onSearchLog, sanitizeText }) {
   return createSearchChain({
     getConfig,
     backends: productionBackends(),
@@ -422,6 +428,8 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log }) {
     env: globalThis.process?.env ?? {},
     clock,
     log,
+    onSearchLog,
+    ...(sanitizeText !== undefined ? { sanitizeText } : {}),
   });
 }
 
@@ -522,6 +530,49 @@ export function createSettingsPort(ctx) {
   };
 }
 
+/**
+ * SRH-003/006/007（Refs #218）：搜索留底串行持久化存储。
+ * 使用 promise queue 串行化写入（零 timer），只修改本 search-chain 行的 searchLog 键。
+ */
+function createSearchLogStore({ settings, log }) {
+  let queue = Promise.resolve();
+  return {
+    append(record) {
+      const task = queue.then(async () => {
+        let cur;
+        try {
+          cur = settings.current();
+        } catch (err) {
+          warnSearchLogFailure(log, "read", err);
+          return;
+        }
+        if (cur?.searchLogEnabled === false) return;
+        try {
+          await settings.editor.edit(settings.entry, (raw, inherited) => {
+            const enabled = Object.hasOwn(raw ?? {}, "searchLogEnabled")
+              ? raw.searchLogEnabled
+              : inherited?.searchLogEnabled;
+            if (enabled === false) return { ...(raw ?? {}) };
+            const prev = Array.isArray(raw?.searchLog)
+              ? raw.searchLog
+              : Array.isArray(inherited?.searchLog)
+                ? inherited.searchLog
+                : [];
+            const next = [record, ...prev]
+              .sort((a, b) => (b?.ts ?? 0) - (a?.ts ?? 0))
+              .slice(0, SEARCH_LOG_MAX);
+            return { ...(raw ?? {}), searchLog: next };
+          });
+        } catch (err) {
+          warnSearchLogFailure(log, "persist", err);
+        }
+      });
+      queue = task.catch(() => {});
+      return task;
+    },
+  };
+}
+
 export function apply(ctx, _loadSnapshot, testDeps = {}) {
   // 测试注入面（A4/A8）：clock / fetch / log 缺省即生产实现；生产调用只有两参。
   const clock = testDeps.clock ?? SYSTEM_CLOCK;
@@ -537,9 +588,18 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   // 注入日志面（testDeps.log / fetchDeps.log）优先级不变，仍为可观测/测试面（FT-006#3 先例）。
   const log = testDeps.log ?? deriveHostLog(ctx);
   const settings = createSettingsPort(ctx);
+  const searchLogStore = createSearchLogStore({ settings, log });
+  const onSearchLog = "onSearchLog" in testDeps ? testDeps.onSearchLog : (rec) => searchLogStore.append(rec);
   // getConfig(raw)：raw 缺省时自读（编排独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
   const getConfig = (raw) => readConfig(raw === undefined ? settings : { current: () => raw });
-  const chain = testDeps.chain ?? createProductionChain(ctx, { getConfig, fetchFn, clock, log });
+  const chain = testDeps.chain ?? createProductionChain(ctx, {
+    getConfig,
+    fetchFn,
+    clock,
+    log,
+    onSearchLog,
+    sanitizeText: testDeps.searchLogSanitize,
+  });
   const official = "official" in testDeps ? testDeps.official : createLazyHostOfficial(ctx);
   const provider = createSearchProvider({
     getConfig,

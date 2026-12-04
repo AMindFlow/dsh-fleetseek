@@ -15,6 +15,8 @@
 // → 占位符。凭据解析值与引用名不入日志由各调用点既有纪律保证（POOL-006 序号归因），
 // 本面是最后一道形态闸，不替代源侧纪律。日志投递失败不得中断搜索 / fetch 路径（吞异常）。
 
+import { WARN_SAFE_CODES } from "./constants.js";
+
 /** 无操作日志（降级宿主形状回落；亦为单测显式静音面）。 */
 export const NOOP_LOG = () => {};
 
@@ -129,4 +131,25 @@ export function deriveHostLog(ctx, { name = "search-chain" } = {}) {
       // 日志失败不阻路径（宿主 exporter 异常 / 只读面 / 卸载竞态）。
     }
   };
+}
+
+/**
+ * 搜索留底失败降级告警（SRH-007，Refs #218）：复用白名单闸过滤 err.code 后经 log("warn", ...) 上报，
+ * 取码异常与日志调用异常均静默吞掉。
+ */
+export function warnSearchLogFailure(log, phase, err) {
+  let safeCode;
+  try {
+    const code = err?.code;
+    if (typeof code === "string" && WARN_SAFE_CODES.has(code)) {
+      safeCode = code;
+    }
+  } catch {
+    safeCode = undefined;
+  }
+  try {
+    log?.("warn", "搜索留底失败", { phase, ...(safeCode ? { code: safeCode } : {}) });
+  } catch {
+    // 忽略 log 自身抛出的异常，防止二次异常或递归
+  }
 }
