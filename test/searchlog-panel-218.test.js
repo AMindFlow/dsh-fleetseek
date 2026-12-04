@@ -1042,7 +1042,8 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     // 关闭钮复用 .sc-confirm-close 族（SRH-005 ①：弹层骨架全复用既有模态族）。
     const expanded = await act(view, () => fire(byRole(byRole(tree, ROLE.searchLogRow)[0], ROLE.searchLogDetail)[0], "onClick"));
     const expSec = one(expanded, ROLE.searchLogSection);
-    const closeCls = String(one(expSec, ROLE.searchLogDetailClose).props.className || "");
+    // #231：浮层与清空确认模态同槽挂面板根（section 兄弟位），类名检查自全树定位（V4-2 同槽先例）
+    const closeCls = String(one(expanded, ROLE.searchLogDetailClose).props.className || "");
     assert.ok(closeCls.includes("sc-confirm-close"), "浮层关闭钮须复用 sc-confirm-close 族（#231 ①）");
     const refreshCls = String(one(expSec, ROLE.searchLogRefresh).props.className || "");
     assert.ok(refreshCls.includes("sc-button") && refreshCls.includes("sc-button-secondary"), "刷新按钮须用 sc-button sc-button-secondary");
