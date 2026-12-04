@@ -851,7 +851,8 @@ test("O-SRH-004-16：冻结输入 L 迭代 100 次零变异、输出恒等、零
     }
     assert.equal(timerCalls, 0, "纯聚合函数不得注册任何定时器");
 
-    // 面板详情打开/返回 100 次零 mutate/零额外 describe（Refs #226：原地展开废止，逐跳唯一入口=详情）
+    // 面板详情打开/关闭 100 次零 mutate/零额外 describe（Refs #226：原地展开废止，逐跳唯一入口=详情；
+    // Refs #231：关闭路由「返回」钮改浮层 × 钮——searchlog-back 格注销，浮层家族关闭路=×/遮罩/Esc）
     const state = makeSettingsState({
       user: {
         entries: [],
@@ -867,7 +868,7 @@ test("O-SRH-004-16：冻结输入 L 迭代 100 次零变异、输出恒等、零
       for (let i = 0; i < 100; i++) {
         const detailBtn = byRole(tree, ROLE.searchLogDetail)[0];
         tree = await act(view, () => fire(detailBtn, "onClick"));
-        tree = await act(view, () => fire(one(tree, ROLE.searchLogBack), "onClick"));
+        tree = await act(view, () => fire(one(tree, ROLE.searchLogDetailClose), "onClick"));
       }
       assert.equal(fetchStub.mutates().length, 0, "重复详情打开/返回 100 次不得产生 mutate");
       assert.equal(fetchStub.describes().length, 1, "重复详情打开/返回 100 次不得产生额外 describe");
@@ -1143,7 +1144,8 @@ test("O-SRH-004-19：认证 URL entryId 的搜索记录聚合分组键与展示�
         assert.ok(!cardAll.includes(bad), `聚合卡不得还原或 join 出「${bad}」`);
       }
 
-      // 详情视图校验 hop 展示也恒等于存储闸后值（Refs #226：原地展开废止，逐跳唯一入口=详情）
+      // 详情浮层校验 hop 展示也恒等于存储闸后值（Refs #226：原地展开废止，逐跳唯一入口=详情；
+      // Refs #231：详情容器语义面迁至浮层，关闭路由「返回」钮改浮层 × 钮）
       const rows = byRole(tree, ROLE.searchLogRow);
       assert.equal(rows.length, 2, "两条记录应渲染两行流水");
       for (const row of rows) {
@@ -1158,7 +1160,7 @@ test("O-SRH-004-19：认证 URL entryId 的搜索记录聚合分组键与展示�
             assert.ok(!hopAll.includes(bad), `流水 hop 不得还原或 join 出「${bad}」`);
           }
         }
-        detailTree = await act(view, () => fire(one(detailTree, ROLE.searchLogBack), "onClick"));
+        detailTree = await act(view, () => fire(one(detailTree, ROLE.searchLogDetailClose), "onClick"));
         tree = detailTree;
       }
     },
