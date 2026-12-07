@@ -438,7 +438,7 @@ test("O-SRH-001-2：三条目各 NETWORK 失败（关改道）5/7/9ms → end=CH
   }
 });
 
-test("O-SRH-001-3：空结果与预算下限/0预算沉默分支均收束 OK_EMPTY，不误报 ALL_KEYS_MISSING（Refs #218）", async (t) => {
+test("O-SRH-001-3：空结果与跳过/0预算沉默分支均收束 OK_EMPTY，不误报 ALL_KEYS_MISSING（Refs #218, #233 翻正）", async (t) => {
   const searchMod = await loadSearchMod(t);
   hermeticEnvKeys(t);
 
@@ -460,23 +460,26 @@ test("O-SRH-001-3：空结果与预算下限/0预算沉默分支均收束 OK_EMP
   assert.ok(!Object.hasOwn(s1.logs[0].hops[0], "reason"));
   assert.ok(!Object.hasOwn(s1.logs[0].hops[1], "reason"));
 
-  // (b) 全 SKIPPED_MIN_BUDGET 对照（#197 沉默分支 → OK_EMPTY，非 ALL_KEYS_MISSING）
+  // #233 翻正：原全 SKIPPED_MIN_BUDGET 跳过链已被总预算自动抬升取代，改由 SKIPPED_NO_KEY + OK(empty) 验证跳过 hop（out=0）收束 OK_EMPTY，非 ALL_KEYS_MISSING
+  // (b) SKIPPED_NO_KEY + 空结果对照（跳过 hop out=0 → OK_EMPTY，非 ALL_KEYS_MISSING）
   const s2 = setupChainWithLog(searchMod, {
     entries: [
-      keyedEntry("e1", "tavily", "高门槛一", { minBudgetMs: 99_999 }),
-      keyedEntry("e2", "openai", "高门槛二", { minBudgetMs: 99_999 }),
+      keyedEntry("e1", "tavily", "缺键一"),
+      keyedEntry("e2", "openai", "空二"),
     ],
-    timeoutMs: 1000,
+    credentialRefs: { [refOf("e2")]: KEY_B },
+    steps: { e2: [stepEmpty({ consumeMs: 2 })] },
   });
-  const o2 = await driveClock(s2.clock, s2.chain.search({ query: "预算下限跳过" }));
+  const o2 = await driveClock(s2.clock, s2.chain.search({ query: "缺键后空结果" }));
   assert.equal(o2.ok, true);
   assert.deepEqual(o2.value, { sources: [], truncated: false });
   await flush(3);
   assert.equal(s2.logs.length, 1);
   assertClosedRecordShape(s2.logs[0]);
   assert.equal(s2.logs[0].end, "OK_EMPTY");
-  assert.deepEqual(s2.logs[0].hops.map((h) => h.code), [SKIPPED_MIN_BUDGET, SKIPPED_MIN_BUDGET]);
+  assert.deepEqual(s2.logs[0].hops.map((h) => h.code), [C.SKIPPED_NO_KEY, "OK"]);
   assert.deepEqual(s2.logs[0].hops.map((h) => h.out), [0, 0]);
+  assert.equal(typeof s2.logs[0].hops[0].reason, "string");
 
   // (c) 预算分配为 0 沉默分支（timeoutMs=1，1条启用，startAt 后时钟推进 0.5ms → remaining=0.5 → floor(0.5/1)=0 → OK_EMPTY，hops=[]）
   const baseClock3 = createControlledClock({ now: 1_700_000_000_000 });
@@ -965,7 +968,8 @@ test("O-SRH-001-end-whitelist-reject：非白名单 err.code 从 run() 逃逸时
       entries: [{ id: "e1", type: "bing", name: "跳过钩子", enabled: true, minBudgetMs: 999_999 }],
       timeoutMs: 1000,
       log: (level, msg, meta) => {
-        if (meta?.code === SKIPPED_MIN_BUDGET) throw err;
+        // #233 翻正：原 SKIPPED_MIN_BUDGET 跳过日志退役，改由总预算抬升 info 日志钩子触发 run() 逃逸
+        if (level === "info") throw err;
         warnCapture.log(level, msg, meta);
       },
     });
@@ -1129,8 +1133,9 @@ test("O-SRH-001-end-whitelist-allow：全部白名单终态（OK/OK_EMPTY/CANCEL
     const { chain, clock, logs } = setupChainWithLog(searchMod, {
       entries: [{ id: "e1", type: "bing", name: "配置错触发", enabled: true, minBudgetMs: 999_999 }],
       timeoutMs: 1000,
-      log: (_level, _msg, meta) => {
-        if (meta?.code === SKIPPED_MIN_BUDGET) throw err;
+      log: (level, _msg, _meta) => {
+        // #233 翻正：原 SKIPPED_MIN_BUDGET 跳过日志退役，改由总预算抬升 info 日志钩子触发 run() 逃逸
+        if (level === "info") throw err;
       },
     });
     const out = await driveClock(clock, chain.search({ query: `allow_${cfgCode}` }));

@@ -41,6 +41,27 @@
 //     零变化（该两腿归因文案为 #120/#88 既有钉面，无 post-connect 证据接线；#120 M 矩阵已锁其
 //     现状），不为零变化格另建全局代理凭据重组；③面板 locked=true 只读宿主态整盘态——宿主注入面
 //     由既有 locked 测试族覆盖，本文件以 editorBusy 在途门做同判据家族钉。
+//
+// ─── #233 修订补记（搜索预算语义重定义 Oracle 装架修订，Refs #233）───────────────────────
+//   FB-003 条目级 minBudgetMs 由「零出站跳过下限」重定义为「保底等待窗口」：有效总预算
+//   = max(timeoutMs, Σ启用条目保底)（缺省/脏值计 0）；仅当 Σ > timeoutMs 时抬升并发链起点恰一
+//   条 info 日志事件（要素 timeoutMs/Σ/有效值，无查询词无凭据）；分配式
+//   budgetMs_i = minBudgetMs_i + floor(max(0, remaining − R)/r)（预留优先、余额均分；全缺省
+//   逐字退化 floor(remaining/r)）。门槛门跳过面全部退役：SKIPPED_MIN_BUDGET 新链零生成、
+//   warn「search-chain 条目零出站跳过」、汇总注「另有 N 条目因条目预算下限零出站跳过」、
+//   全下限跳过空成功终态均不再出现——但呈现面零改动（常量与搜索记录徽标映射原位不动，
+//   fb-233 B3 反钉）。新契约全矩阵 = test/fb-233-budget-reserve.test.js（A1–A9 × B1–B3）。
+//   本文件处理口径（逐格注记，#176 反查）：
+//     · 翻正格（断言翻至 #233 新契约；装架基线 main 2870def 上红、实现合入后转绿）：
+//       M2-a、M2-b、M2-c、M2-g、M3-a、M6-a、M7——各格标题带「#233 翻正」。
+//     · 删除格（整格不可达，墓碑注记留位）：M2-a2（全下限跳过=空成功终态——终态退役）、
+//       M3-b（成功首行「预算下限跳过」要素文案——要素新链零生成，反向钉移至 fb-233 A8 族）。
+//     · 零改动格（原样保留）：M0（常量=呈现/历史流水投影，新链只生成面清零）、M1 两闸矩阵
+//       （字段判据沿 #197）、M2-d/e/f（新公式下同值兼容绿面）、M4 计费注记族（#233 零改动
+//       清单⑦）、M5 面板字段族（#233 仅新增「?」披露——新位点由 fb-233 B1 装架）、M6-b
+//       （全缺省汇总文案逐字）。
+//   翻正格共用判据：抬升 info 事件判据与「有效总预算进 CHAIN_BUDGET_EXHAUSTED 汇总句」
+//   命名假设（N-2/N-3）见 fb-233-budget-reserve.test.js 文件头。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeConfig as normalizeServer, ConfigError } from "../src/config.js";
@@ -76,7 +97,37 @@ const TIMEOUT_BASE = (budgetMs) => `条目超时：未在其预算 ${budgetMs}ms
 
 const click = (view, tree, role, filter) => act(view, () => fire(one(tree, role, filter), "onClick"));
 
+// #233 修订补记：抬升 info 事件与零跳过生成面共用判据（与 fb-233-budget-reserve.test.js 同款）。
+const infoEvents = (h1) => h1.logCapture.entries.filter((e) => e.level === "info");
+const infoText = (e) =>
+  `${String(e.message)} ${e.rest.map((r) => (typeof r === "string" ? r : JSON.stringify(r))).join(" ")}`;
+function expectRaise(h1, { timeoutMs, sum, effective, label }) {
+  const infos = infoEvents(h1);
+  assert.equal(infos.length, 1, `${label}：Σ 保底 > timeoutMs 时链起点恰一条 info 事件（实得 ${infos.length}）`);
+  const text = infoText(infos[0]);
+  assert.ok(
+    text.includes(String(timeoutMs)) && text.includes(String(sum)) && text.includes(String(effective)),
+    `${label}：事件要素须含 timeoutMs=${timeoutMs}、Σ=${sum}、有效值=${effective}：${text}`,
+  );
+  assert.ok(!text.includes("合成查询") && !text.includes("sk-synthetic"), `${label}：事件无查询词/凭据：${text}`);
+  assert.equal(h1.logCapture.entries[0].level, "info", `${label}：链起点=本次搜索日志首事件`);
+}
+function expectNoInfo(h1, label) {
+  assert.deepEqual(infoEvents(h1).map((e) => infoText(e)), [], `${label}：不抬升不得发 info 事件`);
+}
+function assertNoSkipFace(h1, err = null, value = null) {
+  const log = h1.logCapture.text();
+  assert.ok(!log.includes(SKIP_CODE), `#233：SKIPPED_MIN_BUDGET 新链零生成：${log}`);
+  assert.ok(!log.includes("零出站跳过"), `#233：warn 跳过面退役：${log}`);
+  if (err) {
+    assert.ok(!String(err.message).includes("另有"), `#233：汇总注「另有 N 条目…」退役：${err.message}`);
+    assert.ok(!JSON.stringify(err.details?.attempts ?? []).includes(SKIP_CODE), "#233：attempts 零 skip 行");
+  }
+  if (value) assert.doesNotMatch(String(value.content ?? ""), /预算下限/, "#233：首行零预算下限要素");
+}
+
 // ─── M0 常量面（单一事实源 src/constants.js）──────────────────────────────────────────
+// #233：本格零改动保留——常量与徽标映射=呈现面/历史流水投影（修订注⑥），新链只生成面清零。
 
 test(`${CLAUSES} M0：constants.js 导出 SKIPPED_MIN_BUDGET 跳过诊断标记（FB-001 SKIPPED_NO_KEY 同款非失败码族）`, async () => {
   const K = await import("../src/constants.js");
@@ -155,7 +206,9 @@ async function h(t, spec) {
   return chainHarness(t, CLAUSES, spec);
 }
 
-test(`${CLAUSES} M2-a：首腿跳过——零出站（适配器 0 次）+ 不读凭据（resolve 探针）+ skip 行归因 + 后续条目照常命中`, async (t) => {
+test(`${CLAUSES} M2-a（#233 翻正）：首腿保底窗口——e-a 以 13000+floor(17000/3)=18666 发出到期 TIMEOUT，e-b 以 floor(11334/2)=5667 命中；零跳过码`, async (t) => {
+  // #233：旧「零出站跳过」格翻正——门槛门退役后，minBudgetMs=13000 > 旧均分 10000 的首腿不再跳过，
+  // 而是获得「自身保底＋余额均分」的预留窗口（红态：旧链零出站、适配器 0 次、不读凭据）。
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 13000 }),
@@ -166,43 +219,32 @@ test(`${CLAUSES} M2-a：首腿跳过——零出站（适配器 0 次）+ 不读
     credentialRefs: refsFor("e-a", "e-b", "e-c"),
     steps: { "e-b": [stepSuccess({ sources: makeSources(1) })] },
   });
-  // 凭据读取探针：零出站=该条目 ref 绝不进 resolve。
+  // 凭据读取探针：#233 后 e-a 为实际尝试者——CFG-002「只读实际尝试者」翻为正向可证。
   const resolved = [];
   const orig = h1.credentials.resolve.bind(h1.credentials);
   h1.credentials.resolve = async (ref) => { resolved.push(ref); return orig(ref); };
   const value = await h1.runToValue(h1.search());
-  assert.equal(h1.executionCount("e-a"), 0, "被跳过条目适配器零调用（零出站）");
-  assert.equal(h1.transport.openCount(), 1, "transport 只开成功条目一个句柄（e-b 一个；e-c 未及）");
-  assert.ok(!resolved.includes(refOf("e-a")), "零出站条目不读凭据（CFG-002 只读实际尝试者）");
+  // Σ=13000 ≤ 30000 不抬升；e-a：r=3,R=13000 → 13000+floor(17000/3)=18666；挂起至到期中止。
+  assert.equal(h1.executionCount("e-a"), 1, "#233：保底窗口发出（旧格零出站红证）");
+  assert.equal(h1.ctxFor("e-a").budgetMs, 18666, "e-a 实得 = 13000 + floor((30000−13000)/3) = 18666");
+  assert.equal(h1.ctxFor("e-b").budgetMs, 5667, "e-b 实得 = floor((30000−18666)/2) = 5667（到期余量流向后续条目）");
+  assert.equal(h1.transport.openCount(), 2, "transport 开 e-a、e-b 两句柄（e-c 未及）");
+  assert.ok(resolved.includes(refOf("e-a")), "#233：尝试者读凭据（旧格「绝不进 resolve」翻正）");
   assert.ok(resolved.includes(refOf("e-b")), "后续条目凭据正常解析");
-  assert.equal(value.sources.length, 1, "跳过不阻断后续命中（FB-001）");
+  assert.equal(value.sources.length, 1, "保底到期不阻断后续命中（FB-001 零改动）");
+  expectNoInfo(h1, "M2-a"); // Σ=13000 ≤ timeoutMs 不抬升
+  assertNoSkipFace(h1, null, value);
 });
 
-test(`${CLAUSES} M2-a2：全部条目被下限跳过——空成功终态（返回形不加键）+ 全链零出站零凭据 + 每条目 warn 跳过事件（ALL_KEYS_MISSING 误报护栏）`, async (t) => {
-  const h1 = await h(t, {
-    entries: [
-      keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
-      keyedEntry("e-b", "tavily", "条目乙", { minBudgetMs: 100000 }),
-      keyedEntry("e-c", "tavily", "条目丙", { minBudgetMs: 100000 }),
-    ],
-    timeoutMs: 30000,
-    credentialRefs: refsFor("e-a", "e-b", "e-c"),
-  });
-  const resolved = [];
-  const orig = h1.credentials.resolve.bind(h1.credentials);
-  h1.credentials.resolve = async (ref) => { resolved.push(ref); return orig(ref); };
-  // 全部条目 minBudgetMs 超各自分配 → 全跳过：空成功终态（无失败可言）+ 三条 skip 行经日志承载。
-  // （ALL_KEYS_MISSING 误报护栏：全部跳过但零缺凭据 → 绝不得报「因缺少必要凭据被跳过」。）
-  const value = await h1.runToValue(h1.search());
-  assert.deepEqual({ sources: value.sources, truncated: value.truncated }, { sources: [], truncated: false }, "全跳过=空成功终态（FB-003 零预算沉默项同族；返回形不加键）");
-  assert.equal(h1.executionCount(), 0, "全链零出站");
-  assert.deepEqual(resolved, [], "全链零凭据读取");
-  const warns = h1.logCapture.entries.filter((e) => e.message === "search-chain 条目零出站跳过");
-  assert.equal(warns.length, 3, "每跳过条目一条 warn 日志事件（attempts 不在空成功返回形内，可见性由日志承载）");
-  assert.deepEqual(warns.map((e) => e.rest[0].code), [SKIP_CODE, SKIP_CODE, SKIP_CODE], "日志归因码=SKIPPED_MIN_BUDGET");
-});
+// 【#233 退役格 M2-a2——格删除，墓碑注记留位】原格「全部条目被下限跳过——空成功终态+每条目 warn
+// 跳过事件（ALL_KEYS_MISSING 误报护栏）」整格不可达：门槛门退役后「全下限跳过」不再是链的可达形态
+// （全条目 minBudgetMs 超 timeoutMs 时总预算自动抬升到 Σ 保底，条目以各自窗口顺发）。终态与
+// 「新链零 SKIPPED_MIN_BUDGET 生成」的反向钉移至 test/fb-233-budget-reserve.test.js A8-c。
 
-test(`${CLAUSES} M2-b：中腿跳过——失败→跳过→命中；attempts 序= [fail, skip]；skip 文案与 TIMEOUT 文案可辨；成功首行含预算下限要素`, async (t) => {
+test(`${CLAUSES} M2-b（#233 翻正）：中腿 100000 大保底——抬升至有效 100000；前腿份额=0 静默（无 attempts 行）、e-b 以全额 100000 到期 TIMEOUT、耗尽终态零 skip 行`, async (t) => {
+  // #233：旧「失败→跳过→命中」格翻正——e-b 的 100000 保住在链起点即抬升有效总预算（30000→100000），
+  // 抬升量全部被预留吃掉：e-a 分得 0 静默 continue（修订注④「如实入账」形），e-b 满窗到期，
+  // remaining=0 停发 e-c。红态：旧链 e-a 失败出站＋e-b 门槛跳过（skip 行）＋e-c 命中成功返回。
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲"),
@@ -216,16 +258,24 @@ test(`${CLAUSES} M2-b：中腿跳过——失败→跳过→命中；attempts �
       "e-c": [stepSuccess({ sources: makeSources(1) })],
     },
   });
-  const value = await h1.runToValue(h1.search());
-  assert.equal(h1.executionCount("e-b"), 0, "中腿零出站");
-  assert.equal(h1.executionCount("e-c"), 1, "跳过后链继续下一启用条目");
-  // 成功首行 issues：fail 行 + skip 行（预算下限要素，不得渲染成「缺少凭据」形）。
-  assert.match(value.content ?? "", /预算下限跳过/, "content 首行含预算下限跳过要素");
-  assert.doesNotMatch(value.content ?? "", /「条目乙」缺少凭据/, "min-budget 跳过不得复用缺凭据措辞");
-  assert.match(value.content ?? "", /「条目甲」/, "失败条目要素照旧（FB-002/POOL-006 首行零回归）");
+  const err = await h1.runToError(h1.search());
+  expectRaise(h1, { timeoutMs: 30000, sum: 100000, effective: 100000, label: "M2-b" });
+  assert.equal(h1.executionCount("e-a"), 0, "e-a 分得 0+floor((100000−100000)/3)=0 → 静默 continue（旧链此处出站红证）");
+  assert.ok(!h1.credentials.resolveCalls.includes(refOf("e-a")), "静默跳过在凭据解析前——不读凭据");
+  assert.equal(h1.ctxFor("e-b").budgetMs, 100000, "e-b 实得 = 100000 + floor((100000−100000)/2) = 100000（保底满窗）");
+  assert.equal(h1.executionCount("e-c"), 0, "remaining=0 停发（FB-003 既有面）");
+  assertWebError(err, {
+    code: CHAIN_CODES.BUDGET_EXHAUSTED,
+    attempts: [{ entryId: "e-b", code: ENTRY_CODES.TIMEOUT }], // e-a 静默无行；e-b 旧 skip 行退役
+  });
+  assert.ok(String(err.message).includes("总预算 100000ms"), `汇总句取有效总预算（命名假设 N-3）：${err.message}`);
+  assertNoSkipFace(h1, err, null);
 });
 
-test(`${CLAUSES} M2-c：末腿跳过 + 失败终态——attempts=[fail,fail,skip]；skip 行 shape（entryId/entryType/entryName/code/reason）；终态 UPSTREAM_FAILURES（failed=2 非跳过计数）`, async (t) => {
+test(`${CLAUSES} M2-c（#233 翻正）：末腿 100000 大保底——前两腿预留后份额 0 全静默；attempts 仅 [e-c TIMEOUT]；旧 [fail,fail,skip] 面退役`, async (t) => {
+  // #233：旧「skip 行 shape/reason 文案」格翻正——门槛门退役后不存在 skip 行 shape 可钉（其反向钉由
+  // fb-233 A8 族承担）；新契约下 S=100000 > 30000 抬升，e-a/e-b 份额均被预留挤至 0 静默（即便脚本
+  // 备好分类失败也不执行），e-c 满窗到期 TIMEOUT → 耗尽终态。红态：旧链 e-a/e-b 出站失败＋e-c skip 行。
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲"),
@@ -240,18 +290,16 @@ test(`${CLAUSES} M2-c：末腿跳过 + 失败终态——attempts=[fail,fail,ski
     },
   });
   const err = await h1.runToError(h1.search());
-  assert.equal(err.name, "WebError");
-  const attempts = err.details.attempts;
-  assert.deepEqual(attempts.map((a) => a.code), [ENTRY_CODES.NETWORK, ENTRY_CODES.RATE_LIMITED, SKIP_CODE], "skip 行入 attempts、码=SKIPPED_MIN_BUDGET、不进失败码族位置可辨");
-  const skip = attempts[2];
-  assert.deepEqual({ entryId: skip.entryId, entryType: skip.entryType, entryName: skip.entryName }, { entryId: "e-c", entryType: "tavily", entryName: "条目丙" }, "skip 行 shape 同 recordFailure 面（attemptOf 复用）");
-  assert.match(skip.reason, /预算 30000ms/, "归因含分配预算值 X");
-  assert.match(skip.reason, /100000/, "归因含条目下限值 Y");
-  assert.match(skip.reason, /零出站跳过/, "归因含「零出站跳过」要素");
-  assert.doesNotMatch(skip.reason, /条目超时：未在其预算/, "与 TIMEOUT 失败文案可辨（Issue 验收：新归因文案）");
-  assert.ok(!Object.values(ENTRY_CODES).includes(SKIP_CODE), "skip 码不属于 ENTRY_CODES 失败分类（FB-001 同款：跳过≠失败）");
-  // 终态计数：failed 只计两条失败；skip 不推 failed——错误面仍是 UPSTREAM_FAILURES 族文案。
-  assert.match(err.message, /尝试过的条目均失败或被跳过/, "终态汇总文案（跳过已在其语义内）");
+  expectRaise(h1, { timeoutMs: 30000, sum: 100000, effective: 100000, label: "M2-c" });
+  assert.equal(h1.executionCount("e-a"), 0, "e-a 分得 0+floor(0/3)=0 → 静默（旧链出站 NETWORK 红证）");
+  assert.equal(h1.executionCount("e-b"), 0, "e-b 分得 0+floor(0/2)=0 → 静默（旧链出站 RATE_LIMITED 红证）");
+  assert.equal(h1.ctxFor("e-c").budgetMs, 100000, "e-c 实得 = 100000 + floor(0/1) = 100000");
+  assertWebError(err, {
+    code: CHAIN_CODES.BUDGET_EXHAUSTED,
+    attempts: [{ entryId: "e-c", code: ENTRY_CODES.TIMEOUT }],
+  });
+  assert.ok(String(err.message).includes("总预算 100000ms"), `汇总句取有效总预算（N-3）：${err.message}`);
+  assertNoSkipFace(h1, err, null);
 });
 
 test(`${CLAUSES} M2-d：minBudgetMs < 分配预算 → 正常发出（首腿）`, async (t) => {
@@ -265,7 +313,7 @@ test(`${CLAUSES} M2-d：minBudgetMs < 分配预算 → 正常发出（首腿）`
   assert.equal(h1.executionCount("e-a"), 1, "低于预算即照常发出");
 });
 
-test(`${CLAUSES} M2-e：边界 budgetMs === minBudgetMs → 发出（判据是 < 不是 ≤）`, async (t) => {
+test(`${CLAUSES} M2-e：边界 budgetMs === minBudgetMs → 发出（判据是 < 不是 ≤）【#233：新公式下「实得 ≥ 自身 minBudgetMs」为分配不变式，等值必发；同值兼容绿格】`, async (t) => {
   const h1 = await h(t, {
     entries: [keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 10000 })],
     timeoutMs: 10000,
@@ -290,7 +338,10 @@ test(`${CLAUSES} M2-f：脏快照防御（旁路写闸直改盘）——非正�
   }
 });
 
-test(`${CLAUSES} M2-g：FB-003 budgetMs<=0 先判面优先——0 预算条目即便带 minBudgetMs 也无 skip 记录（不计入 attempts 面逐字不变）；1ms==1ms 边界仍发出`, async (t) => {
+test(`${CLAUSES} M2-g（#233 翻正）：t=1ms 双条目各 min=1——Σ=2>1 抬升有效 2；两条各实得 1ms，e-a 到期中止、e-b 发出命中（旧 floor(1/2)=0 静默面被预留公式替换）`, async (t) => {
+  // #233：旧格「budgetMs<=0 先判优先——0 预算无 skip 记录；1==1 边界仍发出」翻正——总预算被抬升到
+  // max(1,2)=2 后 floor((2−2)/2)=0 份额仍在自身保底之上：e-a 实得 1（旧链此处 floor(1/2)=0 静默零出站，
+  // 本格适配器计数 e-a 0→1、openCount 1→2、info 抬升事件 0→1 三重红）。
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 1 }),
@@ -301,25 +352,22 @@ test(`${CLAUSES} M2-g：FB-003 budgetMs<=0 先判面优先——0 预算条目�
     steps: { "e-b": [stepSuccess({ sources: makeSources(1) })] },
   });
   await h1.runToValue(h1.search());
-  assert.equal(h1.executionCount("e-a"), 0, "floor(1/2)=0 → FB-003 静默 continue（既有面）");
-  assert.equal(h1.executionCount("e-b"), 1, "floor(1/1)=1 与 min=1 相等 → 发出（边界含）");
-  assert.equal(h1.transport.openCount(), 1, "0 预算条目连 transport.open 都不发生");
+  expectRaise(h1, { timeoutMs: 1, sum: 2, effective: 2, label: "M2-g" });
+  assert.equal(h1.ctxFor("e-a").budgetMs, 1, "e-a 实得 = 1 + floor(max(0,2−2)/2) = 1（预算不为 0，先判面不再触发）");
+  assert.equal(h1.executionCount("e-a"), 1, "#233：条目到期可继续既有面——e-a 挂起到期后 e-b 续发（旧链 e-a 静默零出站红证）");
+  assert.equal(h1.executionCount("e-b"), 1, "e-b 实得 1 + floor(0/1) = 1 发出（边界仍含）");
+  assert.equal(h1.transport.openCount(), 2, "e-a 出站即 open transport（旧格「0 预算条目连 open 都不发生」面在本组合被抬升公式取代，同族先判面反向钉移至 fb-233 A1e/A5）");
 });
 
-// ─── M3 FB-003 均分交互（跳过不重排预算——裁决与公式原文一致）──────────────────────────
+// ─── M3 FB-003 分配交互（#233：由「跳过不回流预算」翻正为「预留优先、余额均分」）─────────
 //
-// 裁决依据（docs/specs/draft/fallback.md FB-003 原文）：
-//   「每个条目开始时，按当时剩余时间除以『该条目及其之后的启用条目数』分配本次预算」
-//   「跳过或提前结束带来的余量分配给后续条目」。
-// 分母按启用条目逐轮重算、与「本条目是否会被跳过」无关：跳过条目自身的分配份额（floor）从不
-// 预支、也不回收——它没有消耗时间（零出站、零凭据读取、受控时钟零前进），剩余时间原样流向
-// 后续条目，这正是 FB-003「跳过带来的余量分配给后续条目」的既有语义（FB-001 键缺失跳过同款
-// 先例：其跳过同样不改公式）。因此本包对 FB-003 公式本体零改动，M3 仅为消费面钉：
-//   · 被跳过条目仍按公式取值并被门拒绝（分配可见性在 attempts/日志）；
-//   · 后续条目 ctx.budgetMs = 无跳过情形下的同一公式值（不因跳过重排、不提前复算分母）；
-//   · 跳过零耗时（时钟不前进）。
+// #233 修订补记：本节旧格钉的是门槛门时代的「跳过零耗时、后续条目预算=无跳过情形公式原面」。
+// 预留公式下该语义整体退役：保底在条目开始时即从其窗口预留（minBudgetMs_i + floor(max(0,
+// remaining − R)/r)），保底条目满耗到期的余量分配 = 0，前序条目份额相应被压缩——「保底全额兑现、
+// 挤占面如实入账」。以下各格断言已翻至新公式（红态在门槛门旧链上复现）。历史裁决原文（#197 时代
+// 「跳过不预支/不回收」）随门槛门一并退役，见文件头 #233 修订补记。
 
-test(`${CLAUSES} M3-a：跳过不回流预算——后续条目预算=公式原面（30000：跳过腿 10000 拒→中腿 floor(30000/2)=15000→末腿 floor(25000/1)=25000）；跳过零耗时`, async (t) => {
+test(`${CLAUSES} M3-a（#233 翻正）：100000 保底满窗兑现——有效总预算抬升至 100000，e-a 到期中止后 remaining=0 停发，e-b/e-c 零执行；旧「floor(30000/2)=15000 续跑」面退役`, async (t) => {
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
@@ -333,31 +381,26 @@ test(`${CLAUSES} M3-a：跳过不回流预算——后续条目预算=公式原�
       "e-c": [stepSuccess({ sources: makeSources(1) })],
     },
   });
-  const start = h1.clock.now();
-  await h1.runToValue(h1.search());
-  assert.equal(h1.ctxFor("e-b").budgetMs, 15000, "中腿=floor(30000/2)：跳过零耗时不抬高其预算（拒绝「跳过→余量回流抬高」误读）");
-  assert.equal(h1.ctxFor("e-c").budgetMs, 25000, "末腿=floor(剩余25000/1)：FB-003 余量流向后续条目的既有面");
-  assert.equal(h1.executions()[0].entryId, "e-b", "首个实际执行记录=e-b（e-a 零执行）");
-  assert.equal(h1.executions()[0].at - start, 0, "跳过零耗时：受控时钟不因门前进");
+  const err = await h1.runToError(h1.search());
+  expectRaise(h1, { timeoutMs: 30000, sum: 100000, effective: 100000, label: "M3-a" });
+  assert.equal(h1.ctxFor("e-a").budgetMs, 100000, "e-a 实得 = 100000 + floor(max(0,100000−100000)/3) = 100000 全额兑现（旧链此处被门槛跳过、零 ctx 红证）");
+  assert.equal(h1.executions().length, 1, "e-a 满窗到期后 remaining=0 停发——e-b/e-c 零执行（旧链 e-b 以 15000 续跑、e-c 以 25000 命中 → 本钉红）");
+  assertWebError(err, {
+    code: CHAIN_CODES.BUDGET_EXHAUSTED,
+    attempts: [{ entryId: "e-a", code: ENTRY_CODES.TIMEOUT }],
+  });
+  assert.ok(String(err.message).includes("总预算 100000ms"), `汇总句取有效总预算（N-3）：${err.message}`);
+  assertNoSkipFace(h1, err, null);
 });
 
-test(`${CLAUSES} M3-b：成功首行 skip 要素文案钉（min-budget 跳过专属措辞，键缺失「缺少凭据」措辞零回归）`, async (t) => {
-  const h1 = await h(t, {
-    entries: [
-      keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
-      keyedEntry("e-b", "tavily", "条目乙"),
-    ],
-    timeoutMs: 30000,
-    credentialRefs: refsFor("e-a", "e-b"),
-    steps: { "e-b": [stepSuccess({ sources: makeSources(1), content: "正文" })] },
-  });
-  const value = await h1.runToValue(h1.search());
-  const firstLine = String(value.content).split("\n")[0];
-  assert.match(firstLine, /已由「条目乙」返回结果/, "成功首行主句零回归");
-  assert.match(firstLine, /「条目甲」预算下限跳过（.*100000/, "min-budget 跳过要素=「预算下限跳过」+下限值");
-});
+// 【#233 退役格 M3-b——格删除，墓碑注记留位】原格「成功首行 skip 要素文案钉（『预算下限跳过（低于
+// 条目下限 Xms，零出站）』专属措辞）」整格不可达：skip 要素新链零生成，成功首行不可能再出现该要素。
+// 反向钉（首行/日志/warn/汇总注四形态零出现）移至 test/fb-233-budget-reserve.test.js A8 族；
+// 键缺失「缺少凭据」措辞零回归由 SKIPPED_NO_KEY 既有家族格承担（fb-233 B3 同桶映射反钉）。
 
 // ─── M4 在途超时计费归属注记（post-connect 证据链复用）────────────────────────────────
+// #233：全族零改动保留——在途超时计费注记列入 #233 零改动清单⑦（TIMEOUT 归因/注记证据链与本
+// 预算语义正交；两条目分配 20000→floor 均分=10000 与预留公式全缺省等值，A1 同族）。
 
 /**
  * 迟到证据假后端（bing 免 key，链 map 内替换脚本化后端）：
@@ -474,6 +517,8 @@ test(`${CLAUSES} M4-d：host-log 兼容——注记文本无 URL/@ 形态，经 
 });
 
 // ─── M5 面板「最小预算（毫秒）」字段（编辑器 SET-006 家族位）────────────────────────────
+// #233：全族零改动保留——三段式行/placeholder/提交门/locked 家族位零动（settings-ui.md #233
+// 修订注）；唯一新增面=标签右侧「?」披露，其装架在 fb-233-budget-reserve.test.js B1。
 
 function panelState(entries) {
   const base = makeSettingsState();
@@ -574,7 +619,7 @@ test(`${CLAUSES} M5-e：locked 家族位——提交在途（editorBusy）字段
 
 // ─── M6 终态汇总与护栏 ─────────────────────────────────────────────────────────────────
 
-test(`${CLAUSES} M6-a：CHAIN_BUDGET_EXHAUSTED 且存在预算下限跳过 → 汇总一行明示计数（Issue #197 验收）`, async (t) => {
+test(`${CLAUSES} M6-a（#233 翻正）：50000 大保底——有效总预算抬升 50000、汇总句零「另有」注；旧「跳过计数行+skip 行首位」面退役`, async (t) => {
   const h1 = await h(t, {
     entries: [
       makeEntry({ id: "e-a", type: "bing", name: "条目甲", minBudgetMs: 50000 }),
@@ -583,10 +628,22 @@ test(`${CLAUSES} M6-a：CHAIN_BUDGET_EXHAUSTED 且存在预算下限跳过 → �
     timeoutMs: 10000,
     steps: {},
   });
-  const err = await h1.runToError(h1.search()); // e-a 跳过；e-b 预算 10000 挂起→TIMEOUT→总预算耗尽
+  // #233：e-a 不再被门槛跳过——链起点抬升有效总预算 max(10000,50000)=50000（info 事件 10000/50000/50000），
+  // e-a 以 50000+floor(0/2) 满窗到期 TIMEOUT，remaining=0 停发 e-b。红态：旧链 e-a skip 行在 attempts
+  // 首位、e-b 以 10000 挂起到期、汇总句带「另有 1 条目因条目预算下限零出站跳过」。
+  const err = await h1.runToError(h1.search());
+  expectRaise(h1, { timeoutMs: 10000, sum: 50000, effective: 50000, label: "M6-a" });
   assert.equal(err.code, "CHAIN_BUDGET_EXHAUSTED", "终态=总预算耗尽（既有码复用）");
-  assert.match(err.message, /另有 1 条目因条目预算下限零出站跳过/, "耗尽汇总带跳过计数行");
-  assert.equal(err.details.attempts[0].code, SKIP_CODE, "skip 行在 attempts 首位（顺序=链序）");
+  assert.equal(h1.ctxFor("e-a").budgetMs, 50000, "e-a 实得 = 50000 + floor((50000−50000)/2) = 50000");
+  assert.equal(h1.executionCount("e-b"), 0, "e-a 满窗到期停发——e-b 零执行（旧链 e-b 以 10000 挂起红证）");
+  assert.equal(err.details.attempts.length, 1, "attempts 仅 e-a 一行（skip 行退役）");
+  assert.equal(err.details.attempts[0].code, ENTRY_CODES.TIMEOUT, "首行=e-a TIMEOUT（旧链此处为 skip 行红证）");
+  assert.equal(
+    err.message,
+    "总预算 50000ms 已耗尽且未获得有效来源（见 details.attempts 的逐条原因）",
+    "汇总句逐字=既有模板＋有效总预算值（N-3）——「另有 N 条目…」跳过计数注退役",
+  );
+  assertNoSkipFace(h1, err, null);
 });
 
 test(`${CLAUSES} M6-b：BUDGET_EXHAUSTED 无跳过 → 汇总文案逐字不变（注记仅跳过在场时追加）`, async (t) => {
@@ -600,12 +657,15 @@ test(`${CLAUSES} M6-b：BUDGET_EXHAUSTED 无跳过 → 汇总文案逐字不变�
   assert.equal(err.message, "总预算 5000ms 已耗尽且未获得有效来源（见 details.attempts 的逐条原因）", "零跳过=旧文案逐字节（#120 同款呈现零回归钉）");
 });
 
-// ─── M7 真 assertWebError 防回归格（lead 审阅指令 2；PR#35 SKIPPED_NO_KEY widen 同款先例）──
-// 此前各格手工断言 attempts（helpers 不在原 write scope）；本格走 helpers 真面：
-// attempts 含 SKIPPED_MIN_BUDGET 行必须被 ALLOWED_ATTEMPT_CODES 放行——先红（未 widen 的
-// contract.js）后绿（widen 后），证明 widen 必要性（Refs #195/#197，lead 同判 PR#35 裁决补充）。
+// ─── M7 真 assertWebError 防回归格（#233 翻正；原格 lead 审阅指令 2，PR#35 widen 先例史）────
+// 原格（史实入账）：此前各格手工断言 attempts；本格走 helpers 真面——attempts 含 SKIPPED_MIN_BUDGET
+// 行必须被 ALLOWED_ATTEMPT_CODES 放行，先红（未 widen 的 contract.js）后绿（widen 后），
+// 证明 widen 必要性（Refs #195/#197，lead 同判 PR#35 裁决补充）。
+// #233：门槛门退役后新链不再生成 skip 行——本格翻正为「保底满窗到期终态走真 assertWebError 全形状
+// 断言」；ALLOWED_ATTEMPT_CODES 允许集保留 SKIPPED_MIN_BUDGET 成员（helpers 零改动=呈现/历史流水
+// 投影判据，fb-233 B3 同款），「新链零生成」事实由 assertNoSkipFace 钉。
 
-test(`${CLAUSES} M7：首条预算下限跳过＋后续失败致 WebError 终态——真 assertWebError 全形状断言放行 SKIPPED_MIN_BUDGET 行`, async (t) => {
+test(`${CLAUSES} M7（#233 翻正）：首条 100000 保底满窗到期——真 assertWebError 断言 BUDGET_EXHAUSTED＋attempts 仅 [e-a TIMEOUT]；后续条目零执行`, async (t) => {
   const h1 = await h(t, {
     entries: [
       keyedEntry("e-a", "tavily", "条目甲", { minBudgetMs: 100000 }),
@@ -617,15 +677,16 @@ test(`${CLAUSES} M7：首条预算下限跳过＋后续失败致 WebError 终态
   });
   const err = await h1.runToError(h1.search());
   assertWebError(err, {
-    code: CHAIN_CODES.UPSTREAM_FAILURES,
-    attempts: [
-      { entryId: "e-a", code: SKIP_CODE },
-      { entryId: "e-b", code: ENTRY_CODES.NETWORK },
-    ],
+    code: CHAIN_CODES.BUDGET_EXHAUSTED,
+    attempts: [{ entryId: "e-a", code: ENTRY_CODES.TIMEOUT }],
   });
+  assert.equal(h1.executionCount("e-b"), 0, "e-a 满窗到期停发（旧链 e-a skip＋e-b NETWORK 命中本钉红证）");
+  expectRaise(h1, { timeoutMs: 30000, sum: 100000, effective: 100000, label: "M7" });
+  assertNoSkipFace(h1, err, null);
 });
 
 // ─── 变异自检记录（#176：实现期执行，结果入账交付记录，不常驻断言）────────────────────
-// MUT-1 门判据 `budgetMs < minBudgetMs` 翻转为 `<=` → 预期 M2-e 红（边界发出被吞成跳过）。
-// MUT-2 注记条件 isPostConnectPhase(...) 取反 → 预期 M4-c「可证 connect 零注记」格红（恐吓性误注）。
-// 执行记录见交付报告；两格均如期红→复原后全绿。
+// 【#197 时代史实】MUT-1 门判据 `budgetMs < minBudgetMs` 翻转为 `<=` → M2-e 红（边界发出被吞成跳过）；
+//   MUT-2 注记条件 isPostConnectPhase(...) 取反 → M4-c「可证 connect 零注记」格红。两格均如期红→复原。
+//   （MUT-1 所变异之门槛门已随 #233 退役；#233 新链变异自证清单见 fb-233-budget-reserve.test.js 文件头。）
+// 【#233 装架轮（本分支）】变异面移由实现 PR 执行；Oracle 侧交付记录=文件头红/绿清单＋实测计数。

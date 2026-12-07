@@ -448,17 +448,18 @@ test("O-SRH-004-14：六型 out 矩阵真实链驱动 + 同 entryId 手算聚合
     captured.skipNoKey = logs[0];
   }
 
-  // 格 1b：SKIPPED_MIN_BUDGET → 1 hop, out=0
+  // #233 翻正：原 SKIPPED_MIN_BUDGET（由总预算自动抬升取代）改由池缺键 SKIPPED_NO_KEY 验证 1 hop, out=0
+  // 格 1b：SKIPPED_NO_KEY（池全缺键）→ 1 hop, out=0
   {
     const logs = [];
     const clock = createControlledClock({ now: 1_700_000_002_000 });
-    const credentials = createFakeCredentials({ refs: { [REF_A]: KEY_A } });
+    const credentials = createFakeCredentials({ refs: {} });
     const fetchFn = createFakeFetch({ default: "never", clock });
     const transport = createFakeTransportFactory({ fetchImpl: fetchFn });
     const backends = new Map([["tavily", createScriptedBackend("tavily", {})]]);
     const cfg = makeSavedConfig(
-      [{ id: "e-skip-budget", type: "tavily", name: "预算下限条目", enabled: true, credentialRef: REF_A, minBudgetMs: 50000 }],
-      { useOfficialDeepSeekSearch: false, timeoutMs: 1000 },
+      [{ id: "e-skip-pool", type: "tavily", name: "池缺键条目", enabled: true, credentialRefs: [REF_A, REF_B] }],
+      { useOfficialDeepSeekSearch: false, timeoutMs: 25000 },
     );
     const chain = searchMod.createSearchChain({
       getConfig: () => cfg,
@@ -471,11 +472,11 @@ test("O-SRH-004-14：六型 out 矩阵真实链驱动 + 同 entryId 手算聚合
       onSearchLog: (r) => logs.push(r),
     });
     const res = await driveClock(clock, chain.search({ query: "q1b" }));
-    assert.equal(res.ok, true);
-    assert.equal(logs[0].hops[0].code, SKIPPED_MIN_BUDGET);
+    assert.equal(res.ok, false);
+    assert.equal(logs[0].hops[0].code, SKIPPED_NO_KEY);
     assert.equal(logs[0].hops[0].out, 0);
     assert.equal(typeof logs[0].hops[0].reason, "string");
-    captured.skipMinBudget = logs[0];
+    captured.skipNoKeyPool = logs[0];
   }
 
   // 格 2：非池单发失败（实际调用 ctx.fetch）→ 1 hop, out=1

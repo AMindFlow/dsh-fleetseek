@@ -370,11 +370,13 @@ const HANDSHAKE_HELP_TEXT = "直连与 PAC 判定直连在建连阶段独立计�
 const SEARCH_LOG_BILLING_HELP_TEXT = "出站请求数（估算）按本地发起次数估算，与尝试次数不等：凭据轮换或经全局代理改道会让单次尝试发出多笔出站请求；" + "**供应商计费不可见**，本地统计仅供排查参考。";
 const SEARCH_LOG_OFFICIAL_HELP_TEXT = "仅记录经自定义搜索链发起的查询；" + "**官方分支不记录**，搜索记录仅保存在本地配置中。";
 const SEARCH_LOG_LIMIT_HELP_TEXT = "本地仅保留**最近至多 200 条**自定义搜索链记录，并非全量历史；" + "超出上限后按最旧记录淘汰，关闭开关后新搜索不再写入，已有记录仍可查看或清空。";
+// #233（Refs #233）：条目最小预算「?」披露文案（保底等待窗口 + 总预算自动抬升；剥 ** 后与 settings-ui.md 逐字恒等）。
+const MIN_BUDGET_HELP_TEXT = "至少保证这段等待时间：**轮到该条目时先预留此窗口，余额再均分**；**总预算自动抬升到不低于各启用条目最小预算之和**。留空 = 禁用。";
 
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
 // test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
 // #209：全矩阵随迁六条（retry/global-proxy/pac/official/timeout/handshake）。
-const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT];
+const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT, MIN_BUDGET_HELP_TEXT];
 /** #185 无障碍名/纯文本承载（aria-label 用）：仅剥 ** 加粗标记为纯文本——单行串，与渲染 textContent 拼接同串
  *  （编辑器标签钉 #142②「disclosure 内容=无障碍名同串」判据随迁零破坏）。 */
 const helpPlainText = (text) => String(text).split("**").join("");
@@ -1798,6 +1800,8 @@ globalThis.window?.__ModuleLoader__?.load({
         // 不持久、零配置键；editingId 的任一变化（切条目/收起/取消/提交成功/移除/新建）即重置 false，
         // 面板卸载随组件态自然销毁——重开编辑器恒收起初态。
         editorHelpOpen: false,
+        // #233（Refs #233）：条目最小预算「?」披露局部态（与 editorHelpOpen 同款生命周期：editingId 变化即重置收起）。
+        minBudgetHelpOpen: false,
         // #145 修订注二②：全局代理标题 tooltip 悬浮态（hover/focus 呈现，零持久零配置键，随组件态销毁）。
         globalHelpOpen: false,
         // #156（Refs #156）：「信任所有 PAC」? 气泡独立状态位（与编辑器/全局代理气泡互不串台）。
@@ -2761,6 +2765,7 @@ globalThis.window?.__ModuleLoader__?.load({
           confirmId: null,
           editingId: m.editingId === entryId ? null : m.editingId,
           editorHelpOpen: m.editingId === entryId ? false : m.editorHelpOpen, // #139：被移除条目即在编→编辑器关闭，展开态同清；他条目移除不动在编态
+          minBudgetHelpOpen: m.editingId === entryId ? false : m.minBudgetHelpOpen,
           savedNotice: null,
           sectionError: null,
           draft: { ...m.draft, entries: m.draft.entries.filter((e) => e.id !== entryId) },
@@ -2837,7 +2842,7 @@ globalThis.window?.__ModuleLoader__?.load({
         const pending = model.draft.entries.find((e) => !entryIsPersisted(model, e));
         if (pending) {
           restoreFocus.current = trigger ?? null;
-          setModel((m) => ({ ...m, editingId: pending.id, editorError: null, editorHelpOpen: false }));
+          setModel((m) => ({ ...m, editingId: pending.id, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
           return;
         }
         const [type, label] = CATALOG_UI[0];
@@ -2849,6 +2854,7 @@ globalThis.window?.__ModuleLoader__?.load({
           editingId: id,
           editorError: null,
           editorHelpOpen: false, // #139：新建=在编条目变化，展开态重置初态
+          minBudgetHelpOpen: false,
           draft: { ...m.draft, entries: [...m.draft.entries, { id, type, name: label, enabled: true, credentialRef: "" }] },
         }));
         // SET-008：新建草稿入缓存（稳定临时 id 为键；未提交即卸载，重挂须能复原）。
@@ -3052,7 +3058,7 @@ globalThis.window?.__ModuleLoader__?.load({
               delete credTouched[boundId];
               const proxyTexts = { ...m.proxyTexts };
               delete proxyTexts[boundId]; // V5-7：成功提交清代理明文缓冲（重开回到「未触碰 + 已配置态」）
-              return { ...m, editorBusy: false, editingId: null, editorHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
+              return { ...m, editorBusy: false, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
             });
             await load(true); // 单写者：读回必须在队列内下一提交构建 ops 前落定
           } catch (err) {
@@ -3103,7 +3109,7 @@ globalThis.window?.__ModuleLoader__?.load({
               entries = entries.filter((e) => e.id !== entry.id); // 新条目：移出草稿即清草稿
             }
           }
-          return { ...m, editingId: null, editorHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
+          return { ...m, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
         });
         restoreFocus.current = null;
         if (trigger && typeof trigger.focus === "function") Promise.resolve().then(() => trigger.focus());
@@ -3118,10 +3124,10 @@ globalThis.window?.__ModuleLoader__?.load({
         restoreFocus.current = trigger ?? null;
         // #139（Refs #139）：问号内联说明为编辑器局部草稿态——开/收/切条目一律重置收起（零写入语义零动）。
         if (model.editingId === entryId) {
-          setModel((m) => ({ ...m, editingId: null, editorError: null, editorHelpOpen: false }));
+          setModel((m) => ({ ...m, editingId: null, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
           return;
         }
-        setModel((m) => ({ ...m, editingId: entryId, editorError: null, editorHelpOpen: false }));
+        setModel((m) => ({ ...m, editingId: entryId, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
       };
       const onDialogKeyDown = (ev) => {
         if (ev.key === "Escape") {
@@ -3348,11 +3354,25 @@ globalThis.window?.__ModuleLoader__?.load({
         })() : null,
         // #197（Refs #195/#197）：条目级最小预算下限——可选数值字段（SET-006 编辑器既有字段行同款
         // 三段式；留空=禁用=缺省不实体化）。非法输入经 editorBlock 实时门（写闸镜像 throw 分叉）禁提交。
-        React.createElement("label", { className: "sc-field" }, React.createElement("span", { className: "sc-field-label" }, "最小预算（毫秒）"), React.createElement("input", {
-          className: "sc-input", type: "text", inputMode: "numeric", "data-role": "field", "data-field": "minBudgetMs", "data-entry-id": editorEntry.id, disabled: locked,
-          value: editorEntry.minBudgetMs === undefined || editorEntry.minBudgetMs === null ? "" : String(editorEntry.minBudgetMs),
-          placeholder: "留空 = 禁用", onChange: (ev) => updateEditorField(editorEntry.id, "minBudgetMs", ev.target.value),
-        })),
+        // #233（Refs #233）：标签右侧增挂「?」披露（复用单一来源 helpTip，同 timeout/handshake 包裹行形态）。
+        React.createElement("div", { className: "sc-field" },
+          React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+            React.createElement("label", { className: "sc-field-label", htmlFor: "sc-minbudget-input" }, "最小预算（毫秒）"),
+            helpTip({
+              text: MIN_BUDGET_HELP_TEXT,
+              buttonRole: "minbudget-help", bubbleRole: "minbudget-help-disclosure", bubbleId: "sc-minbudget-help-disclosure",
+              buttonProps: { "data-entry-id": editorEntry.id },
+              open: model.minBudgetHelpOpen,
+              setOpen: (v) => setModel((m) => ({ ...m, minBudgetHelpOpen: v })),
+            }),
+          ),
+          React.createElement("input", {
+            id: "sc-minbudget-input",
+            className: "sc-input", type: "text", inputMode: "numeric", "data-role": "field", "data-field": "minBudgetMs", "data-entry-id": editorEntry.id, disabled: locked,
+            value: editorEntry.minBudgetMs === undefined || editorEntry.minBudgetMs === null ? "" : String(editorEntry.minBudgetMs),
+            placeholder: "留空 = 禁用", onChange: (ev) => updateEditorField(editorEntry.id, "minBudgetMs", ev.target.value),
+          }),
+        ),
         // V5-7（Issue #58）：高级区——条目级网络代理三态输入（新建/编辑两条路径同一形态，折叠 details）。
         // 只写不回显（CFG-002 类 key 政策）：value 恒为明文缓冲（未触碰=空串），已配置时 placeholder 提示
         // 已配置态；既有 proxy 值（含 user:pass 认证参数）绝不写入任何 DOM 文本/属性。
