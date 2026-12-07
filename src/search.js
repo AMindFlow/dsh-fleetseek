@@ -24,7 +24,6 @@ import {
   ENTRY_CODES,
   CONFIG_CODES,
   SKIPPED_NO_KEY,
-  SKIPPED_MIN_BUDGET,
   CHAIN_CODES,
   KEY_ENV_BY_TYPE,
   LEGACY_YAML_SUPPLIERS,
@@ -199,7 +198,12 @@ export function createSearchChain(deps) {
     // 快照必须独立），执行中不重读。
     const rawConfig = (configSnapshot !== undefined ? configSnapshot : getConfig()) ?? {};
     const snapshotEntries = deepClone(Array.isArray(rawConfig.entries) ? rawConfig.entries : []);
-    const totalBudget = normalizeBudget(rawConfig.timeoutMs);
+    const configuredBudget = normalizeBudget(rawConfig.timeoutMs);
+    let minBudgetSum = 0;
+    for (const e of snapshotEntries) {
+      if (e?.enabled === true) minBudgetSum += entryMinBudget(e);
+    }
+    const totalBudget = Math.max(configuredBudget, minBudgetSum);
     // #120 PX-001（二轮）：省略即默认开——消费面把省略读作开；显式 false 为 kill-switch。
     const escalationEnabled = rawConfig.proxyEscalation !== false;
     const globalProxyRef = typeof rawConfig.globalProxy === "string" ? rawConfig.globalProxy.trim() : "";
@@ -236,7 +240,6 @@ export function createSearchChain(deps) {
     const issues = []; // FB-002：此前被跳过/失败的启用条目（接管提示素材）
     let failed = 0;
     let stoppedByBudget = false;
-    let minBudgetSkips = 0; // #197（Refs #195/#197）：预算下限零出站跳过计数（CHAIN_BUDGET_EXHAUSTED 汇总注记用）
     let anyExplicitEmpty = false; // FB-004：是否有已尝试条目明确无结果
     let escalationFailed = false; // #88 第三批①：是否有全局代理升级实际出站且失败（终态 WebError 带「升级失败」要素；OFF 态不可达，逐字 legacy）
     // #88 二次整改（lead 明裁·空结果可见性双通道）：升级出网但空结果的事实载体——
@@ -245,6 +248,13 @@ export function createSearchChain(deps) {
     const escalatedEmptyFacts = [];
 
     const run = async () => {
+      if (minBudgetSum > configuredBudget) {
+        log?.("info", "search-chain 总预算已自动对齐启用条目最小预算之和", {
+          timeoutMs: configuredBudget,
+          minBudgetSum,
+          effectiveBudgetMs: totalBudget,
+        });
+      }
       for (let i = 0; i < snapshotEntries.length; i++) {
         if (state.cancelled) break;
         const remaining = totalBudget - (clock.now() - startAt);
@@ -255,41 +265,25 @@ export function createSearchChain(deps) {
         const entry = snapshotEntries[i];
         if (entry?.enabled !== true) continue; // 停用条目：不解析凭据、不 open、不记录（FB-001/FB-002）
 
-        // FB-003：该条目及其之后的启用条目数（含尚未检查凭据的启用条目），向下取整。
+        // FB-003（#233 修订注）：预留优先——该条目及其之后启用条目（含尚未检查凭据的启用条目）
+        // 全额预留 minBudgetMs 之和 remainingReserve，超出预留的余额按公平份额向下取整。
         let denominator = 0;
+        let remainingReserve = 0;
         for (let j = i; j < snapshotEntries.length; j++) {
-          if (snapshotEntries[j]?.enabled === true) denominator += 1;
+          const candidate = snapshotEntries[j];
+          if (candidate?.enabled === true) {
+            denominator += 1;
+            remainingReserve += entryMinBudget(candidate);
+          }
         }
-        const budgetMs = Math.floor(remaining / denominator);
+        const minBudgetMs = entryMinBudget(entry);
+        const budgetMs = minBudgetMs + Math.floor(Math.max(0, remaining - remainingReserve) / denominator);
         if (budgetMs <= 0) continue; // FB-003：无可用时间不得发出请求（不计入 attempts）
 
         const hasOwnProxy =
           typeof entry.proxy === "string"
             ? entry.proxy.trim() !== ""
             : Boolean(entry.proxy && typeof entry.proxy === "object");
-
-        // #197（Refs #195/#197）：条目级预算下限门（minBudgetMs，缺省/脏值=禁用）。FB-003 分配后、
-        // 凭据解析前——分配预算低于条目下限则该条目本次搜索必然超时，零出站跳过：不发请求、
-        // 不触适配器、不读凭据（CFG-002 只读实际尝试者）。归因=FB-001 SKIPPED_NO_KEY 同款跳过行
-        // （SKIPPED_MIN_BUDGET 诊断标记，非失败分类，failed 不计数）；FB-003 公式本体零改动——
-        // 跳过零耗时，「跳过带来的余量分配给后续条目」为 fallback.md FB-003 原文既有语义
-        // （键缺失跳过同款先例），分母不因跳过重排。链继续下一启用条目（FB-001）。
-        const minBudgetMs = Number.isSafeInteger(entry.minBudgetMs) && entry.minBudgetMs > 0 ? entry.minBudgetMs : 0;
-        if (minBudgetMs > 0 && budgetMs < minBudgetMs) {
-          minBudgetSkips += 1;
-          const reason = `预算不足未发出：FB-003 分配预算 ${budgetMs}ms < 条目下限 minBudgetMs ${minBudgetMs}ms，零出站跳过（不发请求、不触适配器、不读凭据）`;
-          attempts.push(attemptOf(entry, SKIPPED_MIN_BUDGET, reason));
-          issues.push({ kind: "skip", name: entry.name, minBudgetMs });
-          pushHop(entry, {
-            code: SKIPPED_MIN_BUDGET,
-            reason,
-            out: 0,
-            ms: 0,
-            path: hasOwnProxy ? "自有代理" : "直连",
-          });
-          log?.("warn", "search-chain 条目零出站跳过", { entryId: entry.id, type: entry.type, code: SKIPPED_MIN_BUDGET, budgetMs, minBudgetMs });
-          continue;
-        }
 
         // CFG-002：只为实际准备尝试的启用条目解析 key；免 key 类型（bing）不读凭据。
         // #86 POOL-004/007：credentialRefs 池形态 = 唯一轮替候选集；池全 absent → 下层兜底单 key。
@@ -761,24 +755,18 @@ export function createSearchChain(deps) {
         }
         if (attempts.length > 0) {
           // 全部启用条目均因缺必要凭据跳过（没有任何条目被尝试）：说明缺失项（凭据名）。
-          // #197（Refs #195/#197）：本终态仅当确有缺凭据跳过时可达——全部跳过均为预算下限
-          // 零出站跳过（零缺凭据）时不得误报「因缺少必要凭据被跳过」，落回下方沉默项同族空成功终态
-          // （可见性由逐条目 warn 日志承载，返回形不加键）。legacy 面 skip 行恒含「缺少凭据：」，
-          // 本护栏对既有输入逐字不可达。
           const missingNames = [
             ...new Set(
               attempts.map((a) => a.reason.match(/缺少凭据：(\S+)/)?.[1]).filter(Boolean),
             ),
           ];
-          if (missingNames.length > 0) {
-            return Promise.reject(
-              new WebError(
-                CHAIN_CODES.ALL_KEYS_MISSING,
-                `全部启用条目因缺少必要凭据被跳过：${missingNames.join("、")}`,
-                attempts,
-              ),
-            );
-          }
+          return Promise.reject(
+            new WebError(
+              CHAIN_CODES.ALL_KEYS_MISSING,
+              `全部启用条目因缺少必要凭据被跳过：${missingNames.join("、")}`,
+              attempts,
+            ),
+          );
         }
         // 规格沉默项：启用条目全部「预算为 0 未出站」（无尝试、无失败、无空结果）时
         // 同样收敛为空成功终态——无失败可言，FB-004 无其他适用终态。
@@ -796,13 +784,11 @@ export function createSearchChain(deps) {
       }
       // #88 第三批①：升级实际出站且失败终态带「升级失败」要素（仅呈现面）；OFF 态 escalationFailed 恒 false，逐字 legacy。
       const escNote = escalationFailed ? "，含经全局代理重试仍失败条目" : "";
-      // #197（Refs #195/#197）：耗尽场景明示预算下限跳过计数（Issue 验收）；零跳过逐字 legacy。
-      const minBudgetNote = minBudgetSkips > 0 ? `；另有 ${minBudgetSkips} 条目因条目预算下限零出站跳过` : "";
       if (stoppedByBudget) {
         return Promise.reject(
           new WebError(
             CHAIN_CODES.BUDGET_EXHAUSTED,
-            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源${escNote}${minBudgetNote}（见 details.attempts 的逐条原因）`,
+            `总预算 ${totalBudget}ms 已耗尽且未获得有效来源${escNote}（见 details.attempts 的逐条原因）`,
             attempts,
           ),
         );
@@ -1391,10 +1377,7 @@ function buildSuccessResult(entry, value, { maxResults, issues, escalationTarget
   if (escalationTarget || issues.length > 0) {
     const parts = issues.map((it) =>
       it.kind === "skip"
-        ? it.envName !== undefined
-          ? `「${it.name}」缺少凭据（${it.envName}）`
-          : // #197（Refs #195/#197）：预算下限零出站跳过要素——专属措辞（键缺失措辞逐字 legacy）。
-            `「${it.name}」预算下限跳过（低于条目下限 ${it.minBudgetMs}ms，零出站）`
+        ? `「${it.name}」缺少凭据（${it.envName}）`
         : `「${it.name}」${it.issueSummary ?? ISSUE_DESC[it.code]}`,
     );
     // PX-007（#120 修订）：首行来源路径可辨——直连失败后 / 自有代理失败后 + 脱敏目标。
@@ -1424,6 +1407,9 @@ function attemptOf(entry, code, reason, pool) {
 function isEntryPhaseCode(code) {
   return typeof code === "string" && ENTRY_PHASE_CODE_VALUES.has(code);
 }
+
+/** FB-003（#233）：条目最小保底等待窗口（正整数毫秒，缺省/脏值按 0 处理）。 */
+const entryMinBudget = (entry) => (Number.isSafeInteger(entry?.minBudgetMs) && entry.minBudgetMs > 0 ? entry.minBudgetMs : 0);
 
 /** FB-003：总预算须为正整数毫秒，默认 25000（非法快照值防御性回退默认）。 */
 function normalizeBudget(raw) {
