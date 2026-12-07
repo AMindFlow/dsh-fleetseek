@@ -6,7 +6,7 @@
 
 失败的搜索会携带两部分信息：
 
-- **错误码**：整次搜索的终态码（`CHAIN_*`、`CONFIG_*`、`WEB_PROVIDER_UNAVAILABLE`），或单个条目的码（`ENTRY_*`、`CONFIG_*` 含 `PAC_*`、`SKIPPED_NO_KEY`、`SKIPPED_MIN_BUDGET`）。
+- **错误码**：整次搜索的终态码（`CHAIN_*`、`CONFIG_*`、`WEB_PROVIDER_UNAVAILABLE`），或单个条目的码（`ENTRY_*`、`CONFIG_*` 含 `PAC_*`、`SKIPPED_NO_KEY`、`SKIPPED_MIN_BUDGET`（历史码，≤0.3.7 流水）。
 - **`details.attempts`**：按尝试顺序排列的条目记录。每一项包含 `entryId`、`entryType`、`entryName`、`code` 和 `reason`。`reason` 是为用户写的说明，不含 key、带认证信息的代理地址或供应商返回的原始内容。
 
 宿主界面如何展示这些信息，以实机为准。如果只看到错误码，可以在 DSH 的日志或错误详情中查找 `details.attempts`。
@@ -50,7 +50,7 @@
 
 **SKIPPED_NO_KEY**：该条目没有找到 key，因此被跳过，没有发出请求。这不是故障，而是一个跳过记录。reason 会写明缺少的环境变量名，例如 `缺少凭据：TAVILY_API_KEY 未配置`。可操作：按 [快速开始](getting-started.md#4-凭据) 的四种来源补上 key。如果所有启用条目都是这种情况，整次搜索以 `CHAIN_KEYS_MISSING` 结束，并列出缺失的名称。
 
-**SKIPPED_MIN_BUDGET**：分给该条目的预算低于它配置的 `minBudgetMs` 预算下限，本次**零出站跳过**——没有发出请求，也没有读 key。这不是故障，而是一个跳过记录，不计入失败；reason 会写明分配预算与下限值。可操作：这是预期行为；想让它参与尝试就调高该条目的下限以下留出预算（提高 `timeoutMs`、减少启用条目），或留空该字段禁用下限，配置与行为见 [快速开始 §6](getting-started.md#6-搜索如何降级以及-timeoutms)，不在此重复。
+**SKIPPED_MIN_BUDGET**（历史码，v0.3.8 起不再产生）：这是 0.3.6–0.3.7 的旧门槛语义——分给该条目的预算低于其 `minBudgetMs` 下限时零出站跳过，reason 写明分配预算与下限值。v0.3.8 起 `minBudgetMs` 改为**保底等待窗口**：预算不足不再跳过，总预算自动抬升到不低于各条目保底之和，本码不再出现；在 ≤0.3.7 的搜索历史流水里看到它，是历史事实的回放，不是当前行为。新语义见 [快速开始 §6](getting-started.md#6-搜索如何降级以及-timeoutms)。
 
 ## 配置与凭据错误（`CONFIG_*`、`PAC_*`）
 
