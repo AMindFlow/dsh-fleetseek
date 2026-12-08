@@ -117,7 +117,10 @@ export function webItem(i, over = {}) {
   };
 }
 
-/** 合成 v2/search 成功包体。 */
+/**
+ * 合成 v2/search 成功包体。#249 实机形：id/creditsUsed 在顶层、data 只含 web（#260 注记）；
+ * 本助手仍嵌 data 内——映射只读 data.web，两形零行为差，翻正义务在 fixture 面（FC-004 最小改动）。
+ */
 export function firecrawlOk(web, over = {}) {
   return { success: true, data: { web, id: "synthetic-id", creditsUsed: 2, ...over } };
 }
