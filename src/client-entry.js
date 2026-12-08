@@ -4335,6 +4335,18 @@ globalThis.window?.__ModuleLoader__?.load({
           setOpen: (v) => setModel((m) => ({ ...m, takeoverHelpOpen: v })),
         }),
         )),
+        // #262（Refs #221，用户 2026-12-08 截图直令·lead C 裁决）：「回退超时（毫秒）」输入行与
+        // 「直连握手超时」select 行并为一行——两行同为网络计时配置（搜索总预算/建连独立计时），
+        // 一行双字段腾出上方「接管网页获取」开关行高度（卡面总行数不增）。复用排查与差异理由
+        // （#161 复用优先纪律）：卡面/编辑器无「一行双字段」现成家族——编辑器恒 .sc-field 一字段
+        // 一行纵排；卡面 .sc-timeout-row/.sc-official-row 为 column 行栈；.sc-pin-row 与
+        // .sc-escalation-proxy 是「开关+标签」「输入+按钮」同行非双字段容器——确无可逐字段照搬者，
+        // 采最小 wrapper：inline-style flex 行（承 #209/#161 inline flex 三件套家族、gap 12px 承
+        // .sc-panel 纵向 gap 既有数值、flexWrap 窄容器自动换行），零新 CSS 规则/选择器/token
+        // （searchlog-panel-218 PANEL_CSS 白名单红线零触碰）。两行内部逐字段零动（行类/标签/输入
+        // 控件/「?」helpTip 原位原状不合并，ft-209 timeout/handshake 位点与 B-017 提交语义零变）；
+        // 全局代理四行区块零触碰。
+        React.createElement("div", { "data-role": "network-timing-rows", style: { display: "flex", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" } },
         // SET-006：超时输入（B-017）——失焦/回车 且 值变化且合法 才落盘（仅 timeoutMs 键）。
         // #209（Refs #209）：常驻 hint p 退役→「?」tooltip（措辞字符逐字承 TIMEOUT_HELP_TEXT，ft-209 L2 对账）；
         // 承「全局代理」区块标题行形态：label 与「?」同包裹行（inline flex 三件套 gap 8，零新 CSS 规则），
@@ -4389,6 +4401,7 @@ globalThis.window?.__ModuleLoader__?.load({
             }, mode === "off" ? "关闭" : mode === "relaxed" ? "宽松 3 秒" : "紧张 1 秒")),
           ),
         ),
+        ), // #262 network-timing-rows wrapper 收尾（两网络计时行同容器同行）
         // PX-011（Refs #88）+ #142 修订注③（用户复验裁决）：全局代理区块=地址输入（只写不回显）+
         // 「保存」唯一路径（语法门→写闸预检→凭据先写→mutate）+ 状态面（仅脱敏 scheme://host:port）+
         // PX-013 常驻披露文本。总闸开关退役：面板对 proxyEscalation 零写；存量显式 false 为隐藏兼容
