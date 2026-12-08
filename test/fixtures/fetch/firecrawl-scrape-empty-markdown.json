@@ -4,11 +4,11 @@
     "markdown": "",
     "metadata": {
       "url": "https://pub.example.invalid/empty-shell",
+      "statusCode": 200,
       "sourceURL": "https://pub.example.invalid/empty-shell",
       "proxyUsed": "basic",
       "creditsUsed": 1
-    },
-    "statusCode": 200
+    }
   },
   "_note": "FC-002 空正文格（A8）：success=true 面 markdown 空 = 不得产出伪造成功，条目失败进降级/兜底分支"
 }
