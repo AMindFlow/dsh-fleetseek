@@ -53,6 +53,7 @@ export const FIXTURE_NAMES = {
   fetchTavilyEchoEmptyContent: "fetch/tavily-extract-echo-empty-content.json",
   fetchFirecrawlSuccess: "fetch/firecrawl-scrape-success.json",
   fetchFirecrawlPage404: "fetch/firecrawl-scrape-page-404.json",
+  fetchFirecrawlEmptyMarkdown: "fetch/firecrawl-scrape-empty-markdown.json",
   fetchFirecrawlHttp402: "fetch/firecrawl-scrape-http-402.json",
   fetchFirecrawlHttp429: "fetch/firecrawl-scrape-http-429.json",
   fetchFirecrawlSuccessFalse: "fetch/firecrawl-scrape-success-false.json",

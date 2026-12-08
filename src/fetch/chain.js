@@ -78,22 +78,21 @@ function nonblank(v) {
  */
 async function resolveFetchKey(entry, { env, credentials }) {
   const savedRef = entry.credentialRef;
-  // 层序（与 config.js resolveEntryApiKey 同口径 + fetch 面 id 命名空间层）：
-  //   ① 条目落盘 credentialRef（write-gate 保证非空）。#246（#221，DR-3）统一条目模型下，
-  //      派生视图条目的 credentialRef = 同供应商搜索条目引用（池形态取池首把）直通至此——
-  //      「②同供应商搜索条目 key 层」与 ① 数据等价（normalizeConfig 视图装配面承载，零新
-  //      凭据命名空间；两供应商条目零携带对方 key 由 fetch-leg 逐条目独立解析保证）；
-  //   ② legacyCredentialRefs（#246）：派生视图归并格保留的 legacy fetch 条目原 credentialRef，
-  //      追加回落层（①未命中才落到这里；纯 legacy 配置不产生该键，行为逐位不变）；
+  // 层序（CFG-002 修订注 #244 正式口径 + FT-007 修订注共 key；fake 命名空间兼容层保留原文）：
+  //   ① legacy 视图条目的 sharedSearchRefs（config normalizeConfig 派生视图挂载）＝同供应商
+  //      （搜索 type 口径）搜索条目池首把引用——CFG-002 修订注「legacy 追加首层探测同供应商
+  //      搜索条目引用后仍按原层序」；canonical（useForFetch）条目无此字段：其共 key 首层即
+  //      条目自身引用（②，视图直通搜索条目 credentialRef，统一条目模型天然共 key）；
+  //   ② 条目落盘 credentialRef（write-gate 保证非空）；
   //   ③ 插件命名空间 ref `fleetseek/fetch/<entry.id>`——设置面板为该条目保存 key 的宿主引用
   //      （FT-004#3 钉：条目 fe-1 的 key 出自该命名空间；鉴权头只含本条目 key，其他条目零携带）。
-  //      注：真宿主 REF_PATTERN 为 POSIX 标识符，含斜杠的该形态恒超语法 = 真宿主永 miss，
-  //      此层为 fake 测试面兼容层保留（R-1 超语法视为未命中，既有语义）；
+  //      实证注记（credential-ref-grammar + CFG-002 修订注）：真宿主引用语法 POSIX-only，含斜杠
+  //      形态恒语法未命中 = 真宿主永 miss，此层为 fake 测试面兼容层保留（R-1 层内未命中语义）；
   //   ④ 类型对应受信环境变量（FETCH_KEY_ENV_BY_TYPE）；⑤ 同名 DSH 托管 ref。
   // 超语法值（R-1）视为该层未命中；合法引用读取故障 = 配置错误。
   const refLayers = [
+    ...(Array.isArray(entry.sharedSearchRefs) ? entry.sharedSearchRefs : []),
     savedRef,
-    ...(Array.isArray(entry.legacyCredentialRefs) ? entry.legacyCredentialRefs : []),
     entry.id ? `fleetseek/fetch/${entry.id}` : undefined,
   ].filter(Boolean);
   for (const ref of refLayers) {
@@ -299,10 +298,13 @@ export function createFetchChain(deps) {
       const status = resp?.status;
       if (status === 401) throw new EntryFailure(ENTRY_CODES.CREDENTIALS, "提取商鉴权失败（HTTP 401）");
       if (status === 429) throw new EntryFailure(ENTRY_CODES.RATE_LIMITED, "提取商限流（HTTP 429）");
-      // #246（#221，DR-1）：402 = 额度耗尽（Firecrawl v2 scrape 实义：1 credit/页，耗尽即 402）——
-      // 归 ENTRY_QUOTA（FB-005 搜索面「402 或 insufficient_quota → 额度」先例同族；Tavily 假想
-      // 402 同归，实现注记入交付报告——非行为回退，是更准归因）。
-      if (status === 402) throw new EntryFailure(ENTRY_CODES.QUOTA, "提取商额度不足（HTTP 402）");
+      // #246（#221，DR-1；FT-008 修订注补充归类）：402 = 额度不足（Firecrawl v2 scrape 实义：
+      // 1 credit/页，耗尽即 402→FC-002 额度类终态）；432/433 = Tavily Extract 限额码（FT-008
+      // 修订注，与 TAV-002 搜索侧同码值面）——三者归 ENTRY_QUOTA（FB-005 搜索面「402 或
+      // insufficient_quota → 额度」先例同族）。
+      if (status === 402 || status === 432 || status === 433) {
+        throw new EntryFailure(ENTRY_CODES.QUOTA, `提取商额度不足（HTTP ${status}）`);
+      }
       if (typeof status !== "number" || status < 200 || status >= 300) {
         throw new EntryFailure(
           typeof status === "number" && status >= 500 ? ENTRY_CODES.NETWORK : ENTRY_CODES.BAD_RESPONSE,

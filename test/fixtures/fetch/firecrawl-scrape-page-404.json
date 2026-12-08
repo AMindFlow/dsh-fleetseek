@@ -1,13 +1,13 @@
 {
   "success": true,
   "data": {
-    "markdown": "Synthetic 404 page body (fixture)：页面自身 404，提取商 HTTP 面仍 2xx——页面码走 metadata.statusCode（FT-008 statusCode 优先采用厂商页面码）。",
+    "markdown": "Synthetic 404 page body (fixture)：页面自身 404，提取商 HTTP 面仍 2xx——页面码走 data.statusCode（FC-002/FT-008 回落次序第一层：非 2xx 是结果，404 进结果）。",
     "metadata": {
       "url": "https://gone.example.invalid/missing",
-      "statusCode": 404,
       "sourceURL": "https://gone.example.invalid/missing",
       "proxyUsed": "basic",
       "creditsUsed": 1
-    }
+    },
+    "statusCode": 404
   }
 }

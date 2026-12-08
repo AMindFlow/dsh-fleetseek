@@ -414,43 +414,53 @@ export function normalizeConfig(raw) {
   const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
   if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值", "fetch");
   const legacyFetchEntries = normalizeLegacyFetchEntries(raw.fetchEntries);
-  // #246（#221，DR-3）fetchEntries 输出 = **运行期派生视图**（消费面 provider/chain 只读此面）：
-  //   useForFetch===true 的搜索条目映射为 fetch 腿条目（type = FETCH_TYPE_BY_SUPPLIER[供应商]；
-  //   credentialRef 直通搜索条目引用——池形态取池首把，数据等价于「fetch 腿经同一供应商凭据面取
-  //   key」，零新凭据命名空间；proxy/proxyPin 随条目透传 = 同条目同网络路径）
-  //   ∪ legacy raw.fetchEntries 归并：同供应商条目派生视图优先，legacy 原 credentialRef 保留为
-  //   视图条目上的追加解析层 legacyCredentialRefs（chain resolveFetchKey 追加回落层）；无派生
-  //   视图的供应商 legacy 条目原样并入视图尾部（既有行为逐位一致）。
-  // 实体化 = 输入携带 legacy 键 或 派生非空（CFG-004 输出面语义不变，缺键消费面默认）；
-  // 派生视图**永不回写落盘**——写路面盘形态 = legacy-only（见 writeConfig，写路只写
-  // entries[].useForFetch 开关）。
-  const derivedFetchView = [];
+  // #246（#221，DR-3；正式契约 = FT-007 修订注 / fetch-v040-oracle §3，2026-12-08 规格包）
+  // fetchEntries 输出 = **运行期派生视图**（消费面 provider/chain 只读此面；盘形态恒 legacy-only，
+  // 写路只写 entries[].useForFetch、永不回写 fetchEntries——零迁移、未操作前后逐字节不变）：
+  //   ① canonical：entries 原序筛 useForFetch===true（**不看搜索 enabled**——FT-004 修订注：enabled
+  //     是搜索腿总开关、与 fetch 腿正交互不覆盖，A2「搜索关/fetch 开仍可 fetch」；type =
+  //     FETCH_TYPE_BY_SUPPLIER[供应商]；credentialRef 直通搜索条目引用——池形态取**池首把、0.4.0
+  //     不轮替**（CFG-002 修订注：统一条目下共 key 首层 = 条目自身引用，零新凭据命名空间）；
+  //     proxy/proxyPin 随条目透传 = 同条目同网络路径）；
+  //   ② legacy：raw.fetchEntries 原序**逐条并入视图尾部**——同 id 跨数组独立、**不按 type/ref
+  //     隐性去重**（fetch-v040-oracle §3「确定顺序」；enabled!==false 的筛除在链尝试面执行，视图
+  //     面保持与盘形态逐位一致，sol87 案2/批3③ 两闸 deepEqual 钉与 FT-004#4 钉持续成立）；
+  //   ③ 共 key 探测层（CFG-002 修订注「legacy 追加首层探测同供应商搜索条目引用后仍按原层序」）：
+  //     legacy 视图条目挂 sharedSearchRefs = 同供应商（搜索 type 口径）首个搜索条目的池首把引用，
+  //     chain resolveFetchKey 在 savedRef **之前**探测该层——真宿主 legacy 斜杠引用恒语法未命中，
+  //     账户 key 经此层与搜索侧自然汇合；canonical 条目该层即自身 credentialRef（视图已直通）。
+  // 实体化 = 输入携带 legacy 键 或 canonical 派生非空（CFG-004 输出面语义不变，缺键消费面默认）。
+  const fetchView = [];
+  let canonicalFetchCount = 0;
   for (const e of entries) {
     if (e.useForFetch !== true) continue;
+    canonicalFetchCount += 1;
     const ve = {
       id: e.id,
       type: FETCH_TYPE_BY_SUPPLIER[supplierOfToolType(e.type)],
       name: e.name,
-      enabled: e.enabled,
+      enabled: true, // fetch 腿在位判据 = useForFetch 开关本身（与搜索 enabled 正交，FT-004 修订注）
     };
     const ref = e.credentialRef ?? (Array.isArray(e.credentialRefs) ? e.credentialRefs[0] : undefined);
     if (ref !== undefined) ve.credentialRef = ref;
     if (e.proxy !== undefined) ve.proxy = e.proxy;
     if (e.proxyPin !== undefined) ve.proxyPin = e.proxyPin;
-    derivedFetchView.push(ve);
+    fetchView.push(ve);
   }
-  const fetchView = [...derivedFetchView];
+  // 同供应商池首把表（③ 共 key 探测层判据；原序首个带引用搜索条目，搜索 enabled 亦不参判）。
+  const poolHeadBySupplier = new Map();
+  for (const e of entries) {
+    const sup = supplierOfToolType(e.type);
+    if (poolHeadBySupplier.has(sup)) continue;
+    const ref = e.credentialRef ?? (Array.isArray(e.credentialRefs) ? e.credentialRefs[0] : undefined);
+    if (ref !== undefined) poolHeadBySupplier.set(sup, ref);
+  }
   for (const le of legacyFetchEntries) {
-    // 归并判据只在「派生视图条目 vs legacy 条目」之间——legacy 条目彼此绝不合并（既有逐位一致）。
-    const hit = derivedFetchView.find((v) => SUPPLIER_BY_FETCH_TYPE[v.type] === SUPPLIER_BY_FETCH_TYPE[le.type]);
-    if (hit !== undefined) {
-      if (le.credentialRef !== undefined) {
-        if (hit.legacyCredentialRefs === undefined) hit.legacyCredentialRefs = [];
-        hit.legacyCredentialRefs.push(le.credentialRef);
-      }
-    } else {
-      fetchView.push(le);
+    const shared = poolHeadBySupplier.get(SUPPLIER_BY_FETCH_TYPE[le.type]);
+    if (shared !== undefined && shared !== le.credentialRef) {
+      le.sharedSearchRefs = [shared]; // 内存视图追加解析层——永不落盘（writeConfig 盘形态走 normalizeLegacyFetchEntries 原形）
     }
+    fetchView.push(le); // legacy 逐条原样并入（不去重、不合并——§3 确定顺序）
   }
   const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
   if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
@@ -476,7 +486,7 @@ export function normalizeConfig(raw) {
   if (proxyEscalation !== undefined) out.proxyEscalation = proxyEscalation;
   if (globalProxy !== undefined) out.globalProxy = globalProxy;
   if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
-  if (Object.hasOwn(raw, "fetchEntries") || derivedFetchView.length > 0) out.fetchEntries = fetchView;
+  if (Object.hasOwn(raw, "fetchEntries") || canonicalFetchCount > 0) out.fetchEntries = fetchView;
   if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
   if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
   if (Object.hasOwn(raw, "handshakeTimeout")) out.handshakeTimeout = raw.handshakeTimeout;
