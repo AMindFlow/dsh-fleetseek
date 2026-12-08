@@ -44,9 +44,12 @@ export const FIXTURE_NAMES = {
   upstreamErrors: "upstream/http-outcomes.json",
   savedConfig: "chain/saved-config.json",
   // #247（Refs #221）：Firecrawl v2/search 合成样本（正常/明确空结果；卫生规则 6 登记）。
+  // #260 实机形翻正（#249）：顶层 [success,data,id,creditsUsed]、data 只含 web、项瘦形补 position。
   firecrawlSearchBasic: "firecrawl/search-basic.json",
   firecrawlSearchEmpty: "firecrawl/search-empty.json",
   // #246（#221）fetch 提取商响应样本（FT-009 fixture 面补账 + DR-5 漂移形 + DR-1 Firecrawl）。
+  // #260 实机形翻正（#249）：scrape 页面码主位 metadata.statusCode（去 data.statusCode 位）；
+  // tavily 项 [url,title,raw_content,images]、成功形恒含 failed_results 键。
   fetchTavilyEchoWithPageCode: "fetch/tavily-extract-echo-with-page-code.json",
   fetchTavilyEchoNoPageCode: "fetch/tavily-extract-echo-no-page-code.json",
   fetchTavilyFailedResults404: "fetch/tavily-extract-failed-results-404.json",
