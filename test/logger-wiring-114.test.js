@@ -177,6 +177,9 @@ test("③FT-006c：兜底事件经装配点派生通道送达宿主 logger（fet
   const host = createHostShapeFakeHost({
     inject: mod.inject,
     config: structuredClone(cfg),
+    // #245（DR-2）注入面翻钉：fetch provider available() 判据=宿主 web 行钉死 search-chain——
+    // 本格走链+兜底腿需铺 web 行（装配线断言不动）。
+    extraRows: [{ entryId: "web", config: { fetchProvider: "search-chain" } }],
     credentials: createFakeCredentials({ refs: { "fleetseek/fetch/fe-1": SYNTHETIC_KEY("fetch-fe1") } }),
   });
   const web = new Proxy(host.ctx.web, {

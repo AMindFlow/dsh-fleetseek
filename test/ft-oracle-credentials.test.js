@@ -10,7 +10,7 @@ import { createFakeFetch, SYNTHETIC_KEY, SYNTHETIC_PAC, SYNTHETIC_PROXY } from "
 import { createFakeTransportFactory } from "./helpers/fake-transport.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
 import { createFakeHost } from "./helpers/fake-host.js";
-import { mountFetch, makeFetchConfig } from "./helpers/fetch-oracle.js";
+import { FETCH_PROVIDER_ID, mountFetch, makeFetchConfig } from "./helpers/fetch-oracle.js";
 
 const WP = "WP87 fetch 条目（凭据/写闸/代理边界）";
 const URL_PUBLIC = "https://pub.example.com/docs";
@@ -32,7 +32,9 @@ async function gate(t, { entries, env = {}, credentials, fetchTakeover = true, f
     // 无 OS 隔离时默认拒会挡死下载断言；闸门三态验收在 pac-isolation-gate.test.js。
     allowUnsandboxedPac: true,
   });
+  // #245（#221 子包）装载注入面翻钉（DR-2）：链路径前置＝宿主 web 行钉死 search-chain；凭据断言逐格不动。
   const m = await mountFetch(res.module, config, {
+    webPin: FETCH_PROVIDER_ID,
     fetchDeps: {
       transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
       clock, env,

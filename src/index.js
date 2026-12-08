@@ -15,6 +15,7 @@ import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
 import { createFetchProvider } from "./fetch/provider.js";
+import { createHostFetchPinChecker } from "./fetch/host-pin.js"; // #245（Refs #221 DR-2）
 import { bingBackend } from "./backends/bing.js";
 import { braveBackend } from "./backends/brave.js";
 import { deepseekBackends } from "./backends/deepseek.js";
@@ -635,6 +636,9 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   };
   const fetchRef = createFetchProvider({
     getSwitch: () => liveOwnConfig(ctx).fetchTakeover,
+    // #245（Refs #221 DR-2）：available() 判据接线——宿主 web 行钉死（判定器 live 现读
+    // ctx.configEditor.configuration()，异常降级 false；FT-003 修订注/D-FT9）。
+    getWebPin: createHostFetchPinChecker(ctx),
     getConfig,
     fetchDeps,
   });

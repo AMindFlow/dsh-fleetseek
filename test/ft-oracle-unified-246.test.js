@@ -19,7 +19,7 @@ import { createFakeFetch, SYNTHETIC_KEY } from "./helpers/fake-fetch.js";
 import { createFakeTransportFactory } from "./helpers/fake-transport.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
 import { createFakeHost } from "./helpers/fake-host.js";
-import { mountFetch, makeFetchConfig, assertFetchResultShape } from "./helpers/fetch-oracle.js";
+import { mountFetch, makeFetchConfig, assertFetchResultShape, FETCH_PROVIDER_ID } from "./helpers/fetch-oracle.js";
 import { FIXTURE_NAMES, loadFixture } from "./helpers/fixtures.js";
 
 const URL_PUBLIC = "https://pub.example.com/docs"; // G1 放行域（example.com）
@@ -54,6 +54,9 @@ async function gate({ searchEntries = [], fetchEntries, env = {}, credentials, f
     allowUnsandboxedPac: true,
   });
   const m = await mountFetch(res.module, config, {
+    // #245（DR-2）注入面翻钉：链路径前置=宿主 web 行钉死 search-chain（本文件全格 fetchTakeover=true
+    // 形态）；适配层/凭据/映射断言逐格不动。
+    webPin: FETCH_PROVIDER_ID,
     fetchDeps: {
       transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
       clock,
@@ -147,7 +150,9 @@ test("FC-002 F1 缺终址 = 协议违例（P0⑥）：gateStage=protocol、禁 r
   const err = await fetchFails(g);
   assert.equal(err.code, "WEB_PROVIDER_ERROR");
   assert.equal(err.details.gateStage, "protocol");
-  assert.match(err.message, /^提取商响应缺少最终 URL（协议违例）/);
+  // #245 翻钉注（D-FT9/#221 报告⑤）：锚定 ^ 的 message 断言改容 `CODE: ` 前缀（provider 出口
+  // 边界嵌码，类族/码值/details 不动）；文案本体锚定不动。
+  assert.match(err.message, /^WEB_PROVIDER_ERROR: 提取商响应缺少最终 URL（协议违例）/);
   assert.ok(!JSON.stringify(err.details).includes("Synthetic body"), "P0⑥：正文零透传");
 });
 

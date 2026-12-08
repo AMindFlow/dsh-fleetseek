@@ -20,7 +20,10 @@ function fetchEntry(over = {}) {
   return { id: "fe-1", type: "tavily-extract", name: "Tavily Extract", enabled: true, credentialRef: "TAVILY_API_KEY", ...over };
 }
 
-async function harness(t, { entries = [fetchEntry()], fetchTakeover = true, fetchOfficialFallback, pin, timeoutMs, dns } = {}) {
+// #245（#221 子包）装载注入面翻钉（DR-2）：fetch 链路径前置＝宿主 web 行钉死 search-chain ∧
+// fetchTakeover 开。本文件驱动链路径，harness 缺省铺钉（webPin=FETCH_PROVIDER_ID＝两步显式启用的
+// 宿主侧前提；行为断言逐格不动）；FT-004#1（开关关拒绝格）显式 webPin:null 保持未钉死防御形态。
+async function harness(t, { entries = [fetchEntry()], fetchTakeover = true, fetchOfficialFallback, pin, timeoutMs, dns, webPin = FETCH_PROVIDER_ID } = {}) {
   const res = await tryImportSrc("index.js");
   if (failIfUnimplemented(t, res, WP, "FT-004/FT-006")) return null;
   const clock = createControlledClock();
@@ -43,7 +46,7 @@ async function harness(t, { entries = [fetchEntry()], fetchTakeover = true, fetc
     }),
     ...(dns ? { dns } : {}),
   };
-  const m = await mountFetch(res.module, config, { fetchDeps, pin });
+  const m = await mountFetch(res.module, config, { fetchDeps, pin, webPin });
   assert.ok(m.provider, "fetch provider 必须已注册（FT-001）");
   return { m, fetchFn, log, clock };
 }
@@ -59,6 +62,10 @@ test("FT-004#1 开关关 + 本地代理冒充提取商路径：零命中、拒�
   try {
     const g = await harness(t, {
       fetchTakeover: false,
+      // #245 翻钉注：本格钉宿主语义＝「未钉死（宿主自动选择面）」——新判据下未钉死 ∧ 开关关走
+      // 防御性 CHAIN_NOT_CONFIGURED 拒绝，零外发断言语义不变；「钉死 ∧ 开关关＝官方直通」格
+      // 由 ft-oracle-provider #245 五格表承载，两格不得互相代打。
+      webPin: null,
       entries: [fetchEntry({ proxy: stub.baseUrl })],
     });
     if (!g) return;
@@ -212,7 +219,9 @@ test("FT-006#9 e 格②：环回目标 + 兜底关 → WEB_BLOCKED_URL，本地�
     const g = await harness(t, { fetchOfficialFallback: false });
     if (!g) return;
     await assert.rejects(g.m.provider.fetch({ url: target.baseUrl + "/local" }),
-      (e) => e?.code === "WEB_BLOCKED_URL");
+      // #245 翻钉注（D-FT9）：链侧自有抛点（chain.js= #246 写域）经 provider 出口边界嵌 `CODE: `
+      // 前缀——本格翻钉即钉住边界包对「自有 throw 站点不在本包」错误的覆盖；码值与类族断言不动。
+      (e) => e?.code === "WEB_BLOCKED_URL" && String(e?.message).startsWith("WEB_BLOCKED_URL: "));
     assert.equal(target.hits(), 0);
     await g.m.dispose();
   } finally {
