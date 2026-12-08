@@ -1,6 +1,6 @@
 # HANDOFF 2026-12-07：v0.3.8 发布配方（发布预备）
 
-发布预备 session 交接给发布执行 session。本文件随 bump PR 入册；**所有外发动作未执行，全部等待维护者目检放行**。
+发布预备 session 交接给发布执行 session。本文件随 bump PR 入册。**【发布落账注记 2026-12-07：本配方已执行完毕——维护者本人对候选树 `b164064` 直装安装态直令「可以，目检通过…准备发版」（16:41+08），发布树 tag `v0.3.8`（对象 `1ab89763`，解引用与放行树零差）四渠道 16:42–17:0x 外发实测：GitHub Release Latest、npm latest=0.3.8（维护者本人 publish，shasum `110813e7…`；EPRIVATE 教训＝cwd 仓库 package.json 被读入，正确路见台账 §4——剥皮目录内 publish）、索引 PUT commit `a230b198`（commit 级读回＋CDN 已刷新）、渠道两笔完成。四渠道终值、放行原话与全部实操备忘以 [releases/v0.3.8.md](releases/v0.3.8.md) 为准，本文件仅存档价值。本代 worktrees（233oracle/233impl/038prep/ledger038）已清理；回退备份保留于 `~/.dsh/profile-backups/desktop-038-pre/dsh-fleetseek-0.3.7`。】**
 
 ## 0. 放行闸门（发版必人工审阅，2026-11-30 用户直令）
 
