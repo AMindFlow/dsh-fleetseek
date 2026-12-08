@@ -108,7 +108,9 @@ const FETCH_ENTRY_SIBLING_FIELDS = ["proxyPin", "credentialRefs"];
 /** 表单管理的顶层键：保存时恒产出 set（即便值未变）。 */
 const MANAGED_TOP_KEYS = ["useOfficialDeepSeekSearch", "timeoutMs"];
 // #87（Refs #87）：fetch 面常量镜像（与 src/constants.js 同值；同步义务见 transport.js 头注口径）。
-const FETCH_TOOL_TYPES = ["tavily-extract"];
+// 0.4.0（Refs #221 #246，DR-1）：fetch 类型扩至两类型（tavily-extract + firecrawl-scrape）——
+// legacy fetchEntries 读兼容与面板 fetch 类型判据随 src/constants.js FETCH_TOOL_TYPES 同步。
+const FETCH_TOOL_TYPES = ["tavily-extract", "firecrawl-scrape"];
 /** fetch 面三键（本面板不管理其草稿值；toOps 不得对其 unset，防搜索面保存清掉 fetch 配置）。 */
 const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallback"];
 // §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，

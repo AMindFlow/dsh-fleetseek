@@ -332,3 +332,37 @@ test("FT-009#4 端到端三态（成功/提取商失败/超限）经链语义齐
   await bad.m.dispose();
   // 超限在 FT-008#7 专项，去重不重复。
 });
+
+// ───────────────── FT-008 修订注 F3 statusCode 回落次序 ─────────────────
+// #246（#221）增量：回落次序 = 厂商页面码（FC-002 data.statusCode 位；真实响应
+// metadata.statusCode 为同值位容错回落）→ 提取商自身 HTTP 状态。Tavily 面 response_code
+// 必须为有限数才采用（FT-008 修订注回落第一层的形态门），脏形态不顶替自身状态。
+test("FT-008 修订注 F3 statusCode 回落次序：页面码位分叉/优先级/形态门", async (t) => {
+  const fcGate = () => gate(t, { extra: { fetchEntries: [fetchEntry({ type: "firecrawl-scrape" })] } });
+  const fc = (data) => ({ status: 200, body: { success: true, data: { markdown: "body", metadata: { url: URL_PUBLIC }, ...data } } });
+
+  await t.test("metadata.statusCode=404（真实响应位）单独在场 → 404（容错回落层）", async () => {
+    const g = await fcGate();
+    g.fetchFn.when(/.*/).responds(fc({ metadata: { url: URL_PUBLIC, statusCode: 404 } }));
+    const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+    assert.equal(r.statusCode, 404);
+  });
+  await t.test("data.statusCode=404 与 metadata.statusCode=200 共存 → 404（FC-002 位优先）", async () => {
+    const g = await fcGate();
+    g.fetchFn.when(/.*/).responds(fc({ statusCode: 404, metadata: { url: URL_PUBLIC, statusCode: 200 } }));
+    const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+    assert.equal(r.statusCode, 404);
+  });
+  await t.test("页面码两缺 → 回落提取商自身 HTTP 状态", async () => {
+    const g = await fcGate();
+    g.fetchFn.when(/.*/).responds(fc({}));
+    const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+    assert.equal(r.statusCode, 200);
+  });
+  await t.test("Tavily response_code 非有限数（字符串脏形）→ 弃用，回落自身状态", async () => {
+    const g = await gate(t);
+    g.fetchFn.when(/.*/).responds({ status: 200, body: { results: [{ url: URL_PUBLIC, raw_content: "b", response_code: "404" }] } });
+    const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+    assert.equal(r.statusCode, 200, "形态门：Number.isFinite 不过 = 脏值不进结果映射");
+  });
+});

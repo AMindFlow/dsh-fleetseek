@@ -16,7 +16,9 @@ import {
   DEFAULT_TIMEOUT_MS,
   FETCH_CONFIG_KEYS,
   FETCH_CODES,
+  FETCH_CAPABLE_SUPPLIERS,
   FETCH_TOOL_TYPES,
+  FETCH_TYPE_BY_SUPPLIER,
   HANDSHAKE_TIMEOUT_MODES,
   KEY_ENV_BY_TYPE,
   KEYLESS_TYPES,
@@ -67,7 +69,11 @@ const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorizat
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，与 client-entry.js 孪生面同一判据源——改本处字段集/正则须同步孪生面（search+fetch entry 未知字段透传零漂移）。
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs"]);
+// #246（#221）useForFetch 入本清单的孪生面协调注：client-entry 侧本 WP **不**同步（其 HANDLED 清单/
+// draftFrom/normalizeEntry 显式处理归 #E 包）——同步摘入会让面板草稿丢弃 useForFetch（draftFrom 未知
+// 标量透传环跳过 HANDLED 键 → toOps unset 清盘，数据丢失）；不同步 = 面板维持「未知布尔透传」今日
+// 语义（flag 随草稿存活、validate 透传原值）。#246 测试矩阵以显式格钉住该中间态（#176 SKIP 纪律）。
+const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs", "useForFetch"]);
 // sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（孪生 client-entry.js 同形；改一处须同步另一处）——
 // HANDLED = fetch 条目接纳字段（D-FT1 冻结分离：不含搜索条目的池/pin）；
 // SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
@@ -124,6 +130,28 @@ function invalid(message, family) {
 
 function isPlainObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * #246（#221，DR-3/DR-4）useForFetch × fetch-capable 判据（单一事实源 =
+ * constants.js FETCH_CAPABLE_SUPPLIERS / KEYLESS_TYPES）。读闸（normalizeEntry）与写闸
+ * （checkFetchWriteGate → zod validate 织入）共用，两闸同文案；调用方须先确认
+ * useForFetch === true 且 type 为字符串。返回非法文案（不抛），由调用方决定 invalid 形态。
+ */
+function useForFetchIncapacity(type, where) {
+  if (KEYLESS_TYPES.includes(type)) {
+    return `${where}.useForFetch 不能用于免 key 类型 "${type}"——免 key 供应商无提取能力，不可用于获取网页`;
+  }
+  const supplier = supplierOfToolType(type);
+  if (!FETCH_CAPABLE_SUPPLIERS.includes(supplier)) {
+    return `${where}.useForFetch 不能用于类型 "${type}"（供应商 "${supplier}" 无提取能力）——当前可用于获取网页：${FETCH_CAPABLE_SUPPLIERS.join(" / ")}`;
+  }
+  return undefined;
+}
+
+function throwIfNotFetchCapable(type, where) {
+  const msg = useForFetchIncapacity(type, where);
+  if (msg !== undefined) throw invalid(msg, "useForFetch");
 }
 
 function assertHttpUrl(text, where, family) {
@@ -226,6 +254,21 @@ function normalizeEntry(raw, index) {
     out.minBudgetMs = raw.minBudgetMs;
   }
 
+  // #246（#221，DR-3）统一条目模型：搜索条目「用于获取网页」开关 useForFetch（可选布尔）。
+  // 缺省不实体化（proxyPin/minBudgetMs 同款纪律）：显式 false 与省略归一化输出同构（均省略键）。
+  // 非布尔 = 新契约字段族（"useForFetch" 打标 → 面板 validate throw 分叉，minBudgetMs 同族）；
+  // true × 非 fetch-capable 供应商（bing 等免 key 类型恒含内）拒绝——两闸同判据源：
+  // 读闸此处（normalizeEntry）、写闸 checkFetchWriteGate，文案同源 helper 逐字一致（两闸同文钉）。
+  if (raw.useForFetch !== undefined) {
+    if (typeof raw.useForFetch !== "boolean") {
+      throw invalid(`${where}.useForFetch 必须是布尔值（缺省=不用于获取网页）`, "useForFetch");
+    }
+    if (raw.useForFetch === true) {
+      throwIfNotFetchCapable(raw.type, where);
+      out.useForFetch = true;
+    }
+  }
+
   // 其余参数只保留原始标量；对象与明文 key 字段一律丢弃（CFG-003：明文 key 不落盘）。
   // §7 合同②（Refs #88 #86）：保留面跳过判定用统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
   // 条目级 globalProxyUrl 等未知标量明文不再经 normalized 透传（readConfig→writeConfig round-trip 零留存）。
@@ -303,6 +346,28 @@ function normalizeFetchEntry(raw, index) {
   return out;
 }
 
+/** fetch 腿类型 → 供应商（FETCH_TYPE_BY_SUPPLIER 反向；派生视图与 legacy 归并的同供应商判据）。 */
+const SUPPLIER_BY_FETCH_TYPE = Object.freeze(
+  Object.fromEntries(Object.entries(FETCH_TYPE_BY_SUPPLIER).map(([supplier, type]) => [type, supplier])),
+);
+
+/**
+ * legacy fetchEntries（raw.fetchEntries）规范化 + 重复 id 深检（FT-007#1b）。
+ * #246（#221）抽出单源：normalizeConfig 归并面与 writeConfig **盘形态**共用——写路面盘上恒为
+ * 本形态（legacy-only），派生视图永不回写。undefined → []（键缺失=无 legacy 条目）。
+ */
+function normalizeLegacyFetchEntries(rawFetchEntries) {
+  if (rawFetchEntries === undefined) return [];
+  if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组", "fetch");
+  const out = rawFetchEntries.map((e, i) => normalizeFetchEntry(e, i));
+  const seen = new Set();
+  for (const e of out) {
+    if (seen.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`, "fetch");
+    seen.add(e.id);
+  }
+  return out;
+}
+
 /**
  * 校验并规范化已保存形状（CFG-004）。非法输入抛 ConfigError(CONFIG_INVALID)。
  * 缺省：entries=[]、useOfficialDeepSeekSearch=true（SET-005）、timeoutMs=25000（FB-003）、
@@ -348,13 +413,54 @@ export function normalizeConfig(raw) {
   // #87 fetch 面三键（FT-003#1 缺省即默认；FT-002#3/FT-007#1b 非法形态 CONFIG_INVALID）。
   const fetchTakeover = raw.fetchTakeover === undefined ? false : raw.fetchTakeover;
   if (typeof fetchTakeover !== "boolean") throw invalid("fetchTakeover 必须是布尔值", "fetch");
-  const rawFetchEntries = raw.fetchEntries === undefined ? [] : raw.fetchEntries;
-  if (!Array.isArray(rawFetchEntries)) throw invalid("fetchEntries 必须是数组", "fetch");
-  const fetchEntries = rawFetchEntries.map((e, i) => normalizeFetchEntry(e, i));
-  const seenFetch = new Set();
-  for (const e of fetchEntries) {
-    if (seenFetch.has(e.id)) throw invalid(`fetchEntries 中 id 重复：${e.id}`, "fetch");
-    seenFetch.add(e.id);
+  const legacyFetchEntries = normalizeLegacyFetchEntries(raw.fetchEntries);
+  // #246（#221，DR-3；正式契约 = FT-007 修订注 / fetch-v040-oracle §3，2026-12-08 规格包）
+  // fetchEntries 输出 = **运行期派生视图**（消费面 provider/chain 只读此面；盘形态恒 legacy-only，
+  // 写路只写 entries[].useForFetch、永不回写 fetchEntries——零迁移、未操作前后逐字节不变）：
+  //   ① canonical：entries 原序筛 useForFetch===true（**不看搜索 enabled**——FT-004 修订注：enabled
+  //     是搜索腿总开关、与 fetch 腿正交互不覆盖，A2「搜索关/fetch 开仍可 fetch」；type =
+  //     FETCH_TYPE_BY_SUPPLIER[供应商]；credentialRef 直通搜索条目引用——池形态取**池首把、0.4.0
+  //     不轮替**（CFG-002 修订注：统一条目下共 key 首层 = 条目自身引用，零新凭据命名空间）；
+  //     proxy/proxyPin 随条目透传 = 同条目同网络路径）；
+  //   ② legacy：raw.fetchEntries 原序**逐条并入视图尾部**——同 id 跨数组独立、**不按 type/ref
+  //     隐性去重**（fetch-v040-oracle §3「确定顺序」；enabled!==false 的筛除在链尝试面执行，视图
+  //     面保持与盘形态逐位一致，sol87 案2/批3③ 两闸 deepEqual 钉与 FT-004#4 钉持续成立）；
+  //   ③ 共 key 探测层（CFG-002 修订注「legacy 追加首层探测同供应商搜索条目引用后仍按原层序」）：
+  //     legacy 视图条目挂 sharedSearchRefs = 同供应商（搜索 type 口径）首个搜索条目的池首把引用，
+  //     chain resolveFetchKey 在 savedRef **之前**探测该层——真宿主 legacy 斜杠引用恒语法未命中，
+  //     账户 key 经此层与搜索侧自然汇合；canonical 条目该层即自身 credentialRef（视图已直通）。
+  // 实体化 = 输入携带 legacy 键 或 canonical 派生非空（CFG-004 输出面语义不变，缺键消费面默认）。
+  const fetchView = [];
+  let canonicalFetchCount = 0;
+  for (const e of entries) {
+    if (e.useForFetch !== true) continue;
+    canonicalFetchCount += 1;
+    const ve = {
+      id: e.id,
+      type: FETCH_TYPE_BY_SUPPLIER[supplierOfToolType(e.type)],
+      name: e.name,
+      enabled: true, // fetch 腿在位判据 = useForFetch 开关本身（与搜索 enabled 正交，FT-004 修订注）
+    };
+    const ref = e.credentialRef ?? (Array.isArray(e.credentialRefs) ? e.credentialRefs[0] : undefined);
+    if (ref !== undefined) ve.credentialRef = ref;
+    if (e.proxy !== undefined) ve.proxy = e.proxy;
+    if (e.proxyPin !== undefined) ve.proxyPin = e.proxyPin;
+    fetchView.push(ve);
+  }
+  // 同供应商池首把表（③ 共 key 探测层判据；原序首个带引用搜索条目，搜索 enabled 亦不参判）。
+  const poolHeadBySupplier = new Map();
+  for (const e of entries) {
+    const sup = supplierOfToolType(e.type);
+    if (poolHeadBySupplier.has(sup)) continue;
+    const ref = e.credentialRef ?? (Array.isArray(e.credentialRefs) ? e.credentialRefs[0] : undefined);
+    if (ref !== undefined) poolHeadBySupplier.set(sup, ref);
+  }
+  for (const le of legacyFetchEntries) {
+    const shared = poolHeadBySupplier.get(SUPPLIER_BY_FETCH_TYPE[le.type]);
+    if (shared !== undefined && shared !== le.credentialRef) {
+      le.sharedSearchRefs = [shared]; // 内存视图追加解析层——永不落盘（writeConfig 盘形态走 normalizeLegacyFetchEntries 原形）
+    }
+    fetchView.push(le); // legacy 逐条原样并入（不去重、不合并——§3 确定顺序）
   }
   const fetchOfficialFallback = raw.fetchOfficialFallback === undefined ? true : raw.fetchOfficialFallback;
   if (typeof fetchOfficialFallback !== "boolean") throw invalid("fetchOfficialFallback 必须是布尔值", "fetch");
@@ -380,7 +486,7 @@ export function normalizeConfig(raw) {
   if (proxyEscalation !== undefined) out.proxyEscalation = proxyEscalation;
   if (globalProxy !== undefined) out.globalProxy = globalProxy;
   if (Object.hasOwn(raw, "fetchTakeover")) out.fetchTakeover = fetchTakeover;
-  if (Object.hasOwn(raw, "fetchEntries")) out.fetchEntries = fetchEntries;
+  if (Object.hasOwn(raw, "fetchEntries") || canonicalFetchCount > 0) out.fetchEntries = fetchView;
   if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
   if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
   if (Object.hasOwn(raw, "handshakeTimeout")) out.handshakeTimeout = raw.handshakeTimeout;
@@ -426,6 +532,28 @@ export const OWN_CONFIG_KEYS = Object.freeze([
  */
 export function checkFetchWriteGate(input) {
   if (input === undefined || input === null || typeof input !== "object" || Array.isArray(input)) return;
+  // #246（#221，DR-3）写闸新拒格：搜索条目 useForFetch × fetch-capable（本函数织入真实 zod
+  // validate 缝 = 写闸；读闸 normalizeEntry 同判据源同文案，helper 单源）。形态面（useForFetch
+  // 非布尔 / type 非法 / 条目非对象）归 schema 类型面与读闸深检，本闸只裁明确拒绝形态。
+  const rawEntries = input.entries;
+  if (Array.isArray(rawEntries)) {
+    for (let i = 0; i < rawEntries.length; i += 1) {
+      const e = rawEntries[i];
+      if (e === null || typeof e !== "object" || Array.isArray(e)) continue;
+      // schemastery null 放行面（P0-3 同类缺陷防线）：useForFetch:null 在 zod 缝按缺省放行，但落盘
+      // 后读闸 normalizeEntry 必按非布尔拒 = 「保存成功即读不出」。写闸预检先行拒绝，文案与读闸
+      // 字节一致（两闸全等，CFG-W-003 修订注非布尔格；字符串/数字 zod 已拒，此处双保险同判据源）。
+      if (e.useForFetch !== undefined && typeof e.useForFetch !== "boolean") {
+        throw invalid(`entries[${i}].useForFetch 必须是布尔值（缺省=不用于获取网页）`, "useForFetch");
+      }
+      if (e.useForFetch !== true) continue;
+      if (typeof e.type !== "string") continue;
+      const msg = useForFetchIncapacity(e.type, `entries[${i}]`);
+      // CFG-W-003 修订注：写闸预检同样打 fieldFamily="useForFetch"（新契约字段族结构化标记，
+      // 禁文案关键词判族，#196/#197 同族纪律）；织入面转 issues = 宿主保存拒绝语义不变。
+      if (msg !== undefined) throw invalid(msg, "useForFetch");
+    }
+  }
   const rawFetch = input.fetchEntries;
   if (rawFetch === undefined) return;
   if (!Array.isArray(rawFetch)) return; // 形状错误归 normalizeConfig 判
@@ -458,6 +586,16 @@ export async function writeConfig(settings, next) {
   const input = structuredClone(next ?? {});
   checkFetchWriteGate(input);
   const normalized = normalizeConfig(input);
+  // #246（#221，DR-3）写路不回写：normalized.fetchEntries 是**运行期派生视图**（搜索条目映射形），
+  // 落盘形态恒为 legacy-only——输入携带 fetchEntries 键 → 盘值 = legacy 输入原样规范化（行为与
+  // 批2① 完全一致）；未携带 → 省略键（沿用盘值，输入省略 ≠ 删除，FT-007#3 零新键）。
+  // 写路面表达 fetch 能力的唯一新键 = entries[].useForFetch（随 entries 自有键整体覆写落盘）。
+  const normalizedForDisk = { ...normalized };
+  if (Object.hasOwn(input, "fetchEntries")) {
+    normalizedForDisk.fetchEntries = normalizeLegacyFetchEntries(input.fetchEntries);
+  } else {
+    delete normalizedForDisk.fetchEntries;
+  }
   try {
     await settings.editor.edit(settings.entry, (raw) => {
       const merged = { ...(raw ?? {}) };
@@ -476,7 +614,7 @@ export async function writeConfig(settings, next) {
       // 输入显式携带值 → 以规范化值覆写。键级删除不经 writeConfig（宿主 editor raw 层面）。
       // #175 条目1（Refs #175）：同款语义扩展到全局代理族——proxyEscalation/globalProxy 已摘出
       // OWN_CONFIG_KEYS，与本段 fetch 三键同机制（省略=沿用盘值、显式携带=覆写、#142 裁决③存活）。
-      const finalDoc = { ...merged, ...structuredClone(normalized) };
+      const finalDoc = { ...merged, ...structuredClone(normalizedForDisk) };
       const cleaned = stripSecretClosure(finalDoc);
       normalizeConfig(structuredClone(cleaned));
       return cleaned;

@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "url": "https://pub.example.invalid/docs",
+      "raw_content": "Synthetic extracted body (fixture, DR-5 echo form): 真实世界 Tavily extract 正常响应不含 response_code 字段——pageStatus 缺省，FT-008 statusCode 回落提取商自身 HTTP 状态。",
+      "images": [],
+      "request_id": "synthetic-req-0002"
+    }
+  ],
+  "response_time": 0.4,
+  "request_id": "synthetic-req-0002"
+}

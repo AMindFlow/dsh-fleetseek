@@ -103,6 +103,14 @@ const ENTRY = z
       .description(
         "条目级「自动全局代理」开关（#142）：省略=开（建连失败自动经全局代理重试一次，含 PAC 形态条目）；directOnly=关闭（仅当前路径）。proxyOnly 为存量兼容值，面板不再写入。",
       ),
+    // #246（Refs #221，DR-3）统一条目模型：「用于获取网页」开关（可选布尔；缺省不实体化=关，
+    // 显式 false 与省略同构——normalizeConfig 归一化面）。仅 fetch-capable 供应商（tavily /
+    // firecrawl，单源 FETCH_CAPABLE_SUPPLIERS）可开：深判归 normalizeConfig 读闸 +
+    // checkFetchWriteGate 写闸（两闸同文），此处只做类型闸。开=该搜索条目同时进 web_fetch 提取
+    // 腿执行序，与搜索共用凭据与网络路径。
+    useForFetch: z.boolean().description(
+      "「用于获取网页」：开启后 web_fetch 提取腿使用本条目（与搜索共用 key 与网络路径，按次计费）。当前支持供应商：tavily / firecrawl；关闭请省略本键。",
+    ),
   })
   .required();
 
@@ -137,7 +145,7 @@ export const Config = z
       .boolean()
       .volatile()
       .description(
-        "开启后 web_fetch 经提取商出网（首期仅 Tavily Extract，需 key，按次计费）：URL 随该条目鉴权头与选定网络路径（直连/代理/PAC）发送，宿主凭据与 Cookie 不携带；重定向逐 hop 过闸，localhost/私网拒绝；失败时回落宿主官方抓取。总预算复用 timeoutMs（默认 25s，宿主官方直连默认 30s）。须同时将宿主 web.fetchProvider 钉为 search-chain，未钉死将报 WEB_PROVIDER_AMBIGUOUS；回退须关本开关且撤钉死两步都做。详见 docs/user/fetch-takeover.md。",
+        "开启后 web_fetch 经提取商出网（提取商候选=搜索条目中开启「用于获取网页」者：Tavily Extract / Firecrawl Scrape，与对应搜索条目共用 key，按次/额度计费；兼容存量 fetchEntries 配置）：URL 随该条目鉴权头与选定网络路径（直连/代理/PAC）发送，宿主凭据与 Cookie 不携带；重定向逐 hop 过闸，localhost/私网拒绝；提取商全链失败时回落宿主官方匿名抓取（默认开，可在下方开关关闭）。总预算复用 timeoutMs（默认 25s，宿主官方直连默认 30s）。生效前提是宿主 web.fetchProvider 钉为 search-chain：未钉死本插件不接管网页获取（宿主官方直连）；钉死+本开关关=官方直连（半开态）——回退关本开关一步即可，撤钉死是独立的另一件事。详见 docs/user/fetch-takeover.md。",
       ),
     fetchEntries: z.array(FETCH_ENTRY).volatile(),
     fetchOfficialFallback: z

@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "data": {
+    "markdown": "Synthetic body (fixture)：metadata 缺 url 字段 = 协议违例形（P0⑥：最终 URL 为必备字段，缺/空直接拒，禁 reqUrl 顶替）。sourceURL 仅为原始请求回显，不消费零透传。",
+    "metadata": {
+      "statusCode": 200,
+      "sourceURL": "https://pub.example.invalid/start-doc",
+      "proxyUsed": "basic",
+      "creditsUsed": 1
+    }
+  }
+}

@@ -56,7 +56,13 @@ export const KEY_ENV_BY_TYPE = Object.freeze({
 /** CFG-002：免 key 类型。 */
 export const KEYLESS_TYPES = Object.freeze(["bing"]);
 
-/** CFG-002：允许读取的进程环境变量白名单。 */
+/**
+ * CFG-002：允许读取的进程环境变量白名单。
+ * #221（#246）单源核对：fetch 面所需 FIRECRAWL_API_KEY（FETCH_KEY_ENV_BY_TYPE）已随
+ * KEY_ENV_BY_TYPE.firecrawl（#247 第九搜索类型）派生入白名单——同名同值，以派生为单源，
+ * 不再显式追加登记（主会话直令 2026-12-08：显式登记与派生重复时删重复行，防双源漂移）。
+ * Set 去重仍必要：deepseek 两类型共用 DEEPSEEK_API_KEY。
+ */
 export const TRUSTED_ENV_KEYS = Object.freeze([...new Set(Object.values(KEY_ENV_BY_TYPE))]);
 
 /** CFG-002：仅这三个供应商有旧版 YAML 顶层兼容。 */
@@ -118,11 +124,32 @@ export const CONFIG_CODES = Object.freeze({
 // ─── fetch 接管面（#87，FT-001..FT-009）──────────────────────────────────────────────
 // 常量三镜同步：本文件（运行时）↔ test/helpers/contract.js（oracle 镜像）↔ src/client-entry.js（浏览器镜像）。
 
-/** FT-009 首期 fetch 类型（OQ-O8 命名由 oracle 骨架锁定：FETCH_TOOL_TYPES）。 */
-export const FETCH_TOOL_TYPES = Object.freeze(["tavily-extract"]);
+/**
+ * FT-009 fetch 类型（OQ-O8 命名由 oracle 骨架锁定：FETCH_TOOL_TYPES）。
+ * 0.4.0（#221，DR-1）扩至两类型：tavily-extract（保留）+ firecrawl-scrape（新增，免费额度门槛达标）。
+ * 本枚举仍是 **fetch 腿类型**（legacy fetchEntries 读兼容 + 派生视图 type 的取值域）；
+ * 搜索目录口径见 FETCH_CAPABLE_SUPPLIERS。
+ */
+export const FETCH_TOOL_TYPES = Object.freeze(["tavily-extract", "firecrawl-scrape"]);
 
-/** CFG-002 fetch 面：类型 → 凭据环境变量（与 tavily 搜索共用 TAVILY_API_KEY，已在 TRUSTED_ENV_KEYS 白名单内）。 */
-export const FETCH_KEY_ENV_BY_TYPE = Object.freeze({ "tavily-extract": "TAVILY_API_KEY" });
+/** CFG-002 fetch 面：类型 → 凭据环境变量（tavily 与搜索共用 TAVILY_API_KEY；
+ * firecrawl-scrape 用 FIRECRAWL_API_KEY，已在 TRUSTED_ENV_KEYS 白名单内，共 key 零新命名空间）。 */
+export const FETCH_KEY_ENV_BY_TYPE = Object.freeze({
+  "tavily-extract": "TAVILY_API_KEY",
+  "firecrawl-scrape": "FIRECRAWL_API_KEY",
+});
+
+/**
+ * DR-3/DR-4 单源：可「用于获取网页」（useForFetch）的**搜索类型口径**供应商名单——
+ * 写闸（checkFetchWriteGate）/渲染门（#E 包）/派生视图（normalizeConfig）三处共用，零漂移。
+ * 准入 = DR-1 免费额度门槛 + FT-005 回报最终 URL + FT-008 页面码语义可达（Firecrawl 有、
+ * Tavily 恒回落自身状态）。firecrawl 搜索类型已入目录（#247，CAT-001 九类型）——搜索/提取
+ * 双能力同供应商，本表与 KEY_ENV_BY_TYPE 共 FIRECRAWL_API_KEY 单源。
+ */
+export const FETCH_CAPABLE_SUPPLIERS = Object.freeze(["tavily", "firecrawl"]);
+
+/** 派生视图映射（DR-3）：搜索条目供应商 → fetch 腿类型（供应商口径经 supplierOfToolType 归并）。 */
+export const FETCH_TYPE_BY_SUPPLIER = Object.freeze({ tavily: "tavily-extract", firecrawl: "firecrawl-scrape" });
 
 /** FT-003 三键：缺省即默认（normalizeConfig 内存补齐；writeConfig 懒持久化，仅输入触碰 fetch 面才落盘）。 */
 export const FETCH_CONFIG_KEYS = Object.freeze(["fetchTakeover", "fetchEntries", "fetchOfficialFallback"]);

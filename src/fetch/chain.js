@@ -1,8 +1,11 @@
-// #87 fetch 链（FT-002/FT-004/FT-006/FT-008）：tavily-extract 提取商按条目降级 + 预算 + 取消 + 回报逐 hop 过闸。
+// #87 fetch 链（FT-002/FT-004/FT-006/FT-008）：提取商按条目降级 + 预算 + 取消 + 回报逐 hop 过闸。
 // 需求来源：docs/specs/draft/fetch-takeover-oracle.md §1/§4/§5 + PR #104 裁决（超时终码 WEB_FETCH_TIMEOUT；
 // 新契约字段族违规=预检抛错，同 #88 PX 修订注所立分叉规则）。
+// #246（#221，DR-6）：厂商语义抽入 src/fetch/vendors/<type>.js 适配层（FT-009 第四扩展物；
+// 注册表 FETCH_ADAPTERS，type ∈ FETCH_TOOL_TYPES 一一对应）——编排/预算/abort/SSRF/回报闸保持
+// 厂商无关的骨架原样；新提取商 = 新适配层文件 + 注册表一行，链零改动。
 // 路由/PAC/代理归因复用 src/transport.js createEntryTransport（与搜索链同构：init.route 标记、
-// 子进程 PAC worker、endpointOf 脱敏）；本链只负责 key 解析、预算、提取商语义与回报闸。
+// 子进程 PAC worker、endpointOf 脱敏）；本链只负责 key 解析、预算、提取商适配与回报闸。
 // 红线：零真实出站由测试注入面保证（transport 工厂/受控时钟/假凭据）；日志与错误只含条目名与脱敏原因。
 import { spawn } from "node:child_process";
 import {
@@ -21,19 +24,19 @@ import {
 } from "../constants.js";
 import { TransportError, createEntryTransport } from "../transport.js";
 import { FetchGateError, gateFetchUrl } from "./ssrf.js";
+import { EntryFailure } from "./vendors/entry-failure.js";
+import * as tavilyExtract from "./vendors/tavily-extract.js";
+import * as firecrawlScrape from "./vendors/firecrawl-scrape.js";
 
-/** 提取商端点（OQ-O3 假定面：results[].url/raw_content/response_code/redirect_hops；fixture 记录于 test/fixtures）。 */
-const TAVILY_EXTRACT_URL = "https://api.tavily.com/extract";
-
-/** 条目级失败（链内私有；code 为 ENTRY_*、PAC_*、WEB_* 族之一，reason 已脱敏）。 */
-class EntryFailure extends Error {
-  constructor(code, reason, protocol = false) {
-    super(reason);
-    this.name = "EntryFailure";
-    this.code = code;
-    if (protocol) this.protocol = true; // P0⑥ 协议违例标记（回报缺最终 URL）；终态码族由 runner 裁决
-  }
-}
+/**
+ * 适配层注册表（DR-6；键 = FETCH_TOOL_TYPES 成员）：
+ *   buildRequest(entry, url, key) → { url, method, headers, body }
+ *   mapResponse(parsed, requestedUrl) → { finalUrl, pageStatus?, content, hops[] }（失败抛 EntryFailure）
+ */
+const FETCH_ADAPTERS = Object.freeze({
+  "tavily-extract": tavilyExtract,
+  "firecrawl-scrape": firecrawlScrape,
+});
 
 /** 终态 WebError（与 search 链 A7 同形：code + details.attempts）。 */
 export class FetchWebError extends Error {
@@ -75,13 +78,23 @@ function nonblank(v) {
  */
 async function resolveFetchKey(entry, { env, credentials }) {
   const savedRef = entry.credentialRef;
-  // 层序（与 config.js resolveEntryApiKey 同口径 + fetch 面 id 命名空间层）：
-  //   ① 条目落盘 credentialRef（write-gate 保证非空）；
-  //   ② 插件命名空间 ref `fleetseek/fetch/<entry.id>`——设置面板为该条目保存 key 的宿主引用
-  //      （FT-004#3 钉：条目 fe-1 的 key 出自该命名空间；鉴权头只含本条目 key，其他条目零携带）；
-  //   ③ 类型对应受信环境变量（FETCH_KEY_ENV_BY_TYPE）；④ 同名 DSH 托管 ref。
+  // 层序（CFG-002 修订注 #244 正式口径 + FT-007 修订注共 key；fake 命名空间兼容层保留原文）：
+  //   ① legacy 视图条目的 sharedSearchRefs（config normalizeConfig 派生视图挂载）＝同供应商
+  //      （搜索 type 口径）搜索条目池首把引用——CFG-002 修订注「legacy 追加首层探测同供应商
+  //      搜索条目引用后仍按原层序」；canonical（useForFetch）条目无此字段：其共 key 首层即
+  //      条目自身引用（②，视图直通搜索条目 credentialRef，统一条目模型天然共 key）；
+  //   ② 条目落盘 credentialRef（write-gate 保证非空）；
+  //   ③ 插件命名空间 ref `fleetseek/fetch/<entry.id>`——设置面板为该条目保存 key 的宿主引用
+  //      （FT-004#3 钉：条目 fe-1 的 key 出自该命名空间；鉴权头只含本条目 key，其他条目零携带）。
+  //      实证注记（credential-ref-grammar + CFG-002 修订注）：真宿主引用语法 POSIX-only，含斜杠
+  //      形态恒语法未命中 = 真宿主永 miss，此层为 fake 测试面兼容层保留（R-1 层内未命中语义）；
+  //   ④ 类型对应受信环境变量（FETCH_KEY_ENV_BY_TYPE）；⑤ 同名 DSH 托管 ref。
   // 超语法值（R-1）视为该层未命中；合法引用读取故障 = 配置错误。
-  const refLayers = [savedRef, entry.id ? `fleetseek/fetch/${entry.id}` : undefined].filter(Boolean);
+  const refLayers = [
+    ...(Array.isArray(entry.sharedSearchRefs) ? entry.sharedSearchRefs : []),
+    savedRef,
+    entry.id ? `fleetseek/fetch/${entry.id}` : undefined,
+  ].filter(Boolean);
   for (const ref of refLayers) {
     let hit;
     try {
@@ -257,11 +270,14 @@ export function createFetchChain(deps) {
       attempts.push({ id: entry.id, code: SKIPPED_NO_KEY, reason: "条目 key 未解析（引用未命中，零出站跳过）" });
       return "skipped";
     }
-    const headers = { "content-type": "application/json" };
-    if (keyInfo.key) headers.authorization = `Bearer ${keyInfo.key}`;
+    // DR-6 适配层选择（type ∈ FETCH_TOOL_TYPES，normalizeConfig 读闸保证；查表零厂商分支）。
+    const adapter = FETCH_ADAPTERS[entry.type];
     let handle;
     let t;
     try {
+      if (adapter === undefined) {
+        throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "条目类型无提取商适配层（配置异常）");
+      }
       ensureLive(signal, deadline); // P0-1 拨号前同步双校验（与拨号间无 await，拦截 abort/continuation 竞态窗口）
       handle = transport.open(entry, { url, budgetMs });
       openHandles.add(handle);
@@ -273,13 +289,22 @@ export function createFetchChain(deps) {
         // OSB-004（Refs #152）：与搜索面同闸——逐尝试透传（链单例不得固化，读旧值即违闸语义）。
         allowUnsandboxedPac,
       });
-      const body = JSON.stringify({ urls: [url] });
+      // 请求构造 = 适配层职责（Tavily：{urls:[url]}；Firecrawl：{url, formats:["markdown"]}；
+      // headers 含 Bearer key 的构造纪律在两适配层内同形）。
+      const req = adapter.buildRequest(entry, url, keyInfo.key);
       // 预算竞速由 run() 层统一包裹（含 key 解析面）；此处不再二次竞速。
-      const resp = await t.fetch(TAVILY_EXTRACT_URL, { method: "POST", headers, body, signal });
+      const resp = await t.fetch(req.url, { method: req.method, headers: req.headers, body: req.body, signal });
       if (isAbort(resp, signal)) throw abortError();
       const status = resp?.status;
       if (status === 401) throw new EntryFailure(ENTRY_CODES.CREDENTIALS, "提取商鉴权失败（HTTP 401）");
       if (status === 429) throw new EntryFailure(ENTRY_CODES.RATE_LIMITED, "提取商限流（HTTP 429）");
+      // #246（#221，DR-1；FT-008 修订注补充归类）：402 = 额度不足（Firecrawl v2 scrape 实义：
+      // 1 credit/页，耗尽即 402→FC-002 额度类终态）；432/433 = Tavily Extract 限额码（FT-008
+      // 修订注，与 TAV-002 搜索侧同码值面）——三者归 ENTRY_QUOTA（FB-005 搜索面「402 或
+      // insufficient_quota → 额度」先例同族）。
+      if (status === 402 || status === 432 || status === 433) {
+        throw new EntryFailure(ENTRY_CODES.QUOTA, `提取商额度不足（HTTP ${status}）`);
+      }
       if (typeof status !== "number" || status < 200 || status >= 300) {
         throw new EntryFailure(
           typeof status === "number" && status >= 500 ? ENTRY_CODES.NETWORK : ENTRY_CODES.BAD_RESPONSE,
@@ -294,10 +319,9 @@ export function createFetchChain(deps) {
       } catch {
         throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商响应不是合法 JSON");
       }
-      const item = Array.isArray(parsed?.results) ? parsed.results[0] : undefined;
-      if (item === undefined || item === null || typeof item !== "object") {
-        throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商响应缺少 results 条目");
-      }
+      // DR-6：厂商响应语义（results/failed_results/success/data.error）全部收敛在适配层；
+      // 从这里起只剩厂商无关的通用提取结果面 { finalUrl, pageStatus?, content, hops }。
+      const outcome = adapter.mapResponse(parsed, url);
       // FT-005 R 链 + P0-2（sol-87 实锤）：回报逐 hop + 终址**共用与直连跳同一全闸** gateFetchUrl({dns})
       //（含 resolver/私网/环回/组播/形态全量，零豁免，预算/取消内）——「回报」的 URL 一律视同不可信输入：
       // 原请求 public.example 过闸、回报 private.example（DNS 注入/重绑定）时在此拒绝，正文零透传、
@@ -306,17 +330,32 @@ export function createFetchChain(deps) {
       //（禁变空 finals、provider 侧禁 reqUrl 顶替）；空串/非法形态由下方回报闸同拒
       //（WEB_INVALID_URL，正文零透传）。FT-005/009：首期必须回报最终 URL，内容真实来源
       // 未审即入违例（untrusted-input 原则；「真实供应商未必返回该形态」的诚实注记保留在 PR 备案，
-      // 防御纵深按不可信输入原则）。
-      if (typeof item.url !== "string" || item.url.trim() === "") {
+      // 防御纵深按不可信输入原则）。#246 适配层改造注：判据源从 item.url 移入通用面 finalUrl，
+      // 消息与 protocol 旗标逐字不变（Tavily 回显形态 = 同值重过闸，零豁免语义不变）。
+      if (typeof outcome.finalUrl !== "string" || outcome.finalUrl.trim() === "") {
         throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商响应缺少最终 URL（协议违例）", true);
       }
-      const hops = Array.isArray(item.redirect_hops) ? item.redirect_hops.filter((h) => typeof h === "string") : [];
-      const finals = [item.url];
-      for (const h of [...hops, ...finals]) {
+      const finals = [outcome.finalUrl];
+      for (const h of [...outcome.hops, ...finals]) {
         ensureLive(signal, deadline); // P0-1 检查点（每 hop 闸 await 前）
         await gateFetchUrl(h, { dns });
       }
-      return { vendorStatus: status, item };
+      // provider 兼容面（provider.js 零改动，#245 集成前 toWebFetchResult 消费形不变）：
+      //   item = 通用面回投 legacy 形 { url, raw_content, response_code?, redirect_hops? }——
+      //   statusCode = item.response_code ?? vendorStatus 的既有映射链自然得出
+      //   pageStatus（厂商页面码，FT-008）优先、缺省回落提取商自身 HTTP 状态 的回落序。
+      //   通用面四字段同时挂 outcome 顶层 = 适配层输出交接面（#245 handoff，见交付报告）。
+      const item = { url: outcome.finalUrl, raw_content: outcome.content };
+      if (outcome.pageStatus !== undefined) item.response_code = outcome.pageStatus;
+      if (outcome.hops.length > 0) item.redirect_hops = outcome.hops;
+      return {
+        vendorStatus: status,
+        item,
+        finalUrl: outcome.finalUrl,
+        pageStatus: outcome.pageStatus,
+        content: outcome.content,
+        hops: outcome.hops,
+      };
     } catch (err) {
       if (isAbort(err, signal)) return { __aborted: true };
       let code;

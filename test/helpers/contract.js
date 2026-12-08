@@ -143,7 +143,11 @@ export const KEY_ENV_BY_TYPE = {
 /** CFG-002：无 key 类型。 */
 export const KEYLESS_TYPES = ["bing"];
 
-/** CFG-002：允许读入的进程环境变量白名单。 */
+/**
+ * CFG-002：允许读入的进程环境变量白名单。
+ * #246（#221）单源核对：FIRECRAWL_API_KEY 随 KEY_ENV_BY_TYPE.firecrawl（#247）派生已在——
+ * 以派生为单源，删除显式追加（主会话直令 2026-12-08，与 src/constants.js 同步）。
+ */
 export const TRUSTED_ENV_KEYS = [...new Set(Object.values(KEY_ENV_BY_TYPE))];
 
 /** CFG-002：仅这三个供应商名有旧版 YAML 顶层兼容层。 */
