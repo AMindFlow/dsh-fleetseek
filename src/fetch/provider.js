@@ -261,10 +261,12 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
 
   const provider = {
     id: "search-chain",
-    title: "Fleetseek 提取路径（官方兜底）",
+    title: "Fleetseek 提取路径（提取商/官方直通）",
     description: {
-      zh: "经 Fleetseek fetch 条目（tavily-extract）提取，可配代理与 PAC；失败时按配置回退官方 HTTP 直连。",
-      en: "Extract via Fleetseek fetch entries (tavily-extract) with proxy/PAC support; falls back to official direct HTTP per config.",
+      // #245（Refs #221 DR-2/D-FT9）文案翻正：供应商无关（#246 起双供应商）+ 半开态官方直通语义；
+      // NAM-003 合规（无「链」字）。无测试钉旧串（lead 审阅意见 2026-12-08）。
+      zh: "经 Fleetseek fetch 条目（提取商，当前支持 Tavily Extract / Firecrawl Scrape）提取网页，可配代理与 PAC；宿主钉死本提供方且 fetchTakeover 开关未开时，原始 URL 直通宿主官方 HTTP 直连（不改写任何配置）；提取商全部失败时按兜底开关回退宿主官方 HTTP 直连。",
+      en: "Extract via Fleetseek fetch entries (extraction vendors; currently Tavily Extract and Firecrawl Scrape) with proxy/PAC support; when this provider is pinned in the host and the fetchTakeover switch is off, the original URL passes straight through the host's official direct HTTP (no config is rewritten); on full extraction-vendor failure, falls back to official direct HTTP per the fallback switch.",
     },
     available() {
       // #245/DR-2（FT-003 修订注/D-FT9）：判据 = 宿主 web 行有效 fetchProvider 钉死（live 现读，
