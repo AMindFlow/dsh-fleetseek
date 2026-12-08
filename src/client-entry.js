@@ -97,7 +97,11 @@ const GLOBAL_PROXY_HELP_TEXT = "全局代理重试**默认开启**：条目自�
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
 // （零 import 约束下镜像单表达式；search entry L133 与 fetch entry L167 两闸共用本谓词、零漂移）。
-const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs"];
+// #248（Refs #221，SET-002 修订注③）：useForFetch 摘入本清单＝#246 协调注预告的显式化落地——面板
+// 不再走「未知布尔透传」interim（透传面下草稿经 normalizeEntry 透传原值、不判族不物化），改为
+// normalizeEntry 显式处理（判族 throw 分叉＝minBudgetMs 同族）＋draftFrom 显式进草稿＋提交显式
+// 物化/省略。config 孪生面（src/config.js L76）已含本键，两清单恢复逐键全等。
+const HANDLED_ENTRY_FIELDS = ["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs", "useForFetch"];
 // sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（镜像 src/config.js 同形；改一处须同步另一处）——
 // HANDLED = fetch 条目接纳字段（D-FT1：不含搜索条目的池/pin）；
 // SIBLING = 搜索条目专用（proxyPin/credentialRefs）——两闸显式拒（不得整键丢弃静默吞）。
@@ -113,6 +117,14 @@ const MANAGED_TOP_KEYS = ["useOfficialDeepSeekSearch", "timeoutMs"];
 const FETCH_TOOL_TYPES = ["tavily-extract", "firecrawl-scrape"];
 /** fetch 面三键（本面板不管理其草稿值；toOps 不得对其 unset，防搜索面保存清掉 fetch 配置）。 */
 const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallback"];
+// #248（Refs #221，DR-3/DR-4；SET-002 修订注③渲染门＝CFG-W-003 修订注写闸门，同一判据）：
+// fetch 能力单源判据的浏览器镜像（零 import 经典脚本，同步义务见本文件头注常量镜像纪律；
+// 字节恒等由 test/ft-248 static-twin 格对 src/constants.js 逐值钉）。
+const FETCH_CAPABLE_SUPPLIERS = Object.freeze(["tavily", "firecrawl"]);
+/** CFG-002 免 key 类型镜像（constants.js KEYLESS_TYPES；现目录仅 Bing RSS）。 */
+const KEYLESS_TYPES = Object.freeze(["bing"]);
+/** 类型 → 目录供应商镜像（constants.js supplierOfToolType：deepseek-* 归并 deepseek）。 */
+const supplierOfToolType = (type) => (type.startsWith("deepseek") ? "deepseek" : type);
 // §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，
 // toOps 不得对其 unset，防搜索面保存清掉已保存的全局代理配置（与 fetch 三键对称）。
 // OSB-004（Refs #152）：allowUnsandboxedPac 同族并入——本面板全局区块单键管理、懒持久，搜索草稿不含。
@@ -375,11 +387,36 @@ const SEARCH_LOG_OFFICIAL_HELP_TEXT = "仅记录经自定义搜索链发起的�
 const SEARCH_LOG_LIMIT_HELP_TEXT = "本地仅保留**最近至多 200 条**自定义搜索链记录，并非全量历史；" + "超出上限后按最旧记录淘汰，关闭开关后新搜索不再写入，已有记录仍可查看或清空。";
 // #233（Refs #233）：条目最小预算「?」披露文案（保底等待窗口 + 总预算自动抬升；剥 ** 后与 settings-ui.md 逐字恒等）。
 const MIN_BUDGET_HELP_TEXT = "至少保证这段等待时间：**轮到该条目时先预留此窗口，余额再均分**；**总预算自动抬升到不低于各启用条目最小预算之和**。留空 = 禁用。";
+// #248（Refs #221，FT-004 修订注/FT-007 修订注 披露责任）：「用于获取网页」开关「?」气泡分供应商四要素
+// （提取商／URL 随发什么／SSRF 边界／兜底行为）＋计费与免费额度；共同门控句（取货三闸未齐＝官方直通，
+// A12 口径：不得把未接管写成静默——#245 合入语义：fetchTakeover 未开＝官方直通，URL 不发提取商；＋
+// 与卡面启用互不影响红线）单一来源拆条，按供应商组成全文（USE_FOR_FETCH_HELP_BY_SUPPLIER）——组件内
+// 散落字面量=禁止；剥 ** 后全文由 test/ft-248 逐字钉（计费事实源：docs/user billing 卡 tavily/firecrawl）。
+const USE_FOR_FETCH_TAVILY_HELP_TEXT =
+  "打开后：被获取的 URL 发给 **Tavily Extract**，本条目 key 作为鉴权随发（与搜索段同一把 key）；宿主凭据与 Cookie 不随发。" +
+  "localhost 与私网地址本机拒绝，重定向逐跳复检；提取商全链失败时回落宿主官方匿名抓取（默认开，可在兜底开关关闭）。" +
+  "计费口径：Basic 提取**每成功提取 5 个 URL 计 1 credit**，免费额度**每月 1,000 credits**（按月额度），超出按账号套餐计费。" +
+  "Basic 档不回报重定向落点地址，终址存在残余风险（逐跳复检为本机闸门口径，供应商侧不回报落点）。";
+const USE_FOR_FETCH_FIRECRAWL_HELP_TEXT =
+  "打开后：被获取的 URL 发给 **Firecrawl Scrape**，本条目 key 作为鉴权随发（与搜索段同一把 key）；宿主凭据与 Cookie 不随发。" +
+  "localhost 与私网地址本机拒绝，重定向逐跳复检；提取商全链失败时回落宿主官方匿名抓取（默认开，可在兜底开关关闭）。" +
+  "计费口径：**每页返回文档即计 1 credit**，免费额度**每月 1,000 credits**（按月额度），超出按账号套餐计费；" +
+  "社媒 URL 按类型与数据源另行计 **2–50 credits**。";
+const USE_FOR_FETCH_PRECONDITION_HELP_TEXT =
+  "本开关与卡面「启用」互不影响，各自独立生效；" +
+  "「接管网页获取」与宿主选择本插件未同时开启时，网页获取按**宿主官方直通**进行，URL 不发给提取商，本开关不产生任何提取商请求。";
+/** 渲染面全文组成（单一来源拼装；test/ft-248 helpTip 字节钉同式复算）。 */
+const USE_FOR_FETCH_HELP_BY_SUPPLIER = Object.freeze({
+  tavily: USE_FOR_FETCH_TAVILY_HELP_TEXT + USE_FOR_FETCH_PRECONDITION_HELP_TEXT,
+  firecrawl: USE_FOR_FETCH_FIRECRAWL_HELP_TEXT + USE_FOR_FETCH_PRECONDITION_HELP_TEXT,
+});
 
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
 // test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
 // #209：全矩阵随迁六条（retry/global-proxy/pac/official/timeout/handshake）。
-const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT, MIN_BUDGET_HELP_TEXT];
+// #248：「用于获取网页」分供应商两条＋共同门控句入册（USE_FOR_FETCH_HELP_BY_SUPPLIER 为拼装面不入册，
+// 其组成成员均已入册）。
+const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT, MIN_BUDGET_HELP_TEXT, USE_FOR_FETCH_TAVILY_HELP_TEXT, USE_FOR_FETCH_FIRECRAWL_HELP_TEXT, USE_FOR_FETCH_PRECONDITION_HELP_TEXT];
 /** #185 无障碍名/纯文本承载（aria-label 用）：仅剥 ** 加粗标记为纯文本——单行串，与渲染 textContent 拼接同串
  *  （编辑器标签钉 #142②「disclosure 内容=无障碍名同串」判据随迁零破坏）。 */
 const helpPlainText = (text) => String(text).split("**").join("");
@@ -576,6 +613,26 @@ globalThis.window?.__ModuleLoader__?.load({
           throw invalid(`${where}.minBudgetMs 必须是正整数毫秒（缺省=禁用条目预算下限）`, "minBudgetMs");
         }
         out.minBudgetMs = raw.minBudgetMs;
+      }
+      // #248（Refs #221，CFG-W-003 修订注②/SET-002 修订注③）：条目级「用于获取网页」开关（镜像读闸
+      // src/config.js normalizeEntry 的 useForFetch 块，同判据顺序/同文案逐字：可选布尔、缺省与显式
+      // false 均不实体化（proxyPin/minBudgetMs 同款缺省不实体化纪律）；true × 免 key/非 fetch-capable
+      // 供应商拒绝（helper 判据=constants.js FETCH_CAPABLE_SUPPLIERS/KEYLESS_TYPES 镜像，免 key 检查
+      // 先于供应商判据，两闸同序）；fieldFamily="useForFetch" → validate throw 分叉（minBudgetMs 同族）。
+      if (raw.useForFetch !== undefined) {
+        if (typeof raw.useForFetch !== "boolean") {
+          throw invalid(`${where}.useForFetch 必须是布尔值（缺省=不用于获取网页）`, "useForFetch");
+        }
+        if (raw.useForFetch === true) {
+          if (KEYLESS_TYPES.includes(raw.type)) {
+            throw invalid(`${where}.useForFetch 不能用于免 key 类型 "${raw.type}"——免 key 供应商无提取能力，不可用于获取网页`, "useForFetch");
+          }
+          const supplier = supplierOfToolType(raw.type);
+          if (!FETCH_CAPABLE_SUPPLIERS.includes(supplier)) {
+            throw invalid(`${where}.useForFetch 不能用于类型 "${raw.type}"（供应商 "${supplier}" 无提取能力）——当前可用于获取网页：${FETCH_CAPABLE_SUPPLIERS.join(" / ")}`, "useForFetch");
+          }
+          out.useForFetch = true;
+        }
       }
       // sol 第三轮（Refs #88）：保留面跳过判定并入统一闭集（legacy 八名族 ∪ globalProxy 族，合法引用豁免）——
       // 与读闸 src/config.js normalizeEntry 同判据（两闸 deepEqual 反例钉：条目级 globalProxyUrl 等
@@ -1255,6 +1312,9 @@ globalThis.window?.__ModuleLoader__?.load({
           if (e.credentialRefs !== undefined) row.credentialRefs = e.credentialRefs;
           // #197（Refs #195/#197）：minBudgetMs 盘上形态显式进草稿（脏值原样进、由写闸拦——不实体化缺省）。
           if (Object.hasOwn(e, "minBudgetMs")) row.minBudgetMs = e.minBudgetMs;
+          // #248（Refs #221，SET-002 修订注③）：useForFetch 盘上形态显式进草稿（minBudgetMs 同款纪律：
+          // 缺省不进=未触碰；脏值（非布尔）原样进、由写闸拦下并呈现字段族错误——不静默改写脏数据）。
+          if (Object.hasOwn(e, "useForFetch")) row.useForFetch = e.useForFetch;
           return row;
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
@@ -1806,6 +1866,8 @@ globalThis.window?.__ModuleLoader__?.load({
         editorHelpOpen: false,
         // #233（Refs #233）：条目最小预算「?」披露局部态（与 editorHelpOpen 同款生命周期：editingId 变化即重置收起）。
         minBudgetHelpOpen: false,
+        // #248（Refs #221）：「用于获取网页」? 披露局部态（与 minBudgetHelpOpen 同款生命周期镜像）。
+        useForFetchHelpOpen: false,
         // #145 修订注二②：全局代理标题 tooltip 悬浮态（hover/focus 呈现，零持久零配置键，随组件态销毁）。
         globalHelpOpen: false,
         // #156（Refs #156）：「信任所有 PAC」? 气泡独立状态位（与编辑器/全局代理气泡互不串台）。
@@ -2770,6 +2832,7 @@ globalThis.window?.__ModuleLoader__?.load({
           editingId: m.editingId === entryId ? null : m.editingId,
           editorHelpOpen: m.editingId === entryId ? false : m.editorHelpOpen, // #139：被移除条目即在编→编辑器关闭，展开态同清；他条目移除不动在编态
           minBudgetHelpOpen: m.editingId === entryId ? false : m.minBudgetHelpOpen,
+          useForFetchHelpOpen: m.editingId === entryId ? false : m.useForFetchHelpOpen, // #248 同款镜像
           savedNotice: null,
           sectionError: null,
           draft: { ...m.draft, entries: m.draft.entries.filter((e) => e.id !== entryId) },
@@ -2846,7 +2909,7 @@ globalThis.window?.__ModuleLoader__?.load({
         const pending = model.draft.entries.find((e) => !entryIsPersisted(model, e));
         if (pending) {
           restoreFocus.current = trigger ?? null;
-          setModel((m) => ({ ...m, editingId: pending.id, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
+          setModel((m) => ({ ...m, editingId: pending.id, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false, useForFetchHelpOpen: false }));
           return;
         }
         const [type, label] = CATALOG_UI[0];
@@ -2859,6 +2922,7 @@ globalThis.window?.__ModuleLoader__?.load({
           editorError: null,
           editorHelpOpen: false, // #139：新建=在编条目变化，展开态重置初态
           minBudgetHelpOpen: false,
+          useForFetchHelpOpen: false,
           draft: { ...m.draft, entries: [...m.draft.entries, { id, type, name: label, enabled: true, credentialRef: "" }] },
         }));
         // SET-008：新建草稿入缓存（稳定临时 id 为键；未提交即卸载，重挂须能复原）。
@@ -2935,6 +2999,15 @@ globalThis.window?.__ModuleLoader__?.load({
         if (typeof mbDraft === "string" && mbDraft.trim() === "") mbRemove = true;
         else if (typeof mbDraft === "string" && /^\d+$/.test(mbDraft.trim())) patch.minBudgetMs = Number(mbDraft.trim());
         else if (mbDraft !== undefined && mbDraft !== null) patch.minBudgetMs = mbDraft;
+        // #248（Refs #221，SET-002 修订注③）：useForFetch 三态（proxyPin/minBudgetMs 缺省不实体化同款
+        // 纪律）——草稿未触碰（缺键）=持久行原样保留；true=物化落键（仅 true 实体化，CFG-W-003 物化
+        // 判据）；false=键省略（两闸归一化显式 false 与省略同构，拨关=显式退键）；脏值（非布尔）原样
+        // 进候选，由 validate（写闸镜像）拦下并呈现 fieldFamily="useForFetch" 字段族错误。
+        const ufcDraft = entry.useForFetch;
+        let ufcRemove = false;
+        if (ufcDraft === true) patch.useForFetch = true;
+        else if (ufcDraft === false) ufcRemove = true;
+        else if (ufcDraft !== undefined) patch.useForFetch = ufcDraft;
         const dropCredentialKeys = (out) => {
           const keepRef = !!(credForm && credForm.kind === "single" && out.credentialRef);
           const keepPool = !!(credForm && credForm.kind === "pool" && out.credentialRefs);
@@ -2949,6 +3022,7 @@ globalThis.window?.__ModuleLoader__?.load({
             if (proxyIntent && proxyIntent.removeProxy) delete out.proxy; // 触碰并清空 = 删除字段（未触碰不动）
             if (patchUnpin) delete out.proxyPin; // 拨回开=退钉：显式移除存量键（默认值不落盘）
             if (mbRemove) delete out.minBudgetMs; // #197：触碰并清空=移除预算下限键（未触碰不动）
+            if (ufcRemove) delete out.useForFetch; // #248：拨关=省略键（显式 false 与缺省同构，盘上键退位；未触碰不动）
             return out;
           });
         }
@@ -3062,7 +3136,7 @@ globalThis.window?.__ModuleLoader__?.load({
               delete credTouched[boundId];
               const proxyTexts = { ...m.proxyTexts };
               delete proxyTexts[boundId]; // V5-7：成功提交清代理明文缓冲（重开回到「未触碰 + 已配置态」）
-              return { ...m, editorBusy: false, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
+              return { ...m, editorBusy: false, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, useForFetchHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, savedNotice: { text: `已保存 ${name}。` } };
             });
             await load(true); // 单写者：读回必须在队列内下一提交构建 ops 前落定
           } catch (err) {
@@ -3113,7 +3187,7 @@ globalThis.window?.__ModuleLoader__?.load({
               entries = entries.filter((e) => e.id !== entry.id); // 新条目：移出草稿即清草稿
             }
           }
-          return { ...m, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
+          return { ...m, editingId: null, editorHelpOpen: false, minBudgetHelpOpen: false, useForFetchHelpOpen: false, keys, poolKeys, credTouched, proxyTexts, editorError: null, draft: { ...m.draft, entries } };
         });
         restoreFocus.current = null;
         if (trigger && typeof trigger.focus === "function") Promise.resolve().then(() => trigger.focus());
@@ -3128,10 +3202,10 @@ globalThis.window?.__ModuleLoader__?.load({
         restoreFocus.current = trigger ?? null;
         // #139（Refs #139）：问号内联说明为编辑器局部草稿态——开/收/切条目一律重置收起（零写入语义零动）。
         if (model.editingId === entryId) {
-          setModel((m) => ({ ...m, editingId: null, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
+          setModel((m) => ({ ...m, editingId: null, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false, useForFetchHelpOpen: false }));
           return;
         }
-        setModel((m) => ({ ...m, editingId: entryId, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false }));
+        setModel((m) => ({ ...m, editingId: entryId, editorError: null, editorHelpOpen: false, minBudgetHelpOpen: false, useForFetchHelpOpen: false }));
       };
       const onDialogKeyDown = (ev) => {
         if (ev.key === "Escape") {
@@ -3288,6 +3362,11 @@ globalThis.window?.__ModuleLoader__?.load({
       // #120 PX-012 + #142 修订注②：双态开关呈现——开=inherit 或 legacy proxyOnly（读兼容呈开）；
       // 关=directOnly。PAC 与其他路由形态同域可用（推翻一轮「PAC 禁用+自治注记」）。
       const editorRetryOn = editorPinValue !== PROXY_PINS.DIRECT_ONLY;
+      // #248（Refs #221，SET-002 修订注③）：「用于获取网页」行渲染门——与写闸 normalizeEntry 判族
+      // 同一单源判据（FETCH_CAPABLE_SUPPLIERS ∘ supplierOfToolType 镜像常量，无字面量复制）；
+      // 开关呈现态=草稿显式 true（脏非布尔值呈关，写闸拦提交——#197 同款脏值纪律）。
+      const editorFetchCapable = editorEntry ? FETCH_CAPABLE_SUPPLIERS.includes(supplierOfToolType(editorEntry.type)) : false;
+      const editorUseForFetchOn = editorEntry ? editorEntry.useForFetch === true : false;
       // #139（Refs #139）：问号内联说明展开态（编辑器局部草稿态，见 model 注释）——button 与
       // disclosure 同源读取；ESC 不做（用户裁定），button 原生 Enter/Space 即键盘可达。
       const editorHelpOpen = model.editorHelpOpen === true;
@@ -3377,6 +3456,34 @@ globalThis.window?.__ModuleLoader__?.load({
             placeholder: "留空 = 禁用", onChange: (ev) => updateEditorField(editorEntry.id, "minBudgetMs", ev.target.value),
           }),
         ),
+        // #248（Refs #221，SET-002 修订注③）：条目级「用于获取网页」开关行——minBudgetMs #197 先例的
+        // 行家族位（凭据槽位组与高级代理区之间）；开关族逐字段照抄 #120「自动全局代理」行（sc-pin-row/
+        // sc-switch 家族，零新 CSS 规则、零新视觉 token）；渲染门=FETCH_CAPABLE_SUPPLIERS ∘
+        // supplierOfToolType 单源判据（与写闸判族恒等——无能力类型零控件、免 key Bing 恒缺席，
+        // CFG-W-003 修订注②「UI 不产出＋写闸拒写」双保险）；新建/编辑两态在场；计费与残余风险经
+        // 「?」气泡单一来源披露（FT-004 修订注分供应商四要素），常驻 .sc-billing-hint 纪律不管辖气泡族。
+        editorFetchCapable ? React.createElement("div", { className: "sc-pin-row", "data-role": "use-fetch-row" },
+          React.createElement("label", { className: "sc-pin-retry-switch" },
+            React.createElement("input", {
+              className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": editorUseForFetchOn,
+              "aria-label": `用于获取网页 ${editorEntry.name || editorEntry.type}`,
+              "data-role": "use-fetch-toggle", "data-field": "useForFetch", "data-entry-id": editorEntry.id,
+              checked: editorUseForFetchOn, disabled: locked || model.busy || model.editorBusy,
+              onChange: (ev) => updateEditorField(editorEntry.id, "useForFetch", ev.target.checked),
+            }),
+            React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+          ),
+          React.createElement("span", { className: "sc-field-label" }, "用于获取网页"),
+          // #209 单一来源 helpTip 家族位：计费口径/SSRF 边界/兜底行为/重定向落点残余披露（剥 ** 全文
+          // =无障碍名同串；A12 口径：未接管态写明官方直通进行，不写成静默）。
+          helpTip({
+            text: USE_FOR_FETCH_HELP_BY_SUPPLIER[supplierOfToolType(editorEntry.type)],
+            buttonRole: "use-fetch-help", bubbleRole: "use-fetch-help-disclosure", bubbleId: "sc-use-fetch-help-disclosure",
+            buttonProps: { "data-entry-id": editorEntry.id },
+            open: model.useForFetchHelpOpen,
+            setOpen: (v) => setModel((m) => ({ ...m, useForFetchHelpOpen: v })),
+          }),
+        ) : null,
         // V5-7（Issue #58）：高级区——条目级网络代理三态输入（新建/编辑两条路径同一形态，折叠 details）。
         // 只写不回显（CFG-002 类 key 政策）：value 恒为明文缓冲（未触碰=空串），已配置时 placeholder 提示
         // 已配置态；既有 proxy 值（含 user:pass 认证参数）绝不写入任何 DOM 文本/属性。
