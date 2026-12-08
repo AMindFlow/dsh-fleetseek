@@ -9,8 +9,11 @@
 //      （transport/clock/credentials/env/log 语义同搜索链 harness 的注入面）。
 //   D2 兜底腿 = 宿主公开导出 HttpFetchProvider 构造（D-FT3）；deps.fetchDeps.officialFetchProvider
 //      允许注入（缺省由插件以官方默认构造）。
-//   D3 提取商回报字段面（OQ-O3 假定）：`final_url` 必有；`redirect_hops`（数组，可选预留）。
-//      真实字段名以实施实证回写，此处仅在提取商桩应答体使用。
+//   D3 提取商回报字段面（OQ-O3 假定 → #221 DR-5 实测回写，2026-12-08）：原假定 `final_url`
+//      必有 **不成立**——Tavily Extract 实测 `results[].url` 回显请求 URL、无 response_code、页面
+//      失败落 failed_results（FT-008 修订注）；Firecrawl v2 scrape 回报 `data.metadata.url` 终址 +
+//      `data.statusCode` 页面码（FC-002）。两厂商字段名分叉由 src/fetch/vendors/* 适配层统一为
+//      通用面 { finalUrl, pageStatus?, content, hops }，链与桩应答体只见各自线协议形。
 import http from "node:http";
 import assert from "node:assert/strict";
 import { PROVIDER_ID, makeSavedConfig } from "./contract.js";
