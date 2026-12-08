@@ -115,7 +115,7 @@ const ENTRY = z
   })
   .required();
 
-/** #87 fetch 面条目（FT-007 钉：type 封闭 tavily-extract；深校验归 config.js normalizeFetchEntry）。 */
+/** #87 fetch 面条目（legacy 只读兼容形态；FT-007 修订注后 type 封闭枚举 = FETCH_TOOL_TYPES 两家（tavily-extract / firecrawl-scrape），单源判据不在此复制；深校验归 config.js normalizeFetchEntry）。 */
 const FETCH_ENTRY = z
   .object({
     id: z.string().required(),

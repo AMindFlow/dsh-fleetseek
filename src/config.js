@@ -69,10 +69,9 @@ const SECRET_FIELD = /^(apikey|api_key|key|secret|token|password|auth|authorizat
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，与 client-entry.js 孪生面同一判据源——改本处字段集/正则须同步孪生面（search+fetch entry 未知字段透传零漂移）。
 const POSIX_CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
-// #246（#221）useForFetch 入本清单的孪生面协调注：client-entry 侧本 WP **不**同步（其 HANDLED 清单/
-// draftFrom/normalizeEntry 显式处理归 #E 包）——同步摘入会让面板草稿丢弃 useForFetch（draftFrom 未知
-// 标量透传环跳过 HANDLED 键 → toOps unset 清盘，数据丢失）；不同步 = 面板维持「未知布尔透传」今日
-// 语义（flag 随草稿存活、validate 透传原值）。#246 测试矩阵以显式格钉住该中间态（#176 SKIP 纪律）。
+// #246→#248 孪生面协调注（已闭环）：useForFetch 已同步摘入两侧 HANDLED 清单（本读闸 Set + client-entry
+// 面板数组），面板侧 draftFrom/toOps 已显式处理（缺省不实体化：省略=不写键），#246 时期的「未知布尔
+// 透传」中间态已随 #248 落地转正（ft-248 字节钉、ft-246 反缺席钉承接）。改本字段集仍须同步孪生面。
 const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "credentialRefs", "proxy", "proxyPin", "minBudgetMs", "useForFetch"]);
 // sol-87b 案2/批3③（lead 裁决）：fetch 条目字段集（孪生 client-entry.js 同形；改一处须同步另一处）——
 // HANDLED = fetch 条目接纳字段（D-FT1 冻结分离：不含搜索条目的池/pin）；
@@ -311,7 +310,7 @@ function normalizeFetchEntry(raw, index) {
   if (!isPlainObject(raw)) throw invalid(`${where} 必须是对象`, "fetch");
   if (typeof raw.id !== "string" || raw.id.trim() === "") throw invalid(`${where}.id 必须是非空字符串`, "fetch");
   if (typeof raw.type !== "string" || !FETCH_TOOL_TYPES.includes(raw.type)) {
-    throw invalid(`${where}.type 不是已知 fetch 类型（首期仅 ${FETCH_TOOL_TYPES.join(" / ")}）`, "fetch");
+    throw invalid(`${where}.type 不是已知 fetch 类型（当前支持 ${FETCH_TOOL_TYPES.join(" / ")}）`, "fetch");
   }
   const name = raw.name === undefined ? raw.type : raw.name;
   if (typeof name !== "string") throw invalid(`${where}.name 必须是字符串`, "fetch");
