@@ -1,7 +1,7 @@
 # 千帆 FleetSeek · 多源网页搜索
 
-**千帆 FleetSeek——出网边界最严格的多源搜索**：把 Bing RSS、Brave、Exa、Tavily、OpenAI、Gemini、DeepSeek 的免费/低额搜索能力组成一条有序回退序列——聚合高额度、始终可用的 web_search；同时每个条目的出网路径独立受控：直连或指定代理，支持 PAC——求值运行在 OS 沙箱内的隔离 worker 进程，拿不到 OS 级隔离时默认拒绝、需面板显式放行（0.3.2 起，见[升级指南](docs/user/upgrade.md)）——**每一次出网路径的改变都可见、可关掉**：全局代理重试默认开启（每个条目的重试开关可关），重试事件以状态行与诊断可见（例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见）。密钥只进宿主凭据服务（只写不读），保存即校验、明文自动清零。
-**多 provider 降级，确保搜索工具可用且好用**：把 Bing RSS、Brave、Exa、Tavily、OpenAI、Gemini、DeepSeek 的搜索能力组成一条有序降级序列，利用各厂商的免费额度聚合出一个高额度、始终可用的 web_search——结果质量比裸 Bing 网页或 web_fetch 单抓更好，一个厂商没额度、超时或无结果时自动降级到下一个。
+**千帆 FleetSeek——出网边界最严格的多源搜索**：把 Bing RSS、Brave、Exa、Tavily、OpenAI、Gemini、DeepSeek、Firecrawl 的免费/低额搜索能力组成一条有序回退序列——聚合高额度、始终可用的 web_search；同时每个条目的出网路径独立受控：直连或指定代理，支持 PAC——求值运行在 OS 沙箱内的隔离 worker 进程，拿不到 OS 级隔离时默认拒绝、需面板显式放行（0.3.2 起，见[升级指南](docs/user/upgrade.md)）——**每一次出网路径的改变都可见、可关掉**：全局代理重试默认开启（每个条目的重试开关可关），重试事件以状态行与诊断可见（例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见）。密钥只进宿主凭据服务（只写不读），保存即校验、明文自动清零。
+**多 provider 降级，确保搜索工具可用且好用**：把 Bing RSS、Brave、Exa、Tavily、OpenAI、Gemini、DeepSeek、Firecrawl 的搜索能力组成一条有序降级序列，利用各厂商的免费额度聚合出一个高额度、始终可用的 web_search——结果质量比裸 Bing 网页或 web_fetch 单抓更好，一个厂商没额度、超时或无结果时自动降级到下一个。
 
 为 DeepSeek Harness（DSH）提供搜索 provider 插件「千帆 FleetSeek」。你在设置面板添加、启停和排序条目（条目 = 供应商 × 端点），每次搜索按保存顺序逐个尝试，前一个失败或无结果才降级——不是并行聚合，不给结果掺水。DeepSeek 官方 API 会话可在宿主官方搜索和千帆自定义搜索之间切换。
 
@@ -20,21 +20,21 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 
 ## 特性
 
-- **七类供应商**：OpenAI、Tavily、Exa、Brave、Bing RSS、Gemini、DeepSeek（与宿主官方 DeepSeek 搜索分支共存，可随时切回）。
+- **八类供应商（九种类型）**：OpenAI、Tavily、Exa、Brave、Bing RSS、Gemini、DeepSeek、Firecrawl（0.4.0 起新增，搜索＋提取双能力；与宿主官方 DeepSeek 搜索分支共存，可随时切回）。
 - **凭据走宿主 credentials 服务**：GUI 不回显明文，不落仓库。
 - **条目级网络出口**：每个条目独立配置直连 / `host:port` 代理 / `pac:` PAC 脚本。配了代理的条目**优先走该代理，绝不静默回退直连**（非对称拒绝，隐私承诺可验证）；仅建连相位失败时按条目开关经全局代理重试一次（默认开，条目开关可关；自有代理含 PAC 形态同域），建连成功后的供应商侧业务失败绝不改道；每一次出网路径的改变都可见、可关掉。
 - **PAC 沙箱**：用户提供的 PAC 脚本在 vm 隔离环境求值——禁动态生码、原型访问与外部内存对象封固、金丝雀自检失败即拒评；堆 24 MiB 硬限 + 进程 RSS 144 MiB 兜底闸、2 秒墙钟。macOS 上求值进程再套系统级 `sandbox-exec` 包裹；无 OS 级隔离的环境默认不下载、不求值远程 PAC（`PAC_ISOLATION_REQUIRED`），在设置面板显式放行后方可用、条目卡片常显徽标（0.3.2 起，规格 OSB-004）。远程 PAC 在保存时如实提示「内容可被服务器随时更改」。
 - **经过对抗性打磨**：12 轮 codex 自动评审（末轮代码+安全双零发现）；真机 oracle 165 场景 PASS 151 / FAIL 0；`npm test` 880 用例。详见[发布验收记录](docs/project/releases/v0.1.0.md)。
 
-## web_fetch 接管（首期）
+## web_fetch 接管
 
-默认不接管 `web_fetch`（宿主官方直连，行为与未安装逐位一致）。两步显式开启后，抓取 URL 经提取商出网，披露要素：
+默认不接管 `web_fetch`（宿主官方直连，行为与未安装逐位一致）。启用后，被获取的 URL 经提取商出网。**三步启用、无先后顺序——缺一即「半开」：官方直通（宿主官方直连继续服务），不是报错**。披露要素：
 
-- **提取商**：首期仅 Tavily Extract（`tavily-extract`，需 key）。随 URL 并发的是该条目的**鉴权头**与**选定网络路径**（直连/代理/PAC）；**宿主凭据与 Cookie 一律不携带**。
-- **SSRF 边界**：发出前过闸，**重定向每一跳都过闸**（含提取商回报的 hop 与最终 URL）；`localhost`、`*.localhost` 与环回/私网/link-local/保留地址段拒绝（含十进制/十六进制/IPv6 等等价写法），原因脱敏可见，被拒路径零出站。
-- **兜底语义**：提取路径终态失败时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）——官方闸仅 http/https、无内嵌凭据、2048 长度，**不含内网限制**（与官方「可访问内网和本机」一致）；**字面环回/localhost** 目标兜底开时由兜底服务且零向提取商披露，兜底关以 `WEB_BLOCKED_URL` 拒绝；URL 干净而提取商侧终态失败（网络/超时）同样走官方腿；私网/CGNAT/保留/DNS 命中与回报闸命中（含缺最终 URL 的协议违例 `WEB_PROVIDER_ERROR`）= 政策拒绝**不兜底**（兜底开亦拒绝）。
-- **两步开启**：设置打开 `fetchTakeover` + 宿主 `web.fetchProvider` 钉为 `search-chain`（插件不代写；手工 patch 前备份、保留原行其余键与 `!!js` 标签）。未钉死时宿主显性报 `WEB_PROVIDER_AMBIGUOUS`，不静默。回退须**关开关且撤钉死**两步都做。钉死办法与错误码逐条见[用户文档 · web_fetch 接管](docs/user/fetch-takeover.md)。
-- **预算与计费披露**：启用后 `web_fetch` 总预算复用现有 `timeoutMs`，默认 **25s**（宿主官方直连默认 **30s**）——不新增数值配置面，25s 与 30s 的差异在此披露；兜底腿超时用当时剩余预算（非官方 30s 默认）。Tavily Extract **按次计费**（每次提取消耗 Tavily credit），`TAVILY_API_KEY` 与搜索条目共用一把 key，成本以你的 Tavily 账户套餐为准。
+- **提取商（两家）**：**Tavily Extract** 与 **Firecrawl Scrape**（`tavily-extract` / `firecrawl-scrape`）——复用搜索条目、**与搜索共用同一把 key**；只有这两家供应商的条目有「用于获取网页」开关（免 key 的 Bing RSS 与其余六类没有此开关）。随 URL 并发的是该条目的**鉴权头**与**选定网络路径**（直连/代理/PAC）；**宿主凭据与 Cookie 一律不携带**。
+- **三步启用**：① 在条目编辑器给一个 Tavily 或 Firecrawl 条目打开「用于获取网页」（该条目需有 key，与搜索同一把）；② 插件设置打开「接管网页获取」（`fetchTakeover`）开关；③ 宿主 web 获取选择 FleetSeek——把宿主 `web` 行的 `fetchProvider` 钉为 `search-chain`（插件不代写；手工 patch 前备份、保留原行其余键与 `!!js` 标签）。只选不接管＝官方直通零外发；只接管不选＝隐身不干扰；三层齐了，勾选条目的 URL 才真正经提取商出网。回退＝关「接管网页获取」开关一步即可（行为立即回到官方直通），撤钉死是独立的另一件事。
+- **SSRF 边界**：发出前过闸，**重定向每一跳都过闸**（含提取商回报的 hop 与最终 URL）；`localhost`、`*.localhost` 与环回/私网/link-local/保留地址段拒绝（含十进制/十六进制/IPv6 等等价写法），原因脱敏可见，被拒路径零出站。Tavily Basic 档不回报重定向落点地址（终址存在残余风险，Firecrawl 回报实际落点、终闸按回报值执行），逐条见用户文档。
+- **兜底语义**：提取商侧终态失败（全部勾选条目失败 / 超时 / 预算耗尽）时回落宿主官方匿名抓取（`fetchOfficialFallback` 默认开）——官方闸仅 http/https、无内嵌凭据、2048 长度，**不含内网限制**（与官方「可访问内网和本机」一致）；**字面环回/localhost** 目标兜底开时由兜底服务且零向提取商披露，兜底关以 `WEB_BLOCKED_URL` 拒绝；URL 干净而提取商侧终态失败（网络/超时）同样走官方腿；私网/CGNAT/保留/DNS 命中与回报闸命中（含缺最终 URL 的协议违例 `WEB_PROVIDER_ERROR`）= 政策拒绝**不兜底**（兜底开亦拒绝）。
+- **预算与计费披露**：启用后 `web_fetch` 总预算复用现有 `timeoutMs`，默认 **25s**（宿主官方直连默认 **30s**）——不新增数值配置面，25s 与 30s 的差异在此披露；兜底腿超时用当时剩余预算（非官方 30s 默认）。计费（核于 2026-12-08，可能随供应商政策变化，以供应商站点为准）：Tavily 搜索 Basic 1 credit/查询，Extract **每成功提取 5 个 URL 计 1 credit**；Firecrawl 搜索每 10 条结果 2 credits，Scrape **每页返回文档即计 1 credit**，社媒 URL 按类型与数据源另计 **2–50 credits**。两家免费额度均为**每月 1,000 credits**（按月额度，非永久免费），搜索与提取共用同一账户额度池，超出按账号套餐计费。逐类简表与官方文档出处见[用户文档 · web_fetch 接管](docs/user/fetch-takeover.md)。
 
 ## 已知限制
 
