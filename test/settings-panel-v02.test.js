@@ -241,16 +241,16 @@ test("SET-001 空状态：无条目时显示引导文案且仍可添加", async 
 // 第 2 组 · SET-002 增加、编辑与停用、移除
 // ────────────────────────────────────────────────────────────────────────────────────────
 
-test("SET-002 添加入口列出 CAT-001 全部八种类型，每种各一个选项", async () => {
+test("SET-002 添加入口列出 CAT-001 全部九种类型，每种各一个选项", async () => {
   await withEnv(makeSettingsState(), async () => {
     const { view, tree } = await openPanel("picker");
     const opened = await step(view, tree, ROLE.add);
     // #56（V5-2）步骤迁移：类型列表由 picker 按钮组（ROLE.addType）迁为新增表单内的厂商下拉框
-    // （sc-picker 步骤废止）。断言语义原样保留：选项值集合恰为 CAT-001 八种、每种恰一个选项。
+    // （sc-picker 步骤废止）。断言语义原样保留：选项值集合恰为 CAT-001 九种、每种恰一个选项（#247，Refs #221）。
     const editor = one(opened, ROLE.editor);
     const select = allNodes(editor).find((n) => n && n.type === "select");
     const options = select.children.map((o) => o.props.value);
-    assert.deepEqual([...options].sort(), [...ALL_TYPES].sort(), "添加入口的类型选项须恰为 CAT-001 八种（providers.md）");
+    assert.deepEqual([...options].sort(), [...ALL_TYPES].sort(), "添加入口的类型选项须恰为 CAT-001 九种（providers.md #247 修订注）");
   });
 });
 
@@ -381,8 +381,9 @@ test("SET-002 credentialRef 输入校验（R-1）：不合语法的引用名保�
   });
 });
 
-test("SET-002 需 key 的类型编辑器均含 key 输入框（D-2C：KEYED_TYPES 七种逐一添加后打开编辑器）", async () => {
-  assert.equal(KEYED_TYPES.length, 7, `KEYED_TYPES 应为 CAT-001 中除 bing 外的七种（现 ${KEYED_TYPES.length}）`);
+test("SET-002 需 key 的类型编辑器均含 key 输入框（D-2C：KEYED_TYPES 八种逐一添加后打开编辑器）", async () => {
+  // #247 翻钉（Refs #221 DR-4）：CAT-001 八→九后 keyed = 除 bing 外八种（+firecrawl）。
+  assert.equal(KEYED_TYPES.length, 8, `KEYED_TYPES 应为 CAT-001 中除 bing 外的八种（现 ${KEYED_TYPES.length}）`);
   for (const type of KEYED_TYPES) {
     await withEnv(makeSettingsState(), async () => {
       const { view, tree } = await openPanel(`keyed-${type}`);

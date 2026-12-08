@@ -37,7 +37,7 @@ export const CRED_PREFIX = "SEARCH_CHAIN_CREDENTIAL_";
 /** 新生成凭据引用须匹配的语法（R-1；dsh-credentials src/index.ts L19 REF_PATTERN）。冒号形态作废。 */
 export const REF_GRAMMAR = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** CAT-001 八个类型（镜像 src/constants.js TOOL_TYPES；顺序无关）。 */
+/** CAT-001 九个类型（镜像 src/constants.js TOOL_TYPES；顺序无关；#247 追加 firecrawl，Refs #221 DR-4）。 */
 export const ALL_TYPES = [
   "openai",
   "tavily",
@@ -47,6 +47,7 @@ export const ALL_TYPES = [
   "gemini",
   "deepseek-search",
   "deepseek-agentic-search",
+  "firecrawl",
 ];
 
 /** 同 src/config.js SECRET_FIELD：任何 ops 的 set 值（嵌套亦然）不得含这些键名（P0）。 */

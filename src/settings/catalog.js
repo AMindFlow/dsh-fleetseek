@@ -22,7 +22,7 @@ export const SECTION_SLOT = "settings.section";
 /** 设置区域标题（SET-001：DSH 设置中必须出现「千帆 FleetSeek」区域；显示名翻新见 naming-copy.md O-7 裁决，Refs #102）。 */
 export const SECTION_TITLE = "千帆 FleetSeek";
 
-/** CAT-001 八种首期类型（镜像 contract.js TOOL_TYPES，顺序即目录展示顺序）。 */
+/** CAT-001 九种首期类型（镜像 contract.js TOOL_TYPES，顺序即目录展示顺序；#247 尾部追加 firecrawl，Refs #221 DR-4）。 */
 export const TOOL_TYPES = Object.freeze([
   "openai",
   "tavily",
@@ -32,6 +32,7 @@ export const TOOL_TYPES = Object.freeze([
   "gemini",
   "deepseek-search",
   "deepseek-agentic-search",
+  "firecrawl",
 ]);
 
 /** CFG-002：无 key 类型（镜像 contract.js KEYLESS_TYPES）。 */
@@ -135,6 +136,13 @@ export const CATALOG = Object.freeze([
     supplier: "deepseek",
     fields: ["credential", "mode", "network"],
     billingNote: "模型触发的服务端搜索工具不另收搜索次数费用，模型输入和输出仍按 token 计费。",
+  },
+  {
+    type: "firecrawl",
+    label: "Firecrawl",
+    supplier: "firecrawl",
+    fields: ["credential", "network"],
+    billingNote: "搜索按每 10 条结果 2 credits 计费，免费额度 1,000 credits/月；社媒 URL 按次 5–50 credits 另计。",
   },
 ]);
 

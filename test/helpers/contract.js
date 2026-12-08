@@ -97,8 +97,10 @@ export const OFFICIAL_PROVIDER_ID = OFFICIAL_ROUTE_ID;
 export const DEEPSEEK_ACCOUNT_ROUTE_ID = "deepseek-account";
 
 /**
- * CAT-001 七种首期类型。数量与凭据列来自规格；字符串 id 为 oracle 假设（A4 同规则可协商）。
+ * CAT-001 类型清单（含供应商规格给出的字符串 id）。
  * DeepSeek 的两种模式各占一个 type id（docs/README 的 src/backends 文件表）。
+ * #247（Refs #221 DR-4，用户 2026-12-08 直令批准）：firecrawl 第九类型追加尾部
+ *（渲染序=下拉序=TOOL_TYPES 序，oracle A-044 钉序）；与 src/constants.js 同值镜像。
  */
 export const TOOL_TYPES = [
   "openai",
@@ -109,8 +111,9 @@ export const TOOL_TYPES = [
   "gemini",
   "deepseek-search",
   "deepseek-agentic-search",
+  "firecrawl",
 ];
-/** CAT-001：七家供应商（DeepSeek 两模式共用一个供应商）。 */
+/** CAT-001：八家供应商（DeepSeek 两模式共用一个供应商；#247 起含 firecrawl）。 */
 export const TOOL_SUPPLIERS = Object.freeze([
   "openai",
   "tavily",
@@ -119,6 +122,7 @@ export const TOOL_SUPPLIERS = Object.freeze([
   "bing",
   "gemini",
   "deepseek",
+  "firecrawl",
 ]);
 /** 按类型 id 归并到供应商（deepseek-search / deepseek-agentic-search → deepseek）。 */
 export function supplierOfToolType(type) {
@@ -134,6 +138,7 @@ export const KEY_ENV_BY_TYPE = {
   gemini: "GEMINI_API_KEY",
   "deepseek-search": "DEEPSEEK_API_KEY",
   "deepseek-agentic-search": "DEEPSEEK_API_KEY",
+  firecrawl: "FIRECRAWL_API_KEY", // #247（Refs #221 DR-4）
 };
 /** CFG-002：无 key 类型。 */
 export const KEYLESS_TYPES = ["bing"];

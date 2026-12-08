@@ -216,12 +216,16 @@ const V5_6_LABELS = {
   gemini: "Gemini",
   "deepseek-search": "DeepSeek Search API",
   "deepseek-agentic-search": "DeepSeek Agentic Search",
+  // #247（Refs #221 DR-4）：第九厂商 Firecrawl（键序=TOOL_TYPES 序=下拉渲染序，A-044 同口径）。
+  firecrawl: "Firecrawl",
 };
 
 const V5_6_BILLING_HINTS = {
   openai: "按 OpenAI API 账户用量计费。",
   exa: "费用随 Exa 搜索和内容用量计算。",
   bing: "公开 RSS 通道，免 key，不产生供应商计费。",
+  // #247：CATALOG_UI 第九行 billing hint 原文（client-entry.js 与 test 双处同文，改动须同步）。
+  firecrawl: "搜索按每 10 条结果 2 credits 计费，社媒 URL 按次 5–50 credits 另计。",
 };
 
 test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 随厂商切换联动且仅新建显示", async () => {
@@ -231,7 +235,13 @@ test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 
     const editor = one(next, ROLE.editor);
     const select = descendants(editor).find((node) => node.type === "select");
     assert.ok(select, "新增表单须包含厂商下拉框");
-    assert.equal(select.children.length, Object.keys(V5_6_LABELS).length, "下拉框须列出全部 8 个厂商选项");
+    assert.equal(select.children.length, Object.keys(V5_6_LABELS).length, "下拉框须列出全部 9 个厂商选项（#247 九类型）");
+    // #247（Refs #221 DR-4）：选项值序列须恰为 TOOL_TYPES 序（渲染序=下拉序=目录序，A-044 同口径静态面）。
+    assert.deepEqual(
+      select.children.map((option) => option.props.value),
+      Object.keys(V5_6_LABELS),
+      "厂商下拉选项顺序须等于 CAT-001 目录序（firecrawl 居第九）",
+    );
 
     for (const option of select.children) {
       const text = visibleText(option);
@@ -254,6 +264,17 @@ test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 
     const selectExa = descendants(one(next, ROLE.editor)).find((node) => node.type === "select");
     next = await act(view, () => fire(selectExa, "onChange", { target: { value: "bing" } }));
     assert.equal(visibleText(findBillingHint(next)), V5_6_BILLING_HINTS.bing, "切换 bing 后计费提示须联动更新为 Bing RSS 原文");
+
+    // #247（Refs #221 DR-4）：第九厂商 Firecrawl——提示联动 + keyed 字段组在场（credentialRef+key）。
+    const selectBing = descendants(one(next, ROLE.editor)).find((node) => node.type === "select");
+    next = await act(view, () => fire(selectBing, "onChange", { target: { value: "firecrawl" } }));
+    assert.equal(
+      visibleText(findBillingHint(next)),
+      V5_6_BILLING_HINTS.firecrawl,
+      "切换 firecrawl 后计费提示须联动更新为 Firecrawl 原文（FC-003 口径缩写）",
+    );
+    one(next, ROLE.field, { field: "credentialRef" });
+    one(next, ROLE.field, { field: "key" });
 
     next = await click(view, next, ROLE.edit, { entryId: "exa-b" });
     assert.equal(findBillingHint(next), undefined, "编辑已持久条目时不得显示 .sc-billing-hint");

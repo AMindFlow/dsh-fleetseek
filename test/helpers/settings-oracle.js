@@ -60,6 +60,7 @@ export const BILLING_KEYWORDS = Object.freeze({
   gemini: [/计费/], // gemini.md：计费受所选模型和账户影响
   "deepseek-search": [/次/], // deepseek.md：Search API 对有结果的成功请求按次计费
   "deepseek-agentic-search": [/token/i], // deepseek.md：Agentic 不另收搜索次数费用，仍按 token
+  firecrawl: [/credit/i], // firecrawl.md FC-003：search 2 credits/10 结果（#247，Refs #221）
 });
 
 /** 与 contract.js 一致的类型 → 是否需要 key 字段（CAT-001 表）。 */
