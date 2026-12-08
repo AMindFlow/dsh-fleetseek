@@ -155,7 +155,7 @@
 | 3 | 缺 key 的启用条目：FB-001 跳过零出站；全缺 → FB-004 缺 key 终态说明缺失项 | 监听零计数 + 终态码 | A |
 | 4 | 端到端替身：成功/失败/超限三态（正文与限额断言并入 FT-008 对应行） | 脚本三态 | A |
 | 5 | 扩展点：以替身类型 T2 走「仅新增 fetch 类型常量 + 适配文件 + 文档行」即可被链调度；provider 注册、SSRF 闸、兜底腿、凭据面**测试代码路径零修改**仍通过其用例（diff 审查 + 替身注入） | 替身适配注入 + `git diff` 审查 FT-001–008 相关文件为空 | A/C |
-| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 钉死 `1df3f293a959fcba7f35309f4f2281fcdf21bbd0aeb1823d849389dd76652065` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test`。**#247 已重钉（2026-12-08 用户直令，Refs #221 DR-4）**：原括注「哈希值待 #247 重钉」兑现——唯一差异＝A-044 行九类型扩容四处（逐处 diff 见 `ft-oracle-mapping.test.js` FT-009#6 翻钉记录；[NAM-004 修订注](naming-copy.md#nam-004-历史归档例外)/O-7 先例）；基线沿革 `7f347309…`→（#102…#205 豁免链）→ `511a0b05…`→（#247 A-044 重钉）→ 现值；CATALOG 行级 sha 同步 `2a922e1b…`→ `d21b98a2…`（antithrottle-205/dark-busy-192 T3 随动） | A |
+| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 钉死 `dc1f51bbc12badca5fadcde5125168e418886b7907bd128d74ae1a7712fab5d1` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test`。**#247 已重钉（2026-12-08 用户直令，Refs #221 DR-4）**：原括注「哈希值待 #247 重钉」兑现——唯一差异＝A-044 行九类型扩容四处（逐处 diff 见 `ft-oracle-mapping.test.js` FT-009#6 翻钉记录；[NAM-004 修订注](naming-copy.md#nam-004-历史归档例外)/O-7 先例）；**#253 再重钉（2026-12-08，Refs #221/#253，纯文案事实修正包）**：唯一差异＝A-044 行计费文案两处（notes 口径句＋exec 第九元素，官方 billing.mdx 核日期 2026-12-08，NAM-005 只动文案值与注记、判定逻辑零改）；基线沿革 `7f347309…`→（#102…#205 豁免链）→ `511a0b05…`→（#247 A-044 重钉）→ `1df3f293…`→（#253 文案事实修正）→ 现值；CATALOG 行级 sha 同步 `2a922e1b…`→ `d21b98a2…`→ `f7c55bd6…`（#253，antithrottle-205/dark-busy-192 T3 随动） | A |
 | 7 | 真实付费调用：仅在获批准预算内执行并留脱敏记录；Oracle 编制轮**不执行** | 发布前向用户申请次数（lead 已确认发布前另批）；记录归档脱敏样本 | B |
 
 ## 2. 档位分布

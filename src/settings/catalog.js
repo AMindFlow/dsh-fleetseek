@@ -142,7 +142,7 @@ export const CATALOG = Object.freeze([
     label: "Firecrawl",
     supplier: "firecrawl",
     fields: ["credential", "network"],
-    billingNote: "搜索按每 10 条结果 2 credits 计费，免费额度 1,000 credits/月；社媒 URL 按次 5–50 credits 另计。",
+    billingNote: "搜索按每 10 条结果 2 credits 计费，免费额度 1,000 credits/月；社媒 URL 按类型与数据源 2–50 credits 另计。",
   },
 ]);
 
