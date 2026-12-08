@@ -48,11 +48,13 @@ const extractOk = (finalUrl = URL_PUBLIC) => ({
 });
 
 // ── FT-007#1 条目模型分界 ────────────────────────────────────────────────────
-test("FT-007#1 搜索目录 TOOL_TYPES 八类型不扩；fetch 类型常量仅 tavily-extract（OQ-O8 命名）", async () => {
+test("FT-007#1 搜索目录 TOOL_TYPES 九类型不扩 fetch 类型；fetch 类型常量仅 tavily-extract（OQ-O8 命名）", async () => {
+  // #247 翻钉（Refs #221 DR-4，用户 2026-12-08 直令；NAM-004/O-7 先例）：CAT-001 八→九
+  // 是搜索类型扩容，红线原义不变——TOOL_TYPES 不得混入 fetch 类型（fetch 侧仍仅 tavily-extract）。
   assert.deepEqual(
     [...constants.TOOL_TYPES].sort(),
-    ["openai", "tavily", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search"].sort(),
-    "CAT-001 类型目录零改动（红线：不扩 fetch 类型）",
+    ["openai", "tavily", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search", "firecrawl"].sort(),
+    "CAT-001 类型目录按修订注九类型（红线：不扩 fetch 类型）",
   );
   const fetchTypes = constants.FETCH_TOOL_TYPES ?? constants.FETCH_TYPES ?? constants.TAVILY_FETCH_TYPE?.type;
   assert.ok(fetchTypes, "fetch 侧类型常量缺失（等待实现，OQ-O8）");

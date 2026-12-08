@@ -12,13 +12,15 @@ test("项目标识与 docs/README.md 一致", () => {
   assert.equal(C.PROVIDER_ID, "search-chain");
 });
 
-test("CAT-001：七家供应商，8 个类型 id，DeepSeek 两模式", () => {
-  assert.equal(C.TOOL_TYPES.length, 8);
+test("CAT-001：八家供应商，9 个类型 id，DeepSeek 两模式（#247 九类型，Refs #221 DR-4）", () => {
+  // #247 翻钉：providers.md CAT-001 修订注（2026-12-08 用户直令）——类型 id 八→九（+firecrawl）、
+  // 供应商行七→八；「七家/8 个」历史读数由 specs bf9de86 修订注解释。
+  assert.equal(C.TOOL_TYPES.length, 9);
   assert.deepEqual(C.TOOL_TYPES.filter((t) => t.startsWith("deepseek")).sort(), [
     "deepseek-agentic-search",
     "deepseek-search",
   ]);
-  assert.equal(C.TOOL_SUPPLIERS.length, 7);
+  assert.equal(C.TOOL_SUPPLIERS.length, 8);
   for (const type of C.TOOL_TYPES) {
     assert.ok(C.TOOL_SUPPLIERS.includes(C.supplierOfToolType(type)), `${type} 必须归属目录供应商`);
   }
@@ -33,12 +35,14 @@ test("CAT-001 凭据列 = KEY_ENV_BY_TYPE；Bing RSS 免 key（CFG-002）", () =
     gemini: "GEMINI_API_KEY",
     "deepseek-search": "DEEPSEEK_API_KEY",
     "deepseek-agentic-search": "DEEPSEEK_API_KEY",
+    firecrawl: "FIRECRAWL_API_KEY", // #247（Refs #221 DR-4）
   });
   assert.deepEqual(C.KEYLESS_TYPES, ["bing"]);
   assert.deepEqual([...C.TRUSTED_ENV_KEYS].sort(), [
     "BRAVE_API_KEY",
     "DEEPSEEK_API_KEY",
     "EXA_API_KEY",
+    "FIRECRAWL_API_KEY", // #247：随 KEY_ENV_BY_TYPE 派生自动入白名单
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "TAVILY_API_KEY",

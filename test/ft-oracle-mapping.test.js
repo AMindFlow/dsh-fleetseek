@@ -280,8 +280,21 @@ test("FT-009#6 scripts/oracle-style-50.mjs 零改动基线钉", () => {
   // 看门狗、orphanSelfCheck 与其余字节零变化。形状钉＝test/ft-oracle-antithrottle-205.test.js
   // （T1 五旗标逐旗标命名＋Refs #205 注释/T2 零第 6 旗标哨兵/T3 CATALOG 行不变/T4 哈希单源；
   // 真机零 wedge＝T5 显式 SKIP 由 lead 编排实战轮入账）。哈希单源＝本格，不双钉。
-  assert.equal(sha, "511a0b058ddac4cecb5411ca3c5e0486fb09b595e31d891c6b6e7368b137ab2d",
-    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）+ #135 A-057 整行挪至 afterSave（写后读真修，相位改动属票面）+ #192 busy 窗采样器先订阅后触发（采样面真修，断言语义零改动）+ #205 宿主防节流三旗标（启动面加固）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127/#135/#192/#205）");
+  // 再推进（Refs #221 DR-4/#247，用户 2026-12-08 直令批准解钉——providers.md CAT-001 oracle 解钉注
+  // 与 NAM-004 修订注 fa13eb6；本包＝票面所载目录扩容同步，非漂移）：相对 511a0b05… 的唯一差异
+  // ＝ A-044 九类型扩容四处——① CATALOG_TEXT（:389 唯一行）A-044 行 expected.light：
+  //   "exactly 8 ordered values …deepseek-agentic-search"→"exactly 9 ordered values …, firecrawl"、
+  //   选项名列表尾部 +Firecrawl、"including Exa then Bing"→"including Exa then Bing then Firecrawl"；
+  //   ② 同行 notes 追加「Firecrawl 每 10 条结果 2 credits 且社媒 URL 5–50 credits（#247 九类型，
+  //   Refs #221）」口径句（ billing 原文逐厂商核对清单随目录顺延）；③ A-044 exec 块（≈:1522）
+  //   expected 数组追加第九行 ["firecrawl","Firecrawl","搜索按每 10 条结果 2 credits 计费，
+  //   社媒 URL 按次 5–50 credits 另计。"]（与 src/client-entry.js CATALOG_UI 第九行逐字同文）；
+  //   ④ 同块 measured 汇总串 "8 ordered …Exa→Bing"→"9 ordered …Exa→Bing→Firecrawl"。
+  // A-045 与其余 102 行断言、判据、期望值、skipAll 消息、骨架相位、看门狗、orphanSelfCheck 与
+  // 其余字节零变化；--selfcheck 目录 103 行（A 65＋B 38）前后一致；CATALOG_TEXT 行 sha256 由
+  // 2a922e1b… 重钉为 d21b98a2…（antithrottle-205/dark-busy-192 T3/T4 随动）。哈希单源＝本格，不双钉。
+  assert.equal(sha, "1df3f293a959fcba7f35309f4f2281fcdf21bbd0aeb1823d849389dd76652065",
+    "FT-009 红线：设置面板 oracle 与 CATALOG_TEXT 零改动（CATALOG_TEXT 内嵌目录不含 fetch 类型）；豁免＝#102 O-7 导航匹配串 + #110 A-058 reader 侧键名更正 + #118 sidebar 品牌分语言导航匹配串同步 + #134 A-057 reader 侧键名更正与 #110 注记销账 + #142 驱动层四处止损（page target 轮询/cdp 硬超时与截图降级/25 分钟看门狗/A-034 switchLabel 结构消亡档 SKIP 化）+ #165 启动前孤儿自检（orphanSelfCheck 两段纯观测：ps 前缀过滤 + tmpdir 残留目录列表，零 kill/零删除/exit 码不受影响，Refs #165）+ #127 cdp 超时错误带窗名/断言归因（banner/exec 上下文注入，判定语义零改动）+ #135 A-057 整行挪至 afterSave（写后读真修，相位改动属票面）+ #192 busy 窗采样器先订阅后触发（采样面真修，断言语义零改动）+ #205 宿主防节流三旗标（启动面加固）+ #247 CAT-001 九类型 A-044 解钉重钉（票面所载目录扩容，用户 2026-12-08 直令，NAM-004/O-7 先例，Refs #221）（逐处 diff 见 PR，Refs #102/#110/#118/#134/#142/#165/#127/#135/#192/#205/#247）");
 });
 
 test("FT-009#6b CATALOG_TEXT 不混入 fetch 目录：oracle-style-50 内容面钉", () => {

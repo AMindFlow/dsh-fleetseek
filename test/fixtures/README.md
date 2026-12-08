@@ -8,6 +8,7 @@
 | 目录 | 内容 | 消费方 |
 | --- | --- | --- |
 | `bing/` | RSS 正常/空/拦截/畸形样本 | WP4（BING-001/002） |
+| `firecrawl/` | Firecrawl v2/search 正常/明确空结果样本 | #247（CAT-001 第九类型） |
 | `results/` | 归一化 `WebSearchResult` 形状样本（FB-002） | WP5 及所有适配器 WP |
 | `upstream/` | 上游 HTTP 结局分类样本（FB-005 映射输入） | WP1/2/3/4/5/8/9/10/11 |
 | `chain/` | CFG-004 已保存配置快照样本 | WP1/WP5/WP12 |

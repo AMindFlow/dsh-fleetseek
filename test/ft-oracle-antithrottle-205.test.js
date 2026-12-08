@@ -31,7 +31,7 @@
 //   ┌ 格                │ 钉什么                                                                │ 格位            │
 //   │ spawn 旗标钉      │ spawn args 恰含 2 既有＋3 防节流旗标（语义锚定位、顺序不钉）＋Refs #205 注释 │ T1     │
 //   │ 无其他新增旗标哨兵│ spawn args 数组旗标全集＝5 旗标封闭集，零第 6 项；数组恰 5 项          │ T2              │
-//   │ CATALOG 行不变    │ 该行 sha256 ＝ 2a922e1b…（与 #165/#127/#135/#192 各包登记值同值）      │ T3              │
+//   │ CATALOG 行不变    │ 该行 sha256 ＝ d21b98a2…（#247 A-044 九类型重钉后值；#247 前＝2a922e1b…与 #165/#127/#135/#192 各包登记值同值） │ T3              │
 //   │ 哈希单源          │ mapping 整文件 sha assert 恰一处；本文件零整文件哈希                   │ T4              │
 //   │ 真机活体          │ 完整 oracle 轮（人类活跃/夜间时段最佳）零 wedge＝CDP evaluate 全 <45s 应答 │ T5（显式 SKIP）│
 //   T5 SKIP 理由：验收事实是合并后真机实战轮的运行事实（157/0/8 且零 wedge，run 日志入账），
@@ -109,12 +109,15 @@ test("#205 钉 T2：无其他新增旗标哨兵——spawn args 旗标全集＝5
     `spawn args 旗标全集必须＝票面五旗标封闭集（顺序不钉），实得 ${JSON.stringify(names)}——任何第 6 旗标＝豁免面外的启动面漂移，打回 lead 裁决`);
 });
 
-test("#205 钉 T3：CATALOG_TEXT 行 sha 不变格（本包红线：目录零改动）", () => {
+test("#205 钉 T3：CATALOG_TEXT 行 sha 不变格（本包红线：目录零改动；#247 按直令重钉后新基线）", () => {
   const idx = hitsOf(/^const CATALOG_TEXT = /);
   assert.equal(idx.length, 1, "CATALOG_TEXT 行应唯一");
   const sha = createHash("sha256").update(LINES[idx[0] - 1] + "\n").digest("hex");
-  assert.equal(sha, "2a922e1b70b8d9820ed58f8b902e6f802cb4bbbbd8da35d9e28153bdd6cf5166",
-    "CATALOG 行 sha256 必须与 #165/#127/#135/#192 各包登记值同值（启动面加固不触目录）");
+  // #247 翻钉（Refs #221 DR-4，用户 2026-12-08 直令；NAM-004 fa13eb6/O-7 先例）：唯一差异＝A-044 行
+  // 九类型扩容（见 ft-oracle-mapping FT-009#6 翻钉记录）；旧值 2a922e1b…＝#165/#127/#135/#192 世代
+  // 各包登记值（启动面加固仍不触目录，本红线语义＝此后启动面改动不得再触此行）。
+  assert.equal(sha, "d21b98a2df98156b4344b34c36c642be4750e06888afef28cc6f2e1c55de9582",
+    "CATALOG 行 sha256 必须与 #247 重钉后各包登记值同值（启动面加固不触目录）");
 });
 
 test("#205 钉 T4：哈希单源声明格——oracle 整文件 sha 基线单源＝FT-009#6；本文件零整文件哈希", () => {
@@ -124,7 +127,7 @@ test("#205 钉 T4：哈希单源声明格——oracle 整文件 sha 基线单源
   const ownSrc = readFileSync(new URL(import.meta.url), "utf8");
   const ownHashes = ownSrc.match(/["'][0-9a-f]{64}["']/g) || [];
   assert.equal(ownHashes.length, 1, "本文件唯一 64-hex 常量＝CATALOG 行级 sha（T3 钉对象）；不得含 oracle 整文件哈希（防双源漂移）");
-  assert.ok(ownHashes[0].includes("2a922e1b"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha，不是文件基线");
+  assert.ok(ownHashes[0].includes("d21b98a2"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha（#247 重钉后），不是文件基线");
 });
 
 test("#205 钉 T5：真机活体格（人类活跃/夜间时段完整 oracle 轮零 wedge——CDP evaluate 全 <45s 应答）", {

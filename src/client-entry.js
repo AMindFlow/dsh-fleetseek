@@ -31,7 +31,7 @@ const SECTION_TITLE = "千帆 FleetSeek";
 /** 区域排序：live [L2] 既有 occupants 之后。 */
 const SECTION_ORDER = 30;
 
-/** CAT-001 八个类型（与 src/constants.js TOOL_TYPES 同值）。 */
+/** CAT-001 九个类型（与 src/constants.js TOOL_TYPES 同值；#247 追加 firecrawl 于尾部，Refs #221 DR-4）。 */
 const TOOL_TYPES = [
   "openai",
   "tavily",
@@ -41,6 +41,7 @@ const TOOL_TYPES = [
   "gemini",
   "deepseek-search",
   "deepseek-agentic-search",
+  "firecrawl",
 ];
 const DEFAULT_TIMEOUT_MS = 25000;
 // #86 POOL-001/003：单条目凭据池（credentialRefs）上限（单一事实源 src/constants.js POOL_MAX；
@@ -1286,6 +1287,7 @@ globalThis.window?.__ModuleLoader__?.load({
       ["gemini", "Gemini", "计费受所选模型和账户影响。"],
       ["deepseek-search", "DeepSeek Search API", "有结果的成功请求按次计费。"],
       ["deepseek-agentic-search", "DeepSeek Agentic Search", "不另收搜索次数费用，模型用量仍按 token 计费。"],
+      ["firecrawl", "Firecrawl", "搜索按每 10 条结果 2 credits 计费，社媒 URL 按次 5–50 credits 另计。"],
     ];
     const PANEL_CSS = `
       .sc-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 720px; color: var(--dsw-alias-label-primary, inherit); font-family: inherit; }
