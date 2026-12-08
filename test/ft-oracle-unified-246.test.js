@@ -251,3 +251,87 @@ test("FT-008 修订注 F2 results 缺失 = 形状违例 → BAD_RESPONSE（缺 r
   const err = await fetchFails(g);
   assert.match(lastAttempt(err).reason, /results/);
 });
+
+// ── F4 派生视图与写路（FT-007 修订注 / fetch-v040-oracle §3 / CFG-002 修订注）────────────
+test("FT-007 修订注 F4 canonical 视图行：useForFetch===true 原序派生（type 映射/直通引用/enabled 恒真）", () => {
+  const out = normalizeConfig({
+    entries: [
+      searchEntry("t1", "tavily", { credentialRef: "TAV-REF", useForFetch: true }),
+      searchEntry("b1", "bing"),
+      searchEntry("fc1", "firecrawl", { credentialRef: "FC-REF", useForFetch: true }),
+    ],
+  });
+  assert.deepEqual(out.fetchEntries, [
+    { id: "t1", type: "tavily-extract", name: "t1 search", enabled: true, credentialRef: "TAV-REF" },
+    // b1 无开关不派生；firecrawl 搜索类型（#247 九类型基线）→ firecrawl-scrape 派生格转正。
+    { id: "fc1", type: "firecrawl-scrape", name: "fc1 search", enabled: true, credentialRef: "FC-REF" },
+  ]);
+});
+
+test("A2/FT-004 修订注 F4 四态正交：搜索关（enabled:false）+ useForFetch:true 仍可 fetch（视图行 enabled 恒真）", () => {
+  const out = normalizeConfig({
+    entries: [searchEntry("t1", "tavily", { enabled: false, credentialRef: "TAV-REF", useForFetch: true })],
+  });
+  assert.equal(out.fetchEntries[0].enabled, true, "fetch 腿在位判据 = useForFetch 开关本身，不看搜索 enabled");
+});
+
+test("CFG-002 修订注 F4 池首把：credentialRefs 池形态视图取池首（0.4.0 不轮替）", () => {
+  const out = normalizeConfig({
+    entries: [searchEntry("t1", "tavily", { credentialRefs: ["POOL-A", "POOL-B"], useForFetch: true })],
+  });
+  assert.equal(out.fetchEntries[0].credentialRef, "POOL-A");
+});
+
+test("§3 F4 确定顺序 + 跨数组同 id 独立：canonical 原序在前、legacy 逐条在后、不按 type/ref 隐性去重", () => {
+  const out = normalizeConfig({
+    entries: [searchEntry("t1", "tavily", { credentialRef: "TAV-REF", useForFetch: true })],
+    fetchEntries: [
+      legacyEntry({ id: "t1", credentialRef: "L-OLD" }),
+      fcEntry({ id: "f1", credentialRef: "FC-OLD" }),
+    ],
+  });
+  assert.deepEqual(out.fetchEntries.map((r) => [r.id, r.type]), [["t1", "tavily-extract"], ["t1", "tavily-extract"], ["f1", "firecrawl-scrape"]],
+    "同 id 跨数组独立（诊断分源）；同供应商不合并（废除隐性去重的正钉）");
+  assert.equal(out.fetchEntries[1].credentialRef, "L-OLD", "legacy 行保留自身引用");
+});
+
+test("CFG-002 修订注 F4 legacy sharedSearchRefs 首层探测挂载（同供应商搜索池首；跨供应商零挂载；同值不挂）", () => {
+  const out = normalizeConfig({
+    entries: [
+      searchEntry("b1", "bing"), // 免 key 无引用供应商不参与
+      searchEntry("t9", "tavily", { credentialRef: "TAV-HEAD" }), // 无 useForFetch 也供 first-layer 探测
+      searchEntry("f9", "firecrawl", { credentialRef: "FC-HEAD" }),
+    ],
+    fetchEntries: [
+      legacyEntry({ id: "fe-a", credentialRef: "L-OLD" }), // tavily：应挂 TAV-HEAD
+      fcEntry({ id: "fe-b", credentialRef: "FC-HEAD" }),   // 与池首同值：不挂（无信息增量）
+      legacyEntry({ id: "fe-c", type: "firecrawl-scrape", credentialRef: "FC-OLD" }), // firecrawl：应挂 FC-HEAD
+    ],
+  });
+  const byId = Object.fromEntries(out.fetchEntries.map((r) => [r.id, r]));
+  assert.deepEqual(byId["fe-a"].sharedSearchRefs, ["TAV-HEAD"]);
+  assert.equal("sharedSearchRefs" in byId["fe-b"], false, "own ref === 池首 → 不挂");
+  assert.deepEqual(byId["fe-c"].sharedSearchRefs, ["FC-HEAD"], "共 key 探测按供应商口径，跨供应商零挂载");
+});
+
+test("FT-007#3/CFG-004 F4 实体化与读面 legacy 形态零污染：无键不物化；纯 legacy 逐位=盘形", () => {
+  const none = normalizeConfig({ entries: [searchEntry("t1", "tavily", { credentialRef: "R" })] });
+  assert.equal("fetchEntries" in none, false, "无 legacy 键且无 useForFetch → 视图键不物化");
+  const legacyOnly = normalizeConfig({ entries: [], fetchEntries: [legacyEntry()] });
+  assert.deepEqual(legacyOnly.fetchEntries, [
+    { id: "fe-1", type: "tavily-extract", name: "Legacy Tavily", enabled: true, credentialRef: "LEGACY-REF" },
+  ], "纯 legacy（无同供应商搜索条目）视图行与盘形逐位一致（sol87 案2 两闸 deepEqual 基础）");
+});
+
+test("FT-007#3 F4 写路永不回写派生行：writeConfig 盘形态恒 legacy-only（含 sharedSearchRefs 绝不上盘）", async () => {
+  const host = createFakeHost({ config: makeFetchConfig() });
+  const { writeConfig: wc } = await import("../src/config.js");
+  await wc(host.settingsPort, {
+    entries: [searchEntry("t1", "tavily", { credentialRef: "TAV-REF", useForFetch: true })],
+    fetchEntries: [legacyEntry({ credentialRef: "L-OLD" }), fcEntry({ credentialRef: "FC-OLD" })],
+  });
+  const saved = host.editor.saved();
+  assert.equal(saved.entries[0].useForFetch, true, "写路只写 useForFetch 开关");
+  assert.deepEqual(saved.fetchEntries.map((r) => r.id), ["fe-1", "fc-1"], "canonical 行 (t1) 绝不入盘");
+  assert.equal("sharedSearchRefs" in saved.fetchEntries[0], false, "探测层 = 内存视图物，永不落盘");
+});
