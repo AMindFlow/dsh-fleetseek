@@ -354,6 +354,15 @@ const effHandshakeModeOf = (proj) => {
   const v = Object.hasOwn(u, "handshakeTimeout") ? u.handshakeTimeout : b.handshakeTimeout;
   return HANDSHAKE_TIMEOUT_MODES.includes(v) ? v : DEFAULT_HANDSHAKE_TIMEOUT;
 };
+/** #262（Refs #221，FT-003）「接管网页获取」有效值读面：判据逐字段照抄 effAllowUnsandboxedPac——
+ *  user 显式键优先（懒持久语义）＞ base ＞ 缺省 false（缺省不补值，FT-003）。脏值（非布尔）经 === true
+ *  投关（回显面不抛不空值，脏值由读闸纠正，面板零写脏值——与 pacUnlocked/handshakeMode 投影同款）。 */
+const effFetchTakeover = (proj) => {
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const u = plain(proj && proj.user) ? proj.user : {};
+  const b = plain(proj && proj.base) ? proj.base : {};
+  return (Object.hasOwn(u, "fetchTakeover") ? u.fetchTakeover : b.fetchTakeover) === true;
+};
 /** OSB-004 徽标平台旗标（仅披露面，裁决权在宿主探测）：客户端 navigator 形似 darwin 则不显徽标；
  *  navigator 缺席（测试 harness/远程浏览器）保守读作非 darwin——多显徽标不缺显。 */
 const clientPlatformLooksDarwin = () => {
@@ -410,13 +419,25 @@ const USE_FOR_FETCH_HELP_BY_SUPPLIER = Object.freeze({
   tavily: USE_FOR_FETCH_TAVILY_HELP_TEXT + USE_FOR_FETCH_PRECONDITION_HELP_TEXT,
   firecrawl: USE_FOR_FETCH_FIRECRAWL_HELP_TEXT + USE_FOR_FETCH_PRECONDITION_HELP_TEXT,
 });
+// #262（Refs #221，FT-003/FT-003 修订注/D-FT9；口径=docs/user/fetch-takeover.md §1 行为表）：卡面
+// 「接管网页获取」主开关「?」气泡——三层门关系（本开关 ∧ 宿主 web 获取选择 ∧ 条目「用于获取网页」
+// 全真才外发提取商）＋半开态＝官方直通非报错（#245 合入语义；A12 纪律：不得把未接管写成静默——
+// 每格假态均写明「官方直通／零提取商请求」去向）＋供应商无关（具体提取商/鉴权/计费在条目
+// 「用于获取网页」气泡 USE_FOR_FETCH_*，卡面不重复）。「打开它不会替你改宿主的选择」承 FT-003
+// 「插件不得代写 web 行」与 §1 第 2 步原文口径；「宿主官方直通」「URL 不发给提取商」承
+// USE_FOR_FETCH_PRECONDITION 同句族（两气泡同源措辞，test/ft-262 字节钉）。
+const TAKEOVER_HELP_TEXT =
+  "打开它不会替你改宿主的选择：本开关、宿主「网页获取」选择本插件、条目「用于获取网页」三层全真，被获取的 URL 才会**经第三方提取商出网**。" +
+  "任一层未开＝零提取商请求；宿主已选择本插件而本开关未开（半开态）时，网页获取**按宿主官方直通继续服务**——URL 不发给提取商，也不报错。" +
+  "本开关不区分供应商：用哪家提取商、随发的鉴权 key 与计费口径，在条目「用于获取网页」的气泡里披露；拨关本开关，网页获取即回到官方直通。";
 
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
 // test/tooltip-copy-185.test.js 对源码抽面：*_HELP_TEXT 常量声明面与注册面一一对应（新 tooltip 不入册=红）。
 // #209：全矩阵随迁六条（retry/global-proxy/pac/official/timeout/handshake）。
 // #248：「用于获取网页」分供应商两条＋共同门控句入册（USE_FOR_FETCH_HELP_BY_SUPPLIER 为拼装面不入册，
 // 其组成成员均已入册）。
-const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT, MIN_BUDGET_HELP_TEXT, USE_FOR_FETCH_TAVILY_HELP_TEXT, USE_FOR_FETCH_FIRECRAWL_HELP_TEXT, USE_FOR_FETCH_PRECONDITION_HELP_TEXT];
+// #262：卡面「接管网页获取」主开关气泡入册（第 14 条）。
+const TOOLTIP_HELP_TEXTS = [RETRY_HELP_TEXT, GLOBAL_PROXY_HELP_TEXT, PAC_UNSANDBOXED_HELP_TEXT, OFFICIAL_HELP_TEXT, TIMEOUT_HELP_TEXT, HANDSHAKE_HELP_TEXT, SEARCH_LOG_BILLING_HELP_TEXT, SEARCH_LOG_OFFICIAL_HELP_TEXT, SEARCH_LOG_LIMIT_HELP_TEXT, MIN_BUDGET_HELP_TEXT, USE_FOR_FETCH_TAVILY_HELP_TEXT, USE_FOR_FETCH_FIRECRAWL_HELP_TEXT, USE_FOR_FETCH_PRECONDITION_HELP_TEXT, TAKEOVER_HELP_TEXT];
 /** #185 无障碍名/纯文本承载（aria-label 用）：仅剥 ** 加粗标记为纯文本——单行串，与渲染 textContent 拼接同串
  *  （编辑器标签钉 #142②「disclosure 内容=无障碍名同串」判据随迁零破坏）。 */
 const helpPlainText = (text) => String(text).split("**").join("");
@@ -1318,6 +1339,10 @@ globalThis.window?.__ModuleLoader__?.load({
           return row;
         }),
         useOfficial: config.useOfficialDeepSeekSearch !== false,
+        // #262（Refs #221）：接管开关盘上形态显式进草稿（既有「未知顶层键」面对 fetchTakeover 的显式化
+        // 落地——草稿此前不投影该键、控件无在场面）：缺省=关（FT-003 缺省不补值）、脏值（非布尔）与
+        // 缺键统一 === true 投关——与 effFetchTakeover 提交侧判据同源，脏值由读闸纠正、面板零写脏值。
+        takeover: config.fetchTakeover === true,
         timeoutText: config.timeoutMs === undefined ? "" : String(config.timeoutMs),
         // PX-011/#120（Refs #88）+ #142 修订注③（#175 条目3 清洁）：全局代理引用名（引用名非机密，
         // 可回读呈现；明文永不回显）。总闸开关态随 #142 总闸退役——草稿不再投影 proxyEscalation。
@@ -1325,7 +1350,7 @@ globalThis.window?.__ModuleLoader__?.load({
       };
     }
 
-    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", globalProxyRef: "" });
+    const EMPTY_DRAFT = Object.freeze({ entries: [], useOfficial: true, timeoutText: "", globalProxyRef: "", takeover: false });
     const IDLE = Object.freeze({ kind: "idle", text: "", issues: [] });
 
     /** settings.section 完整设置面板（第二参）。所有配置读写均经同源 Remote API。 */
@@ -1833,7 +1858,7 @@ globalThis.window?.__ModuleLoader__?.load({
         base: {},
         user: {},
         revision: undefined,
-        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), globalProxyRef: "" },
+        draft: { entries: [], useOfficial: true, timeoutText: String(DEFAULT_TIMEOUT_MS), globalProxyRef: "", takeover: false },
         keys: {},
         // #86 POOL-009：池槽位 key 缓冲（entryId → 槽位值数组）——仅在编辑 keyed 条目且触碰
         // key 区（输入/增槽/删槽）后建档；成功提交/显式取消清除。只写不回显（CFG-002 同政策）。
@@ -1877,6 +1902,9 @@ globalThis.window?.__ModuleLoader__?.load({
         officialHelpOpen: false,
         timeoutHelpOpen: false,
         handshakeHelpOpen: false,
+        // #262（Refs #221）：卡面「接管网页获取」? 气泡独立状态位（officialHelpOpen 同款家族：hover/focus
+        // 呈现，零持久零配置键，随组件态销毁，互不串台）。
+        takeoverHelpOpen: false,
         // SRH-003/005（Refs #218）：搜索记录视图与瞬时交互态（不入 draftCache）。
         searchLog: [],
         searchLogEnabled: true,
@@ -2517,6 +2545,29 @@ globalThis.window?.__ModuleLoader__?.load({
         commitDiscrete((m) => (effectiveOfficialOf(m) === target
           ? []
           : [{ op: "set", path: ["useOfficialDeepSeekSearch"], value: target }]), null); // v3 用户反馈（V3-3）：开关免提示——开关状态呈现即反馈（落盘语义不变；清理闭集由 finalizeOps 终层统一附加，#88 首批 P0）
+      };
+
+      // #262（Refs #221，FT-003/D-FT9）：卡面「接管网页获取」主开关——提交骨架逐字段照抄
+      // officialToggleChange（离散单键提交＋有效值对照防误判＋V3-3 开关免提示＋草稿先落），但写盘
+      // 三态纪律=E 包 useForFetch「拨关省略键」家族（candidateEntriesFor ufcRemove/L885 matched 分支
+      // 同款处置的顶层键形），非 official 族的显式 false 物化：
+      //   缺省（user 无键∧有效 false）拨关=零 ops 零写盘（FT-003 缺省不补值，未触碰不落键）；
+      //   拨开→set fetchTakeover:true（仅此键，零连带）；
+      //   拨关→unset fetchTakeover（显式 false 与省略两形归一收敛为省略——normalizeConfig L715/L747
+      //   既有面同判据缺省 false，写闸零新判据；拨开→拨关全层逐字节回原）。
+      // 残余如实注记：base 层显式 true 且 user 无键时拨关——user 层无法以「省略键」压下 base 覆盖，
+      // unset 为空操作、读回投关失败回呈开（诚实回显「base 钉住」形态；本面板不代写宿主 web 行，
+      // 亦不违例物化 false）。宿主 web 获取选择归宿主 web 行（FT-003「插件不得代写」），本键零连带。
+      const takeoverToggleChange = (ev) => {
+        const target = Boolean(ev.target && ev.target.checked);
+        if (lockRef.current) return;
+        setModel((m) => ({ ...m, sectionError: null, savedNotice: null, draft: { ...m.draft, takeover: target } }));
+        commitDiscrete((m) => {
+          if (target) return effFetchTakeover(m) === true ? [] : [{ op: "set", path: ["fetchTakeover"], value: true }];
+          const u = isPlainObject(m && m.user) ? m.user : {};
+          if (!Object.hasOwn(u, "fetchTakeover") && effFetchTakeover(m) === false) return [];
+          return [{ op: "unset", path: ["fetchTakeover"] }];
+        }, null);
       };
 
       // 超时输入：失焦/回车 且 值有变化且合法 才提交（仅 timeoutMs 键）；成功后清 __global__ 草稿记录（SET-008）。
@@ -4254,6 +4305,34 @@ globalThis.window?.__ModuleLoader__?.load({
           anchorStyle: { position: "static" },
           open: model.officialHelpOpen,
           setOpen: (v) => setModel((m) => ({ ...m, officialHelpOpen: v })),
+        }),
+        )),
+        // #262（Refs #221，用户 2026-12-08 截图直令）：卡面「接管网页获取」主开关行——位置=「DeepSeek
+        // 官方 API 使用官方搜索」行正下方（两主开关同段连排；本行高度由 #262 commit2「回退超时+握手
+        // 超时合并行」腾出，总行数不增）。行制式逐字段照搬上方 SET-005 官方开关行家族（.sc-official-row
+        // 行类复用零新 CSS 规则/零新 token、行 relative＋锚点 static 定版、开关/文案/tooltip 三段序、
+        // aria-label=可见标签字节）；标签字节=「接管网页获取」与 docs/user/fetch-takeover.md §1 逐字一致
+        // （文档先按此口径写好，本控件兑现文档，零返工）。渲染门=常显：FT-003 缺省不接管是全局行为、
+        // 不依赖条目形态（零条目/无能力类型在场时开关照在，拨开无条目=半开直通链未配置，§1 行为表②③
+        // 纸面格），主门不设条目判据；供应商相关披露在条目「用于获取网页」气泡，本行气泡供应商无关。
+        React.createElement("div", { className: "sc-official-row", style: { position: "relative" } },
+        React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+        React.createElement("label", { className: "sc-switch sc-official-switch" },
+          React.createElement("input", {
+            className: "sc-switch-input", type: "checkbox", role: "switch", "aria-checked": model.draft.takeover,
+            "aria-label": "接管网页获取", "data-role": "takeover-toggle", disabled: locked,
+            checked: model.draft.takeover,
+            onChange: (ev) => takeoverToggleChange(ev),
+          }),
+          React.createElement("span", { className: "sc-switch-track", "aria-hidden": "true" }),
+          React.createElement("span", { className: "sc-switch-label" }, "接管网页获取"),
+        ),
+        helpTip({
+          text: TAKEOVER_HELP_TEXT,
+          buttonRole: "takeover-help", bubbleRole: "takeover-help-disclosure", bubbleId: "sc-takeover-help-disclosure",
+          anchorStyle: { position: "static" },
+          open: model.takeoverHelpOpen,
+          setOpen: (v) => setModel((m) => ({ ...m, takeoverHelpOpen: v })),
         }),
         )),
         // SET-006：超时输入（B-017）——失焦/回车 且 值变化且合法 才落盘（仅 timeoutMs 键）。
