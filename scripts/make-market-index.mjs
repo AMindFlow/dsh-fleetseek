@@ -19,8 +19,8 @@ const meta = {
     en: 'FleetSeek · Web Search',
   },
   description: {
-    zh: '出网边界最严格的多厂商有序降级搜索：利用各厂商免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱——自动全局代理默认开启（条目开关可关；全局代理需已配置），仅建连失败时改道，重试事件以状态行与诊断可见（例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见）。',
-    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini and DeepSeek into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator — automatic global-proxy retry is on by default (the per-entry switch can turn it off; a configured global proxy is required), rerouting happens only on connect failures, and retry events are visible in status lines and diagnostics (exception: if a rerouted leg fails but a later pooled key then succeeds, that success result carries no rerouting fact — it is visible only in the sanitized log).',
+    zh: '出网边界最严格的多厂商有序降级搜索：利用八类供应商（含 Firecrawl）的免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱——自动全局代理默认开启（条目开关可关；全局代理需已配置），仅建连失败时改道，重试事件以状态行与诊断可见（例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见）。',
+    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini, DeepSeek and Firecrawl into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator — automatic global-proxy retry is on by default (the per-entry switch can turn it off; a configured global proxy is required), rerouting happens only on connect failures, and retry events are visible in status lines and diagnostics (exception: if a rerouted leg fails but a later pooled key then succeeds, that success result carries no rerouting fact — it is visible only in the sanitized log).',
   },
   keywords: ['web-search', 'fallback', 'multi-provider', 'proxy', 'pac', 'search'],
 }

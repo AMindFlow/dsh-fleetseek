@@ -53,7 +53,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 ## 0.3.8 → 0.4.0（搜索目录加 Firecrawl；web_fetch 提取商两家、接管语义翻正）
 
-> **草稿**（用户文档包先行落稿，Refs #221/#250）：版本号与发布日期以维护者发版时为准；本节即发版说明（Release 正文）取材。
+> 本节即发版说明（Release 正文）取材；发布日期以 GitHub Release 为准。版本号 0.4.0 经 bump PR 落定（Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)）。
 
 本版本四件用户可见变化：
 
