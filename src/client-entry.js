@@ -1287,7 +1287,7 @@ globalThis.window?.__ModuleLoader__?.load({
       ["gemini", "Gemini", "计费受所选模型和账户影响。"],
       ["deepseek-search", "DeepSeek Search API", "有结果的成功请求按次计费。"],
       ["deepseek-agentic-search", "DeepSeek Agentic Search", "不另收搜索次数费用，模型用量仍按 token 计费。"],
-      ["firecrawl", "Firecrawl", "搜索按每 10 条结果 2 credits 计费，社媒 URL 按次 5–50 credits 另计。"],
+      ["firecrawl", "Firecrawl", "搜索按每 10 条结果 2 credits 计费，社媒 URL 按类型与数据源 2–50 credits 另计。"],
     ];
     const PANEL_CSS = `
       .sc-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 720px; color: var(--dsw-alias-label-primary, inherit); font-family: inherit; }
