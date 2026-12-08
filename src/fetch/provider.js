@@ -1,10 +1,14 @@
 // #87 fetch 提供方（D1 注入装配层 → 宿主 WebFetchProvider 接缝）。
-// id=search-chain（FT-001#1 钉）；available() 同步只读 live 开关（FT-003#5/6 选择语义）；
-// fetch(req, signal) = 预闸（FT-005 R 链）→ fetch 链（FT-002/004/006/008）→ 官方兜底腿（lead 裁决：
+// id=search-chain（FT-001#1 钉）；#245（DR-2/D-FT9，Refs #221）：available() 判据 = 宿主 web 行
+// 钉死（getWebPin，src/fetch/host-pin.js），不再读 fetchTakeover——旧「开关开而未钉死」窗口实证
+// 两向皆炸（#221 报告①③），未钉死隐身、AMBIGUOUS 不再由本插件触发（FT-003 修订注）。
+// fetch(req, signal) = #245 重排：未钉死→防御性带码拒绝（宿主选择期已挡路由，仅防御面可达）；
+// 钉死 ∧ fetchTakeover=false→官方 HTTP 直连直通（半开态行为=官方 http provider，供应商零出站）；
+// 钉死 ∧ true→现行链路径：预闸（FT-005 R 链）→ fetch 链（FT-002/004/006/008）→ 官方兜底腿（lead 裁决：
 // 链侧网络/失败类终态 + fetchOfficialFallback=true → 官方 http 腿重试原始 URL；政策拒绝族不兜底）。
 // 官方腿测试面：注入 officialFetchProvider（同形 WebFetchProvider）；生产缺省 = 宿主公开类
 // HttpFetchProvider 薄包装（official-leg.js，D-FT3 精确版本 dependency——lead PR #104 评论#3 批准；
-// 限额/同源跳转/UA/超时语义随宿主类，腿超时取剩余 FB-003 预算）。
+// 限额/同源跳转/UA/超时语义随宿主类，腿超时取剩余 FB-003 预算；#245 直通格取全预算）。
 import {
   CHAIN_CODES,
   FETCH_CODES,
@@ -45,15 +49,26 @@ function toWebFetchResult({ vendorStatus, item }) {
 
 /**
  * @param {object} deps
- * @param {() => boolean} deps.getSwitch live 开关 raw 读（不经 normalizeConfig：FT-002 钉——
- *   非法 fetch 条目配置下 available() 仍为 true，fetch 时才以 CONFIG_INVALID 字符串码终态）
+ * @param {() => boolean} deps.getSwitch 保留注入面兼容（#245 起不再作 available() 判据——
+ *   判据源已迁宿主钉死；fetchTakeover 值经 getConfig 参与直通/全开分支）
+ * @param {() => boolean} deps.getWebPin 宿主 web 行钉死判定（live 现读；生产接线 =
+ *   createHostFetchPinChecker(ctx)，#245/DR-2 available 唯一判据源；缺席/抛错 = fail-closed false）
  * @param {() => object} deps.getConfig live 配置规范化快照（含 fetchTakeover/fetchEntries/fetchOfficialFallback/timeoutMs）
  * @param {object} deps.fetchDeps D1 注入面：{ transport, clock, credentials, env, log?, dns?, officialFetchProvider?, spawnProcess? }
  * @returns {{ provider: WebFetchProvider }}
  */
-export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
+export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps }) {
   const chain = createFetchChain(fetchDeps);
   const emit = makeEmit(fetchDeps.log);
+
+  /** 宿主钉死判定统一入口：available() 与 fetch() 同源，读失败一律按未钉死（fail-closed）。 */
+  function webPinned() {
+    try {
+      return getWebPin?.() === true;
+    } catch {
+      return false;
+    }
+  }
 
   /**
    * 官方兜底腿（timeoutMs=当下剩余预算，PR #104 预算窗口钉）。
@@ -68,12 +83,31 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
   }
 
   async function fetch(req, signal) {
-    if (signal?.aborted) {
-      throw new FetchGateError(WEB_CODES.ABORTED, "web fetch 已取消");
+    // #245（DR-2/D-FT9）fetch() 重排——宿主选择期已挡未钉死路由（宿主 resolveProvider 实证），
+    // 本面未钉死仅防御面可达（直调/env 钉死残余形态）：抛既有 CHAIN_NOT_CONFIGURED 类码，
+    // message 前缀嵌 `CODE: ` ASCII 码字样（#221 报告⑤：宿主只给 HarnessError 附结构化码，
+    // 自定义错误自嵌码面）；env 钉死残余读不到按未钉死同形拒绝，绝不私自接管出站。
+    if (!webPinned()) {
+      throw new FetchGateError(
+        CHAIN_CODES.NOT_CONFIGURED,
+        `${CHAIN_CODES.NOT_CONFIGURED}: fetch 路由未钉死到 search-chain（宿主 web 行 fetchProvider 未钉死或未读到）——` +
+          "启用须两步显式：宿主 web 行钉死 search-chain ＋ 插件 fetchTakeover 开关",
+      );
     }
     const cfg = getConfig();
     if (cfg?.fetchTakeover !== true) {
-      throw new FetchGateError(CHAIN_CODES.NOT_CONFIGURED, "fetch 接管未开启（fetchTakeover=false）");
+      // 半开态（钉死 ∧ fetchTakeover=false）→ 官方 HTTP 直连直通（D-FT9，用户 2026-12-08 直令）：
+      // 行为=官方 http provider——原始 url 原样交官方腿，不过提取商腿形态预闸/SSRF 全闸
+      // （官方「可访问内网和本机」语义）；官方腿异常原样上抛；不写任何配置、不代开开关。
+      const budgetMs =
+        typeof cfg.timeoutMs === "number" && Number.isFinite(cfg.timeoutMs) && cfg.timeoutMs > 0
+          ? cfg.timeoutMs
+          : 25_000;
+      return officialLeg(req?.url, budgetMs, signal);
+    }
+    // ── 以下为钉死 ∧ fetchTakeover=true 的现行提取路径（#245 逐字节不动基线）──
+    if (signal?.aborted) {
+      throw new FetchGateError(WEB_CODES.ABORTED, "web fetch 已取消");
     }
     const url = req?.url;
     if (typeof url !== "string" || url.trim() === "") {
@@ -206,13 +240,10 @@ export function createFetchProvider({ getSwitch, getConfig, fetchDeps }) {
       en: "Extract via Fleetseek fetch entries (tavily-extract) with proxy/PAC support; falls back to official direct HTTP per config.",
     },
     available() {
-      // 同步只读 raw 开关（零网络、零规范化）：FT-003#5 默认 false 自动选中 http；
-      // 配置面故障按不可用降级（宿主选择器回 http 腿），不得抛穿 list/select。
-      try {
-        return getSwitch() === true;
-      } catch {
-        return false;
-      }
+      // #245/DR-2（FT-003 修订注/D-FT9）：判据 = 宿主 web 行有效 fetchProvider 钉死（live 现读，
+      // 零网络、零凭据读）；未钉死隐身（AMBIGUOUS 不再由本插件触发）；读失败按不可用降级 false
+      // （fail-closed，零抛穿——宿主 list/select 不得被插件拖崩）。
+      return webPinned();
     },
     fetch,
     release() {
