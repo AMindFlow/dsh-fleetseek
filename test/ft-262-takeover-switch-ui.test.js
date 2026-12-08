@@ -1,0 +1,340 @@
+// #262（Refs #221）：卡面「接管网页获取」主开关（fetchTakeover）面板矩阵——SET-002 修订注③同族
+// 三态纪律 × FT-003（缺省 false 不实体化/两步显式/插件不代写宿主 web 行）× D-FT9/FT-003 修订注
+// （半开态=官方直通非报错）× A12（未接管不得写成静默——每格假态均写官方直通去向）× FT-004（披露
+// 义务：卡面气泡供应商无关，计费细节在条目气泡）。用户 2026-12-08 截图直令（lead C 裁决）追加
+// 布局钉：接管行紧跟「DeepSeek 官方 API 使用官方搜索」开关行；「回退超时（毫秒）」与「直连握手
+// 超时」同容器一行。#176 同形格纪律：三态×三起点（缺省/显式 true/遗留显式 false）、位置/字节/
+// helpTip/阴性面/locked/base 钉残余全装架；注释标 #262 供反查。
+// 真机几何面（合并行视觉并排、窄容器换行）承 ft-209/ft-248 同款 SKIP 先例——fake hook-React 无
+// DOM 面，由冻结 oracle 截图目录承担，本文件零几何约定不重复开格；三层组合的运行真闸归
+// fetch-v040-oracle（本文件=视图侧不嵌套阴性钉）。
+//
+// 格索引：
+//   V1  位置/字节/a11y：接管行紧跟官方搜索开关行（role 序强钉）；标签字节=「接管网页获取」＝
+//      docs/user/fetch-takeover.md §1 逐字（文档先行兑现钉）；aria-label 同串；合并行同容器钉。
+//   V2  渲染门=常显：零条目在场开关照在（FT-003 主门全局，不依赖条目形态）。
+//   V3  缺省=关不实体化：零触碰零键；缺省下拨关（防御格）零 ops 零 mutate。
+//   V4  开启物化：ops 字节=[set fetchTakeover:true]＋expectedRevision 钉；读回呈开；重挂读回开。
+//   V5  拨关省略＋三态收敛：on→off 全层逐字节回原；起点显式 true 拨关=键省略；遗留显式 false
+//      拨开=true、拨关=unset 收敛省略（非物化 false）。
+//   V6  编辑他字段不清本键（official/条目启用两路）；V7 fetchEntries/fetchOfficialFallback
+//      保留透传面阴性钉（面板写路永不产出二键；开→拨关→取消全层逐字节恒等）。
+//   V8  与搜索侧卡面开关正交（互不清、ops 面零耦合）。
+//   V9  helpTip 字节钉：常量剥 **＝泡文本＝无障碍名同串；strong 序；入注册册；A12/三开门/
+//      供应商无关要素字节；默认关泡；与 official 泡互不串台。
+//   V10 卡面接管闸×条目「用于获取网页」闸不嵌套（视图侧阴性）。
+//   V11 locked 家族位：在途 disabled、二次拨动零追加（deferMutate 手动释放，R-2 同款）。
+//   V12 base 层钉住诚实面：base 显式 true∧user 无键→回显开；拨开零重复写；拨关=诚实 unset
+//      （user 层无法以省略压 base，读回仍开——交付记录残余如实格）。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  makeSettingsState,
+  withEnv,
+  loadSection,
+  settle,
+  act,
+  fire,
+  one,
+  byRole,
+  allNodes,
+  hoverHelpTip,
+  ROLE,
+} from "./helpers/settings-panel-v02.js";
+import { opsOf } from "./helpers/settings-panel-v02.js";
+import {
+  entrySource,
+  helpConstantText,
+  tooltipRegistryNames,
+  plainHelp,
+  boldPhrases,
+  domText,
+  DEV_MARKER_RE,
+} from "./helpers/tooltip-copy-185.js";
+
+const CLAUSES = "#262";
+const TOG = "takeover-toggle";
+const HELP = "takeover-help";
+const BUBBLE = "takeover-help-disclosure";
+const WRAP = "network-timing-rows";
+const LABEL = "接管网页获取"; // docs/user/fetch-takeover.md §1 逐字字节（本文件第三方字节钉）
+const CRED = { TAVILY_KEY_A: { configured: true, writable: true, masked: "sk-****A1B2" } };
+
+const flip = (view, tree, checked) => act(view, () => fire(one(tree, TOG), "onChange", { target: { checked } }));
+const roleSeq = (tree) => allNodes(tree).map((n) => n.props?.["data-role"]).filter(Boolean);
+const swOf = (tree) => one(tree, TOG);
+const openEdit = async (view, id = "tavily-a") => settle(view, 1).then((tree) => act(view, () => fire(one(tree, ROLE.edit, { entryId: id }), "onClick")));
+const fetchPlanePaths = (calls) => calls.flatMap((c) => opsOf(c).map((op) => String(op.path[0])));
+
+// ─── V1 位置/字节/a11y 钉 ───────────────────────────────────────────────────────────────
+test(`${CLAUSES} V1 渲染+位置强钉：接管行紧跟官方搜索开关行；标签/无障碍名字节=文档逐字；回退超时与握手超时同容器`, async () => {
+  const st = makeSettingsState();
+  await withEnv(st, async () => {
+    const view = await loadSection("262-v1");
+    const tree = await settle(view);
+    const sw = swOf(tree);
+    assert.equal(sw.props["data-role"], TOG);
+    assert.equal(sw.props["aria-label"], LABEL, "无障碍名=可见标签字节（official 行家族判据）");
+    assert.equal(sw.props.role, "switch");
+    assert.equal(sw.props.checked, false, "缺省=关（FT-003 默认 false，缺键投关）");
+    assert.equal(sw.props["aria-checked"], false);
+    // 行可见标签字节恰一枚（span.sc-switch-label）
+    const labelSpans = allNodes(tree).filter((n) => n.type === "span" && n.props?.className === "sc-switch-label" && domText(n) === LABEL);
+    assert.equal(labelSpans.length, 1, "「接管网页获取」可见标签恰一枚");
+    // 文档先行兑现钉：docs/user/fetch-takeover.md §1 含同字节串（文档说有的控件此包真实造出）
+    const doc = readFileSync(new URL("../docs/user/fetch-takeover.md", import.meta.url), "utf8");
+    assert.ok(doc.includes(LABEL) && doc.includes("打开它不会替你改宿主的任何选择"), "文档 §1 第 2 步字面在场（本控件兑现文档口径）");
+    // 位置强钉：官方开关与其「?」锚点之后、网络计时行之前，恰为接管行（两主开关同段连排）
+    const roles = roleSeq(tree);
+    const iOff = roles.indexOf("official-toggle");
+    const iTake = roles.indexOf(TOG);
+    const iHelp = roles.indexOf("takeover-help");
+    assert.ok(iOff >= 0 && iTake > iOff, "接管开关在场且在官方开关之后");
+    assert.deepEqual(roles.slice(iOff + 1, iTake), ["official-help"], "接管行紧跟官方搜索开关行——两 role 之间仅官方行「?」锚点（用户 2026-12-08 直令位序）");
+    assert.equal(roles[iTake + 1], "takeover-help", "接管行内开关后仅本行「?」锚点（行制式=official 行三段序）");
+    // 合并行同容器钉（lead C 裁决）：回退超时行＋握手超时行同 wrapper、行内序不变、后接全局代理
+    const iWrap = roles.indexOf(WRAP);
+    assert.ok(iHelp < iWrap, "接管行在网络计时合并行之前");
+    const wrap = one(tree, WRAP);
+    const wroles = roleSeq(wrap);
+    assert.equal(wroles.filter((r) => r === "timeout").length, 1, "合并容器内回退超时行恰一");
+    assert.equal(wroles.filter((r) => r === "handshake-timeout-row").length, 1, "合并容器内握手超时行恰一");
+    assert.ok(wroles.indexOf("timeout") < wroles.indexOf("handshake-timeout-row"), "行内序=回退超时在前（既有文档序零动）");
+    assert.ok(wroles.indexOf("timeout") < wroles.indexOf("timeout-help") && wroles.indexOf("timeout-help") < wroles.indexOf("handshake-timeout-row"), "「?」helpTip 原位保留于各自行内（不合并、标签不缩写——超时锚点在超时行容器内、握手行之前）");
+    const wtext = allNodes(wrap).map((n) => domText(n)).join("​");
+    assert.ok(wtext.includes("回退超时（毫秒）") && wtext.includes("直连握手超时"), "两行标签不缩写同容器在场");
+    assert.ok(roles.indexOf("global-proxy-input") > iWrap, "全局代理四行区块在合并行之后（零触碰）");
+  });
+});
+
+test(`${CLAUSES} V2 渲染门=常显：零条目在场接管开关照在（FT-003 主门全局，不依赖条目形态）`, async () => {
+  const base = makeSettingsState();
+  const st = makeSettingsState({ user: { useOfficialDeepSeekSearch: true, timeoutMs: 25000 } });
+  assert.deepEqual(st.user.entries, undefined);
+  await withEnv(st, async () => {
+    const view = await loadSection("262-v2");
+    const tree = await settle(view);
+    assert.equal(swOf(tree).props["data-role"], TOG, "零条目=接管开关仍在场（与 useForFetch 能力门不同构）");
+    void base;
+  });
+});
+
+// ─── V3/V4/V5 三态写面 ─────────────────────────────────────────────────────────────────
+test(`${CLAUSES} V3 缺省=关不实体化：零触碰零键落盘；缺省态拨关（防御格）零 ops 零 mutate`, async () => {
+  const st = makeSettingsState();
+  const before = structuredClone(st.user);
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v3");
+    let tree = await settle(view);
+    assert.equal(st.user.fetchTakeover, undefined, "缺省层无 fetchTakeover 键（FT-003 缺省不补值）");
+    tree = await flip(view, tree, false); // 防御格：checked=false 再拨 false
+    assert.equal(fetchStub.mutates().length, 0, "缺省下拨关=意图未变化，零 ops 零写盘");
+  });
+  assert.deepEqual(st.user, before, "盘上零触碰（含 fetchTakeover 不落键）");
+});
+
+test(`${CLAUSES} V4 开启物化：ops 字节=[set fetchTakeover:true]＋expectedRevision=快照 revision；读回呈开；重挂读回开`, async () => {
+  const st = makeSettingsState();
+  const before = structuredClone(st.user);
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v4");
+    let tree = await settle(view);
+    tree = await flip(view, tree, true);
+    const mutates = fetchStub.mutates();
+    assert.equal(mutates.length, 1, "恰一次 mutate");
+    assert.deepEqual(opsOf(mutates[0]), [{ op: "set", path: ["fetchTakeover"], value: true }], "开启 ops 字节钉（仅此一键，值=true 布尔非字符串，零连带）");
+    assert.equal(mutates[0].body.payload.args.expectedRevision, 3, "expectedRevision=describe 快照 revision（既有单写者管道零新面）");
+    assert.ok(!fetchPlanePaths(fetchStub.mutates()).some((p) => p === "fetchEntries" || p === "fetchOfficialFallback"), "阴性面：写路零 fetch 保留键");
+    assert.equal(swOf(tree).props.checked, true, "乐观+读回后呈开");
+    assert.equal(swOf(tree).props["aria-checked"], true);
+    void st;
+    void before;
+    // 重挂读回：第二实例 draftFrom 从盘上 true 投开
+    const view2 = await loadSection("262-v4-remount");
+    const tree2 = await settle(view2);
+    assert.equal(swOf(tree2).props.checked, true, "roundtrip：拨开后重挂读回呈开（draftFrom 显式处理）");
+  });
+  assert.deepEqual(st.user, { ...before, fetchTakeover: true }, "其余键零波及，仅追加 fetchTakeover:true");
+});
+
+test(`${CLAUSES} V5 拨关省略＋三态收敛：on→off 逐字节回原；显式 true 拨关=键省略；遗留显式 false 拨开=true、拨关=unset 不物化 false`, async () => {
+  // A：缺省起步 on→off 全层逐字节回原
+  const stA = makeSettingsState();
+  const beforeA = structuredClone(stA.user);
+  await withEnv(stA, async ({ fetchStub }) => {
+    const view = await loadSection("262-v5a");
+    let tree = await settle(view);
+    tree = await flip(view, tree, true);
+    tree = await flip(view, tree, false);
+    const mutates = fetchStub.mutates();
+    assert.equal(mutates.length, 2);
+    assert.deepEqual(opsOf(mutates[1]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关 ops 字节=unset（E 包 useForFetch「拨关省略」家族顶层键形，非显式 false 物化）");
+    assert.equal(swOf(tree).props.checked, false);
+  });
+  assert.deepEqual(stA.user, beforeA, "on→off 全层逐字节恒等（键省略回原，含键序）");
+  // B：起点显式 true（他处写入），拨关=键省略
+  const stB = makeSettingsState({ user: { entries: undefined, useOfficialDeepSeekSearch: true, timeoutMs: 25000, fetchTakeover: true } });
+  stB.user.entries = structuredClone(makeSettingsState().user.entries);
+  await withEnv(stB, async ({ fetchStub }) => {
+    const view = await loadSection("262-v5b");
+    let tree = await settle(view);
+    assert.equal(swOf(tree).props.checked, true, "盘上 true 回显开");
+    tree = await flip(view, tree, false);
+    assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "unset", path: ["fetchTakeover"] }]);
+    void tree;
+  });
+  assert.equal(Object.hasOwn(stB.user, "fetchTakeover"), false, "拨关后键省略（非 false 物化）");
+  // C：遗留显式 false（旧手工 patch 形态）——回显关；拨开=true；拨关=unset 收敛为省略
+  const stC = makeSettingsState({ user: { ...structuredClone(makeSettingsState().user), fetchTakeover: false } });
+  await withEnv(stC, async ({ fetchStub }) => {
+    const view = await loadSection("262-v5c");
+    let tree = await settle(view);
+    assert.equal(swOf(tree).props.checked, false, "显式 false 回显关（=== true 投值判据）");
+    tree = await flip(view, tree, true);
+    assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["fetchTakeover"], value: true }], "显式 false→拨开=set true 覆盖");
+    tree = await flip(view, tree, false);
+    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关收敛为省略（显式 false/缺省归一，不落 false）");
+    void tree;
+  });
+  assert.equal(Object.hasOwn(stC.user, "fetchTakeover"), false);
+});
+
+// ─── V6/V7/V8 波及与阴性面 ─────────────────────────────────────────────────────────────
+test(`${CLAUSES} V6 编辑他字段不清本键（official 开关/条目启用两路）；V8 与搜索侧卡面开关正交`, async () => {
+  const st = makeSettingsState({ user: { ...structuredClone(makeSettingsState().user), fetchTakeover: true } });
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v6");
+    let tree = await settle(view);
+    // 路 1：官方搜索开关拨关——ops 仅 useOfficialDeepSeekSearch，fetchTakeover 零波及
+    tree = await act(view, () => fire(one(tree, ROLE.officialToggle), "onChange", { target: { checked: false } }));
+    assert.deepEqual(opsOf(fetchStub.mutates().at(-1)), [{ op: "set", path: ["useOfficialDeepSeekSearch"], value: false }], "搜索侧开关 ops 零耦合接管键");
+    assert.equal(st.user.fetchTakeover, true, "盘上接管键不被搜索侧保存清掉（toOps FETCH_CONFIG_KEYS unset 护栏）");
+    assert.equal(swOf(tree).props.checked, true, "读回后接管开关仍呈开（V8 正交：搜索侧写不清接管态）");
+    // 路 2：条目启用开关拨动——ops 仅条目路径
+    tree = await act(view, () => fire(one(tree, ROLE.enabled, { entryId: "tavily-a" }), "onChange", { target: { checked: false } }));
+    assert.ok(fetchPlanePaths([fetchStub.mutates().at(-1)]).every((p) => p === "entries"), "条目保存 ops 仅 entries 路径");
+    assert.equal(st.user.fetchTakeover, true);
+    // V8 反向：接管拨关——ops 仅 fetchTakeover，不触搜索侧键
+    tree = await flip(view, tree, false);
+    assert.deepEqual(opsOf(fetchStub.mutates().at(-1)), [{ op: "unset", path: ["fetchTakeover"] }]);
+    assert.equal(st.user.useOfficialDeepSeekSearch, false, "接管写不清官方搜索键（正交双向）");
+    void tree;
+  });
+});
+
+test(`${CLAUSES} V7 fetchEntries/fetchOfficialFallback 保留透传面阴性钉：接管写路零产出；开→拨关→编辑器取消全层逐字节恒等`, async () => {
+  const st = makeSettingsState({
+    user: {
+      ...structuredClone(makeSettingsState().user),
+      fetchEntries: [{ id: "f1", type: "tavily-extract", name: "取甲", enabled: true, credentialRef: "TAVILY_KEY_A" }],
+      fetchOfficialFallback: true,
+    },
+    credentials: { ...CRED },
+  });
+  const before = structuredClone(st.user);
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v7");
+    let tree = await settle(view);
+    tree = await flip(view, tree, true);
+    assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["fetchTakeover"], value: true }], "接管写路仅顶层一键");
+    tree = await flip(view, tree, false);
+    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "unset", path: ["fetchTakeover"] }]);
+    // 编辑器开→关→取消：零 mutate、全层逐字节恒等（含 fetch 保留键）
+    tree = await openEdit(view);
+    tree = await act(view, () => fire(one(tree, ROLE.editorCancel), "onClick"));
+    await settle(view);
+    assert.equal(fetchStub.mutates().length, 2, "编辑器开/关/取消零追加 mutate");
+    assert.equal(fetchStub.outbound.length, 0, "零供应商出站");
+    void tree;
+  });
+  assert.deepEqual(st.user, before, "on→拨关→取消全路径后盘上层逐字节恒等（fetchEntries/fetchOfficialFallback 保留面零触碰，面板永不实体化二键）");
+});
+
+// ─── V9 helpTip 字节钉 ────────────────────────────────────────────────────────────────
+test(`${CLAUSES} V9 helpTip 单一来源：常量剥 **=泡文本=无障碍名同串；strong 序；入注册册；A12/三层门/供应商无关字节要素；默认关泡；与 official 泡互不串台`, async () => {
+  const constText = helpConstantText("TAKEOVER_HELP_TEXT");
+  const expected = plainHelp(constText);
+  assert.ok(tooltipRegistryNames().includes("TAKEOVER_HELP_TEXT"), "入 TOOLTIP_HELP_TEXTS 注册册（#185 防缺席矩阵）");
+  assert.ok(!DEV_MARKER_RE.test(expected), "用户面零开发记号（#185）");
+  // 文案要素字节（brief 三件套＋A12）：
+  assert.ok(expected.includes("三层全真") && expected.includes("才会经第三方提取商出网"), "三层门关系字节钉");
+  assert.ok(expected.includes("按宿主官方直通继续服务") && expected.includes("也不报错"), "半开=官方直通非报错（D-FT9；A12 不得写静默）");
+  assert.ok(expected.includes("不区分供应商") && expected.includes("用于获取网页"), "供应商无关＋计费细节指路条目气泡");
+  assert.ok(expected.includes("不会替你改宿主的选择"), "FT-003 插件不代写宿主 web 行口径");
+  assert.ok(!expected.includes("静默"), "A12 红线：假态一律写官方直通去向，禁「静默」");
+  const st = makeSettingsState();
+  await withEnv(st, async () => {
+    const view = await loadSection("262-v9");
+    const tree = await settle(view);
+    assert.equal(byRole(tree, BUBBLE).length, 0, "默认=条件挂载收起态");
+    const { trigger, bubble, tree: tree2 } = await hoverHelpTip(view, tree, HELP, BUBBLE);
+    assert.equal(domText(bubble), expected, "泡 DOM 文本＝常量剥 ** 同串（单一来源）");
+    assert.equal(trigger.props["aria-label"], expected, "无障碍名=剥标记同串（#185）");
+    assert.ok(trigger.props["aria-describedby"], "开泡 aria-describedby 挂接");
+    const strongs = allNodes(bubble).filter((n) => n.type === "strong").map((n) => domText(n));
+    assert.deepEqual(strongs, boldPhrases(constText), "strong 序与文本＝** 短语序（#185 渲染面）");
+    assert.equal(byRole(tree2, "official-help-disclosure").length, 0, "official 泡未开——接管位点独立状态位互不串台");
+  });
+});
+
+// ─── V10 视图侧不嵌套阴性钉 ────────────────────────────────────────────────────────────
+test(`${CLAUSES} V10 卡面接管闸与条目「用于获取网页」能力闸不嵌套：接管关态编辑器能力控件照在、两闸写面零耦合（运行真闸归 fetch-v040-oracle）`, async () => {
+  const st = makeSettingsState({
+    user: { ...structuredClone(makeSettingsState().user), entries: [{ id: "e1", type: "tavily", name: "甲", enabled: true, credentialRef: "TAVILY_KEY_A", useForFetch: true }] },
+    credentials: { ...CRED },
+  });
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v10");
+    let tree = await settle(view);
+    assert.equal(swOf(tree).props.checked, false, "接管=关（盘上无键）");
+    tree = await openEdit(view, "e1");
+    assert.equal(one(tree, "use-fetch-toggle").props.checked, true, "接管关≠条目能力闸隐藏：useForFetch 控件照在照呈开（两闸独立，非嵌套）");
+    tree = await act(view, () => fire(one(tree, ROLE.editorCancel), "onClick"));
+    tree = await flip(view, tree, true);
+    assert.deepEqual(opsOf(fetchStub.mutates().at(-1)), [{ op: "set", path: ["fetchTakeover"], value: true }], "接管写零触 entries 路径");
+    assert.equal(st.user.entries[0].useForFetch, true, "接管开零改条目 useForFetch");
+    void tree;
+  });
+});
+
+// ─── V11 locked 家族位 ────────────────────────────────────────────────────────────────
+test(`${CLAUSES} V11 locked 家族位：mutate 在途开关 disabled、二次拨动零追加（R-2 deferMutate 手动释放）`, async () => {
+  const st = makeSettingsState({ deferMutate: true });
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v11");
+    let tree = await settle(view);
+    tree = await flip(view, tree, true);
+    assert.equal(swOf(tree).props.disabled, true, "在途 disabled（official/retry 同族）");
+    await act(view, () => {}); // 再沉降一次：保持 locked 窗口
+    const locked = swOf(tree);
+    if (typeof locked.props.onChange === "function") locked.props.onChange({ target: { checked: false } }); // lockRef 早退路径
+    await settle(view);
+    assert.equal(fetchStub.pendingMutates(), 1, "在途恰一枚 mutate");
+    fetchStub.releaseMutate();
+    tree = await settle(view);
+    assert.equal(fetchStub.mutates().length, 1, "在途期二次拨动零追加 mutate（lockRef.current 早退）");
+    assert.equal(swOf(tree).props.checked, true, "释放读回呈开");
+  });
+});
+
+// ─── V12 base 层钉住诚实面（交付记录残余格）────────────────────────────────────────────
+test(`${CLAUSES} V12 base 显式 true∧user 无键：回显开（eff 投值 hasOwn 优先）；拨开零重复写；拨关=诚实 unset、读回仍开（user 层无法以省略压 base——面板不违例物化 false）`, async () => {
+  const st = makeSettingsState({ base: { fetchTakeover: true } });
+  const before = structuredClone(st.user);
+  await withEnv(st, async ({ fetchStub }) => {
+    const view = await loadSection("262-v12");
+    let tree = await settle(view);
+    assert.equal(swOf(tree).props.checked, true, "base 有效值投开（effFetchTakeover：user 无键→读 base，hasOwn 优先家族判据）");
+    tree = await flip(view, tree, true);
+    assert.equal(fetchStub.mutates().length, 0, "有效已开再拨开=零 ops 零写（officialToggleChange 同款有效值对照防重复写）");
+    tree = await flip(view, tree, false);
+    const mutates = fetchStub.mutates();
+    assert.equal(mutates.length, 1);
+    assert.deepEqual(opsOf(mutates[0]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关发出诚实 best-effort unset（user 层不存在该键=no-op，零键落盘）");
+    tree = await settle(view);
+    assert.equal(swOf(tree).props.checked, true, "读回仍呈开：base 钉住诚实回显（残余如实，交付记录在册；不违例写显式 false 压 base）");
+    void tree;
+  });
+  assert.deepEqual(st.user, before, "user 层逐字节恒等（unset 空操作零键落盘）");
+});
