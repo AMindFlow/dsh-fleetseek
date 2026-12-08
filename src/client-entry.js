@@ -3022,6 +3022,7 @@ globalThis.window?.__ModuleLoader__?.load({
             if (proxyIntent && proxyIntent.removeProxy) delete out.proxy; // 触碰并清空 = 删除字段（未触碰不动）
             if (patchUnpin) delete out.proxyPin; // 拨回开=退钉：显式移除存量键（默认值不落盘）
             if (mbRemove) delete out.minBudgetMs; // #197：触碰并清空=移除预算下限键（未触碰不动）
+            if (ufcRemove) delete out.useForFetch; // #248：拨关=省略键（显式 false 与缺省同构，盘上键退位；未触碰不动）
             return out;
           });
         }
