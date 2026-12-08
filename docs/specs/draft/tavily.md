@@ -6,6 +6,7 @@
 
 - **要求** Tavily 通道被尝试时，必须向 `https://api.tavily.com/search` 发一次 POST，使用条目的 Tavily key 做 Bearer 鉴权。请求正文必须发送单个原查询，设置 `search_depth: "basic"`、`auto_parameters: false`、`include_answer: false` 和 `include_raw_content: false`。若宿主提供 `maxResults`，`max_results` 取其与 20 中的较小值。若未提供，使用 Tavily 默认值。
 - **要求** 用户配置说明须写明 Basic 查询消耗一个 Tavily credit，免费用量按账户套餐。超过套餐用量或账户设置的按量上限时，必须分类为额度失败，按 [FB-001](fallback.md#fb-001-自定义顺序与降级条件)进入下一条。
+- **要求** Extract 计费事实（fetch 侧 `tavily-extract` 类型，[FT-009](fetch-takeover.md#ft-009-首期提取商范围与接口预留)；#253 补记，核日期 2026-12-08）：Basic 每 **5 个成功提取**计 1 credit（advanced 加倍为每 5 个计 2 credits）；Extract 消耗同样扣减账户月度 credits 额度，**非免费通道**，披露中不得写成永久免费。 [Tavily Extract API](https://docs.tavily.com/documentation/api-reference/endpoint/extract)
 - **来源** [原始需求 R6及 Tavily 首期支持要求 R11](../../project/requirements.md)。 [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) · [Tavily 计费与额度](https://help.tavily.com/articles/8298987937-billing-credits-usage-limits)
 - **验收** 用本地替身捕获配置了代理及直连的 Tavily 请求，各有一次请求，核对路由、请求体和鉴权。分别以 `maxResults` 为 3、30 和未指定发起查询，实际服务参数分别为 3、20 和省略 `max_results`。
 
