@@ -10,7 +10,7 @@ import { createControlledClock, flush } from "./helpers/clock.js";
 import { createFakeFetch } from "./helpers/fake-fetch.js";
 import { createFakeTransportFactory } from "./helpers/fake-transport.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
-import { mountFetch, makeFetchConfig, assertFetchResultShape } from "./helpers/fetch-oracle.js";
+import { FETCH_PROVIDER_ID, mountFetch, makeFetchConfig, assertFetchResultShape } from "./helpers/fetch-oracle.js";
 
 const WP = "WP87 fetch 映射（tavily-extract）";
 const URL_PUBLIC = "https://pub.example.com/docs";
@@ -27,7 +27,9 @@ async function gate(t, { fetchOfficialFallback = false, extra = {} } = {}) {
   const clock = createControlledClock();
   const fetchFn = createFakeFetch({ default: "never", clock });
   const config = makeFetchConfig({ fetchTakeover: true, fetchEntries: [fetchEntry()], fetchOfficialFallback, ...extra });
+  // #245（#221 子包）装载注入面翻钉（DR-2）：链路径前置＝宿主 web 行钉死 search-chain；映射断言逐格不动。
   const m = await mountFetch(res.module, config, {
+    webPin: FETCH_PROVIDER_ID,
     fetchDeps: {
       transport: createFakeTransportFactory({ fetchImpl: fetchFn }),
       clock, env: {},

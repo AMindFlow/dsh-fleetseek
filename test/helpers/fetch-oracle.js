@@ -227,14 +227,35 @@ export function stubSearchChain() {
  * 装载装具（D1）：既有 fake-host 提供非 web 面 ctx，fetch 注册捕获替换为 web seam 替身。
  * ctx.web 经 Proxy 覆盖 registerFetchProvider/listProviders，其余（registerSearchProvider、
  * search/fetch 陷阱）原样留给 fake-host（既有断言语义不受影响）。
+ * 钉固 #245（#221 子包）注入面 webPin——宿主 web 行 fetchProvider 钉死态（行身份 entry.options.id==='web'，
+ * 行形状 dsh-config-editor configuration() 实证 {entry, inherited, override}）：
+ *   - undefined / null → 不铺 web 行（修复前既有用例同形：宿主无 web 行 = 未钉死形态）；
+ *   - 字符串 → web 行 inherited.fetchProvider = <值>（如 FETCH_PROVIDER_ID / "http"）；
+ *   - {inherited: {...}} → 该行 inherited 层原样（override 覆盖断言面用 editor.edit 现写）；
+ *   - {throws: true} → configuration() 抛错（读失败降级断言面）。
+ * 零写盘：extraRows 属装载层非 editor 写口（FT-001#1「零写宿主行」断言面不受影响）。
  * @returns {Promise<{host,seam,ctx,ret,provider,httpRef,dispose}>} provider 未注册时 provider=undefined
  *   （由调用方断言红）。
  */
-export async function mountFetch(mod, cfg, { fetchDeps, chain = stubSearchChain(), pin } = {}) {
+export async function mountFetch(mod, cfg, { fetchDeps, chain = stubSearchChain(), pin, webPin } = {}) {
   // 宿主形态装载（实现 PR 注入面单点对齐，lead PR #104 批准）：真宿主 configEditor 的唯一活读面是
   // configuration()（行 {entry, inherited, override}，asar TS 声明终审）；liveOwnConfig（B1′ 每查询活读）
   // 在该形态之外恒 ROW_UNAVAILABLE。默认形态缺 configuration()，fetch 链每查询活读无法建立。
-  const host = createFakeHost({ inject: mod.inject, config: cfg, hostShape: true });
+  const extraRows = [];
+  let webRowReadFails = false;
+  if (typeof webPin === "string") {
+    extraRows.push({ entryId: "web", config: { fetchProvider: webPin } });
+  } else if (webPin !== null && typeof webPin === "object") {
+    if (webPin.throws === true) webRowReadFails = true;
+    else extraRows.push({ entryId: "web", config: webPin.inherited ?? {} });
+  }
+  const host = createFakeHost({ inject: mod.inject, config: cfg, hostShape: true, extraRows });
+  if (webRowReadFails) {
+    // 读失败注入面（#245）：configuration() 抛 = 宿主端口故障（available() 降级 false 的判据源格）。
+    host.editor.configuration = () => {
+      throw new Error("configuration() 读取失败（#245 注入面）");
+    };
+  }
   const seam = createWebSeam({ pin });
   seam.registerHostHttp();
   const httpRef = seam.provider(HTTP_HOST_ID);

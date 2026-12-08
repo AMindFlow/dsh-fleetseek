@@ -34,7 +34,8 @@ async function gate(t, { dns } = {}) {
     clock, env: {},
     ...(dns ? { dns } : {}),
   };
-  const m = await mountFetch(res.module, cfg, { fetchDeps });
+  // #245（#221 子包）装载注入面翻钉（DR-2）：链路径前置＝宿主 web 行钉死 search-chain；SSRF 全闸断言逐格不动。
+  const m = await mountFetch(res.module, cfg, { fetchDeps, webPin: FETCH_PROVIDER_ID });
   assert.ok(m.provider, "fetch provider 必须已注册（FT-001）");
   return { m, fetchFn };
 }

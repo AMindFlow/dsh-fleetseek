@@ -3,6 +3,8 @@
 // 覆盖：P0-1 迟到拨号 / P0-2 回报闸 / P0-3 写闸织缝 / P0-4 升档明裁 / P0-5 空 host /
 //       P0-6 预算 clamp / P0-7 裁决顺序 / P0-8 组播分类 / P1-1 兜底取消 / P2a CGNAT 边界 / G4 守卫。
 // 安全红线：测试零非环回出站——official 腿经注入 officialFetchProvider 桩；G4 守卫经子进程自证。
+// 钉固 #245（#221 子包）注入面翻钉（DR-2）：fetch 路径前置条件改「宿主 web 行钉死 ∧ fetchTakeover」，
+//   本文件单元构造点补 getWebPin: () => true 注入面（=宿主已钉死的构造前提）；P0 系行为断言逐格不动。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -182,6 +184,7 @@ test("P0-5 空 host `http:///secretpath`：终态拒绝，官方腿零拨号", a
   const { transport } = countingTransport({ url: "https://public.example", raw_content: "OK" });
   const provider = createFetchProvider({
     getSwitch: () => true,
+    getWebPin: () => true, // #245 DR-2：宿主 web 行钉死注入面＝提取路径前置（翻钉注明）
     getConfig: () => ({ fetchTakeover: true, fetchEntries: [entry], fetchOfficialFallback: true, timeoutMs: 1000 }),
     fetchDeps: {
       transport, clock, env: {},
@@ -203,6 +206,7 @@ test("P0-6 预算耗尽：remaining≤0 → WEB_FETCH_TIMEOUT，官方腿零拨�
   const pendingCred = new Promise(() => {}); // 永不落定
   const provider = createFetchProvider({
     getSwitch: () => true,
+    getWebPin: () => true, // #245 DR-2：宿主 web 行钉死注入面＝提取路径前置（翻钉注明）
     getConfig: () => ({ fetchTakeover: true, fetchEntries: [entry], fetchOfficialFallback: true, timeoutMs: 10 }),
     fetchDeps: {
       transport, clock, env: {},
@@ -228,6 +232,7 @@ test("P0-7 私网目标 http://10.0.0.1/：有 key 与无 key 双态均 reject�
     const { transport, dials } = countingTransport({ url: "https://public.example", raw_content: "OK" });
     const provider = createFetchProvider({
       getSwitch: () => true,
+      getWebPin: () => true, // #245 DR-2：宿主 web 行钉死注入面＝提取路径前置（翻钉注明）
       getConfig: () => ({ fetchTakeover: true, fetchEntries: [entry], fetchOfficialFallback: true, timeoutMs: 1000 }),
       fetchDeps: {
         transport, clock, env: {},
@@ -251,6 +256,7 @@ test("P1-1 兜底期取消：官方腿在途取消映射 WEB_ABORTED（非组合
   const failFetch = async () => new Response("server error", { status: 500 });
   const provider = createFetchProvider({
     getSwitch: () => true,
+    getWebPin: () => true, // #245 DR-2：宿主 web 行钉死注入面＝提取路径前置（翻钉注明）
     getConfig: () => ({ fetchTakeover: true, fetchEntries: [entry], fetchOfficialFallback: true, timeoutMs: 1000 }),
     fetchDeps: {
       transport: { open: () => ({ fetch: failFetch, close() {} }) },
@@ -345,6 +351,7 @@ function p6Provider(item) {
   const { transport, dials } = countingTransport(item);
   const provider = createFetchProvider({
     getSwitch: () => true,
+    getWebPin: () => true, // #245 DR-2：宿主 web 行钉死注入面＝提取路径前置（翻钉注明）
     getConfig: () => ({ fetchTakeover: true, fetchEntries: [entry], fetchOfficialFallback: true, timeoutMs: 1000 }),
     fetchDeps: {
       transport, clock, env: {},
