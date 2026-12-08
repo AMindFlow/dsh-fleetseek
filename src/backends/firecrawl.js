@@ -6,7 +6,11 @@
 //   响应 {success, data:{web:[{url,title,description,markdown?,html?,metadata?…}], images?, news?,
 //   id, creditsUsed}}；错误 400/401/402（credits 烧完→额度类）/403/408/429（含 Retry-After）/5xx。
 //   免费 1,000 credits/月（search 2 credits/10 结果），约 10 RPM；社媒 provider-routed URL
-//   按 5–50 credits 计费（README 披露义务在 #250 收口，本文件不落披露文案）。
+//   按目标站点类型与数据源计 2–50 credits/URL（如 LinkedIn 帖子/Pulse 2、X/Twitter 帖子与主页 5、
+//   Instagram 主页通常 8（回退最高 50）、IG 帖子/reels 10、TikTok 视频 10–30、LinkedIn 人/公司主页
+//   基础 5–10（高级数据源最高 40）；格式附加费如 JSON +4/页叠加；官方 billing 文档
+//   docs.firecrawl.dev/billing，核日期 2026-12-08，#253 事实修正。README 披露义务在 #250 收口，
+//   本文件不落披露文案）。
 //
 // 契约注记（严格对齐 src/backends/tavily.js / exa.js 惯例）：
 //   - 截断归链：适配器返回全部映射来源，不按 maxResults 本地切片；truncated 由链层统一设置（FB-002）。
