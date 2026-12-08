@@ -12,6 +12,7 @@
 | `results/` | 归一化 `WebSearchResult` 形状样本（FB-002） | WP5 及所有适配器 WP |
 | `upstream/` | 上游 HTTP 结局分类样本（FB-005 映射输入） | WP1/2/3/4/5/8/9/10/11 |
 | `chain/` | CFG-004 已保存配置快照样本 | WP1/WP5/WP12 |
+| `fetch/` | 提取商响应样本（Tavily Extract 回显/failed_results 漂移形、Firecrawl Scrape 各结局；#246） | fetch 适配层（FT-005/008/009） |
 
 ## 卫生规则（强制）
 

@@ -1,0 +1,4 @@
+{
+  "success": false,
+  "error": "Invalid formats parameter (fixture 形：HTTP 200 面上 success=false = 提取商自报抓取失败，BAD_RESPONSE 族；错误文本零透传 CFG-003)"
+}

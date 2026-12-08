@@ -42,7 +42,7 @@ test("CAT-001 凭据列 = KEY_ENV_BY_TYPE；Bing RSS 免 key（CFG-002）", () =
     "BRAVE_API_KEY",
     "DEEPSEEK_API_KEY",
     "EXA_API_KEY",
-    "FIRECRAWL_API_KEY", // #247：随 KEY_ENV_BY_TYPE 派生自动入白名单
+    "FIRECRAWL_API_KEY", // #247：随 KEY_ENV_BY_TYPE 派生自动入白名单（#246 fetch 面需求同源满足，派生单源为准）
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "TAVILY_API_KEY",

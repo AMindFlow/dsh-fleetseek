@@ -48,9 +48,9 @@ const extractOk = (finalUrl = URL_PUBLIC) => ({
 });
 
 // ── FT-007#1 条目模型分界 ────────────────────────────────────────────────────
-test("FT-007#1 搜索目录 TOOL_TYPES 九类型不扩 fetch 类型；fetch 类型常量仅 tavily-extract（OQ-O8 命名）", async () => {
+test("FT-007#1 搜索目录 TOOL_TYPES 九类型不扩 fetch 类型；fetch 类型常量两类型（OQ-O8 命名；#246/#247 翻钉）", async () => {
   // #247 翻钉（Refs #221 DR-4，用户 2026-12-08 直令；NAM-004/O-7 先例）：CAT-001 八→九
-  // 是搜索类型扩容，红线原义不变——TOOL_TYPES 不得混入 fetch 类型（fetch 侧仍仅 tavily-extract）。
+  // 是搜索类型扩容，红线原义不变——TOOL_TYPES 不得混入 fetch 类型。
   assert.deepEqual(
     [...constants.TOOL_TYPES].sort(),
     ["openai", "tavily", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search", "firecrawl"].sort(),
@@ -58,7 +58,12 @@ test("FT-007#1 搜索目录 TOOL_TYPES 九类型不扩 fetch 类型；fetch 类�
   );
   const fetchTypes = constants.FETCH_TOOL_TYPES ?? constants.FETCH_TYPES ?? constants.TAVILY_FETCH_TYPE?.type;
   assert.ok(fetchTypes, "fetch 侧类型常量缺失（等待实现，OQ-O8）");
-  assert.deepEqual([...fetchTypes ?? []], ["tavily-extract"]);
+  // #246（#221，DR-1）翻钉（#176 纪律）：0.4.0 fetch 类型封闭枚举 = 两类型。原钉「仅 tavily-extract」
+  // 对应首期；Firecrawl Scrape 经 DR-1 免费额度门槛评估入列（口径见 spec WP-A DR 注）。
+  assert.deepEqual([...fetchTypes ?? []], ["tavily-extract", "firecrawl-scrape"]);
+  // #246（#221，DR-3/DR-4）新单源：useForFetch 供应商口径与派生视图映射表。
+  assert.deepEqual([...constants.FETCH_CAPABLE_SUPPLIERS], ["tavily", "firecrawl"]);
+  assert.deepEqual({ ...constants.FETCH_TYPE_BY_SUPPLIER }, { tavily: "tavily-extract", firecrawl: "firecrawl-scrape" });
 });
 
 test("FT-007#1b fetchEntries 与 entries 分离：非法 fetch 形状不改变搜索 entries 校验面", async (t) => {

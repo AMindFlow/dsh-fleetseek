@@ -1,0 +1,5 @@
+{
+  "success": false,
+  "code": "PAYMENT_REQUIRED",
+  "error": "Insufficient credits (fixture 形：Firecrawl v2 scrape 1 credit/页，额度耗尽 = HTTP 402；链状态归类层 → ENTRY_QUOTA，vendor 错误文本零透传)"
+}

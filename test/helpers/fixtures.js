@@ -46,4 +46,15 @@ export const FIXTURE_NAMES = {
   // #247（Refs #221）：Firecrawl v2/search 合成样本（正常/明确空结果；卫生规则 6 登记）。
   firecrawlSearchBasic: "firecrawl/search-basic.json",
   firecrawlSearchEmpty: "firecrawl/search-empty.json",
+  // #246（#221）fetch 提取商响应样本（FT-009 fixture 面补账 + DR-5 漂移形 + DR-1 Firecrawl）。
+  fetchTavilyEchoWithPageCode: "fetch/tavily-extract-echo-with-page-code.json",
+  fetchTavilyEchoNoPageCode: "fetch/tavily-extract-echo-no-page-code.json",
+  fetchTavilyFailedResults404: "fetch/tavily-extract-failed-results-404.json",
+  fetchTavilyEchoEmptyContent: "fetch/tavily-extract-echo-empty-content.json",
+  fetchFirecrawlSuccess: "fetch/firecrawl-scrape-success.json",
+  fetchFirecrawlPage404: "fetch/firecrawl-scrape-page-404.json",
+  fetchFirecrawlHttp402: "fetch/firecrawl-scrape-http-402.json",
+  fetchFirecrawlHttp429: "fetch/firecrawl-scrape-http-429.json",
+  fetchFirecrawlSuccessFalse: "fetch/firecrawl-scrape-success-false.json",
+  fetchFirecrawlNoFinalUrl: "fetch/firecrawl-scrape-no-final-url.json",
 };

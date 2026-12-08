@@ -1,0 +1,14 @@
+{
+  "success": true,
+  "data": {
+    "markdown": "# Synthetic Firecrawl page (fixture)\n\n正文为手写合成内容（卫生规则 5）。metadata.url = 重定向后最终落点（FT-005 必备字段）。",
+    "metadata": {
+      "url": "https://redirected.example.invalid/final-doc",
+      "statusCode": 200,
+      "sourceURL": "https://pub.example.invalid/start-doc",
+      "contentType": "text/html; charset=utf-8",
+      "proxyUsed": "basic",
+      "creditsUsed": 1
+    }
+  }
+}
