@@ -43,4 +43,7 @@ export const FIXTURE_NAMES = {
   bingUpstream: "upstream/bing-outcomes.json",
   upstreamErrors: "upstream/http-outcomes.json",
   savedConfig: "chain/saved-config.json",
+  // #247（Refs #221）：Firecrawl v2/search 合成样本（正常/明确空结果；卫生规则 6 登记）。
+  firecrawlSearchBasic: "firecrawl/search-basic.json",
+  firecrawlSearchEmpty: "firecrawl/search-empty.json",
 };

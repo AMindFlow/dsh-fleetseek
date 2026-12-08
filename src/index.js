@@ -19,6 +19,7 @@ import { bingBackend } from "./backends/bing.js";
 import { braveBackend } from "./backends/brave.js";
 import { deepseekBackends } from "./backends/deepseek.js";
 import { exaBackend } from "./backends/exa.js";
+import { firecrawlBackend } from "./backends/firecrawl.js"; // #247（Refs #221 DR-4）
 import { createGeminiBackend } from "./backends/gemini.js";
 import { openaiBackend } from "./backends/openai.js";
 import { tavilyBackend } from "./backends/tavily.js";
@@ -390,7 +391,7 @@ function hostCredentials(ctx) {
   };
 }
 
-/** CAT-001 八个类型的后端适配器（按 entry.type 索引）。 */
+/** CAT-001 九个类型的后端适配器（按 entry.type 索引；firecrawl=第九类型，#247 Refs #221 DR-4）。 */
 function productionBackends() {
   const list = [
     bingBackend,
@@ -398,6 +399,7 @@ function productionBackends() {
     exaBackend,
     openaiBackend,
     tavilyBackend,
+    firecrawlBackend,
     createGeminiBackend(),
     ...Object.values(deepseekBackends),
   ];

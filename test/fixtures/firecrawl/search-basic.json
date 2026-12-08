@@ -1,0 +1,33 @@
+{
+  "success": true,
+  "data": {
+    "web": [
+      {
+        "url": "https://example.test/docs/firecrawl-search",
+        "title": "Firecrawl 合成样本甲",
+        "description": "合成描述一：结构与 v2/search 协议一致，内容一律虚构（卫生规则 5）。",
+        "markdown": "# 合成正文\n\nmarkdown/html/metadata 永不进 sources/content（FB-002 纯来源）。",
+        "html": "<p>合成 html，永不映射</p>",
+        "metadata": {
+          "title": "Firecrawl 合成样本甲",
+          "sourceURL": "https://api.firecrawl.invalid/v2/search",
+          "url": "https://example.test/docs/firecrawl-search",
+          "statusCode": 200
+        }
+      },
+      {
+        "url": "https://api.firecrawl.invalid/notes",
+        "title": "Firecrawl 合成样本乙",
+        "description": "合成描述二（合成供应商主机沿用 api.<supplier>.invalid 形，卫生规则 1）。"
+      },
+      {
+        "url": "https://host-one.test/third",
+        "title": "Firecrawl 合成样本丙"
+      }
+    ],
+    "images": [],
+    "news": [],
+    "id": "synthetic-search-id-0001",
+    "creditsUsed": 2
+  }
+}
