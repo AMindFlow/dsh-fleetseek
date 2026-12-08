@@ -653,7 +653,7 @@ globalThis.window?.__ModuleLoader__?.load({
       if (!isPlainObject(raw)) fail(`${where} 必须是对象`);
       if (typeof raw.id !== "string" || raw.id.trim() === "") fail(`${where}.id 必须是非空字符串`);
       if (typeof raw.type !== "string" || !FETCH_TOOL_TYPES.includes(raw.type)) {
-        fail(`${where}.type 不是已知 fetch 类型（首期仅 ${FETCH_TOOL_TYPES.join(" / ")}）`);
+        fail(`${where}.type 不是已知 fetch 类型（当前支持 ${FETCH_TOOL_TYPES.join(" / ")}）`);
       }
       const name = raw.name === undefined ? raw.type : raw.name;
       if (typeof name !== "string") fail(`${where}.name 必须是字符串`);
