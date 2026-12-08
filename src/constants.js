@@ -16,7 +16,12 @@ export const OFFICIAL_ROUTE_ID = "deepseek-official";
 /** 账号模式路由 id：DSH-005 要求走自定义链。 */
 export const DEEPSEEK_ACCOUNT_ROUTE_ID = "deepseek-account";
 
-/** CAT-001 八个类型 id（DeepSeek 两模式各占一个）。 */
+/**
+ * CAT-001 九个类型 id（DeepSeek 两模式各占一个）。
+ * #247（#221 DR-4，用户 2026-12-08 直令批准）：firecrawl 为第九搜索类型，追加于尾部——
+ * 渲染顺序=下拉序=本数组序（oracle A-044 钉序）；镜像面同步 test/helpers/contract.js、
+ * src/client-entry.js TOOL_TYPES、src/settings/catalog.js TOOL_TYPES（三镜像同步义务）。
+ */
 export const TOOL_TYPES = Object.freeze([
   "openai",
   "tavily",
@@ -26,6 +31,7 @@ export const TOOL_TYPES = Object.freeze([
   "gemini",
   "deepseek-search",
   "deepseek-agentic-search",
+  "firecrawl",
 ]);
 
 /** 类型 → 目录供应商（deepseek-* 归并到 deepseek）。 */
@@ -42,6 +48,9 @@ export const KEY_ENV_BY_TYPE = Object.freeze({
   gemini: "GEMINI_API_KEY",
   "deepseek-search": "DEEPSEEK_API_KEY",
   "deepseek-agentic-search": "DEEPSEEK_API_KEY",
+  // #247（#221 DR-4）：Firecrawl 搜索与 scrape 同 key（FIRECRAWL_API_KEY 经本表自动进
+  // TRUSTED_ENV_KEYS 白名单；#246 fetch 侧若同键重复登记，由 merge 去重，Set 天然幂等）。
+  firecrawl: "FIRECRAWL_API_KEY",
 });
 
 /** CFG-002：免 key 类型。 */
