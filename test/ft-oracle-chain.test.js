@@ -219,7 +219,9 @@ test("FT-006#9 e 格②：环回目标 + 兜底关 → WEB_BLOCKED_URL，本地�
     const g = await harness(t, { fetchOfficialFallback: false });
     if (!g) return;
     await assert.rejects(g.m.provider.fetch({ url: target.baseUrl + "/local" }),
-      (e) => e?.code === "WEB_BLOCKED_URL");
+      // #245 翻钉注（D-FT9）：链侧自有抛点（chain.js= #246 写域）经 provider 出口边界嵌 `CODE: `
+      // 前缀——本格翻钉即钉住边界包对「自有 throw 站点不在本包」错误的覆盖；码值与类族断言不动。
+      (e) => e?.code === "WEB_BLOCKED_URL" && String(e?.message).startsWith("WEB_BLOCKED_URL: "));
     assert.equal(target.hits(), 0);
     await g.m.dispose();
   } finally {

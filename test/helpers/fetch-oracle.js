@@ -183,6 +183,9 @@ export function withSecrets(pathLike) {
 export function assertBlocked(err, { codes = ["WEB_BLOCKED_URL"], forbidden = [], categoryHints = [], schemeHint } = {}) {
   assert.ok(err, "拒绝必须产生错误对象");
   assert.ok(codes.includes(err.code), `预期拒绝码 ∈ ${codes.join("/")}，实得 ${String(err?.code)}：${String(err?.message)}`);
+  // 钉固 #245（D-FT9/#221 报告⑤）断言面翻钉：插件自有错误族过 provider 出口边界后 message 必须
+  // 嵌 `CODE: ` 前缀（宿主只给 HarnessError 附结构化码）——本行覆盖全部 FT-005/SSRF 拒绝矩阵格。
+  assert.ok(String(err.message ?? "").startsWith(`${err.code}: `), `message 须嵌码前缀「${err.code}: 」：${String(err?.message)}`);
   const msg = String(err.message ?? "") + JSON.stringify(err.details ?? {});
   for (const f of [...forbidden, SECRET_QUERY, SECRET_FRAGMENT, SECRET_PATH, SECRET_USER, SECRET_PASS]) {
     assert.ok(!msg.includes(f), `拒绝文案泄漏敏感片段「${f}」：${msg}`);

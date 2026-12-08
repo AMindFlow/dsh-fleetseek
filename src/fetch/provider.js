@@ -25,6 +25,22 @@ function nonblank(v) {
   return t === "" ? undefined : t;
 }
 
+/** #245（D-FT9/#221 报告⑤）：宿主只给 HarnessError 附结构化码——插件自有错误族（FetchGateError/
+ * FetchWebError，name=WebError 非宿主子类）过宿主边界后 code 在展示面丢失。于 provider 出口
+ * 统一把码嵌入 message 前缀 `CODE: `（ASCII 码 + 冒号空格）：类族与码值不动、details 不动，
+ * 只增 message 前缀；幂等——已带前缀不重复嵌。OfficialLegError（码直通宿主 WebError 同形）不在此族，
+ * 直通/兜底异常原样上抛语义不受影响。 */
+function embedCodeMessage(err) {
+  if (!(err instanceof FetchGateError) && !(err instanceof FetchWebError)) return err;
+  const code = err?.code;
+  if (typeof code !== "string" || code === "") return err;
+  const prefix = `${code}: `;
+  if (!String(err.message ?? "").startsWith(prefix)) {
+    err.message = `${prefix}${err.message ?? ""}`;
+  }
+  return err;
+}
+
 /** 把提取商回报映射为宿主 WebFetchResult（FT-008：kind 恒 text、url=回报终址、100k 截断）。
  * P0⑥（sol-87b 终局裁）：url 只取回报终址——禁止以请求 URL 顶替；缺/空（不可达：链侧协议闸
  * 已拒）亦拒不顶（防御纵深，untrusted-input 原则；见 chain.js 回报段注释）。 */
@@ -82,7 +98,7 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
     return officialFetch(url, { timeoutMs: remainingMs, signal });
   }
 
-  async function fetch(req, signal) {
+  async function runFetch(req, signal) {
     // #245（DR-2/D-FT9）fetch() 重排——宿主选择期已挡未钉死路由（宿主 resolveProvider 实证），
     // 本面未钉死仅防御面可达（直调/env 钉死残余形态）：抛既有 CHAIN_NOT_CONFIGURED 类码，
     // message 前缀嵌 `CODE: ` ASCII 码字样（#221 报告⑤：宿主只给 HarnessError 附结构化码，
@@ -229,6 +245,17 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
           err?.details?.attempts ?? [],
         );
       }
+    }
+  }
+
+  /** #245（D-FT9/#221 报告⑤）：fetch 出口边界统一 message 嵌码——覆盖 runFetch 内部与
+   * createFetchChain/ssrf 预闸自有 throw 站点（chain.js 属 #246 写域，边界嵌码零侵入且插件
+   * 自有错误族全覆盖、零遗漏）。 */
+  async function fetch(req, signal) {
+    try {
+      return await runFetch(req, signal);
+    } catch (err) {
+      throw embedCodeMessage(err);
     }
   }
 

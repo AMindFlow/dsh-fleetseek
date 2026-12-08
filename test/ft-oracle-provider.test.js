@@ -189,7 +189,10 @@ test("FT-002#6 取消两时点：WEB_ABORTED + 之后零后续出站", async (t)
   assert.ok(mA.provider, "fetch provider 必须已注册于 fetch registry（FT-001，未注册即红属预期）");
   const ac = new AbortController();
   ac.abort();
-  await assert.rejects(mA.provider.fetch({ url: PUBLIC_URL }, ac.signal), (e) => e?.code === "WEB_ABORTED");
+  await assert.rejects(mA.provider.fetch({ url: PUBLIC_URL }, ac.signal),
+    // #245 翻钉注（D-FT9/#221 报告⑤）：FetchGateError/FetchWebError 过 provider 出口边界 message
+    // 必须嵌 `CODE: ` 前缀（宿主只给 HarnessError 附结构化码）；码值断言不动。
+    (e) => e?.code === "WEB_ABORTED" && /^WEB_ABORTED: /.test(String(e?.message)));
   assert.equal(hA.fetchFn.calls.length, 0, "abort 前置于 fetch：零出站");
   await mA.dispose();
   // 时点二：响应体读取中 abort
