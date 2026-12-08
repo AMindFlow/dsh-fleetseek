@@ -510,7 +510,7 @@ test("F6 合法形态 zod 写路透传：useForFetch:true 原样进 value（保�
   assert.equal("useForFetch" in out.entries[0], false, "false=不实体化物化（两态纪律；CFG-W-003 合法格清单缺省/省略/false 等价）");
 });
 
-test("SET-002 修订注③ F6 面板 interim 面钉：合法形态两闸等价 + 常量孪生行同步；拒绝格=已知 interim（终钉→#249）", async () => {
+test("SET-002 修订注③ F6 面板终钉：合法形态两闸等价 + 常量孪生行同步；拒绝格=面板显式化（#248 落地）", async () => {
   const { loadSection } = await import("./helpers/settings-panel-v02.js");
   const { Component } = await loadSection("unified246-gates");
   const { validate } = Component.contract;
@@ -524,16 +524,29 @@ test("SET-002 修订注③ F6 面板 interim 面钉：合法形态两闸等价 +
     const panel = outcomeOf((s) => validate(structuredClone(s)), gateSample(type, uv));
     assert.equal(read.ok && panel.ok, true, `合法格 ${name}：两闸都须 accept`);
   }
-  // ③ 拒绝格 interim 事实钉：面板镜像暂为未知键透传（不物化、不判族），src 双闸恒拒；
-  //    面板 normalizeEntry 显式处理（物化/判族/throw 分叉）归 #249 WP-E（SET-002 修订注③）——
-  //    本格钉住 interim 形态存在（面板若已显式化即红，提醒翻此钉），真实保存由 src 写闸兜底。
-  const interim = outcomeOf((s) => validate(structuredClone(s)), gateSample("openai", true));
-  assert.equal(interim.ok, true, "面板 interim=透传接受（若已终钉翻红：更新本格并关联 #249 合入）");
-  assert.equal(outcomeOf(normalizeConfig, gateSample("openai", true)).ok, false, "src 读闸兜底恒拒（保存必败，无明文/非法落盘面）");
+  // ③ 拒绝格终钉（#248 显式化落地——本行随 #246 预览预告翻红，翻钉注记 #248）：面板镜像不再
+  //    「未知键透传」interim，normalizeEntry 显式判族（fieldFamily="useForFetch" throw 分叉，
+  //    minBudgetMs 同族）；两闸拒绝结论全等且文案逐字一致（CFG-W-003 修订注两闸同文）。
+  //    面板控件矩阵/四态正交/helpTip 字节钉/A3 实写路见 test/ft-248-use-for-fetch-ui.test.js。
+  const panelReject = outcomeOf((s) => validate(structuredClone(s)), gateSample("openai", true));
+  assert.equal(panelReject.ok, false, "#248 终钉：openai×true 面板显式拒绝（interim 透传面退役）");
+  assert.match(panelReject.message, /useForFetch/, "面板拒绝文案含字段定位");
+  const readReject = outcomeOf(normalizeConfig, gateSample("openai", true));
+  assert.equal(readReject.ok, false, "src 读闸恒拒");
+  assert.equal(panelReject.message, readReject.message, "两闸拒绝文案逐字一致（写闸镜像无第二权威）");
 });
 
 test("A5 F6 SKIP 格：宿主钉层三层门半开矩阵（host pinned ∧ fetchTakeover ∧ useForFetch 组合真值表）",
   { skip: "宿主钉层 = #245 available()/官方直通组装面语义，在本包写域外（provider.js 不碰）；本包两层门（takeover + 派生视图 + 无 key 零拨号）已由 F5/R-1 格与本文件承担" }, () => {});
 
-test("SET-002 修订注③ SKIP 格：面板 useForFetch 复选框控件与 normalizeEntry 终钉四格",
-  { skip: "面板控件与显式化归 #249 WP-E（渲染门 FETCH_CAPABLE_SUPPLIERS 已随 src 单源就位）；本包 interim 面钉见上一格" }, () => {});
+test("SET-002 修订注③ 原 SKIP 格转正（#248 显式化落地）：面板控件锚点与 helpTip 注册册静态反缺席钉", async () => {
+  // 原 SKIP 理由「面板控件与显式化归 #249 WP-E」随 #248 落地转正：控件矩阵/四态正交/helpTip
+  // 字节钉/A3 实写路全矩阵在 test/ft-248-use-for-fetch-ui.test.js（#176 全矩阵纪律）；本格降级为
+  // 静态反缺席钉——控件锚点/显式化处理/helpTip 注册三特征若被回退即红（跨文件缺席哨）。
+  const src = (await import("node:fs")).readFileSync(new URL("../src/client-entry.js", import.meta.url), "utf8");
+  assert.match(src, /"data-role": "use-fetch-toggle"/, "控件锚点 data-role=use-fetch-toggle 在场");
+  assert.match(src, /"data-field": "useForFetch"/, "字段锚点 data-field=useForFetch 在场（A-045 field 列表不污染：不挂 data-role=field）");
+  assert.match(src, /FETCH_CAPABLE_SUPPLIERS\.includes\(supplierOfToolType\(/, "渲染门=FETCH_CAPABLE_SUPPLIERS 单源判据（无常量字面量复制）");
+  assert.match(src, /HANDLED_ENTRY_FIELDS = \[[^\]]*"useForFetch"\]/, "HANDLED_ENTRY_FIELDS 已摘入 useForFetch（#246 协调注闭环）");
+  assert.match(src, /TOOLTIP_HELP_TEXTS = \[[^\]]*USE_FOR_FETCH_TAVILY_HELP_TEXT[^\]]*USE_FOR_FETCH_FIRECRAWL_HELP_TEXT[^\]]*\]/, "helpTip 两条入注册册（#185 矩阵反缺席）");
+});
