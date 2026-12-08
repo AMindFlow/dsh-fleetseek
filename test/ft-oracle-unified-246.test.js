@@ -91,7 +91,7 @@ test("FC-002 F1 成功格：请求形状 {url,formats:[markdown]}+Bearer，终�
   assert.equal(call.headers.authorization, `Bearer ${KEY_F}`);
   // A9/FC-002：终址取 metadata.url（≠ 请求 URL、≠ sourceURL 回显位——两值都不同以证零顶替）。
   assert.equal(r.url, "https://redirected.example.invalid/final-doc");
-  assert.equal(r.statusCode, 200, "FC-002 页面码 data.statusCode");
+  assert.equal(r.statusCode, 200, "FC-002 页面码实机主位 metadata.statusCode（#249/#260 fixture 翻正，回落读取路径行为不变）");
 });
 
 test("FC-002 F1 页面 404 带正文 = 结果（非 2xx 是结果；statusCode 优先厂商页面码）", async () => {

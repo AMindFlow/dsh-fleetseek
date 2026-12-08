@@ -8,11 +8,11 @@
 | 目录 | 内容 | 消费方 |
 | --- | --- | --- |
 | `bing/` | RSS 正常/空/拦截/畸形样本 | WP4（BING-001/002） |
-| `firecrawl/` | Firecrawl v2/search 正常/明确空结果样本 | #247（CAT-001 第九类型） |
+| `firecrawl/` | Firecrawl v2/search 正常/明确空结果样本（#260 实机形翻正：id/creditsUsed 顶层、web 项瘦形+position，#249） | #247（CAT-001 第九类型） |
 | `results/` | 归一化 `WebSearchResult` 形状样本（FB-002） | WP5 及所有适配器 WP |
 | `upstream/` | 上游 HTTP 结局分类样本（FB-005 映射输入） | WP1/2/3/4/5/8/9/10/11 |
 | `chain/` | CFG-004 已保存配置快照样本 | WP1/WP5/WP12 |
-| `fetch/` | 提取商响应样本（Tavily Extract 回显/failed_results 漂移形、Firecrawl Scrape 各结局；#246） | fetch 适配层（FT-005/008/009） |
+| `fetch/` | 提取商响应样本（Tavily Extract 回显/failed_results 漂移形、Firecrawl Scrape 各结局；#246。#260 实机形翻正：页面码主位 `metadata.statusCode`、tavily 项实机形+恒含 `failed_results`，#249） | fetch 适配层（FT-005/008/009） |
 
 ## 卫生规则（强制）
 
@@ -23,7 +23,10 @@
 4. `sk-` 形状的字符串必须包含 `synthetic` 标记（可辨识合成值约定见
    `test/helpers/fake-fetch.js` 的 `SYNTHETIC_KEY`）。
 5. 供应商正文/响应体一律手写合成，不复述真实抓包；结构（字段名、层级）须与协议文档一致，
-   内容（文本、URL、时间）必须虚构。
+   内容（文本、URL、时间）必须虚构。#260 翻正注（#249 实证）：文档形与实机实测漂移时结构以
+   **实机形为准**（如 Firecrawl scrape 页面码主位 `data.metadata.statusCode`、search `id/creditsUsed`
+   顶层；Tavily extract 项形 `[url,title,raw_content,images]`、成功形恒含 `failed_results`），
+   内容仍一律合成虚构。
 6. 新增 fixture 时同步登记 `test/helpers/fixtures.js` 的 `FIXTURE_NAMES`，并保证
    卫生测试覆盖它。
 

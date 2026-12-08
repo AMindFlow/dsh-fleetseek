@@ -336,8 +336,9 @@ test("FT-009#4 端到端三态（成功/提取商失败/超限）经链语义齐
 });
 
 // ───────────────── FT-008 修订注 F3 statusCode 回落次序 ─────────────────
-// #246（#221）增量：回落次序 = 厂商页面码（FC-002 data.statusCode 位；真实响应
-// metadata.statusCode 为同值位容错回落）→ 提取商自身 HTTP 状态。Tavily 面 response_code
+// #246（#221）增量 + #249/#260 实机翻正注：页面码实机主位 = data.metadata.statusCode（真实响应
+// 仅此位）；data.statusCode 为兼容回落位（码内读取次序 data 先 metadata 后不动，行为零改动）。
+// 回落次序 = 厂商页面码（两位置任一）→ 提取商自身 HTTP 状态。Tavily 面 response_code
 // 必须为有限数才采用（FT-008 修订注回落第一层的形态门），脏形态不顶替自身状态。
 test("FT-008 修订注 F3 statusCode 回落次序：页面码位分叉/优先级/形态门", async (t) => {
   const fcGate = () => gate(t, { extra: { fetchEntries: [fetchEntry({ type: "firecrawl-scrape" })] } });

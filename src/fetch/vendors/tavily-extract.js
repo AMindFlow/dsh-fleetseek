@@ -34,6 +34,8 @@ export function mapResponse(parsed, requestedUrl) {
   if (failed.some((f) => f !== null && typeof f === "object" && f.url === requestedUrl)) {
     throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商回报该 URL 提取失败（failed_results）");
   }
+  // #260 记录（#249 T3）：下恒取 results[0] 依据=链恒单 URL 出站（buildRequest urls:[url]）；
+  // 批量多 URL 为协议外形态不消费——若未来做批量提取需按 requestedUrl 定位结果项（适配复评交 lead）。
   const item = Array.isArray(parsed?.results) ? parsed.results[0] : undefined;
   if (item === undefined || item === null || typeof item !== "object") {
     throw new EntryFailure(ENTRY_CODES.BAD_RESPONSE, "提取商响应缺少 results 条目");

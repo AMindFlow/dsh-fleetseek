@@ -3,8 +3,10 @@
 // 票面事实基准（#247；正式规格 docs/specs/draft/firecrawl.md 由 #221 规格包落稿后回写条款号）：
 //   POST https://api.firecrawl.dev/v2/search；Authorization: Bearer fc-…（与 scrape 同 key，
 //   CAT-001 凭据 FIRECRAWL_API_KEY）；请求体 {query, limit}；
-//   响应 {success, data:{web:[{url,title,description,markdown?,html?,metadata?…}], images?, news?,
-//   id, creditsUsed}}；错误 400/401/402（credits 烧完→额度类）/403/408/429（含 Retry-After）/5xx。
+//   响应（实机形 #249 实测/#260 翻正）{success, data:{web:[{url,title,description,position}]}, id,
+//   creditsUsed}——id/creditsUsed 在顶层，data 只含 web；images/news 与 web 项 markdown/html/metadata
+//   为 API 文档可选位、实机缺位（映射只消费 data.web，形态不变）；错误
+//   400/401/402（credits 烧完→额度类）/403/408/429（含 Retry-After）/5xx。
 //   免费 1,000 credits/月（search 2 credits/10 结果），约 10 RPM；社媒 provider-routed URL
 //   按目标站点类型与数据源计 2–50 credits/URL（如 LinkedIn 帖子/Pulse 2、X/Twitter 帖子与主页 5、
 //   Instagram 主页通常 8（回退最高 50）、IG 帖子/reels 10、TikTok 视频 10–30、LinkedIn 人/公司主页
@@ -17,7 +19,8 @@
 //     limit 仍写入请求体（上游参数；不本地钳制——Exa TODO-EXA-5 先例，上限语义归链/宿主；
 //     未提供时整体省略该字段，用 Firecrawl 默认，不得写 null/0）。
 //   - 纯来源适配器（FB-002）：web[].markdown/html/metadata、images/news、供应商 creditsUsed 一律
-//     不搬移，结果永不带 content 字段；正文不进错误/日志（CFG-003）。
+//     不搬移，结果永不带 content 字段（#249 实机形上述位缺位、creditsUsed 在顶层——不搬移纪律作为
+//     文档位防御线保留）；正文不进错误/日志（CFG-003）。
 //   - 预算/取消覆盖正文读取：正文 text() 在 fetch+body 全程受合并信号约束（FB-003）。
 //   - key 先 trim 再判空与发送（CFG-002/CFG-003：key 只进鉴权头）。
 //   - 失败分类无厂商特例码（Firecrawl 无 Tavily 432/433 之流的厂内码）：全部委托通用分类器

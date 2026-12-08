@@ -2,6 +2,8 @@
 // 职责边界同 tavily-extract.js：只承载 Firecrawl v2 线协议；编排/预算/abort/SSRF 回报闸留 chain。
 // 凭据：FIRECRAWL_API_KEY（constants.js FETCH_KEY_ENV_BY_TYPE，与未来 firecrawl 搜索类型共 key，
 // DR-2 零新命名空间）。计费：1 credit/页，额度耗尽 = HTTP 402（链状态归类层 → ENTRY_QUOTA）。
+// #249 记录性注记（#260）：真实响应 metadata 键远多于 fixture（language/viewport/favicon/scrapeId/
+// cacheState/cachedAt/concurrencyLimited…）——纯来源不消费字段，fixture 维持小样不补。
 import { ENTRY_CODES } from "../../constants.js";
 import { EntryFailure } from "./entry-failure.js";
 
@@ -30,8 +32,9 @@ const RATE_TEXT_RE = /rate.?limit|too many|throttl|限流|频繁/i;
  * 输出面：
  *   finalUrl = data.metadata.url（抓取重定向后的最终落点，FT-005/FC-002 必备回报源——缺/空 =
  *   协议违例由 chain 统一 P0⑥ 拒；sourceURL 仅原始请求回显，仅供对账诊断，禁顶替终址零透传）；
- *   pageStatus = data.statusCode（FC-002 页面 HTTP 状态位；「非 2xx 是结果」：页面 404 带正文
- *   = 整体成功解析，404 进结果；缺失回落提取商自身 HTTP 状态由 chain 兜底）；
+ *   pageStatus = 页面码实机主位 metadata.statusCode（#249 实测：真实响应仅此位；#260 翻正主/落叙述）；
+ *   data.statusCode 为兼容回落位（「非 2xx 是结果」：页面 404 带正文 = 整体成功解析，404 进结果；
+ *   两缺位回落提取商自身 HTTP 状态由 chain 兜底——读取路径 data 先 metadata 后，行为零改动）；
  *   content = data.markdown（非字符串 → 空正文）。
  */
 export function mapResponse(parsed) {
@@ -65,7 +68,8 @@ export function mapResponse(parsed) {
   }
   return {
     finalUrl: typeof meta.url === "string" ? meta.url : undefined,
-    // FC-002 页面码位置 = data.statusCode；metadata.statusCode 为真实响应同值位的容错回落。
+    // FC-002 页面码实机主位 metadata.statusCode（#249）；data.statusCode 为兼容回落位
+    // （读取路径维持 data 先 metadata 后不动——实机响应 data 位恒缺省，行为零改动，#260）。
     pageStatus: Number.isFinite(data.statusCode)
       ? data.statusCode
       : Number.isFinite(meta.statusCode)
