@@ -422,3 +422,113 @@ test("CFG-002 F5 同名 DSH 托管层：env 缺席时 hosted ref（同名解析�
   assert.equal(r.body.content, "hosted body");
   assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_F}`);
 });
+
+// ── F6 写闸矩阵（CFG-W-003 修订注：useForFetch 字段族，两闸全等）与面板 interim ────────────
+const GATE_MATRIX = [
+  // [格名, 搜索 type, useForFetch 值（"__absent__"=省略键）, 期望 verdict]
+  ["tavily×true（合法）", "tavily", true, "accept"],
+  ["firecrawl×true（#247 九类型基线转正格）", "firecrawl", true, "accept"],
+  ["tavily×false（合法=显式不参与）", "tavily", false, "accept"],
+  ["tavily×省略（合法=缺省关）", "tavily", "__absent__", "accept"],
+  ["openai×true（无能力）", "openai", true, "reject"],
+  ["exa×true（无能力）", "exa", true, "reject"],
+  ["brave×true（无能力）", "brave", true, "reject"],
+  ["gemini×true（无能力）", "gemini", true, "reject"],
+  ["deepseek-search×true（无能力）", "deepseek-search", true, "reject"],
+  ["bing×true（免 key 恒拒）", "bing", true, "reject"],
+  ['非布尔脏值 "true"（字符串）', "tavily", "true", "reject"],
+  ["非布尔脏值 1", "tavily", 1, "reject"],
+  ["非布尔脏值 null", "tavily", null, "reject"],
+];
+
+function gateSample(type, uv) {
+  const e = searchEntry("e1", type, type === "bing" ? {} : { credentialRef: "REF-1" });
+  if (uv !== "__absent__") e.useForFetch = uv;
+  return { entries: [e], useOfficialDeepSeekSearch: true };
+}
+const outcomeOf = (fn, sample) => {
+  try {
+    return { ok: true, config: fn(structuredClone(sample)) };
+  } catch (err) {
+    return { ok: false, message: String(err?.message ?? err) };
+  }
+};
+
+test("CFG-W-003 修订注 F6 两闸全等矩阵：读闸 normalizeConfig ↔ 写闸 Config[~standard].validate 逐格双向结论全等", async () => {
+  const res = await tryImportSrc("index.js");
+  assert.ok(res.ok);
+  const validate = (s) => {
+    const r = res.module.Config["~standard"].validate(s);
+    if (r.issues) throw new Error(r.issues.map((i) => i.message).join("|"));
+    return r.value;
+  };
+  for (const [name, type, uv, verdict] of GATE_MATRIX) {
+    const sample = gateSample(type, uv);
+    const read = outcomeOf(normalizeConfig, sample);
+    const write = outcomeOf(validate, sample);
+    assert.equal(read.ok, verdict === "accept", `${name}：读闸期望 ${verdict}`);
+    assert.equal(write.ok, verdict === "accept", `${name}：写闸期望 ${verdict}（写闸=${write.ok ? "accept" : "reject"} 文案=${write.message ?? ""}）`);
+    assert.equal(read.ok, write.ok, `${name}：两闸结论必须逐格全等（CFG-W-003 修订注）`);
+    if (!read.ok) {
+      assert.match(read.message, /useForFetch/, `${name}：读闸文案含字段定位`);
+      assert.match(write.message, /useForFetch/, `${name}：写闸文案含字段定位`);
+      if (uv === true && type !== "bing") {
+        assert.match(read.message, new RegExp(type), "拒绝原因含可操作要素：供应商无提取能力（type 点名）");
+      }
+      if (type === "bing") assert.match(read.message, /免\s*key/, "免 key 格文案含「免 key」要素");
+    }
+  }
+});
+
+test("CFG-W-003 修订注 F6 字段族字节钉：fieldFamily=\"useForFetch\"（写闸预检抛出面结构化标记）", () => {
+  // incapable×true 与非布尔 null 两形态（null=schemastery 放行面，写闸必须预检同拒，P0-3 防线）。
+  for (const uv of [true, null]) {
+    try {
+      checkFetchWriteGate(gateSample(uv === null ? "tavily" : "openai", uv));
+      assert.fail(`useForFetch=${JSON.stringify(uv)} 必须预检抛出`);
+    } catch (err) {
+      assert.equal(err.constructor.name, "ConfigError");
+      assert.equal(err.fieldFamily, "useForFetch", "字段族标记（禁文案关键词判族，#196/#197 同族纪律）");
+    }
+  }
+});
+
+test("F6 合法形态 zod 写路透传：useForFetch:true 原样进 value（保存意图不丢）", async () => {
+  const res = await tryImportSrc("index.js");
+  const r = res.module.Config["~standard"].validate(gateSample("tavily", true));
+  assert.ok(!r.issues, JSON.stringify(r.issues));
+  // schemastery Standard Schema 回值 list 面访问器为 .get(0)[0]（节点包装形，非裸数组）。
+  const v = r.value;
+  const entry0 = v.entries?.get ? v.entries.get(0)[0] : v.entries[0];
+  assert.equal(entry0.useForFetch, true);
+  const out = normalizeConfig(gateSample("tavily", false));
+  assert.equal("useForFetch" in out.entries[0], false, "false=不实体化物化（两态纪律；CFG-W-003 合法格清单缺省/省略/false 等价）");
+});
+
+test("SET-002 修订注③ F6 面板 interim 面钉：合法形态两闸等价 + 常量孪生行同步；拒绝格=已知 interim（终钉→#249）", async () => {
+  const { loadSection } = await import("./helpers/settings-panel-v02.js");
+  const { Component } = await loadSection("unified246-gates");
+  const { validate } = Component.contract;
+  // ① 常量孪生行（client-entry 写域只准同步此行——静态断言）：
+  const src = (await import("node:fs")).readFileSync(new URL("../src/client-entry.js", import.meta.url), "utf8");
+  const twin = src.match(/const FETCH_TOOL_TYPES = \[([^\]]*)\]/)[1].match(/"([^"]+)"/g).map((s) => JSON.parse(s));
+  assert.deepEqual(twin, [...constants.FETCH_TOOL_TYPES], "面板常量与 src/constants.js 同步（fetch 类型两类型）");
+  // ② 合法形态面板两闸结论等价（accept 格双向全等）：
+  for (const [name, type, uv] of [["true", "tavily", true], ["省略", "tavily", "__absent__"], ["false", "tavily", false]]) {
+    const read = outcomeOf(normalizeConfig, gateSample(type, uv));
+    const panel = outcomeOf((s) => validate(structuredClone(s)), gateSample(type, uv));
+    assert.equal(read.ok && panel.ok, true, `合法格 ${name}：两闸都须 accept`);
+  }
+  // ③ 拒绝格 interim 事实钉：面板镜像暂为未知键透传（不物化、不判族），src 双闸恒拒；
+  //    面板 normalizeEntry 显式处理（物化/判族/throw 分叉）归 #249 WP-E（SET-002 修订注③）——
+  //    本格钉住 interim 形态存在（面板若已显式化即红，提醒翻此钉），真实保存由 src 写闸兜底。
+  const interim = outcomeOf((s) => validate(structuredClone(s)), gateSample("openai", true));
+  assert.equal(interim.ok, true, "面板 interim=透传接受（若已终钉翻红：更新本格并关联 #249 合入）");
+  assert.equal(outcomeOf(normalizeConfig, gateSample("openai", true)).ok, false, "src 读闸兜底恒拒（保存必败，无明文/非法落盘面）");
+});
+
+test("A5 F6 SKIP 格：宿主钉层三层门半开矩阵（host pinned ∧ fetchTakeover ∧ useForFetch 组合真值表）",
+  { skip: "宿主钉层 = #245 available()/官方直通组装面语义，在本包写域外（provider.js 不碰）；本包两层门（takeover + 派生视图 + 无 key 零拨号）已由 F5/R-1 格与本文件承担" }, () => {});
+
+test("SET-002 修订注③ SKIP 格：面板 useForFetch 复选框控件与 normalizeEntry 终钉四格",
+  { skip: "面板控件与显式化归 #249 WP-E（渲染门 FETCH_CAPABLE_SUPPLIERS 已随 src 单源就位）；本包 interim 面钉见上一格" }, () => {});

@@ -144,7 +144,7 @@ function useForFetchIncapacity(type, where) {
   }
   const supplier = supplierOfToolType(type);
   if (!FETCH_CAPABLE_SUPPLIERS.includes(supplier)) {
-    return `${where}.useForFetch 不能用于供应商 "${supplier}"——当前可用于获取网页：${FETCH_CAPABLE_SUPPLIERS.join(" / ")}`;
+    return `${where}.useForFetch 不能用于类型 "${type}"（供应商 "${supplier}" 无提取能力）——当前可用于获取网页：${FETCH_CAPABLE_SUPPLIERS.join(" / ")}`;
   }
   return undefined;
 }
@@ -540,10 +540,18 @@ export function checkFetchWriteGate(input) {
     for (let i = 0; i < rawEntries.length; i += 1) {
       const e = rawEntries[i];
       if (e === null || typeof e !== "object" || Array.isArray(e)) continue;
+      // schemastery null 放行面（P0-3 同类缺陷防线）：useForFetch:null 在 zod 缝按缺省放行，但落盘
+      // 后读闸 normalizeEntry 必按非布尔拒 = 「保存成功即读不出」。写闸预检先行拒绝，文案与读闸
+      // 字节一致（两闸全等，CFG-W-003 修订注非布尔格；字符串/数字 zod 已拒，此处双保险同判据源）。
+      if (e.useForFetch !== undefined && typeof e.useForFetch !== "boolean") {
+        throw invalid(`entries[${i}].useForFetch 必须是布尔值（缺省=不用于获取网页）`, "useForFetch");
+      }
       if (e.useForFetch !== true) continue;
       if (typeof e.type !== "string") continue;
       const msg = useForFetchIncapacity(e.type, `entries[${i}]`);
-      if (msg !== undefined) throw invalid(msg);
+      // CFG-W-003 修订注：写闸预检同样打 fieldFamily="useForFetch"（新契约字段族结构化标记，
+      // 禁文案关键词判族，#196/#197 同族纪律）；织入面转 issues = 宿主保存拒绝语义不变。
+      if (msg !== undefined) throw invalid(msg, "useForFetch");
     }
   }
   const rawFetch = input.fetchEntries;
