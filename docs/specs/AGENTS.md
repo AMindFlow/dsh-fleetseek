@@ -30,8 +30,10 @@
 | 顺序、预算与错误 | [fallback.md](draft/fallback.md) |
 | PAC worker OS 级最小权限沙箱 | [pac-worker-os-sandbox.md](draft/pac-worker-os-sandbox.md) |
 | 多 key 池轮替 | [key-pool.md](draft/key-pool.md) |
+| Firecrawl 搜索与提取适配 | [firecrawl.md](draft/firecrawl.md) |
 
 | 全局 proxy 升级与条目钉死 | [proxy-escalation.md](draft/proxy-escalation.md) |
 | fetch 接管与 SSRF 边界 | [fetch-takeover.md](draft/fetch-takeover.md) |
+| 0.4.0 fetch 独立验收 Oracle（#221） | [fetch-v040-oracle.md](draft/fetch-v040-oracle.md) |
 | 中文显示名与文案翻新（品牌落地） | [naming-copy.md](draft/naming-copy.md) |
 | 搜索记录留底与面板 | [search-history.md](draft/search-history.md) |
