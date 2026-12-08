@@ -1,5 +1,7 @@
 # fetch 接管
 
+本轮为 0.4.0 / [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221) 共享契约修订草案（2026-12-08），尚未表示实现或发布验收通过。FT-007/009 及相关条款取代 #87 的独立条目唯一模型和 Tavily-only 选型；本轮验收以 [0.4.0 独立 Oracle](fetch-v040-oracle.md) 为准，旧 Oracle 保留作历史和 SSRF 矩阵来源。
+
 本规格定义插件对宿主 `web_fetch` 能力（`ctx.web` fetch 侧）的接管：注册与可用性、SSRF 边界、URL 外发的隐私面、官方 fetch 兜底开关联动、fetch 条目模型与凭据边界，以及首期提取商范围。共用契约引用对应条款：注册类比 [DSH-001/DSH-003](dsh-integration.md#dsh-001-注册和释放搜索-provider)，官方分支类比 [DSH-005](dsh-integration.md#dsh-005-deepseek-官方-api-路由) 与 [SET-005](settings-ui.md#set-005-deepseek-官方搜索开关)，凭据面挂钩 [CFG-002](config-network.md#cfg-002-密钥来源和优先级)/[CFG-003](config-network.md#cfg-003-凭据隔离和脱敏)/[CFG-W-003](config-write-gate.md#cfg-w-003-写路径明文-key-清零)，传输挂钩 [CFG-001](config-network.md#cfg-001-每条工具的代理与直连)/[CFG-005](config-network.md#cfg-005-pac-代理路由)，预算挂钩 [FB-003](fallback.md#fb-003-预算与取消)。
 
 宿主接缝实证（`0.2.2-rc.5`，`@deepseek-ai/dsh-web` 与 `@deepseek-ai/dsh-web-fetch-http` 包内 `src/` 原文）：`WebRuntime.registerFetchProvider(provider)` 与 `registerSearchProvider` 同一注册面，`id` 在 fetch 能力内唯一，重复注册抛 `WEB_DUPLICATE_PROVIDER`，注销随 fiber 效应或返回的 disposer，注册变更广播 `web/providers-changed`。执行期选择：宿主 `web` 行 `fetchProvider`（或环境变量 `DSH_WEB_FETCH_PROVIDER`）钉死优先；未钉死时恰有一个 `available()` 为真的 provider 自动选中，多个为 `WEB_PROVIDER_AMBIGUOUS`，零个为 `WEB_PROVIDER_UNAVAILABLE`。官方 `http` provider 恒 `available() === true` 且明示「可访问内网和本机」；搜索侧的路由 preferred 机制不存在于 fetch 侧。`WebFetchRequest` 仅含 `url`；`WebFetchResult` 为 `{url, statusCode, body, truncated}`，`body` 是宿主封闭联合 `{kind:'html'|'text'}`；非 2xx 页面状态是结果而非异常。本规格全部条款以此契约为准。
