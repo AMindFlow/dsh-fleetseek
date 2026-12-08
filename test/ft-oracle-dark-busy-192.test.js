@@ -25,7 +25,7 @@
 //   │ 先订阅后触发      │ REC_INJ 定义与注入调用行号 < 提交点击行号 < 读回行号 < fam 构造行号 │ T1              │
 //   │ 记录器同源        │ 页内 fam = ${famSrc}（与轮询 famGet 同一提取器，fam 逐字段同构）    │ T1              │
 //   │ 五档字段对表      │ 构造 7 字段各恰一行 × 消费方读点（a034/a025/A-058 双主题）逐字在位   │ T2              │
-//   │ CATALOG 行不变    │ 该行 sha256 ＝ d21b98a2…（#247 A-044 九类型重钉后值；#247 前＝2a922e1b…与 #165/#127/#135 各包同值） │ T3              │
+//   │ CATALOG 行哈希钉随动│ 该行 sha256 ＝ f7c55bd6…（#253 计费文案事实修正重钉后值；此前＝d21b98a2… #247 A-044 九类型重钉、2a922e1b… #165/#127/#135 各包同值） │ T3              │
 //   │ 哈希单源          │ mapping 整文件 sha assert 恰一处；本文件零整文件哈希                │ T4              │
 //   │ 诚实 SKIP 退路    │ 四消费方 SkipGap 分支字节原样；fam 恒可为 null（无强制涂绿）        │ T6              │
 //   │ 真机活体（dark 四格）│ A-057/A-058/A-025 dark 由 SKIP 转实测 PASS＝真机运行事实，静态格构造不出 │ T5（显式 SKIP）│
@@ -147,15 +147,18 @@ test("#192 钉 T2：fam 五档构造字段各恰一行（与基线逐字节同�
   for (const [what, re] of Object.entries(CONSUME)) one(re, what);
 });
 
-test("#192 钉 T3：CATALOG_TEXT 行 sha 不变格（本包红线：目录零改动；#247 按直令重钉后新基线）", () => {
+test("#192 钉 T3：CATALOG_TEXT 行 sha 不变格（本包红线：目录零改动；#247/#253 按直令重钉后新基线）", () => {
   const idx = hitsOf(/^const CATALOG_TEXT = /);
   assert.equal(idx.length, 1, "CATALOG_TEXT 行应唯一");
   const sha = createHash("sha256").update(LINES[idx[0] - 1] + "\n").digest("hex");
   // #247 翻钉（Refs #221 DR-4，用户 2026-12-08 直令；NAM-004 fa13eb6/O-7 先例）：唯一差异＝A-044 行
   // 九类型扩容（见 ft-oracle-mapping FT-009#6 翻钉记录）；旧值 2a922e1b…＝#165/#127/#135 世代各包
   // 登记值（采样器修复仍不触目录，本红线语义＝此后采样面改动不得再触此行）。
-  assert.equal(sha, "d21b98a2df98156b4344b34c36c642be4750e06888afef28cc6f2e1c55de9582",
-    "CATALOG 行 sha256 必须与 #247 重钉后各包登记值同值（采样器修复不触目录）");
+  // 再翻钉（Refs #253，纯文案事实修正包，NAM-005 只动文案值与注记、判定逻辑零改）：唯一差异＝A-044
+  // notes 计费口径句「社媒 URL 5–50」→「社媒 URL 按类型与数据源 2–50」（官方 billing.mdx 核日期
+  // 2026-12-08）；红线语义不变＝采样面改动仍不得触此行，文案触行只准 #253 这一类事实修正。
+  assert.equal(sha, "f7c55bd600fbe87f2440fad091ba11081c77b2d26df1484bd5d67386fc131740",
+    "CATALOG 行 sha256 必须与 #247/#253 重钉后各包登记值同值（采样器修复不触目录）");
 });
 
 test("#192 钉 T4：哈希单源声明格——oracle 整文件 sha 基线单源＝FT-009#6；本文件零整文件哈希", () => {
@@ -165,7 +168,7 @@ test("#192 钉 T4：哈希单源声明格——oracle 整文件 sha 基线单源
   const ownSrc = readFileSync(new URL(import.meta.url), "utf8");
   const ownHashes = ownSrc.match(/["'][0-9a-f]{64}["']/g) || [];
   assert.equal(ownHashes.length, 1, "本文件唯一 64-hex 常量＝CATALOG 行级 sha（T3 钉对象）；不得含 oracle 整文件哈希（防双源漂移）");
-  assert.ok(ownHashes[0].includes("d21b98a2"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha（#247 重钉后），不是文件基线");
+  assert.ok(ownHashes[0].includes("f7c55bd6"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha（#253 重钉后），不是文件基线");
 });
 
 test("#192 钉 T5：真机活体格（dark 相 A-057/A-058/A-025 由 SKIP 转实测 PASS＋A-034 dark 仍仅 switchLabel SKIP）", {

@@ -225,7 +225,7 @@ const V5_6_BILLING_HINTS = {
   exa: "费用随 Exa 搜索和内容用量计算。",
   bing: "公开 RSS 通道，免 key，不产生供应商计费。",
   // #247：CATALOG_UI 第九行 billing hint 原文（client-entry.js 与 test 双处同文，改动须同步）。
-  firecrawl: "搜索按每 10 条结果 2 credits 计费，社媒 URL 按次 5–50 credits 另计。",
+  firecrawl: "搜索按每 10 条结果 2 credits 计费，社媒 URL 按类型与数据源 2–50 credits 另计。",
 };
 
 test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 随厂商切换联动且仅新建显示", async () => {
