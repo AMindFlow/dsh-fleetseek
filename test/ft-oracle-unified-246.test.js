@@ -335,3 +335,90 @@ test("FT-007#3 F4 写路永不回写派生行：writeConfig 盘形态恒 legacy-
   assert.deepEqual(saved.fetchEntries.map((r) => r.id), ["fe-1", "fc-1"], "canonical 行 (t1) 绝不入盘");
   assert.equal("sharedSearchRefs" in saved.fetchEntries[0], false, "探测层 = 内存视图物，永不落盘");
 });
+
+// ── F5 共 key 解析层序（CFG-002 修订注 / A7 零携带 / R-1 / env·hosted 层）─────────────────
+test("A7 F5 canonical 直通格：fetch 腿首层 = 条目自身引用（统一条目模型天然共 key）", async () => {
+  const g = await gate({
+    searchEntries: [searchEntry("t1", "tavily", { credentialRef: "TAV-REF", useForFetch: true })],
+    credentials: createFakeCredentials({ refs: { "TAV-REF": KEY_T } }),
+  });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: { results: [{ url: URL_PUBLIC, raw_content: "b", response_code: 200 }] } });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "b");
+  assert.equal(g.fetchFn.calls.length, 1, "零多余读/零多余拨号");
+  assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_T}`);
+});
+
+test("CFG-002 修订注 F5 legacy 首层探测：斜杠命名空间未 seed 时经同供应商搜索池首命中", async () => {
+  const g = await gate({
+    searchEntries: [searchEntry("t9", "tavily", { credentialRef: "TAV-REF" })], // 搜索腿在场即可（不看 useForFetch）
+    fetchEntries: [legacyEntry({ credentialRef: "L-OLD" })], // L-OLD 与 slash 层均未 seed——只有首层能命中
+    credentials: createFakeCredentials({ refs: { "TAV-REF": KEY_T } }),
+  });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: { results: [{ url: URL_PUBLIC, raw_content: "shared", response_code: 200 }] } });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "shared");
+  assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_T}`, "legacy 条目经搜索侧账户 key 汇合（A7）");
+});
+
+test("A7 F5 跨供应商零携带：tavily 失败转 firecrawl，两跳鉴权头互不含对方 key", async () => {
+  const g = await gate({
+    searchEntries: [searchEntry("t1", "tavily", { credentialRef: "TAV-REF", useForFetch: true })],
+    fetchEntries: [fcEntry({ id: "fc-9", credentialRef: "FC-REF" })],
+    credentials: createFakeCredentials({ refs: { "TAV-REF": KEY_T, "FC-REF": KEY_F } }),
+  });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 401, body: "denied" });
+  g.fetchFn.when(FC_ENDPOINT).responds({ status: 200, body: { success: true, data: { markdown: "fc body", statusCode: 200, metadata: { url: URL_PUBLIC } } } });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "fc body");
+  const [tav, fcv] = g.fetchFn.calls;
+  assert.equal(tav.headers.authorization.includes(KEY_T), true);
+  assert.equal(tav.headers.authorization.includes(KEY_F), false, "tavily 跳零携带 firecrawl key");
+  assert.equal(fcv.headers.authorization.includes(KEY_F), true);
+  assert.equal(fcv.headers.authorization.includes(KEY_T), false, "firecrawl 跳零携带 tavily key");
+});
+
+test("CFG-002 F5 池首不轮替：fetch 腿只用池首把，池内其余 key 零出现（搜索面轮替不受影响）", async () => {
+  const KEY_B = SYNTHETIC_KEY("tav-pool-b");
+  const g = await gate({
+    searchEntries: [searchEntry("t1", "tavily", { credentialRefs: ["POOL-A", "POOL-B"], useForFetch: true })],
+    credentials: createFakeCredentials({ refs: { "POOL-A": KEY_T, "POOL-B": KEY_B } }),
+  });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: { results: [{ url: URL_PUBLIC, raw_content: "b", response_code: 200 }] } });
+  await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_T}`);
+  assert.ok(!JSON.stringify(g.fetchFn.calls).includes(KEY_B), "0.4.0 fetch 腿不轮替（CFG-002 修订注）");
+});
+
+test("R-1/A5 F5 全层未命中 = SKIPPED_NO_KEY 零出站（真宿主等价语法面：strict 引用形）", async () => {
+  const g = await gate({
+    fetchEntries: [legacyEntry({ credentialRef: "MISSING-REF" })],
+    credentials: createFakeCredentials({ refs: {}, strictRefGrammar: true }), // slash 层恒语法未命中（真宿主同形）
+  });
+  const err = await fetchFails(g);
+  assert.equal(lastAttempt(err).code, constants.SKIPPED_NO_KEY);
+  assert.equal(g.fetchFn.calls.length, 0, "无 key 零拨号（提取商零出站，兜底另族）");
+});
+
+test("A8/env 层 F5 firecrawl 经 FETCH_KEY_ENV_BY_TYPE 受信环境变量解析（TRUSTED 派生单源生效格）", async () => {
+  const g = await gate({
+    fetchEntries: [fcEntry({ credentialRef: "MISSING-REF" })],
+    credentials: createFakeCredentials({ refs: {} }),
+    env: { FIRECRAWL_API_KEY: KEY_F },
+  });
+  g.fetchFn.when(FC_ENDPOINT).responds({ status: 200, body: { success: true, data: { markdown: "env key body", statusCode: 200, metadata: { url: URL_PUBLIC } } } });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "env key body");
+  assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_F}`);
+});
+
+test("CFG-002 F5 同名 DSH 托管层：env 缺席时 hosted ref（同名解析链）命中", async () => {
+  const g = await gate({
+    fetchEntries: [fcEntry({ credentialRef: "MISSING-REF" })],
+    credentials: createFakeCredentials({ refs: { FIRECRAWL_API_KEY: KEY_F } }), // hosted 引用面同名
+  });
+  g.fetchFn.when(FC_ENDPOINT).responds({ status: 200, body: { success: true, data: { markdown: "hosted body", statusCode: 200, metadata: { url: URL_PUBLIC } } } });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "hosted body");
+  assert.equal(g.fetchFn.calls[0].headers.authorization, `Bearer ${KEY_F}`);
+});
