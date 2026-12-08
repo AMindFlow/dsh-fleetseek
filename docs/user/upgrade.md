@@ -51,6 +51,19 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 0.3.8 落一个语义翻正（Refs [#233](https://github.com/AMindFlow/dsh-fleetseek/issues/233)）：**条目字段 `minBudgetMs` 的含义从「低于即跳过」改为「保底等待窗口」**——预算分配预留优先：轮到某条目时它先拿到自己预留的最小预算，超出「该条目及其之后启用条目」保底之和的余额再按这些条目均分（向下取整）；同时自动对齐——各启用条目保底之和超过 `timeoutMs` 时，本轮实际总预算自动抬升到保底之和，链起点发一条脱敏 info 日志（配置值、保底之和、实际生效值；无查询词、无凭据）。**旧行为退役**：0.3.6–0.3.7 的「分配预算低于下限即零出站跳过」（`SKIPPED_MIN_BUDGET`）不再发生——无跳过行、无 warn、无汇总注记；搜索历史里 ≤0.3.7 流水中的该码是历史事实的回放。**零配置迁移**：没有条目配置 `minBudgetMs` 时，分配式与 0.3.7 逐字一致，存量行为零变化；已配置保底的条目无需改动，保护方式从「跳过」变为「预留时间」，注意保底会相应挤占未配保底条目在余额面的份额。面板「最小预算（毫秒）」标签右侧新增「?」逐字说明。**文案收口**（Refs [#236](https://github.com/AMindFlow/dsh-fleetseek/issues/236)）：README、本页 0.3.1 编年句与市场索引简介按 [#175](https://github.com/AMindFlow/dsh-fleetseek/issues/175) 裁决口径补例外括注——改道腿失败后池内续轮命中的成功结果不携改道事实、仅脱敏日志可见。
 
+## 0.3.8 → 0.4.0（搜索目录加 Firecrawl；web_fetch 提取商两家、接管语义翻正）
+
+> **草稿**（用户文档包先行落稿，Refs #221/#250）：版本号与发布日期以维护者发版时为准；本节即发版说明（Release 正文）取材。
+
+本版本四件用户可见变化：
+
+1. **搜索目录新增 Firecrawl（第九种类型，类型 id `firecrawl`）**：搜索供应商从七类增至八类（OpenAI、Tavily、Exa、Brave、Bing RSS、Gemini、DeepSeek、Firecrawl）。Firecrawl 是搜索＋提取双能力供应商：同一把 `FIRECRAWL_API_KEY` 既供搜索（每 10 条结果 2 credits），也供网页提取。添加方式与其他条目相同。
+2. **条目新增「用于获取网页」开关（fetch 提取腿）**：给 Tavily 或 Firecrawl 条目打开它，`web_fetch` 提取就能用该条目——与搜索共用同一把 key；它与卡面「启用」正交（启用管搜索腿，本开关管提取腿，互不覆盖）；关闭该条目即零提取请求。更早版本单独维护的 fetch 条目数组（`fetchEntries`）退役为只读兼容，**无需迁移**，新启用一律用条目上的本开关。仅 Tavily／Firecrawl 两类条目有此开关。
+3. **web_fetch 接管语义翻正——「选了就不再报错」**（Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)）：0.3.x 及更早，把宿主 web 获取选择为千帆 FleetSeek 却未开插件「接管网页获取」开关时，宿主直接硬报 `configured web provider "search-chain" is registered but unavailable`，抓取完全不可用；反之开了开关而宿主未选择时报 `WEB_PROVIDER_AMBIGUOUS`。0.4.0 起两向都翻正：**宿主未选择本插件时本插件隐身不干扰；已选择但开关未开＝半开态，抓取按官方直通继续服务（零向提取商外发），不再报错**。回退只需关开关一步（行为立即回到官方直通），撤钉死是独立的另一件事。「宿主选择 × 接管开关」逐格行为表见 [web_fetch 接管](fetch-takeover.md) §1，旧故障读法见[排错指南](troubleshooting.md)。
+4. **计费口径翻正**：Firecrawl 社媒 URL 按目标类型与数据源计 **2–50 credits**（此前误写为固定 5–50）；两家免费额度统一表述为**每月 1,000 credits（按月额度，非永久免费）**；Tavily Extract **每成功提取 5 个 URL 计 1 credit**、Firecrawl Scrape **每页返回文档即计 1 credit**。逐类简表、官方文档出处与核日期（2026-12-08）见 [web_fetch 接管](fetch-takeover.md) §4 与条目开关旁「?」提示。
+
+**零配置迁移**：存量配置不含新字段时行为与 0.3.8 一致——接管默认不启用、「用于获取网页」缺省 = 关、`fetchEntries` 存量照常可读可保存。启用新能力仍须按[ web_fetch 接管](fetch-takeover.md) §1 三步显式开启。
+
 ## 1. 变化一览
 
 | 变化 | 旧版行为 | 本版行为 | 对你的影响 |
