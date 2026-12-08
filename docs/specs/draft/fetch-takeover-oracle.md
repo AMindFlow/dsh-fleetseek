@@ -1,5 +1,7 @@
 # fetch 接管 Oracle（web_fetch 接管 · 工作包 #87）
 
+> **0.4.0 轮注记（#244，2026-12-08，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)/[#244](https://github.com/AMindFlow/dsh-fleetseek/issues/244)）**：0.4.0/#221 的验收以 [fetch-v040-oracle.md](fetch-v040-oracle.md) 为准——接管语义（`available()` 判据＝宿主钉死、半开态官方直通、`AMBIGUOUS` 消除）与统一条目模型（`entries[].useForFetch`）的预期格已按 DR-2/DR-3 在该 Oracle 重写，本文件 FT-003/FT-004/FT-007/FT-009 各行相对 [fetch-takeover.md](fetch-takeover.md) #244 修订注群属历史读数。本文件不作逐行改写，保留 #87 Oracle 定位：0.3.x 历史验收记录＋SSRF/失败归类/传输矩阵的权威来源（v040 Oracle 未覆盖的矩阵面继续引用本文件）。
+
 本文件是 [fetch-takeover.md](fetch-takeover.md) 的**独立测试 Oracle**：只依据规格草案 + PR #104 lead 审阅裁决编制「可观察预期 + 验证方法 + 档位」，不写实现、不改 `src/`。实现 PR 使红测试转绿；**当前全红属预期**，实现方不得删断言、改 skip 或用 skip 路径绕过（红/绿策略同 `test/helpers/impl.js`：模块缺失 → `failIfUnimplemented` 记红，不 skip）。
 
 - 依据基线：`5e9665e`（规格草案，PR #104）。裁决输入：PR #104 lead 审阅（gate 1 通过；Tavily Extract 已由用户拍板为 v1 终稿；维持两步显式钉死，不提供一键引导写行；DNS rebinding 采「归一化判定为主 + 尽力预解析为辅 + docs/user 披露」；真实付费调用发布前另行申请次数）。
@@ -153,7 +155,7 @@
 | 3 | 缺 key 的启用条目：FB-001 跳过零出站；全缺 → FB-004 缺 key 终态说明缺失项 | 监听零计数 + 终态码 | A |
 | 4 | 端到端替身：成功/失败/超限三态（正文与限额断言并入 FT-008 对应行） | 脚本三态 | A |
 | 5 | 扩展点：以替身类型 T2 走「仅新增 fetch 类型常量 + 适配文件 + 文档行」即可被链调度；provider 注册、SSRF 闸、兜底腿、凭据面**测试代码路径零修改**仍通过其用例（diff 审查 + 替身注入） | 替身适配注入 + `git diff` 审查 FT-001–008 相关文件为空 | A/C |
-| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 钉死 `7f347309aa7b8c57d92c1b5dc44f2823ffa9ef71ab84b43ca2072716698b0d80` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test` | A |
+| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 钉死 `7f347309aa7b8c57d92c1b5dc44f2823ffa9ef71ab84b43ca2072716698b0d80` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test`。**哈希值待 #247 重钉**：0.4.0 Firecrawl 进目录（CAT-001 九类型）经用户 2026-12-08 直令解钉重算，实施与哈希重钉归 #247（[NAM-004 修订注](naming-copy.md#nam-004-历史归档例外)）；本规格轮原值原样不动 | A |
 | 7 | 真实付费调用：仅在获批准预算内执行并留脱敏记录；Oracle 编制轮**不执行** | 发布前向用户申请次数（lead 已确认发布前另批）；记录归档脱敏样本 | B |
 
 ## 2. 档位分布

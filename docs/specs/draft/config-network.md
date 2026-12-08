@@ -16,6 +16,7 @@
 - **要求** 只为实际准备尝试的条目解析可用于出站的 key。需要 key 的条目在所有来源缺失时按 [FB-001](fallback.md#fb-001-自定义顺序与降级条件)跳过。需要读取但无法访问或解析的凭据文件须报告配置错误。Bing RSS 无 key。
 - **来源** [原始需求 R4及新版编辑和供应商要求 R9、R11](../../project/requirements.md)。
 - **验收** 添加同类型但使用不同 key 的两个条目。逐层撤掉条目引用、环境变量和托管 key，核对真正收到的 key。覆盖空值、带引号的 YAML、缺文件、文件损坏和无 key 条目。停用条目不得导致读 key 或出站。
+- 修订注（草案，裁决日期 2026-12-08，用户直令 Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)/[#244](https://github.com/AMindFlow/dsh-fleetseek/issues/244)）：fetch 腿解析序新增首层＝**同供应商（搜索 type 口径）搜索条目 `credentialRef`**（池形态取池首把，0.4.0 不轮替；[FT-007](fetch-takeover.md#ft-007-fetch-条目模型与凭据边界) 修订注）——统一条目模型下 `useForFetch` 条目的该层即条目自身引用（共 key＝同一引用，零新凭据命名空间）；legacy `fetchEntries` 追加首层探测同供应商搜索条目引用后仍按原层序（条目引用→`fleetseek/fetch/<id>`→类型环境变量→托管同名引用）。**实证注记**：真宿主凭据引用语法 POSIX-only（裸 `[A-Za-z_][A-Za-z0-9_]*`，`credential-ref-grammar` 测试实证），带斜杠的 `fleetseek/fetch/<id>` 恒语法未命中——该层今天即不参与真宿主命中，fetch/搜索 key 已在环境变量与托管层自然汇合；层保留为 fake 测试面兼容层，本注不改变存量解析结果。免 key 供应商与「只为实际准备尝试的条目解析 key」约束对 fetch 腿同样成立（关条目/关开关零凭据读，[fetch-v040-oracle.md](fetch-v040-oracle.md) A5/A7）。
 
 ## CFG-003 凭据隔离和脱敏
 
