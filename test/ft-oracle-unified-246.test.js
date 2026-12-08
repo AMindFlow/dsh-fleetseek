@@ -185,3 +185,69 @@ test("A9 F1 回报终址私网 = 全闸拒（回报视同不可信输入；正�
   assert.ok(!JSON.stringify(err).includes("leak body"));
   assert.equal(g.fetchFn.calls.length, 1, "仅提取商一跳——本地兜底腿零拨号");
 });
+
+// ── F2 Tavily DR-5 实测义务格（FT-008 修订注：回显形/failed_results/空正文合法/限额码）──────
+test("FT-008 修订注 F2 DR-5 回显格：results[].url 同值重过闸、无 response_code 回落自身状态", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  const reqUrl = "https://pub.example.invalid/docs"; // fixture 回显位 = 请求 URL 同值（G1 保留域）
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: loadFixture(FIXTURE_NAMES.fetchTavilyEchoNoPageCode) });
+  const r = await g.m.provider.fetch({ url: reqUrl });
+  assertFetchResultShape(r, { kind: "text" });
+  assert.equal(r.url, reqUrl, "DR-5 实测：Tavily 回显请求 URL（无独立终址回报）——同值重过闸零豁免");
+  assert.equal(r.statusCode, 200, "FT-008 修订注：无 response_code → 回落提取商自身 HTTP 状态");
+});
+
+test("FT-008 修订注 F2 带页面码格：response_code 在场优先采用（回落次序第一层）", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: loadFixture(FIXTURE_NAMES.fetchTavilyEchoWithPageCode) });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.statusCode, 200);
+});
+
+test("FT-008 修订注 F2 failed_results 命中请求 URL = 条目失败（禁空正文记成功；vendor 文案零透传）", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry({ type: "tavily-extract" })], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  const reqUrl = "https://gone.example.invalid/missing";
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: loadFixture(FIXTURE_NAMES.fetchTavilyFailedResults404) });
+  const err = await fetchFails(g, reqUrl);
+  const att = lastAttempt(err);
+  assert.equal(att.code, ENTRY_CODES.BAD_RESPONSE, "failed_results URL 命中：HTTP 200 面上也是失败（官方义务①）");
+  assert.ok(!JSON.stringify(err.details).includes("HTTP error 404"), "failed_results[].error 原文零透传（CFG-003）");
+});
+
+test("FT-008 修订注 F2 failed_results 非命中不误伤（同响应其他 URL 失败不影响本 URL 成功）", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  g.fetchFn.when(TAV_ENDPOINT).responds({
+    status: 200,
+    body: {
+      results: [{ url: URL_PUBLIC, raw_content: "ok body" }],
+      failed_results: [{ url: "https://other.example.invalid/x", error: "HTTP error 500" }],
+    },
+  });
+  const r = await g.m.provider.fetch({ url: URL_PUBLIC });
+  assert.equal(r.body.content, "ok body");
+});
+
+test("FT-008 修订注 F2 空正文=合法成功（不得伪造正文；与 FC-002 空正文失败语义分界）", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: loadFixture(FIXTURE_NAMES.fetchTavilyEchoEmptyContent) });
+  const r = await g.m.provider.fetch({ url: "https://pub.example.invalid/docs" });
+  assertFetchResultShape(r, { kind: "text" });
+  assert.equal(r.body.content, "", "无正文场景原样空串——不得伪造正文（②条款），但结果为合法成功");
+});
+
+test("FT-008 修订注 F2 限额码 432/433 → ENTRY_QUOTA（Tavily 面与 402 同族）", async () => {
+  for (const status of [432, 433]) {
+    const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+    g.fetchFn.when(TAV_ENDPOINT).responds({ status, body: "quota" });
+    const err = await fetchFails(g);
+    assert.equal(lastAttempt(err).code, ENTRY_CODES.QUOTA, `HTTP ${status} 归额度`);
+    assert.match(lastAttempt(err).reason, new RegExp(String(status)));
+  }
+});
+
+test("FT-008 修订注 F2 results 缺失 = 形状违例 → BAD_RESPONSE（缺 results 条目）", async () => {
+  const g = await gate({ fetchEntries: [legacyEntry()], credentials: createFakeCredentials({ refs: { "LEGACY-REF": KEY_T } }) });
+  g.fetchFn.when(TAV_ENDPOINT).responds({ status: 200, body: { results: [], failed_results: [{ url: "https://other.example.invalid/x", error: "e" }] } });
+  const err = await fetchFails(g);
+  assert.match(lastAttempt(err).reason, /results/);
+});
