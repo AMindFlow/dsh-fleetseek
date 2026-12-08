@@ -58,11 +58,12 @@ export const KEYLESS_TYPES = Object.freeze(["bing"]);
 
 /**
  * CFG-002：允许读取的进程环境变量白名单。
- * #221（#246）追加 FIRECRAWL_API_KEY：Firecrawl 现为 fetch 面提取商（FETCH_KEY_ENV_BY_TYPE），
- * 其搜索类型入目录（CAT-001 九类型）归 #247——届时 KEY_ENV_BY_TYPE.firecrawl 与本源重合，
- * Set 去重后口径不变。
+ * #221（#246）单源核对：fetch 面所需 FIRECRAWL_API_KEY（FETCH_KEY_ENV_BY_TYPE）已随
+ * KEY_ENV_BY_TYPE.firecrawl（#247 第九搜索类型）派生入白名单——同名同值，以派生为单源，
+ * 不再显式追加登记（主会话直令 2026-12-08：显式登记与派生重复时删重复行，防双源漂移）。
+ * Set 去重仍必要：deepseek 两类型共用 DEEPSEEK_API_KEY。
  */
-export const TRUSTED_ENV_KEYS = Object.freeze([...new Set([...Object.values(KEY_ENV_BY_TYPE), "FIRECRAWL_API_KEY"])]);
+export const TRUSTED_ENV_KEYS = Object.freeze([...new Set(Object.values(KEY_ENV_BY_TYPE))]);
 
 /** CFG-002：仅这三个供应商有旧版 YAML 顶层兼容。 */
 export const LEGACY_YAML_SUPPLIERS = Object.freeze(["openai", "tavily", "deepseek"]);
@@ -142,7 +143,8 @@ export const FETCH_KEY_ENV_BY_TYPE = Object.freeze({
  * DR-3/DR-4 单源：可「用于获取网页」（useForFetch）的**搜索类型口径**供应商名单——
  * 写闸（checkFetchWriteGate）/渲染门（#E 包）/派生视图（normalizeConfig）三处共用，零漂移。
  * 准入 = DR-1 免费额度门槛 + FT-005 回报最终 URL + FT-008 页面码语义可达（Firecrawl 有、
- * Tavily 恒回落自身状态）。firecrawl 搜索类型入目录归 #247；本表先行（写闸/渲染门先行可用）。
+ * Tavily 恒回落自身状态）。firecrawl 搜索类型已入目录（#247，CAT-001 九类型）——搜索/提取
+ * 双能力同供应商，本表与 KEY_ENV_BY_TYPE 共 FIRECRAWL_API_KEY 单源。
  */
 export const FETCH_CAPABLE_SUPPLIERS = Object.freeze(["tavily", "firecrawl"]);
 
