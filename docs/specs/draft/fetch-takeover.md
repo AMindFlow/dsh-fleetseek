@@ -25,6 +25,8 @@
 - **要求** 启用接管须两步显式：用户在插件设置打开 `fetchTakeover`，并按 [DSH-003](dsh-integration.md#dsh-003-显式启用和回退) 口径把宿主 `web` 行 `fetchProvider` 钉为 `search-chain`（设置面板提供方选择器或 profile patch；手工改 patch 前须备份，须保留原行其余键与 `!!js` 自定义标签）。插件不得代写 `web` 行。开关开而宿主未钉死时，自动选择路径必须得到宿主 `WEB_PROVIDER_AMBIGUOUS`（`http` 与 `search-chain` 同时可用），这是显性可见的未钉死状态；设置页与文档必须写明该依赖与钉死办法。
 - **来源** [Issue #87](https://github.com/AMindFlow/dsh-fleetseek/issues/87) 红线「新能力默认值 = 不接管」。[DSH-003](dsh-integration.md#dsh-003-显式启用和回退) 类比口径。
 - **验收** 分场景验证。① 存量 profile（含 `fetchProvider: http`、其他插件行与 `!!js` 标签）装载候选包不打开开关：`web_fetch` 三个示例 URL 的响应体、`statusCode`、错误码与未装载插件基线逐位一致，磁盘 profile 未被写入新键。② 开 `fetchTakeover` 且钉死 `web.fetchProvider: search-chain`：`web/listProviders` 选中生效，fetch 经提取商。③ 开开关不钉死：自动选择报 `WEB_PROVIDER_AMBIGUOUS`，提示文案可见。④ 撤销钉死：回落到 `http`，行为回到 ①。
+- **修订注（#244，2026-12-08，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)＋用户 2026-12-08 直令；接管语义修复论证见 D-FT9）** `available()` 判据改写为**宿主 `web` 行有效 `fetchProvider` 是否钉为 `search-chain`**：同步读 configEditor 配置行（与 liveOwnConfig 同一族，按 `entry.options.id === "web"` 找行，`inherited ⊕ override` 合并后判 `fetchProvider === "search-chain"`），零网络出站、零凭据服务读；读失败计 `false`（与现行降级同构）。宿主 base 层默认 `fetchProvider: http` 本身即钉死而非 `search-chain`，故缺省值判定不变、本条「缺省逐位一致/存量零感知」与验收①继续成立。原条文「开关开而未钉死→宿主 `WEB_PROVIDER_AMBIGUOUS` 显性态」**推翻**：未钉死时插件 `available()` 为 `false`、隐身不被路由，`WEB_PROVIDER_AMBIGUOUS` 不再由本插件触发（#221 实证报告③反向陷阱消除）。**半开态（钉死 ∧ `fetchTakeover=false`）：`fetch()` 官方 HTTP 直连直通**——委托 D-FT3 官方腿薄包装（`officialFetch`），行为＝官方 `http` provider、URL 零发供应商、localhost/私网按官方语义（官方「可访问内网和本机」语义；提取商腿的 [FT-005](#ft-005-ssrf-边界与重定向逐-hop-过闸) 全闸在接管态一字不动，非闸放宽）。宿主半开硬错 `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`（宿主 0.2.2-rc.5 `dsh-web/src/index.ts` L305-329 `resolveProvider`：钉死＋`available()===false` 抛硬错、不回落 `http`——#221 用户现场故障根因）由此在插件实施下不再可触发。**供应商外发三层门保持：宿主钉死 ∧ `fetchTakeover` ∧ 条目 `entries[].useForFetch`（[FT-007](#ft-007-fetch-条目模型与凭据边界) 修订注）**——两步显式启用（插件设置开开关＋宿主侧钉死）与「插件不代写 `web` 行」在本注下不变；`fetchTakeover`/`fetchOfficialFallback` 键名、默认值（`false`/`true`）与缺省不补值不变。已知残余：`DSH_WEB_FETCH_PROVIDER` 环境变量钉死读不到（宿主 env 层不入 configEditor 行读），该部署形态下插件隐身、宿主可能报 `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`，docs/user 披露（见开放问题 7）。
+- **修订注·验收（#244，2026-12-08）** 场景①/②/④不变；场景③按上注改为「开开关不钉死：宿主自动选择 `http`，本插件 `available()` 为 `false` 不被选中、不触发 `AMBIGUOUS`」；新增半开格：钉死＋开关关，公网成功/非 2xx/localhost/私网四输入逐位＝官方直通（兜底腿观测面命中、提取商监听恒零）。矩阵承接：[fetch-v040-oracle.md](fetch-v040-oracle.md) §1 五格表与 A5 三层门矩阵；本文件 [fetch-takeover-oracle.md](fetch-takeover-oracle.md) FT-003 行按该 Oracle 口径读数。
 
 ## FT-004 URL 外发披露与按条目关闭
 
@@ -32,6 +34,7 @@
 - **要求** 设置页 `fetchTakeover` 开关旁必须写明：外发给哪个提取商、随 URL 一并发出的内容（提取商鉴权头、所选代理路径，不发宿主凭据与 Cookie）、SSRF 边界（[FT-005](#ft-005-ssrf-边界与重定向逐-hop-过闸)）与兜底行为（[FT-006](#ft-006-官方-fetch-兜底开关联动)）。`fetchEntries[].enabled` 即按条目关闭：置 `false` 后该条目供应商的 URL 出站必须为零；全部 fetch 条目禁用等价于链未配置终态（[FT-006](#ft-006-官方-fetch-兜底开关联动)e）。README 与 docs/user 必须包含上述四项披露，交付 PR 必须同步更新两者，缺失即评审不过。
 - **来源** [Issue #87](https://github.com/AMindFlow/dsh-fleetseek/issues/87) 红线「URL 外发必须文档化且可按条目关闭」；[HANDOFF 出网路径口径](../../project/HANDOFF-20261128.md)。
 - **验收** ① 前置：开关关 + 本地监听冒充提取商端点。动作：经宿主 `web_fetch` 抓取任意公网 URL。通过：监听端点零请求。② 前置：开关开。动作：打开设置页。通过：开关旁披露四项齐备并有文档链接。③ 前置：两个启用条目 A/B。动作：仅禁用 A 后发起 fetch。通过：A 供应商出站为零、B 正常。④ 文档评审：README 与 docs/user 的外发小节含提取商名、随发内容、SSRF 边界、兜底语义四要素。
+- **修订注（#244，2026-12-08，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)/#244）** 字段与披露粒度随统一条目模型：fetch 面总闸＝`fetchTakeover`（总关即零外发）；条目级开关＝搜索条目 `entries[].useForFetch`（fetch 腿关；条目 `enabled` 是**搜索腿**总开关，与 fetch 腿正交、互不覆盖——原条文 `fetchEntries[].enabled` 的按条目关闭语义由 [FT-007](#ft-007-fetch-条目模型与凭据边界) 修订注承接改写）。披露四要素（提取商名、随 URL 发出内容、SSRF 边界、兜底行为）升级为**逐供应商**：`fetchTakeover` 开关旁与逐条目「用于 fetch」开关旁必须列出可配供应商各自的四要素与计费/免费额度口径（Tavily 1,000 credits/月、Firecrawl 1,000 credits/月，核日期 2026-12-08；Firecrawl 社媒 URL 5–50cr 计费披露见 [firecrawl.md](firecrawl.md)），免费额度不得写成永久免费。三层显式同意红线不动：「宿主钉死 ∧ `fetchTakeover` ∧ `useForFetch`」三层未全真前，提取商端点零出站；半开态官方直通（FT-003 修订注）不构成接管、不豁免本红线。验收③按新模型读数：「仅禁用 A」＝置 A 条目 `useForFetch: false`（或 `fetchTakeover` 总关），断言不变。
 
 ## FT-005 SSRF 边界与重定向逐 hop 过闸
 
@@ -99,13 +102,14 @@
 ## 设计决定
 
 - **D-FT1 独立 fetch 条目模型（`fetchEntries` 与搜索 `entries` 分离）**：隔离面最小——搜索条目的 schema、设置面板、CAT 目录与 oracle 契约零改动，红线 1/4/5 的存量风险直接归零；fetch 语义（一次一个 URL、无查询词、无多源引用）与搜索条目差异大，混用会让逐字段校验、面板与降级语义双倍复杂；「按条目关闭外发」用 `enabled` 自然表达。代价是凭据/代理/预算复用走同一批底层模块而非同一数组，实现面清晰可测。
-- **D-FT2 `available()` 只反映接管开关、不读取宿主钉死状态**：开关开而未钉死时选择宿主显性 `WEB_PROVIDER_AMBIGUOUS`，而不是插件私下让 `available()` 为假、由 `http` 无感续服务。前者是「改变可见」，后者制造静默窗口，违反红线 3。
+- **D-FT2 `available()` 只反映接管开关、不读取宿主钉死状态**：开关开而未钉死时选择宿主显性 `WEB_PROVIDER_AMBIGUOUS`，而不是插件私下让 `available()` 为假、由 `http` 无感续服务。前者是「改变可见」，后者制造静默窗口，违反红线 3。（#244 注，2026-12-08：本条架构经用户 2026-12-08 直令推翻——实证显示「两向皆炸」的代价高于静默窗口（#221 报告①③），现行为判据＝宿主钉死态、半开官方直通，见 FT-003 修订注与 D-FT9；本条保留历史可读，取舍账记 D-FT9。）
 - **D-FT3 兜底腿复用宿主公开导出 `HttpFetchProvider` 构造**（`@deepseek-ai/dsh-web-fetch-http` 实证公开导出该类与 `LOCAL_FETCH_PROVIDER_ID`）：官方闸（scheme/凭据/长度/同源重定向/限额）零漂移，宿主版本升级时兜底语义随依赖版本同步；插件以精确版本 dependency 安装同一发布线。
 - **D-FT4 默认值全 OFF / 兜底默认 on**：URL 外发是比搜索词更重的披露面，默认不接管是第一道防线；兜底腿只在用户已显式开启接管的会话内生效，且默认开以保证「接管后 fetch 不因提取商故障而整体不可用」，与 SET-005「官方兜底默认开」的开关语义类比。
 - **D-FT5 markdown → `text` 映射**：宿主封闭联合是跨包协同变更点，插件无权扩展；`text` 是当前联合内唯一如实表达提取正文的分支。
 - **D-FT6 fetch 预算复用现有 `timeoutMs`（25s）而非官方 provider 的 30s 默认**：不新增数值配置面；25s 与官方 30s 的差异在 README 披露。兜底腿超时用当时剩余预算，限额沿用宿主官方默认常量。
 - **D-FT7 首期选型 Tavily Extract**：与既有 Tavily 搜索后端同供应商同 key 族（`TAVILY_API_KEY`），凭据服务、传输栈、代理/PAC、写闸与 FB 语义全部复用；JSON 接口回报最终 URL 与逐 URL 状态，满足 FT-005 终闸与 FT-008 映射的接口前提。备选 Jina Reader（免 key 通道但正文与速率语义不同）与 Firecrawl 列开放问题。
 - **D-FT8 预解析尽力而为、不做连接钉死**：宿主官方 provider 本身可访问内网，DNS 级方案在宿主侧无先例；插件闸以归一化形态判定为主、预解析为辅，提取商侧解析残余风险文档化（开放问题 4）。
+- **D-FT9 接管判据＝宿主钉死态、半开态官方直通（D-FT2 架构重写，#244，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)＋用户 2026-12-08 直令）**：宿主契约实证（0.2.2-rc.5 `@deepseek-ai/dsh-web` `src/index.ts` L305-329 `resolveProvider`）：钉死＋`available()===false` → 抛 `WEB_PROVIDER_CONFIGURED_UNAVAILABLE` 硬错（不回落 `http`、无码无指引）；未钉死且多可用 → `WEB_PROVIDER_AMBIGUOUS`；宿主 base 层默认 `fetchProvider: http` 本身即钉死。旧架构（D-FT2）两向皆炸：钉死未开开关＝半开硬错、插件自定义的友好错误与链码全部不可达（选择期即被拦，#221 报告①②）；开开关未钉死＝`AMBIGUOUS` 全局故障（#221 报告③）。新模型「**选了就兜底，外发仍三层门**」：`available()` ＝宿主 `web` 行钉死判据（同步零网络、读失败 false），半开态 `fetch()` 官方腿直通。安全论证：① 半开直通零供应商出站、零新增披露面——行为＝官方 `http` provider，用户已在宿主侧把 `web_fetch` 显式路由到本 id，硬错拒绝并不比直通更安全，直通是把「配置半开」从故障变为可用；② 供应商外发仍须三层显式（宿主钉死 ∧ `fetchTakeover` ∧ `useForFetch`），显式同意边界未被削弱——开关的语义从「available 唯一判据」收窄为「外发许可之一」；③ 未钉死隐身一并消除 `AMBIGUOUS` 反向坑；④ env 钉死读不到＝隐身降级（fail-closed，绝不因读不到而私自接管出站，开放问题 7）。代价如实：「开了未钉死」的显性窗口（D-FT2 的「改变可见」设计初衷）不再存在——补偿＝设置页与 docs/user/troubleshooting 两向陷阱披露（接管状态自检、整行替换丢钉形态），半开直通正确性由 [fetch-v040-oracle.md](fetch-v040-oracle.md) §1 五格表钉固；「直通≠自动开接管」为测试红线——不得以替用户开 `fetchTakeover` 造绿。错误呈现配套：插件 `FetchGateError`/`FetchWebError` 非宿主 `HarnessError`、宿主结构化 code 丢失（#221 报告⑤），message 内嵌 `CODE: reason` ASCII 码字样恢复可操作面，不引宿主类型依赖。
 
 ## 开放问题
 
@@ -114,3 +118,5 @@
 3. 设置面板是否提供「一键引导钉死 `web.fetchProvider`」：现口径为插件不写宿主 `web` 行（FT-003），便利性与边界的取舍待评审。
 4. 提取商侧 DNS rebinding 与不可见 hop 的披露措辞是否需要更强缓解（如强制提取商回报 hop 链才启用重定向跟随）：随首期真实接口验证定稿。
 5. `TAVILY_API_KEY` 与搜索条目共用一把 key 的成本披露口径（Extract 按次计费进 README 的具体文案）。
+6. （#244 新增，2026-12-08，DR-1 暂缓项）Exa Contents 与 Jina Reader 的新提取商引入时机——挂实测后议：Exa 免费 $10/月持续、与搜索同 key（达标门槛①），但 `/contents` statuses 不回报页面码/最终 URL（触门槛②与 [FT-005](#ft-005-ssrf-边界与重定向逐-hop-过闸) 回报闸冲突）；Jina Reader 免 key 通道被本条免 key 禁令挡住、key 池额度与 frontmatter 终 URL 语义未实测。二者终址语义实测量各 1–2 次（#221 WP-G 实机包），实测后另行立项。
+7. （#244 新增，2026-12-08）`DSH_WEB_FETCH_PROVIDER` 环境变量钉死残余：宿主 env 层钉死不入插件 configEditor 行读（FT-003 修订注），插件隐身、宿主可能报 `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`。口径＝docs/user/troubleshooting 披露该形态（含「web 行整行替换丢 base 层钉」形态并列），插件不以读环境变量作 `available()` 判据回退；宿主侧可否把 `available` 投影进 `listProviders`、报错带码带指引，归宿主反馈另案。
