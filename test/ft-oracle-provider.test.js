@@ -322,12 +322,14 @@ test("#245 M1 五格①半开态（钉死 search-chain ∧ fetchTakeover=false�
   const boom = await picked.fetch({ url: "https://pub.example.com/boom" }).then(() => null, (e) => e);
   assert.equal(boom?.code, "WEB_PROVIDER_ERROR", "官方腿异常原样上抛");
   assert.equal(boom?.message, "official leg boom", "异常文案原样（官方腿失败非提取商侧责任，不并入链侧口径）");
-  // 三层门红线（A5）：直通 ≠ 自动开接管——供应商面恒零、开关值不动、宿主行零写
-  assert.equal(h.fetchFn.calls.length, 0, "提取商请求恒零（半开直通零供应商出站、零新增披露面）");
+  // 三层门红线（A5）：直通 ≠ 自动开接管——供应商面恒零、开关值不动；新增 SRH-008 仅写自身 fetchLog。
+  assert.equal(h.fetchFn.calls.length, 0, "提取商请求恒零（半开直通零供应商出站）");
   assert.equal(h.transport.openCount(), 0, "供应商 transport.open 零调用（#245 矩阵格断言）");
   assert.equal(m.host.configuration().find((r) => r.entry === m.host.entry)?.inherited?.fetchTakeover ?? false, false,
     "fetchTakeover=false 恒真断言：直通不得以替用户开开关造绿（DR-2 测试红线）");
-  assert.equal(m.host.editor.calls.length, 0, "零写宿主行（含 web 行与自身行，FT-003 两步显式红线）");
+  await flush();
+  assert.equal(m.host.editor.calls.length, 5, "四个成功与一个失败的真实半开调用各只写一条 fetchLog，不修改 web 行/开关");
+  assert.equal(m.host.configuration().find((r) => r.entry === m.host.entry)?.override?.fetchLog?.length, 5, "半开态五次 routed fetch 恰留五条记录");
   await m.dispose();
 });
 
