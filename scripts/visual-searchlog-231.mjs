@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #231（Refs #231，搜索记录面板目检三驳改版：详情独立遮罩浮层＋行整体设计）视觉台架——
+// #231（Refs #231，调用记录面板目检三驳改版：详情独立遮罩浮层＋行整体设计）视觉台架——
 // **真实例编排＋CDP 截图**，整体承袭 v228（scripts/visual-searchlog-228.mjs，随本票删除）
 // 全部编排纪律：自拥有 profile／npm pack 解包注入／宿主 serve＋CDP 可信输入／明暗双主题／
 // SIGTERM→3s→SIGKILL await 清理／失败如实报「视觉验证不可得」／首启闸门两行配置／素材注入。
@@ -19,7 +19,7 @@
 //   3. 起真实例：npx @deepseek-ai/dsh@0.2.2-rc.5 --profile 231eyeball --no-open --port 0（宿主自带
 //      web 形态，window.__DSH_BOOT__ 由宿主注入）；唯一自用端口（OS 选口）；绝不碰 desktop profile。
 //   4. headless Chrome 经 CDP（Input.dispatchMouseEvent/dispatchKeyEvent 可信输入）驱动**本脚本自
-//      拥有的实例**：账号菜单→设置→千帆→「搜索记录」入口钮→视图态截图（⑧b 整页视图，明暗各一）→翻页闸
+//      拥有的实例**：账号菜单→设置→千帆→「调用记录」入口钮→视图态截图（⑧b 整页视图，明暗各一）→翻页闸
 //      （G11）→点第 1 行「详情」→浮层态截图（详情单层，视图在底层）→浮层在场采证（G1–G5/G10 表格版/G12）→
 //      三关闭路（G6/7/8）→详情单层（G13：zIndex 1000＋Esc 单段）＋返回回链（G13b 三段）。≥4 张 PNG 存主仓
 //      artifacts/agy/visual-231/。
@@ -691,10 +691,10 @@ async function runTheme(theme, kernel) {
     await cdp.clickAndWait(
       `[...document.querySelectorAll('[data-shortcut-modal="settings"] button, [data-shortcut-modal="settings"] [role=tab], [data-shortcut-modal="settings"] a')].find((e) => /千帆/.test(e.textContent || ""))`,
       `!!document.querySelector('[data-role="searchlog-open"]')`,
-      "千帆区搜索记录入口钮挂载（⑧a：贴邻标题，section 不常驻设置视图）",
+      "千帆区调用记录入口钮挂载（⑧a：贴邻标题，section 不常驻设置视图）",
       { settle: 500 },
     );
-    // G14(a) 入口钮贴邻闸（⑧a）：「搜索记录」钮紧贴一级标题右缘（禁靠右对齐）——入口钮
+    // G14(a) 入口钮贴邻闸（⑧a）：「调用记录」钮紧贴一级标题右缘（禁靠右对齐）——入口钮
     // rect.left ≤ 标题 rect.right + 12px（阈值 12px，承 gap 8px＋容差）。设置视图态实测。
     const g14a = JSON.parse(
       await cdp.ev(`JSON.stringify((() => {
@@ -711,18 +711,22 @@ async function runTheme(theme, kernel) {
       throw new Error(`G14(a) 入口钮未贴邻（⑧a 禁靠右对齐）：入口钮 rect.left - 标题 rect.right = ${g14a.gap}px > 12px 阈值`);
     }
     console.log(`[visual-231] G14(a) 通过：入口钮贴邻标题右缘（gap=${g14a.gap}px ≤ 12px，⑧a 禁靠右）`);
-    // ⑧b 入口链：标题行「搜索记录」钮 → 搜索记录视图（整页替换设置视图）。入口钮可能位于
+    // ⑧b 入口链：标题行「调用记录」钮 → 调用记录视图（整页替换设置视图）。入口钮可能位于
     // 设置面板折叠线下——先滚入视野再可信点击。
+    const entryLabel = await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.textContent?.trim() ?? null`);
+    if (entryLabel !== "调用记录") throw new Error(`入口文案必须为「调用记录」（实得 ${JSON.stringify(entryLabel)}）`);
     await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.scrollIntoView({ block: "center" })`);
     await cdp.clickAndWait(
       `document.querySelector('[data-role="searchlog-open"]')`,
       `!!document.querySelector('[data-role="searchlog-view"]') && !!document.querySelector('[data-role="searchlog-section"]')`,
-      "搜索记录视图打开（⑧b 入口链——整页替换设置视图）",
+      "调用记录视图打开（⑧b 入口链——整页替换设置视图）",
       { settle: 500 },
     );
+    const viewTitle = await cdp.ev(`document.querySelector('[data-role="searchlog-title"]')?.textContent?.trim() ?? null`);
+    if (viewTitle !== "调用记录") throw new Error(`视图标题必须为「调用记录」（实得 ${JSON.stringify(viewTitle)}）`);
     await cdp.waitFor(
       `document.querySelectorAll('[data-role="searchlog-view"] [data-role="searchlog-row"]').length >= 6`,
-      "流水行素材在场（搜索记录视图内）",
+      "调用记录视图内流水行素材在场",
     );
 
     // 视图内行作用域（⑧b：G2/G3/G4 行族闸对象改 searchlog-view 内行；首叶 10 行）
