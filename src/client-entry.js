@@ -2559,27 +2559,20 @@ globalThis.window?.__ModuleLoader__?.load({
           : [{ op: "set", path: ["useOfficialDeepSeekSearch"], value: target }]), null); // v3 用户反馈（V3-3）：开关免提示——开关状态呈现即反馈（落盘语义不变；清理闭集由 finalizeOps 终层统一附加，#88 首批 P0）
       };
 
-      // #262（Refs #221，FT-003/D-FT9）：卡面「接管网页获取」主开关——提交骨架逐字段照抄
-      // officialToggleChange（离散单键提交＋有效值对照防误判＋V3-3 开关免提示＋草稿先落），但写盘
-      // 三态纪律=E 包 useForFetch「拨关省略键」家族（candidateEntriesFor ufcRemove/L885 matched 分支
-      // 同款处置的顶层键形），非 official 族的显式 false 物化：
-      //   缺省（user 无键∧有效 false）拨关=零 ops 零写盘（FT-003 缺省不补值，未触碰不落键）；
-      //   拨开→set fetchTakeover:true（仅此键，零连带）；
-      //   拨关→unset fetchTakeover（显式 false 与省略两形归一收敛为省略——normalizeConfig L715/L747
-      //   既有面同判据缺省 false，写闸零新判据；拨开→拨关全层逐字节回原）。
-      // 残余如实注记：base 层显式 true 且 user 无键时拨关——user 层无法以「省略键」压下 base 覆盖，
-      // unset 为空操作、读回投关失败回呈开（诚实回显「base 钉住」形态；本面板不代写宿主 web 行，
-      // 亦不违例物化 false）。宿主 web 获取选择归宿主 web 行（FT-003「插件不得代写」），本键零连带。
+      // #275/候选②（Refs #270/#262，FT-003/D-FT9）：卡面「接管网页获取」主开关——提交骨架与
+      // officialToggleChange / commitSearchLogEnabled 完全同形（离散单键提交＋有效值对照防
+      // 重复写＋V3-3 开关免提示＋草稿先落）：
+      //   有效值与 target 相同（含缺省关态拨关防御格）→[]（零 ops 零写盘，缺省不补值）；
+      //   有效值与 target 不同 → set fetchTakeover: target（拨开落 true、拨关一律落 false，
+      //   以显式 false 覆盖 base 层显式 true，沿 searchLogEnabled「拨关写 false」先例）。
+      // 写域仅 fetchTakeover 一键；宿主 web 获取选择归宿主 web 行（FT-003「插件不得代写」），本键零连带。
       const takeoverToggleChange = (ev) => {
         const target = Boolean(ev.target && ev.target.checked);
         if (lockRef.current) return;
         setModel((m) => ({ ...m, sectionError: null, savedNotice: null, draft: { ...m.draft, takeover: target } }));
-        commitDiscrete((m) => {
-          if (target) return effFetchTakeover(m) === true ? [] : [{ op: "set", path: ["fetchTakeover"], value: true }];
-          const u = isPlainObject(m && m.user) ? m.user : {};
-          if (!Object.hasOwn(u, "fetchTakeover") && effFetchTakeover(m) === false) return [];
-          return [{ op: "unset", path: ["fetchTakeover"] }];
-        }, null);
+        commitDiscrete((m) => (effFetchTakeover(m) === target
+          ? []
+          : [{ op: "set", path: ["fetchTakeover"], value: target }]), null);
       };
 
       // 超时输入：失焦/回车 且 值有变化且合法 才提交（仅 timeoutMs 键）；成功后清 __global__ 草稿记录（SET-008）。
