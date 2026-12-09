@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "id": "http://redirect-source.example/",
+      "title": "Synthetic redacted page title",
+      "url": "http://redirect-source.example/",
+      "author": null,
+      "text": "[live page text redacted; field shape preserved]",
+      "image": "https://images.example/redacted-image",
+      "favicon": "https://icons.example/favicon.ico",
+      "entities": []
+    }
+  ],
+  "statuses": [
+    {
+      "id": "http://redirect-source.example/",
+      "status": "success",
+      "source": "[redacted live source label]"
+    }
+  ]
+}

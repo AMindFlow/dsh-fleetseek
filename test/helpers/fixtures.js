@@ -61,4 +61,8 @@ export const FIXTURE_NAMES = {
   fetchFirecrawlHttp429: "fetch/firecrawl-scrape-http-429.json",
   fetchFirecrawlSuccessFalse: "fetch/firecrawl-scrape-success-false.json",
   fetchFirecrawlNoFinalUrl: "fetch/firecrawl-scrape-no-final-url.json",
+  // #276 Exa /contents: official-doc shapes plus redacted live response.
+  exaContentsDocSuccess: "exa-contents-doc-success.json",
+  exaContentsDocError: "exa-contents-doc-error.json",
+  exaContentsLiveRedacted: "exa-contents-live-redacted.json",
 };
