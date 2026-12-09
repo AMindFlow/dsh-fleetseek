@@ -100,7 +100,7 @@ function assertBackPresent(tree, label) {
 // 验收 2a（底层 searchlog-list 与行集与打开前等值——旧「列表隐藏」正钉翻转）。
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
-test("O-SRH-005-10-A（#231 改版）：点「详情」→ 浮层在场（role=dialog＋aria-modal＋aria-labelledby→「搜索记录详情」＋data-record-id 与行一致）＋遮罩在场＋底层列表与行集等值（核心反钉）＋「返回」全树缺席（Refs #231）", async () => {
+test("O-SRH-005-10-A（#231 改版 / #273 改名）：点「详情」→ 浮层在场（role=dialog＋aria-modal＋aria-labelledby→「调用记录详情」＋data-record-id 与行一致）＋遮罩在场＋底层列表与行集等值（核心反钉）＋「返回」全树缺席（Refs #231/#273）", async () => {
   const logs = [
     {
       ts: 1_700_000_003_000,
@@ -139,14 +139,14 @@ test("O-SRH-005-10-A（#231 改版）：点「详情」→ 浮层在场（role=d
     assert.equal(closes.length, 1, "浮层关闭钮 searchlog-detail-close 必须恰 1 枚");
     const panel = panels[0];
 
-    // aria 三件：role=dialog、aria-modal="true"、aria-labelledby→标题文案恰「搜索记录详情」
+    // aria 三件：role=dialog、aria-modal="true"、aria-labelledby→标题文案恰「调用记录详情」（SRH-010）
     assert.equal(panel.props.role, "dialog", "浮层面板必须 role=dialog");
     assert.equal(panel.props["aria-modal"], "true", "浮层面板必须 aria-modal=\"true\"");
     const titleId = panel.props["aria-labelledby"];
     assert.equal(typeof titleId, "string", "浮层面板必须携 aria-labelledby 指向标题节点");
     const titleNode = allNodes(after).find((n) => typeof n?.props?.id === "string" && n.props.id === titleId);
     assert.ok(titleNode, "aria-labelledby 指向的标题节点必须在场");
-    assert.equal(textOf(titleNode).trim(), "搜索记录详情", "浮层标题冻结正字面必须恰「搜索记录详情」（#231 入册）");
+    assert.equal(textOf(titleNode).trim(), "调用记录详情", "浮层标题冻结正字面必须恰「调用记录详情」（SRH-010，Refs #273）");
 
     // data-record-id 与所点行一致（稳定定位不变）
     const rows = byRole(tree, ROLE.searchLogRow);
