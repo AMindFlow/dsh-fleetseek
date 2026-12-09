@@ -1720,6 +1720,13 @@ globalThis.window?.__ModuleLoader__?.load({
          版式承 #161 定版——锚定/宽度/内联零动，只增行高；行距沿用气泡 12px/18px 档，零新数值。 */
       .sc-tip-line { display: block; }
       .sc-tip-bubble strong { color: var(--dsw-alias-label-primary); font-weight: 500; }
+      /* #266（Refs #262/#264，用户 2026-12-09 真机截图两例）：卡面右半位点（network-timing-rows 双列
+         第二列 handshake／official-takeover-rows 右半行 takeover）气泡改右锚——左锚 left:0 起向右展开
+         在行右半整块越过卡片右缘被裁。右锚=家族气泡类唯一分侧修饰（命名随 .sc-tip-* 家族；helpTip
+         单一来源按 align 追加），左/顶定位承 .sc-tip-bubble 定版零动，只换横向锚边；缺省左锚其余位点
+         零变化。max-width 夹持复用 .sc-confirm min/calc(100vw−32px) 既有数值风格（340px 承气泡定版宽），
+         超窄容器气泡不再越窗缘；零测量面（#161 定版纪律，getBoundingClientRect/ResizeObserver 禁入本家族）。 */
+      .sc-tip-bubble-right { left: auto; right: 0; max-width: min(340px, calc(100vw - 32px)); }
       /* #142：编辑器启用行退役——其专属样式规则随之注销（零选择器残留，钉在 139④ 翻钉测试）。 */
       @media (max-width: 720px) {
         .sc-card { padding: 18px 16px; }
@@ -1752,7 +1759,12 @@ globalThis.window?.__ModuleLoader__?.load({
     // （official／timeout／handshake）六点恒经此调用——行为零回退，禁止各写各的（票面复用纪律＋#176）。
     // anchorStyle 仅供 #161 定版的行锚定位（行 position:relative、锚点转 static→气泡恒挂列内）；
     // buttonProps 仅重试点位携 data-entry-id 的家族位扩展。
-    const helpTip = ({ text, buttonRole, bubbleRole, bubbleId, open, setOpen, anchorStyle, buttonProps }) =>
+    // #266（Refs #262/#264，用户 2026-12-09 真机截图两例）：align 分侧锚定——卡面右半位点（#262
+    // network-timing-rows 双列第二列 handshake、#264 official-takeover-rows 右半行 takeover）行右移后
+    // 左锚气泡越过卡片右缘被裁；判据=渲染期已知列位（确定性、零 getBoundingClientRect/ResizeObserver
+    // 测量），右半位点传 align=right→气泡类追加右锚修饰（PANEL_CSS .sc-tip-bubble-right）；缺省=左锚
+    // 其余位点类面零变化。修饰走类面拼接，气泡零内联纪律（#145/#161）零动。
+    const helpTip = ({ text, buttonRole, bubbleRole, bubbleId, open, setOpen, anchorStyle, buttonProps, align }) =>
       React.createElement("span", { className: "sc-tip-anchor", ...(anchorStyle ? { style: anchorStyle } : null) },
         React.createElement("button", {
           className: "sc-retry-help", type: "button",
@@ -1768,7 +1780,7 @@ globalThis.window?.__ModuleLoader__?.load({
           onBlur: () => setOpen(false),
         }, "?"),
         open ? React.createElement("span", {
-          className: "sc-tip-bubble", role: "tooltip",
+          className: "sc-tip-bubble" + (align === "right" ? " sc-tip-bubble-right" : ""), role: "tooltip", // #266：右半位点右锚修饰（缺省左锚零变化）
           "data-role": bubbleRole, id: bubbleId,
         }, ...helpBubbleLines(text)) : null, // #185：每句一行 block 行 + **加粗**→strong（零 HTML 字符串注入）
       );
@@ -4338,6 +4350,9 @@ globalThis.window?.__ModuleLoader__?.load({
           text: TAKEOVER_HELP_TEXT,
           buttonRole: "takeover-help", bubbleRole: "takeover-help-disclosure", bubbleId: "sc-takeover-help-disclosure",
           anchorStyle: { position: "static" },
+          // #266（Refs #262/#264）：本位点=official-takeover-rows 双开关行右半行（#264 移装，渲染期
+          // 列位静态已知）——气泡右锚，左锚展开越卡片右缘被裁（用户真机截图例二）。
+          align: "right",
           open: model.takeoverHelpOpen,
           setOpen: (v) => setModel((m) => ({ ...m, takeoverHelpOpen: v })),
         }),
@@ -4393,6 +4408,9 @@ globalThis.window?.__ModuleLoader__?.load({
             helpTip({
               text: HANDSHAKE_HELP_TEXT,
               buttonRole: "handshake-help", bubbleRole: "handshake-help-disclosure", bubbleId: "sc-handshake-help-disclosure",
+              // #266（Refs #262/#264）：本位点=network-timing-rows 双列第二列（渲染期列位静态已知）——
+              // 气泡右锚，左锚展开越卡片右缘被裁（用户真机截图例一）。
+              align: "right",
               open: model.handshakeHelpOpen,
               setOpen: (v) => setModel((m) => ({ ...m, handshakeHelpOpen: v })),
             }),

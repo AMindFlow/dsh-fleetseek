@@ -1075,6 +1075,10 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     ".sc-escalation-proxy .sc-input", ".sc-escalation-proxy .sc-button", ".sc-escalation-status",
     ".sc-escalation-title", ".sc-pin-retry-switch", ".sc-retry-help",
     ".sc-tip-anchor", ".sc-tip-bubble", ".sc-tip-line", ".sc-tip-bubble strong",
+    // #266（Refs #262/#264）：预批白名单扩格一枚——.sc-tip-* 家族气泡分侧锚定唯一修饰
+    // .sc-tip-bubble-right（卡面右半位点 takeover/handshake 右锚，ft-209 L5 钉），
+    // 随基底类追加非独立新家族；其余新选择器一律仍拒。
+    ".sc-tip-bubble-right",
   ]);
 
   const src = entrySource();
