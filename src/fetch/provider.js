@@ -14,10 +14,16 @@ import {
   FETCH_CODES,
   FETCH_MAX_BODY_CHARS,
   WEB_CODES,
+  ENTRY_CODES,
+  FETCH_ENTRY_CODES,
+  FETCH_TOOL_TYPES,
+  CONFIG_CODES,
+  TRANSPORT_CODES,
 } from "../constants.js";
 import { createFetchChain, FetchWebError } from "./chain.js";
 import { GATE_CATEGORY, gateFetchUrl, FetchGateError } from "./ssrf.js";
 import { officialFetch } from "./official-leg.js";
+import { sanitizeLogText } from "../host-log.js";
 
 function nonblank(v) {
   if (typeof v !== "string") return undefined;
@@ -91,19 +97,26 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
    * 注入优先（deps.fetchDeps.officialFetchProvider，OQ-O1..O8 注入面）；缺省 = 宿主公开类
    * HttpFetchProvider 薄包装（src/fetch/official-leg.js，D-FT3 复用不复刻）。
    */
-  async function officialLeg(url, remainingMs, signal) {
-    if (fetchDeps.officialFetchProvider) {
-      return fetchDeps.officialFetchProvider.fetch({ url }, signal);
+  async function officialLeg(url, remainingMs, signal, kind, trace) {
+    const attempt = startLogAttempt(trace, { kind });
+    try {
+      const result = fetchDeps.officialFetchProvider
+        ? await fetchDeps.officialFetchProvider.fetch({ url }, signal)
+        : await officialFetch(url, { timeoutMs: remainingMs, signal });
+      finishLogAttempt(trace, attempt, "OK");
+      return result;
+    } catch (err) {
+      finishLogAttempt(trace, attempt, err?.code);
+      throw err;
     }
-    return officialFetch(url, { timeoutMs: remainingMs, signal });
   }
 
-  async function runFetch(req, signal) {
+  async function runFetch(req, signal, trace, routePinned) {
     // #245（DR-2/D-FT9）fetch() 重排——宿主选择期已挡未钉死路由（宿主 resolveProvider 实证），
     // 本面未钉死仅防御面可达（直调/env 钉死残余形态）：抛既有 CHAIN_NOT_CONFIGURED 类码，
     // message 前缀嵌 `CODE: ` ASCII 码字样（#221 报告⑤：宿主只给 HarnessError 附结构化码，
     // 自定义错误自嵌码面）；env 钉死残余读不到按未钉死同形拒绝，绝不私自接管出站。
-    if (!webPinned()) {
+    if (!(routePinned ?? webPinned())) {
       throw new FetchGateError(
         CHAIN_CODES.NOT_CONFIGURED,
         `${CHAIN_CODES.NOT_CONFIGURED}: fetch 路由未钉死到 search-chain（宿主 web 行 fetchProvider 未钉死或未读到）——` +
@@ -119,7 +132,7 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
         typeof cfg.timeoutMs === "number" && Number.isFinite(cfg.timeoutMs) && cfg.timeoutMs > 0
           ? cfg.timeoutMs
           : 25_000;
-      return officialLeg(req?.url, budgetMs, signal);
+      return officialLeg(req?.url, budgetMs, signal, "official-direct", trace);
     }
     // ── 以下为钉死 ∧ fetchTakeover=true 的现行提取路径（#245 逐字节不动基线）──
     if (signal?.aborted) {
@@ -160,6 +173,7 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
         signal,
         // OSB-004（Refs #152）：per-fetch 配置快照读取（链单例不固化），显式 true 才放行。
         allowUnsandboxedPac: cfg.allowUnsandboxedPac === true,
+        onFetchAttempt: (event) => recordChainAttempt(trace, event),
       });
       return toWebFetchResult(outcome);
     } catch (err) {
@@ -220,7 +234,7 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
       });
       if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消（兜底腿发起前）", err?.details?.attempts ?? []);
       try {
-        const res = await officialLeg(url, remaining, signal);
+        const res = await officialLeg(url, remaining, signal, "official-fallback", trace);
         emit("info", "官方兜底腿完成（fallback）", { ms: remaining });
         return res;
       } catch (officialErr) {
@@ -252,10 +266,35 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
    * createFetchChain/ssrf 预闸自有 throw 站点（chain.js 属 #246 写域，边界嵌码零侵入且插件
    * 自有错误族全覆盖、零遗漏）。 */
   async function fetch(req, signal) {
+    const pinned = webPinned();
+    if (!pinned) {
+      try {
+        return await runFetch(req, signal, undefined, false);
+      } catch (err) {
+        throw embedCodeMessage(err);
+      }
+    }
+    const startedAt = now(fetchDeps.clock);
+    const trace = { attempts: [], pending: new Map() };
+    let result;
+    let failure;
     try {
-      return await runFetch(req, signal);
+      result = await runFetch(req, signal, trace, true);
+      return result;
     } catch (err) {
+      failure = err;
       throw embedCodeMessage(err);
+    } finally {
+      const record = {
+        ts: startedAt,
+        url: req?.url,
+        end: failure ? trustedEnd(failure?.code) : "OK",
+        leg: trace.attempts.at(-1)?.leg ?? null,
+        attempts: trace.attempts.map(({ leg, end, ms }) => ({ leg, end, ms })),
+        ms: Math.max(0, now(fetchDeps.clock) - startedAt),
+        bodyBytes: failure ? 0 : Buffer.byteLength(typeof result?.body?.content === "string" ? result.body.content : "", "utf8"),
+      };
+      try { fetchDeps.onFetchLog?.(record); } catch { /* fetch logging is best effort and non-blocking */ }
     }
   }
 
@@ -280,6 +319,63 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
     },
   };
   return { provider, chain };
+}
+
+const TRUSTED_FETCH_ENDS = new Set([
+  ...Object.values(ENTRY_CODES),
+  ...Object.values(FETCH_ENTRY_CODES),
+  ...Object.values(CHAIN_CODES),
+  ...Object.values(FETCH_CODES),
+  ...Object.values(WEB_CODES),
+  ...Object.values(CONFIG_CODES),
+  ...Object.values(TRANSPORT_CODES),
+  "OK",
+]);
+
+function trustedEnd(code) {
+  if (code === "OK") return "OK";
+  return typeof code === "string" && TRUSTED_FETCH_ENDS.has(code) ? code : null;
+}
+
+function now(clock) {
+  return typeof clock?.now === "function" ? clock.now() : Date.now();
+}
+
+function legFor(entry) {
+  if (!FETCH_TOOL_TYPES.includes(entry?.type)) return null;
+  const name = typeof entry?.name === "string" ? String(sanitizeLogText(entry.name)).slice(0, 120) : "";
+  return { kind: "extractor", supplierType: entry.type, entryName: name };
+}
+
+function startLogAttempt(trace, legInput) {
+  if (!trace) return null;
+  const leg = legInput?.kind === "official-direct" || legInput?.kind === "official-fallback"
+    ? { kind: legInput.kind }
+    : legFor(legInput?.entry);
+  const attempt = { leg, end: null, ms: 0 };
+  trace.attempts.push(attempt);
+  return attempt;
+}
+
+function finishLogAttempt(trace, attempt, end, duration) {
+  if (!trace || !attempt || attempt._closed) return;
+  attempt._closed = true;
+  attempt.end = trustedEnd(end);
+  attempt.ms = Number.isFinite(duration) && duration >= 0 ? duration : 0;
+  delete attempt._closed;
+}
+
+function recordChainAttempt(trace, event) {
+  if (!trace || !event || !event.entry) return;
+  if (event.phase === "start") {
+    const attempt = startLogAttempt(trace, { entry: event.entry });
+    if (attempt) trace.pending.set(event.entry, attempt);
+  } else if (event.phase === "end") {
+    const attempt = trace.pending.get(event.entry);
+    if (!attempt) return;
+    finishLogAttempt(trace, attempt, event.end, event.ms);
+    trace.pending.delete(event.entry);
+  }
 }
 
 function attemptsLastReason(err) {

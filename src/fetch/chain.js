@@ -240,7 +240,23 @@ export function createFetchChain(deps) {
     }
   };
 
-  async function attemptEntry(entry, { url, signal, enabledLeft, attempts, budgetMs, deadline, allowUnsandboxedPac }) {
+  async function attemptEntry(entry, { url, signal, enabledLeft, attempts, budgetMs, deadline, allowUnsandboxedPac, onFetchAttempt }) {
+    let fetchAttemptStarted = false;
+    let fetchAttemptClosed = false;
+    let fetchAttemptAt = 0;
+    const notifyFetchAttempt = (event) => {
+      try { onFetchAttempt?.(event); } catch { /* telemetry must never alter the fetch path */ }
+    };
+    const finishFetchAttempt = (end) => {
+      if (!fetchAttemptStarted || fetchAttemptClosed) return;
+      fetchAttemptClosed = true;
+      notifyFetchAttempt({
+        phase: "end",
+        entry,
+        end,
+        ms: Math.max(0, now() - fetchAttemptAt),
+      });
+    };
     // P0-7（sol-87 实锤）：条目 URL 政策裁决**先于** key 遍历——原序 key-skip 先于闸，无 key 时
     // 10.0.0.1 竟以「缺 key 跳过」绕过闸、终态无 gateStage 旗标 → 兜底腿真实拨号（私网 SSRF 实开）。
     // 现无论有无 key 都先过政策闸；条目级拒绝零出站。loopback 族（环回/localhost）允许官方腿兜底
@@ -293,6 +309,9 @@ export function createFetchChain(deps) {
       // headers 含 Bearer key 的构造纪律在两适配层内同形）。
       const req = adapter.buildRequest(entry, url, keyInfo.key);
       // 预算竞速由 run() 层统一包裹（含 key 解析面）；此处不再二次竞速。
+      fetchAttemptStarted = true;
+      fetchAttemptAt = now();
+      notifyFetchAttempt({ phase: "start", entry, ts: fetchAttemptAt });
       const resp = await t.fetch(req.url, { method: req.method, headers: req.headers, body: req.body, signal });
       if (isAbort(resp, signal)) throw abortError();
       const status = resp?.status;
@@ -348,6 +367,7 @@ export function createFetchChain(deps) {
       const item = { url: outcome.finalUrl, raw_content: outcome.content };
       if (outcome.pageStatus !== undefined) item.response_code = outcome.pageStatus;
       if (outcome.hops.length > 0) item.redirect_hops = outcome.hops;
+      finishFetchAttempt("OK");
       return {
         vendorStatus: status,
         item,
@@ -357,7 +377,10 @@ export function createFetchChain(deps) {
         hops: outcome.hops,
       };
     } catch (err) {
-      if (isAbort(err, signal)) return { __aborted: true };
+      if (isAbort(err, signal)) {
+        finishFetchAttempt(WEB_CODES.ABORTED);
+        return { __aborted: true };
+      }
       let code;
       let reason;
       if (err instanceof EntryFailure) {
@@ -375,6 +398,7 @@ export function createFetchChain(deps) {
         code = entry.proxy ? ENTRY_CODES.PROXY : ENTRY_CODES.NETWORK;
         reason = "条目请求失败（网络或响应异常）";
       }
+      finishFetchAttempt(code);
       attempts.push({
         id: entry.id,
         code,
@@ -393,7 +417,7 @@ export function createFetchChain(deps) {
     }
   }
 
-  async function run({ url, entries, budgetMs, deadline, signal, allowUnsandboxedPac }) {
+  async function run({ url, entries, budgetMs, deadline, signal, allowUnsandboxedPac, onFetchAttempt }) {
     if (released) throw new FetchWebError(CHAIN_CODES.NOT_CONFIGURED, "fetch 已释放，提取路径不可用", []);
     if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消", []);
     const enabled = entries.filter((e) => e.enabled !== false);
@@ -441,6 +465,7 @@ export function createFetchChain(deps) {
             budgetMs: perEntry * enabledLeft,
             deadline: totalDeadline,
             allowUnsandboxedPac,
+            onFetchAttempt,
           }),
           perEntry,
           clock,
@@ -454,6 +479,9 @@ export function createFetchChain(deps) {
         if (signal) signal.removeEventListener("abort", onHostAbort);
       }
       if (raceErr) {
+        try {
+          onFetchAttempt?.({ phase: "end", entry, end: raceErr.code ?? (signal?.aborted ? WEB_CODES.ABORTED : ENTRY_CODES.TIMEOUT), ms: perEntry });
+        } catch { /* telemetry must never alter the fetch path */ }
         if (raceErr.name === "AbortError" || signal?.aborted) {
           aborted = true;
           attempts.push({ id: entry.id, code: WEB_CODES.ABORTED, reason: "宿主取消" });

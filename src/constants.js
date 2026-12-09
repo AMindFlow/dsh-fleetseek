@@ -188,7 +188,9 @@ export const DEFAULT_TIMEOUT_MS = 25000;
 /** SRH-003/002/007 搜索记录保留上限、查询码点截断上限与挥发配置键（Refs #218）。 */
 export const SEARCH_LOG_MAX = 200;
 export const SEARCH_LOG_QUERY_MAX = 160;
-export const SEARCH_LOG_CONFIG_KEYS = Object.freeze(["searchLog", "searchLogEnabled"]);
+export const SEARCH_LOG_CONFIG_KEYS = Object.freeze(["searchLog", "searchLogEnabled", "fetchLog"]);
+/** SRH-008 fetch 留底独立容量，与 searchLog 保持同限额、不同池。 */
+export const FETCH_LOG_MAX = 200;
 
 /**
  * #196（Refs #195/#196）handshakeTimeout 三态：直连（含 PAC 判定直连）握手相位超时闸。

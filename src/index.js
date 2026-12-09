@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 // 口径出入在规格文中注明，决策来源 = Issue #61 用户指令）。
 import { lookup as dnsLookupAll } from "node:dns/promises";
 import { fetch as undiciFetch, ProxyAgent, Agent } from "undici";
-import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, SEARCH_LOG_MAX, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
+import { CONFIG_CODES, ENTRY_CODES, FETCH_TOOL_TYPES, HANDSHAKE_TIMEOUT_MS, OFFICIAL_ROUTE_ID, PROVIDER_ID, PROVIDER_TITLE, PROXY_PIN_VALUES, SEARCH_LOG_MAX, FETCH_LOG_MAX, TOOL_TYPES, markPostConnectPhase } from "./constants.js";
 import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { deriveHostLog, warnSearchLogFailure } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
@@ -16,6 +16,7 @@ import { createSearchChain } from "./search.js";
 import { createEntryTransport } from "./transport.js";
 import { createFetchProvider } from "./fetch/provider.js";
 import { createHostFetchPinChecker } from "./fetch/host-pin.js"; // #245（Refs #221 DR-2）
+import { sanitizeFetchLogUrl } from "./fetch/log-url.js"; // SRH-009 (#270)
 import { bingBackend } from "./backends/bing.js";
 import { braveBackend } from "./backends/brave.js";
 import { deepseekBackends } from "./backends/deepseek.js";
@@ -177,6 +178,8 @@ export const Config = z
     // SRH-007（Refs #218）：搜索记录留底与开关（挥发字段：宿主原地更新不重挂；缺省归 normalizeConfig 剥离）。
     searchLog: z.array(z.any()).default(undefined).volatile(),
     searchLogEnabled: z.boolean().volatile(),
+    // SRH-008（#272, Refs #270）：独立 fetch 留底池，仅由既有 searchLogEnabled 控制。
+    fetchLog: z.array(z.any()).default(undefined).volatile(),
   })
   .required();
 
@@ -206,6 +209,7 @@ const CONFIG_OWN_KEYS = [
   // SRH-007（Refs #218）：searchLog / searchLogEnabled 同受缺键不实体化与 null 拒绝约束。
   "searchLog",
   "searchLogEnabled",
+  "fetchLog",
 ];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
@@ -215,6 +219,9 @@ Object.defineProperty(Config, "~standard", {
     version: baseStandard.version,
     vendor: baseStandard.vendor,
     validate(input) {
+      if (input && typeof input === "object" && Object.hasOwn(input, "fetchLogEnabled")) {
+        return { issues: [{ message: "fetchLogEnabled 不受支持；请使用 searchLogEnabled", path: ["fetchLogEnabled"] }] };
+      }
       const result = baseStandard.validate(input);
       if (result.issues) return result;
       for (const key of CONFIG_OWN_KEYS) {
@@ -584,6 +591,47 @@ function createSearchLogStore({ settings, log }) {
   };
 }
 
+/** SRH-008 (#272, Refs #270): independent FIFO fetchLog pool; no searchLog key is ever rewritten. */
+function createFetchLogStore({ settings }) {
+  let queue = Promise.resolve();
+  return {
+    append(input) {
+      // Project into the closed SRH-008 schema before enqueueing; sanitize URL before any storage closure.
+      const record = {
+        ts: input.ts,
+        url: sanitizeFetchLogUrl(input.url),
+        end: input.end,
+        leg: input.leg,
+        attempts: input.attempts,
+        ms: input.ms,
+        bodyBytes: input.bodyBytes,
+      };
+      const task = queue.then(async () => {
+        try {
+          const cur = settings.current();
+          if (cur?.searchLogEnabled === false) return;
+          await settings.editor.edit(settings.entry, (raw, inherited) => {
+            const enabled = Object.hasOwn(raw ?? {}, "searchLogEnabled")
+              ? raw.searchLogEnabled
+              : inherited?.searchLogEnabled;
+            if (enabled === false) return { ...(raw ?? {}) };
+            const prev = Array.isArray(raw?.fetchLog)
+              ? raw.fetchLog
+              : Array.isArray(inherited?.fetchLog)
+                ? inherited.fetchLog
+                : [];
+            return { ...(raw ?? {}), fetchLog: [record, ...prev].slice(0, FETCH_LOG_MAX) };
+          });
+        } catch {
+          // 留底的持久化失败不得改变 fetch 的结果、错误或耗时；不记录错误对象/消息。
+        }
+      });
+      queue = task.catch(() => {});
+      return task;
+    },
+  };
+}
+
 export function apply(ctx, _loadSnapshot, testDeps = {}) {
   // 测试注入面（A4/A8）：clock / fetch / log 缺省即生产实现；生产调用只有两参。
   const clock = testDeps.clock ?? SYSTEM_CLOCK;
@@ -600,6 +648,7 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
   const log = testDeps.log ?? deriveHostLog(ctx);
   const settings = createSettingsPort(ctx);
   const searchLogStore = createSearchLogStore({ settings, log });
+  const fetchLogStore = createFetchLogStore({ settings });
   const onSearchLog = "onSearchLog" in testDeps ? testDeps.onSearchLog : (rec) => searchLogStore.append(rec);
   // getConfig(raw)：raw 缺省时自读（编排独立使用的默认行为）；传入 raw 时只从该份活配置规范化，不再读宿主。
   const getConfig = (raw) => readConfig(raw === undefined ? settings : { current: () => raw });
@@ -633,6 +682,7 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
     log: fd?.log ?? log,
     dns: fd?.dns ?? (fd ? undefined : productionDns()),
     officialFetchProvider: fd?.officialFetchProvider,
+    onFetchLog: fd?.onFetchLog ?? ((record) => { void fetchLogStore.append(record); }),
   };
   const fetchRef = createFetchProvider({
     getSwitch: () => liveOwnConfig(ctx).fetchTakeover,
