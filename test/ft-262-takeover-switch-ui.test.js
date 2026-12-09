@@ -17,17 +17,21 @@
 //   V2  渲染门=常显：零条目在场开关照在（FT-003 主门全局，不依赖条目形态）。
 //   V3  缺省=关不实体化：零触碰零键；缺省下拨关（防御格）零 ops 零 mutate。
 //   V4  开启物化：ops 字节=[set fetchTakeover:true]＋expectedRevision 钉；读回呈开；重挂读回开。
-//   V5  拨关省略＋三态收敛：on→off 全层逐字节回原；起点显式 true 拨关=键省略；遗留显式 false
-//      拨开=true、拨关=unset 收敛省略（非物化 false）。
+//   V5  拨关落 false＋三态收敛（#275/候选②，Refs #270 翻正）：统一规则「拨关一律落 false」
+//      （沿 searchLogEnabled「拨关写 false」先例）——on→off 落 fetchTakeover:false，其余键逐字节
+//      不变；显式 true 拨关=set false；遗留显式 false 拨关防御格=零写、拨开=true、再拨关=set false。
 //   V6  编辑他字段不清本键（official/条目启用两路）；V7 fetchEntries/fetchOfficialFallback
-//      保留透传面阴性钉（面板写路永不产出二键；开→拨关→取消全层逐字节恒等）。
+//      保留透传面阴性钉（面板写路永不产出二键；开→拨关→取消仅多 fetchTakeover:false，其余键逐字节恒等）。
 //   V8  与搜索侧卡面开关正交（互不清、ops 面零耦合）。
 //   V9  helpTip 字节钉：常量剥 **＝泡文本＝无障碍名同串；strong 序；入注册册；A12/三开门/
 //      供应商无关要素字节；默认关泡；与 official 泡互不串台。
 //   V10 卡面接管闸×条目「用于获取网页」闸不嵌套（视图侧阴性）。
 //   V11 locked 家族位：在途 disabled、二次拨动零追加（deferMutate 手动释放，R-2 同款）。
-//   V12 base 层钉住诚实面：base 显式 true∧user 无键→回显开；拨开零重复写；拨关=诚实 unset
-//      （user 层无法以省略压 base，读回仍开——交付记录残余如实格）。
+//   V12 base 层显式 true 覆盖面（#275/候选②，Refs #270 翻正）：base 显式 true∧user 无键→回显开；
+//      拨开零重复写；拨关=user 层落键 fetchTakeover:false 覆盖 base 显式 true，eff 投值关、重挂仍关、
+//      写域仅此一键（旧 #262「诚实 unset 读回仍开」残余格作废）。
+//   矩阵（#275/候选②，Refs #270，#176）：base（缺省/false/true）× user（缺省/false/true）×（拨开/拨关）
+//      逐格逐字节写域钉（18 格全覆＋2 格显式 SKIP）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -171,8 +175,9 @@ test(`${CLAUSES} V4 开启物化：ops 字节=[set fetchTakeover:true]＋expecte
   assert.deepEqual(st.user, { ...before, fetchTakeover: true }, "其余键零波及，仅追加 fetchTakeover:true");
 });
 
-test(`${CLAUSES} V5 拨关省略＋三态收敛：on→off 逐字节回原；显式 true 拨关=键省略；遗留显式 false 拨开=true、拨关=unset 不物化 false`, async () => {
-  // A：缺省起步 on→off 全层逐字节回原
+// #275/候选②，Refs #270：统一规则「拨关一律落 false（沿 searchLogEnabled 先例）」；与「拨开」及缺省不实体化保持正交。
+test(`${CLAUSES} V5 拨关落 false＋三态收敛（#275/候选②，Refs #270）：on→off 落 false（其余键不变）；显式 true 拨关=set false；显式 false 防御拨关零写、拨开=true、拨关=false`, async () => {
+  // A：缺省起步 on→off 仅落 fetchTakeover:false，其余键逐字节不变
   const stA = makeSettingsState();
   const beforeA = structuredClone(stA.user);
   await withEnv(stA, async ({ fetchStub }) => {
@@ -182,11 +187,11 @@ test(`${CLAUSES} V5 拨关省略＋三态收敛：on→off 逐字节回原；显
     tree = await flip(view, tree, false);
     const mutates = fetchStub.mutates();
     assert.equal(mutates.length, 2);
-    assert.deepEqual(opsOf(mutates[1]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关 ops 字节=unset（E 包 useForFetch「拨关省略」家族顶层键形，非显式 false 物化）");
+    assert.deepEqual(opsOf(mutates[1]), [{ op: "set", path: ["fetchTakeover"], value: false }], "拨关 ops 字节=set false（#275/候选②，沿 searchLogEnabled 拨关写 false 先例）");
     assert.equal(swOf(tree).props.checked, false);
   });
-  assert.deepEqual(stA.user, beforeA, "on→off 全层逐字节恒等（键省略回原，含键序）");
-  // B：起点显式 true（他处写入），拨关=键省略
+  assert.deepEqual(stA.user, { ...beforeA, fetchTakeover: false }, "on→off 仅落 fetchTakeover:false，其余键逐字节恒等");
+  // B：起点显式 true（他处写入），拨关=落键 false
   const stB = makeSettingsState({ user: { entries: undefined, useOfficialDeepSeekSearch: true, timeoutMs: 25000, fetchTakeover: true } });
   stB.user.entries = structuredClone(makeSettingsState().user.entries);
   await withEnv(stB, async ({ fetchStub }) => {
@@ -194,23 +199,26 @@ test(`${CLAUSES} V5 拨关省略＋三态收敛：on→off 逐字节回原；显
     let tree = await settle(view);
     assert.equal(swOf(tree).props.checked, true, "盘上 true 回显开");
     tree = await flip(view, tree, false);
-    assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "unset", path: ["fetchTakeover"] }]);
-    void tree;
+    assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["fetchTakeover"], value: false }]);
+    assert.equal(swOf(tree).props.checked, false);
   });
-  assert.equal(Object.hasOwn(stB.user, "fetchTakeover"), false, "拨关后键省略（非 false 物化）");
-  // C：遗留显式 false（旧手工 patch 形态）——回显关；拨开=true；拨关=unset 收敛为省略
+  assert.equal(Object.hasOwn(stB.user, "fetchTakeover"), true, "拨关后 user 层显式保有 fetchTakeover:false");
+  assert.equal(stB.user.fetchTakeover, false);
+  // C：显式 false 起点——回显关；再拨关零写；拨开=true；拨关=set false
   const stC = makeSettingsState({ user: { ...structuredClone(makeSettingsState().user), fetchTakeover: false } });
   await withEnv(stC, async ({ fetchStub }) => {
     const view = await loadSection("262-v5c");
     let tree = await settle(view);
     assert.equal(swOf(tree).props.checked, false, "显式 false 回显关（=== true 投值判据）");
+    tree = await flip(view, tree, false);
+    assert.equal(fetchStub.mutates().length, 0, "显式 false 下再拨关=零 ops 零写（零重复写）");
     tree = await flip(view, tree, true);
     assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["fetchTakeover"], value: true }], "显式 false→拨开=set true 覆盖");
     tree = await flip(view, tree, false);
-    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关收敛为省略（显式 false/缺省归一，不落 false）");
+    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "set", path: ["fetchTakeover"], value: false }], "拨关=set false（#275/候选② 统一规则）");
     void tree;
   });
-  assert.equal(Object.hasOwn(stC.user, "fetchTakeover"), false);
+  assert.equal(stC.user.fetchTakeover, false);
 });
 
 // ─── V6/V7/V8 波及与阴性面 ─────────────────────────────────────────────────────────────
@@ -228,15 +236,16 @@ test(`${CLAUSES} V6 编辑他字段不清本键（official 开关/条目启用�
     tree = await act(view, () => fire(one(tree, ROLE.enabled, { entryId: "tavily-a" }), "onChange", { target: { checked: false } }));
     assert.ok(fetchPlanePaths([fetchStub.mutates().at(-1)]).every((p) => p === "entries"), "条目保存 ops 仅 entries 路径");
     assert.equal(st.user.fetchTakeover, true);
-    // V8 反向：接管拨关——ops 仅 fetchTakeover，不触搜索侧键
+    // V8 反向：接管拨关——ops 仅 fetchTakeover:false，不触搜索侧键（#275/候选②，Refs #270）
     tree = await flip(view, tree, false);
-    assert.deepEqual(opsOf(fetchStub.mutates().at(-1)), [{ op: "unset", path: ["fetchTakeover"] }]);
+    assert.deepEqual(opsOf(fetchStub.mutates().at(-1)), [{ op: "set", path: ["fetchTakeover"], value: false }]);
+    assert.equal(st.user.fetchTakeover, false);
     assert.equal(st.user.useOfficialDeepSeekSearch, false, "接管写不清官方搜索键（正交双向）");
     void tree;
   });
 });
 
-test(`${CLAUSES} V7 fetchEntries/fetchOfficialFallback 保留透传面阴性钉：接管写路零产出；开→拨关→编辑器取消全层逐字节恒等`, async () => {
+test(`${CLAUSES} V7 fetchEntries/fetchOfficialFallback 保留透传面阴性钉：接管写路零产出；开→拨关→编辑器取消其余键逐字节恒等（#275/候选②，Refs #270）`, async () => {
   const st = makeSettingsState({
     user: {
       ...structuredClone(makeSettingsState().user),
@@ -252,8 +261,8 @@ test(`${CLAUSES} V7 fetchEntries/fetchOfficialFallback 保留透传面阴性钉�
     tree = await flip(view, tree, true);
     assert.deepEqual(opsOf(fetchStub.mutates()[0]), [{ op: "set", path: ["fetchTakeover"], value: true }], "接管写路仅顶层一键");
     tree = await flip(view, tree, false);
-    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "unset", path: ["fetchTakeover"] }]);
-    // 编辑器开→关→取消：零 mutate、全层逐字节恒等（含 fetch 保留键）
+    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "set", path: ["fetchTakeover"], value: false }], "拨关落 false（#275/候选②）");
+    // 编辑器开→关→取消：零 mutate、其余键逐字节恒等（含 fetch 保留键）
     tree = await openEdit(view);
     tree = await act(view, () => fire(one(tree, ROLE.editorCancel), "onClick"));
     await settle(view);
@@ -261,7 +270,7 @@ test(`${CLAUSES} V7 fetchEntries/fetchOfficialFallback 保留透传面阴性钉�
     assert.equal(fetchStub.outbound.length, 0, "零供应商出站");
     void tree;
   });
-  assert.deepEqual(st.user, before, "on→拨关→取消全路径后盘上层逐字节恒等（fetchEntries/fetchOfficialFallback 保留面零触碰，面板永不实体化二键）");
+  assert.deepEqual(st.user, { ...before, fetchTakeover: false }, "on→拨关→取消全路径后仅落 fetchTakeover:false，其余键逐字节恒等（fetchEntries/fetchOfficialFallback 保留面零触碰，面板永不实体化二键）");
 });
 
 // ─── V9 helpTip 字节钉 ────────────────────────────────────────────────────────────────
@@ -331,8 +340,8 @@ test(`${CLAUSES} V11 locked 家族位：mutate 在途开关 disabled、二次拨
   });
 });
 
-// ─── V12 base 层钉住诚实面（交付记录残余格）────────────────────────────────────────────
-test(`${CLAUSES} V12 base 显式 true∧user 无键：回显开（eff 投值 hasOwn 优先）；拨开零重复写；拨关=诚实 unset、读回仍开（user 层无法以省略压 base——面板不违例物化 false）`, async () => {
+// ─── V12 base 层显式 true 覆盖格（#275/候选②，Refs #270 翻正）──────────────────────────────────
+test(`${CLAUSES} V12（#275/候选②，Refs #270）base 显式 true∧user 无键：回显开；拨开零重复写；拨关→user 层落 false、eff 投值关、重挂仍关、写域仅一键`, async () => {
   const st = makeSettingsState({ base: { fetchTakeover: true } });
   const before = structuredClone(st.user);
   await withEnv(st, async ({ fetchStub }) => {
@@ -341,13 +350,98 @@ test(`${CLAUSES} V12 base 显式 true∧user 无键：回显开（eff 投值 has
     assert.equal(swOf(tree).props.checked, true, "base 有效值投开（effFetchTakeover：user 无键→读 base，hasOwn 优先家族判据）");
     tree = await flip(view, tree, true);
     assert.equal(fetchStub.mutates().length, 0, "有效已开再拨开=零 ops 零写（officialToggleChange 同款有效值对照防重复写）");
+    assert.equal(Object.hasOwn(st.user, "fetchTakeover"), false, "拨开零重复写不落键");
     tree = await flip(view, tree, false);
     const mutates = fetchStub.mutates();
-    assert.equal(mutates.length, 1);
-    assert.deepEqual(opsOf(mutates[0]), [{ op: "unset", path: ["fetchTakeover"] }], "拨关发出诚实 best-effort unset（user 层不存在该键=no-op，零键落盘）");
-    tree = await settle(view);
-    assert.equal(swOf(tree).props.checked, true, "读回仍呈开：base 钉住诚实回显（残余如实，交付记录在册；不违例写显式 false 压 base）");
+    assert.equal(mutates.length, 1, "拨关恰一次 mutate");
+    assert.deepEqual(opsOf(mutates[0]), [{ op: "set", path: ["fetchTakeover"], value: false }], "拨关 ops 字节=[set fetchTakeover:false]（#275/候选②：显式 false 覆盖 base 显式 true）");
+    assert.deepEqual(fetchPlanePaths(mutates), ["fetchTakeover"], "写域仅 fetchTakeover 一键（零连带 fetchEntries/fetchOfficialFallback/宿主 web 行）");
+    assert.equal(swOf(tree).props.checked, false, "读回呈关：user 显式 false 覆盖 base 显式 true（eff 投值关）");
+    assert.equal(swOf(tree).props["aria-checked"], false);
+    // 防御再拨关：已投关后再次拨关零重复写
+    tree = await flip(view, tree, false);
+    assert.equal(fetchStub.mutates().length, 1, "覆盖生效后再次拨关=零重复写");
+    // 重挂读回：第二实例从盘上 base:true + user:false 仍投关
+    const view2 = await loadSection("262-v12-remount");
+    const tree2 = await settle(view2);
+    assert.equal(swOf(tree2).props.checked, false, "roundtrip：重挂读回仍呈关（user:false 稳定压住 base:true）");
     void tree;
   });
-  assert.deepEqual(st.user, before, "user 层逐字节恒等（unset 空操作零键落盘）");
+  assert.deepEqual(st.user, { ...before, fetchTakeover: false }, "user 层落键 fetchTakeover:false，其余键逐字节恒等");
+  assert.deepEqual(st.base, { fetchTakeover: true }, "base 层只读不变");
+});
+
+// ─── #275/候选②（Refs #270/#176）全矩阵：base(缺省/false/true) × user(缺省/false/true) × (拨开/拨关) ─
+test("#275/候选②（Refs #270）全矩阵：base 缺省/false/true × user 缺省/false/true × 拨开/拨关 逐格逐字节写域钉", async (t) => {
+  const BASE_CASES = [
+    { label: "base=缺省", base: {} },
+    { label: "base=false", base: { fetchTakeover: false } },
+    { label: "base=true", base: { fetchTakeover: true } },
+  ];
+  const USER_CASES = [
+    { label: "user=缺省", patch: {} },
+    { label: "user=false", patch: { fetchTakeover: false } },
+    { label: "user=true", patch: { fetchTakeover: true } },
+  ];
+  const ACTIONS = [
+    { label: "拨开", target: true },
+    { label: "拨关", target: false },
+  ];
+
+  let idx = 0;
+  for (const bCase of BASE_CASES) {
+    for (const uCase of USER_CASES) {
+      for (const actCase of ACTIONS) {
+        const cellId = ++idx;
+        await t.test(`#275/候选② 矩阵格 ${cellId}: ${bCase.label} ∧ ${uCase.label} → ${actCase.label}`, async () => {
+          const baseObj = structuredClone(bCase.base);
+          const baseUser = structuredClone(makeSettingsState().user);
+          const st = makeSettingsState({
+            base: baseObj,
+            user: { ...baseUser, ...uCase.patch },
+          });
+          const before = structuredClone(st.user);
+          const effBefore = (Object.hasOwn(uCase.patch, "fetchTakeover") ? uCase.patch.fetchTakeover : baseObj.fetchTakeover) === true;
+
+          await withEnv(st, async ({ fetchStub }) => {
+            const view = await loadSection(`275-m-${cellId}`);
+            let tree = await settle(view);
+            assert.equal(swOf(tree).props.checked, effBefore, `初始回显=${effBefore}`);
+            assert.equal(swOf(tree).props["aria-checked"], effBefore);
+
+            tree = await flip(view, tree, actCase.target);
+            const mutates = fetchStub.mutates();
+            if (effBefore === actCase.target) {
+              assert.equal(mutates.length, 0, "有效态未变化=零 ops 零写盘（含缺省不实体化与零重复写）");
+              assert.equal(swOf(tree).props.checked, effBefore);
+              assert.deepEqual(st.user, before, "盘上 user 层逐字节恒等");
+            } else {
+              assert.equal(mutates.length, 1, "跨态切换=恰一次 mutate");
+              assert.deepEqual(
+                opsOf(mutates[0]),
+                [{ op: "set", path: ["fetchTakeover"], value: actCase.target }],
+                `ops 逐字节=[set fetchTakeover:${String(actCase.target)}]`,
+              );
+              assert.deepEqual(fetchPlanePaths(mutates), ["fetchTakeover"], "写域仅 fetchTakeover 一键，零波及他键与宿主 web 行");
+              assert.equal(swOf(tree).props.checked, actCase.target, `读回=${actCase.target}`);
+              assert.equal(swOf(tree).props["aria-checked"], actCase.target);
+              assert.deepEqual(st.user, { ...before, fetchTakeover: actCase.target }, "user 层仅更新 fetchTakeover 布尔值，其余键逐字节恒等");
+              assert.deepEqual(st.base, baseObj, "base 层只读不变");
+
+              const view2 = await loadSection(`275-m-${cellId}-remount`);
+              const tree2 = await settle(view2);
+              assert.equal(swOf(tree2).props.checked, actCase.target, "重挂读回与生效态一致");
+            }
+          });
+        });
+      }
+    }
+  }
+
+  await t.test("#275/候选② 矩阵未覆盖格①：脏值（非布尔）输入与写闸拦截", (st) => {
+    st.skip("非布尔脏值（如 fetchTakeover:'x'）写闸拒收已由 test/ft-regression-sol87.test.js 覆盖；本 UI 矩阵限定合法缺省/false/true 三态（#275/候选②，Refs #270，#176）");
+  });
+  await t.test("#275/候选② 矩阵未覆盖格②：真机宿主 cordis configEditor base⊕user 实盘落盘与浏览器 DOM 渲染", (st) => {
+    st.skip("fake hook-React 与内存替身不运行真实宿主 cordis configEditor YAML 落盘与真机 DOM，须由独立测试 profile 实机补证（#275/候选②，Refs #270，#176）");
+  });
 });
