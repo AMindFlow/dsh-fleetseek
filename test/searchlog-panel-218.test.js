@@ -144,7 +144,7 @@ function opTouchesSearchLog(op) {
   if (!op || !Array.isArray(op.path) || op.path.length === 0) return true;
   if (SEARCH_LOG_CONFIG_KEYS.includes(op.path[0])) return true;
   if (op.op === "set" && op.path.length === 1 && op.value && typeof op.value === "object") {
-    if ("searchLog" in op.value || "searchLogEnabled" in op.value) return true;
+    if ("searchLog" in op.value || "searchLogEnabled" in op.value || "fetchLog" in op.value) return true;
   }
   return false;
 }
@@ -153,6 +153,8 @@ function snapshotLogFields(state) {
   return {
     hasUserL: Object.hasOwn(state.user ?? {}, "searchLog"),
     userL: JSON.stringify(state.user?.searchLog),
+    hasUserF: Object.hasOwn(state.user ?? {}, "fetchLog"),
+    userF: JSON.stringify(state.user?.fetchLog),
     hasUserE: Object.hasOwn(state.user ?? {}, "searchLogEnabled"),
     userE: JSON.stringify(state.user?.searchLogEnabled),
     base: JSON.stringify(state.base ?? {}),
@@ -162,6 +164,8 @@ function snapshotLogFields(state) {
 function assertLogFieldsUnchanged(before, state, label) {
   assert.equal(Object.hasOwn(state.user ?? {}, "searchLog"), before.hasUserL, `${label}: user.searchLog 存在性不得改变`);
   assert.equal(JSON.stringify(state.user?.searchLog), before.userL, `${label}: user.searchLog 字节不得改变`);
+  assert.equal(Object.hasOwn(state.user ?? {}, "fetchLog"), before.hasUserF, `${label}: user.fetchLog 存在性不得改变`);
+  assert.equal(JSON.stringify(state.user?.fetchLog), before.userF, `${label}: user.fetchLog 字节不得改变`);
   assert.equal(Object.hasOwn(state.user ?? {}, "searchLogEnabled"), before.hasUserE, `${label}: user.searchLogEnabled 存在性不得改变`);
   assert.equal(JSON.stringify(state.user?.searchLogEnabled), before.userE, `${label}: user.searchLogEnabled 字节不得改变`);
   assert.equal(JSON.stringify(state.base ?? {}), before.base, `${label}: base 层字节不得改变`);
@@ -200,23 +204,25 @@ async function runSaveIsolationCase(name, state, runAction, { expectCredSet = fa
 // §3 SRH-003 容量上限、清理与开关（O-SRH-003-3 .. O-SRH-003-7）
 // ═══════════════════════════════════════════════════════════════════════════════
 
-test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set searchLog []]、base 不复活、其他键逐字节不变（Refs #218）", async () => {
+test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set searchLog [], set fetchLog []]、base 不复活、其他键逐字节不变（Refs #218/#273）", async () => {
   const baseLogs = [{ ts: 1_700_000_000_001, q: "继承旧记录", end: "OK", ms: 5, hops: [] }];
+  const baseFetchLogs = [{ ts: 1_700_000_000_002, url: "https://fetch.example.test/base", end: "OK", leg: { kind: "official-direct" }, attempts: [{ leg: { kind: "official-direct" }, end: "OK", ms: 2 }], ms: 2, bodyBytes: 10 }];
+  const userFetchLogs = [{ ts: 1_700_000_003_000, url: "https://fetch.example.test/user", end: "OK", leg: { kind: "official-direct" }, attempts: [{ leg: { kind: "official-direct" }, end: "OK", ms: 3 }], ms: 3, bodyBytes: 20 }];
   const state = makeSettingsState({
-    base: { searchLog: structuredClone(baseLogs), searchLogEnabled: true },
-    user: makeRichUser({ searchLogEnabled: true }),
+    base: { searchLog: structuredClone(baseLogs), fetchLog: structuredClone(baseFetchLogs), searchLogEnabled: true },
+    user: makeRichUser({ searchLogEnabled: true, fetchLog: structuredClone(userFetchLogs) }),
   });
   const sentinelSnapshot = Object.fromEntries(
     Object.entries(state.user)
-      .filter(([k]) => k !== "searchLog")
+      .filter(([k]) => k !== "searchLog" && k !== "fetchLog")
       .map(([k, v]) => [k, JSON.stringify(v)]),
   );
   const baseSnapshot = JSON.stringify(state.base);
 
   await withEnv(state, async ({ fetchStub }) => {
     const { view, tree: tree0 } = await openPanel("003-3", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：搜索记录控件已移入列表浮层——先开层
-    assert.equal(byRole(tree, ROLE.searchLogRow).length, 2, "初始应呈现 2 条历史行");
+    const tree = await openSearchLogList(view, tree0); // ⑦a：调用记录控件已移入视图——先开层
+    assert.equal(byRole(tree, ROLE.searchLogRow).length, 3, "初始应呈现 2 search + 1 fetch 共 3 条历史行");
 
     const clearBtn = one(tree, ROLE.searchLogClear);
     let t = await act(view, () => fire(clearBtn, "onClick"));
@@ -225,6 +231,7 @@ test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set 
     assert.equal(dlg.props["aria-modal"], "true");
     assert.equal(fetchStub.mutates().length, 0, "确认前不得发送 mutate");
     assert.equal(state.user.searchLog.length, 2, "确认前 searchLog 不得改动");
+    assert.equal(state.user.fetchLog.length, 1, "确认前 fetchLog 不得改动");
 
     const confirmBtn = one(dlg, ROLE.searchLogConfirmClear);
     assert.ok(String(confirmBtn.props.className).includes("sc-button-danger"), "确认清空钮必须含 sc-button-danger");
@@ -236,8 +243,16 @@ test("O-SRH-003-3：点击清空记录 → 确认前零写；确认后 ops=[set 
     const call = fetchStub.mutates()[0];
     assert.equal(call.body?.payload?.args?.ns, "search-chain");
     assert.equal(typeof call.body?.payload?.args?.expectedRevision, "number");
-    assert.deepEqual(opsOf(call), [{ op: "set", path: ["searchLog"], value: [] }], "必须以 set [] 清空（不得用 unset 致 base 复活）");
+    assert.deepEqual(
+      opsOf(call),
+      [
+        { op: "set", path: ["searchLog"], value: [] },
+        { op: "set", path: ["fetchLog"], value: [] },
+      ],
+      "必须一次 mutate 以 set [] 同时清空两池（不得用 unset 致 base 复活）",
+    );
     assert.deepEqual(state.user.searchLog, [], "读回与持久 user.searchLog 必须为空数组");
+    assert.deepEqual(state.user.fetchLog, [], "读回与持久 user.fetchLog 必须为空数组");
     assert.equal(JSON.stringify(state.base), baseSnapshot, "base 层不得被修改");
 
     for (const [k, raw] of Object.entries(sentinelSnapshot)) {
@@ -447,10 +462,10 @@ test("O-SRH-005-1（⑧ 视图化改版）：设置视图在场时 section/流�
     assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "⑧d：未开搜索记录视图时聚合卡必须零节点在场");
     assert.equal(byRole(tree, ROLE.searchLogList).length, 0, "⑧d：未开搜索记录视图时流水容器必须零节点在场");
 
-    // ⑧a 入口钮：面板一级标题行「搜索记录」按钮——data-role=searchlog-open、文本逐字、两件套类名。
+    // ⑧a 入口钮：面板一级标题行「调用记录」按钮（SRH-010/#273 改名）——data-role=searchlog-open、文本逐字、两件套类名。
     //（⑧a 贴邻排布＝台架 G14 rect 闸；假树无 rect 语义不钉——此仅钉字面/类名面。）
     const openBtn = one(tree, ROLE.searchLogOpen);
-    assert.equal(leafLabel(openBtn), "搜索记录", "⑧a：入口钮文本必须逐字「搜索记录」（冻结正字面）");
+    assert.equal(leafLabel(openBtn), "调用记录", "⑧a/SRH-010：入口钮文本必须逐字「调用记录」（冻结正字面，Refs #273）");
     const openCls = String(openBtn.props.className || "").split(/\s+/);
     assert.ok(openCls.includes("sc-button") && openCls.includes("sc-button-secondary"), "⑧a：入口钮须用 sc-button sc-button-secondary 两件套");
 
@@ -760,21 +775,20 @@ test("O-SRH-005-2-rowcss（#231 改版）：行整体容器钉——PANEL_CSS `.
   });
 });
 
-test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜索记录详情」；「返回」退役转负字面）且按钮文案逐字（Refs #218/#226/#231）", async () => {
+test("O-SRH-005-frozen-copy：冻结正字面（「调用记录」「记录调用历史」「调用记录详情」；「返回」退役转负字面）且按钮文案逐字（Refs #218/#226/#231/#273）", async () => {
   const state = makeSettingsState({ user: makeRichUser({ searchLogEnabled: true }) });
   await withEnv(state, async () => {
     const { view, tree: tree0 } = await openPanel("005-copy8", state);
-    const tree = await openSearchLogList(view, tree0); // ⑦a：先开列表浮层
-    // 既有六条
-    assert.ok(textOf(one(tree, ROLE.searchLogTitle)).includes("搜索记录"), "冻结正字面「搜索记录」");
+    const tree = await openSearchLogList(view, tree0); // ⑦a：先开视图
+    // 既有六条（#273 改名随动：调用记录 / 记录调用历史）
+    assert.ok(textOf(one(tree, ROLE.searchLogTitle)).includes("调用记录"), "冻结正字面「调用记录」（SRH-010，Refs #273）");
     const secText = textOf(one(tree, ROLE.searchLogSection));
-    assert.ok(secText.includes("记录搜索历史"), "冻结正字面「记录搜索历史」（开关行）");
+    assert.ok(secText.includes("记录调用历史"), "开关行文案随动为「记录调用历史」（持久键 searchLogEnabled 不动，Refs #273）");
     assert.ok(secText.includes("尝试次数"), "冻结正字面「尝试次数」（聚合卡）");
     assert.ok(secText.includes("出站请求数（估算）"), "冻结正字面「出站请求数（估算）」（聚合卡）");
     assert.equal(leafLabel(one(tree, ROLE.searchLogRefresh)), "刷新", "按钮文案必须恰为「刷新」");
     assert.equal(leafLabel(one(tree, ROLE.searchLogClear)), "清空记录", "按钮文案必须恰为「清空记录」");
-    // 新增两条（六→八，#231 换代：「返回」退役、「搜索记录详情」入册补位）：
-    // 「详情」按钮文案逐字；点详情后浮层标题=冻结正字面「搜索记录详情」正字面钉。
+    // 「详情」按钮文案逐字；点详情后浮层标题=冻结正字面「调用记录详情」正字面钉（SRH-010）。
     const detailBtns = byRole(tree, ROLE.searchLogDetail);
     assert.ok(detailBtns.length >= 1, "流水行「详情」按钮在场");
     for (const b of detailBtns) assert.equal(leafLabel(b), "详情", "按钮文案必须恰为「详情」（冻结正字面六→八）");
@@ -784,7 +798,7 @@ test("O-SRH-005-frozen-copy：冻结正字面六→八（＋「详情」「搜�
     assert.equal(typeof titleId, "string", "浮层必须携 aria-labelledby 指向标题节点（#231 ①）");
     const titleNode = allNodes(t).find((n) => typeof n?.props?.id === "string" && n.props.id === titleId);
     assert.ok(titleNode, "浮层标题节点必须在场");
-    assert.equal(textOf(titleNode).trim(), "搜索记录详情", "浮层标题冻结正字面必须恰「搜索记录详情」（#231 入册补位）");
+    assert.equal(textOf(titleNode).trim(), "调用记录详情", "浮层标题冻结正字面必须恰「调用记录详情」（SRH-010，Refs #273）");
     // ⑧b（Refs #231 第七轮）：searchlog-back 复活为视图返回钮（「← 返回」）——在场钉（旧 #231
     // 注销负钉翻转）；旧裸「返回」文案钮（无箭头）仍退役缺席（视图与详情同开态，searchlog-back 在视图）。
     assert.equal(byRole(t, "searchlog-back").length, 1, "⑧b：searchlog-back 视图返回钮必须恰 1（复活，冻结字面「← 返回」）");
@@ -971,7 +985,7 @@ test("O-SRH-005-6：3 个 helpTip tooltip（hover/focus 开、leave/blur 关、a
     {
       trigger: ROLE.searchLogOfficialHelp,
       bubble: ROLE.searchLogOfficialDisclosure,
-      mustMatch: /官方.*不记录|不经.*搜索链/,
+      mustMatch: /官方.*不记录[\s\S]*fetch[\s\S]*官方直通[\s\S]*提取商出网为零/,
     },
     {
       trigger: ROLE.searchLogLimitHelp,
@@ -2022,10 +2036,13 @@ const ALL_7_SEND_SURFACES = [
     name: "clearSearchLog",
     expectCredSet: false,
     isClearLog: true,
-    needsSearchLogView: true, // ⑧b：清空钮/确认在搜索记录视图内——仅此两面开视图
+    needsSearchLogView: true, // ⑧b：清空钮/确认在调用记录视图内——仅此两面开视图
     prepare: async (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick")),
     trigger: (view, tree) => act(view, () => fire(one(tree, ROLE.searchLogConfirmClear), "onClick")),
-    verifyApplied: (st) => assert.deepEqual(st.user.searchLog, []),
+    verifyApplied: (st) => {
+      assert.deepEqual(st.user.searchLog, []);
+      assert.deepEqual(st.user.fetchLog, []);
+    },
     expectNotice: "已保存设置。",
   },
 ];
@@ -2325,7 +2342,10 @@ test("O-SRH-007-27：搜索记录清空与开关保存仅写各自单一键，�
 
     t = await act(view, () => fire(one(t, ROLE.searchLogClear), "onClick"));
     t = await act(view, () => fire(one(t, ROLE.searchLogConfirmClear), "onClick"));
-    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [{ op: "set", path: ["searchLog"], value: [] }]);
+    assert.deepEqual(opsOf(fetchStub.mutates()[1]), [
+      { op: "set", path: ["searchLog"], value: [] },
+      { op: "set", path: ["fetchLog"], value: [] },
+    ]);
     for (const [k, raw] of Object.entries(otherKeysSnapshot)) {
       assert.equal(JSON.stringify(state.user[k]), raw, `清空记录不得改写 ${k}`);
     }
