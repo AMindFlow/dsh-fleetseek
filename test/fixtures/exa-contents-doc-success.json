@@ -1,0 +1,21 @@
+{
+  "requestId": "synthetic-request-id",
+  "results": [
+    {
+      "id": "https://docs.example/research-paper",
+      "title": "Synthetic Research Paper",
+      "url": "https://docs.example/research-paper",
+      "highlights": ["Synthetic excerpt demonstrating the documented highlights response."]
+    }
+  ],
+  "statuses": [
+    {
+      "id": "https://docs.example/research-paper",
+      "status": "success",
+      "source": "cached"
+    }
+  ],
+  "costDollars": {
+    "total": 0.001
+  }
+}
