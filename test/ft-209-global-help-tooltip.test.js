@@ -11,6 +11,12 @@
 //   L4 单一来源格（源码级静钉）：「?」家族模板（anchor/button/bubble/aria-describedby 挂接/helpBubbleLines 调用）
 //     全部收敛唯一 helpTip，零模板复刻；既有六点＋新增三点（Refs #218）恒 helpTip({ 调用；既有六点（FAMILY）常量全入 TOOLTIP_HELP_TEXTS 注册册（#185 矩阵随迁）。
 //     变异自证（去掉 aria-describedby 挂接/改 bubble class 应致六处 L3/L2 同红）在交付报告转录，变异不进提交。
+//   L5 分侧锚定格（#266，Refs #262/#264，用户 2026-12-09 真机截图两例）：#262/#264 并排化后卡面右半位点
+//     （「直连握手超时」=network-timing-rows 双列第二列、「接管网页获取」=official-takeover-rows 双开关行右半行）
+//     的左锚气泡（.sc-tip-bubble left:0）整块越过卡片右缘被裁、文字不可读——气泡弹层类面装架：右半两位点
+//     开泡后须携右锚修饰类 sc-tip-bubble-right（红→绿实证格）；左锚对照组（official/timeout/global-proxy/pac）
+//     类面逐字节零变化；align=right 判据＝渲染期已知列位（禁 getBoundingClientRect/ResizeObserver 测量面，
+//     #161 定版纪律），PANEL_CSS 右锚修饰在场与位点计数 12 钉随动为源码级静钉。
 //   跨文件漂移钉：client-entry OFFICIAL_HELP_TEXT 剥标记 === src/settings/catalog.js OFFICIAL_HINT（#209 lead 追加
 //     裁决：经典脚本零 import 无法单一来源，两处分列以字符级恒等钉防单侧改文案漂移）。
 //
@@ -199,6 +205,77 @@ test("#209-L4 单一来源：「?」家族模板收敛唯一 helpTip（零模板
 // 以字符级恒等钉防未来单侧改文案漂移。catalog 侧为裸字符串常量、无前缀/拼接，可直接恒等，无 SKIP 面。
 test("#209 跨文件漂移钉：client-entry OFFICIAL_HELP_TEXT 剥标记 === catalog.js OFFICIAL_HINT 逐字恒等（两处分列的字符级同步义务）", () => {
   assert.equal(plainHelp(helpConstantText("OFFICIAL_HELP_TEXT")), OFFICIAL_HINT);
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────
+// L5 分侧锚定格（#266，Refs #262/#264，先红后绿——#176 钉固纪律：本两格对未改实现先红——右半两位点
+// 气泡类面无右锚修饰、align=right 缺席；转绿=helpTip align 参数＋PANEL_CSS .sc-tip-bubble-right 修饰）。
+// 缺陷根因：#262 把「直连握手超时」装进 network-timing-rows 双列第二列、#264 把「接管网页获取」移装
+// official-takeover-rows 右半行，位点行右移，但家族气泡恒左锚（.sc-tip-bubble left:0 起向右展开
+// max-width 340px）→ 右半位点气泡整块越过卡片右缘被裁（用户真机截图两例：直连握手超时 ?／接管网页获取 ?）。
+// 修法可观察判据=类面：渲染期已知列位（确定性判据，零测量）传 align=right → 气泡类追加右锚修饰；
+// 几何面（真机不裁字）承未覆盖格①同款 SKIP——fake 替身无样式面，由类面＋CSS 在场静钉等价覆盖。
+// ────────────────────────────────────────────────────────────────────────────────────────
+const SIDE_MATRIX = [
+  // 右半位点（wrapper 第二列 / 双开关行右半行——渲染期列位静态已知）：气泡类须含右锚修饰。
+  { key: "handshake", name: "「直连握手超时」（network-timing-rows 第二列）",
+    triggerRole: "handshake-help", bubbleRole: "handshake-help-disclosure", side: "right" },
+  { key: "takeover", name: "「接管网页获取」（official-takeover-rows 右半行）",
+    triggerRole: "takeover-help", bubbleRole: "takeover-help-disclosure", side: "right" },
+  // 左锚对照组（既有位点类面零变化——#266 红线「默认左锚其余位点零变化」）。
+  { key: "official", name: "「DeepSeek 官方 API 使用官方搜索」（对照：wrapper 左半行）",
+    triggerRole: "official-help", bubbleRole: "official-help-disclosure", side: "left" },
+  { key: "timeout", name: "「回退超时（毫秒）」（对照：network-timing-rows 第一列）",
+    triggerRole: "timeout-help", bubbleRole: "timeout-help-disclosure", side: "left" },
+  { key: "global-proxy", name: "「全局代理」区块标题（对照：通栏行）",
+    triggerRole: "global-proxy-help", bubbleRole: "escalation-disclosure", side: "left" },
+  { key: "pac", name: "「信任所有 PAC」行（对照：通栏行 #161 定版行锚）",
+    triggerRole: "pac-help", bubbleRole: "pac-unsandboxed-help", side: "left" },
+];
+
+test("#266-L5 分侧类面矩阵：右半两位点（直连握手超时/接管网页获取）开泡气泡携 sc-tip-bubble-right；左锚对照组类面逐字节零变化（Refs #262/#264）", async () => {
+  for (const spec of SIDE_MATRIX) {
+    await withEnv(makeSettingsState(), async () => {
+      const view = await loadSection(`266-${spec.key}`);
+      const tree = await settle(view);
+      const { bubble } = await hoverHelpTip(view, tree, spec.triggerRole, spec.bubbleRole);
+      const cls = String(bubble.props.className ?? "").split(/\s+/).filter(Boolean);
+      assert.ok(cls.includes("sc-tip-bubble"), `${spec.name}：气泡基底类 sc-tip-bubble 恒在场（家族形态零回退）`);
+      assert.equal(bubble.props.style, undefined,
+        `${spec.name}：气泡零内联——分侧走类修饰面非 inline style（承 #145/#161 零内联纪律）`);
+      if (spec.side === "right") {
+        assert.ok(cls.includes("sc-tip-bubble-right"),
+          `${spec.name}：右半位点气泡须携右锚修饰类 sc-tip-bubble-right（#266 红→绿实证格）`);
+      } else {
+        assert.deepEqual(cls, ["sc-tip-bubble"],
+          `${spec.name}：左锚对照组类面逐字节零变化——仅 sc-tip-bubble，禁任何分侧修饰（#266 红线）`);
+      }
+    });
+  }
+});
+
+test("#266-L5 静态源码格：align=right 恰授右半两位点（渲染期列位判据零测量）＋PANEL_CSS 右锚修饰在场＋位点计数 12 钉随动（Refs #262/#264）", () => {
+  const src = entrySource();
+  const count = (needle) => src.split(needle).length - 1;
+  assert.equal(count('align: "right"'), 2,
+    "align=right 恰两处=「接管网页获取」（official-takeover-rows 右半行）＋「直连握手超时」（network-timing-rows 第二列）——渲染期已知列位的确定性判据，其余位点零授权");
+  const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
+  assert.ok(cssMatch, "PANEL_CSS 必须存在");
+  assert.match(cssMatch[1], /\.sc-tip-bubble-right\s*\{[^{}]*left:\s*auto;[^{}]*right:\s*0/,
+    "PANEL_CSS 须含 .sc-tip-bubble-right { left: auto; right: 0 … }——右锚修饰单一来源随 .sc-tip-* 家族入册（#266）");
+  assert.equal(count("helpTip({"), 12,
+    "位点计数钉随动（与 L4 同判据）——#266 零新增 helpTip 位点，十二点位零变");
+  assert.equal(count('className: "sc-tip-bubble"'), 1,
+    "气泡模板仍单一来源——分侧修饰经 helpTip 内拼接，禁各点位私开模板（#176 反「各写各的」）");
+  // 判据确定性旁注：分侧不走测量——helpTip 定义体（至 credentialRpc 定义前）零 getBoundingClientRect/
+  // ResizeObserver；getBoundingClientRect 既有用面仅限卡片拖拽（#87 家族，非本票面），不入判据。
+  const helpStart = src.indexOf("const helpTip =");
+  const helpEnd = src.indexOf("function credentialRpc");
+  assert.ok(helpStart > 0 && helpEnd > helpStart, "helpTip 定义段定位守卫（钉段有效，防静默空段自证）");
+  const helpBody = src.slice(helpStart, helpEnd);
+  for (const banned of ["getBoundingClientRect", "ResizeObserver"]) {
+    assert.ok(!helpBody.includes(banned), `分侧判据禁测量面：helpTip 定义段零 ${banned}（#161/#266 确定性判据纪律）`);
+  }
 });
 
 // ────────────────────────────────────────────────────────────────────────────────────────
