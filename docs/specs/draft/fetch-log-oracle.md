@@ -105,18 +105,18 @@
 | O-FLOG-005-5 | 有效 false，任意 base/user | 拨开 | 仅当状态变化时 `set fetchTakeover=true` 一次；重复开零写 | P；A |
 | O-FLOG-005-6 | 切换开/关并带 fetchEntries、fetchOfficialFallback、其他键、`web` provider marker | 循环后对比所有快照 | 只有开关自身值变化；从 true 关落 false；绝不改 web 行或自动修改条目/兜底键；未触碰保存零新键 | P/R；A |
 
-## 6. FT-010 结果侧服务腿标注闭矩阵
+## 6. FT-010 结果侧服务腿标注闭矩阵（0.4.1 缓做；#274 裁决）
 
 | 稳定编号 | 结果/真实路径 | 可观察通过条件 | 档 |
 | --- | --- | --- | --- |
-| O-FLOG-006-1 | Tavily extractor 成功 | 结果附近独立状态元数据显示 `tavily-extract`＋条目展示名，名字按既有安全闸处理 | P/H；A＋B |
-| O-FLOG-006-2 | Firecrawl scraper 成功 | 显示 `firecrawl-scrape`＋正确条目名，不能显示 legacy/当前另一条目名 | P/H；A＋B |
-| O-FLOG-006-3 | Extractor 失败→官方兜底成功 | 只显示「官方兜底」，完整 attempt 只在调用记录；不误标失败 extractor | C/P/H；A＋B |
-| O-FLOG-006-4 | Half-open 官方直通成功 | 只显示「官方直通·零提取商出网」，供应商出站计数0 | C/P/H；A＋B |
-| O-FLOG-006-5 | 任何 error/取消/timeout/全链失败 | 原错误结构、消息/可操作原因与基线相同，成功腿状态标记不存在 | C/P；A |
-| O-FLOG-006-6 | 对上述四种成功结果捕获宿主 `WebFetchResult` | `url/statusCode/body.kind/body.content/truncated` 与无标注版本逐字段等值；封闭对象无新增键；解析器收到的正文完全一样，状态行在正文外 | C/P；A |
-| O-FLOG-006-7 | 标注开/关两态 | 请求计数、外发 URL、凭据访问、SSRF/预算/取消路径均与无标注基线相同；禁用任一层门时仍无 extractor 出站 | C；A |
-| O-FLOG-006-8 | DOM 结果面双主题、窄视口/超长条目名 | 复用搜索状态行的既有样式与语义；中英可读，不遮住正文/工具错误，无新控件家族或内联正文前缀 | H；B |
+| O-FLOG-006-1 | Tavily extractor 成功 | 结果附近独立状态元数据显示 `tavily-extract`＋条目展示名，名字按既有安全闸处理 | P/H；A＋B；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-2 | Firecrawl scraper 成功 | 显示 `firecrawl-scrape`＋正确条目名，不能显示 legacy/当前另一条目名 | P/H；A＋B；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-3 | Extractor 失败→官方兜底成功 | 只显示「官方兜底」，完整 attempt 只在调用记录；不误标失败 extractor | C/P/H；A＋B；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-4 | Half-open 官方直通成功 | 只显示「官方直通·零提取商出网」，供应商出站计数0 | C/P/H；A＋B；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-5 | 任何 error/取消/timeout/全链失败 | 原错误结构、消息/可操作原因与基线相同，成功腿状态标记不存在 | C/P；A；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-6 | 对上述四种成功结果捕获宿主 `WebFetchResult` | `url/statusCode/body.kind/body.content/truncated` 与无标注版本逐字段等值；封闭对象无新增键；解析器收到的正文完全一样，状态行在正文外 | C/P；A；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-7 | 标注开/关两态 | 请求计数、外发 URL、凭据访问、SSRF/预算/取消路径均与无标注基线相同；禁用任一层门时仍无 extractor 出站 | C；A；0.4.1 缓做（#274 裁决） |
+| O-FLOG-006-8 | DOM 结果面双主题、窄视口/超长条目名 | 复用搜索状态行的既有样式与语义；中英可读，不遮住正文/工具错误，无新控件家族或内联正文前缀 | H；B；0.4.1 缓做（#274 裁决） |
 
 ## 7. 改名与 #273 实施影响清单（grep 实盘）
 
@@ -151,7 +151,7 @@
 | SRH-009 URL 专闸（O-FLOG-003） | 9 | 9 | 0 |
 | FT-003 OFF/HALF/ON × DIRECT/FALLBACK/EXTRACT × SUCCESS/FAIL 闭矩阵 | 18 | 18 | 8（路由选择与半开直通实机补证） |
 | FT-003 V12 toggle 持久化闭矩阵（O-FLOG-005） | 6 | 6 | 0 |
-| FT-010 结果侧 service-leg 标注（O-FLOG-006） | 8 | 8 | 5（真实工具结果／面板呈现） |
+| FT-010 结果侧 service-leg 标注（O-FLOG-006；0.4.1 缓做，#274 裁决） | 8 | 8 | 5（真实工具结果／面板呈现）；0.4.1 缓做（#274 裁决） |
 | SRH-010 / #273 改名回归（O-FLOG-007） | 3 | 3 | 1（冻结双语文案签核） |
 | **总计（唯一格）** | **61** | **61** | **15 个 A 格另有 B 补证** |
 
