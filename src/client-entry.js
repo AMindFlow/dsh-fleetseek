@@ -4281,6 +4281,12 @@ globalThis.window?.__ModuleLoader__?.load({
         // SET-007：节级反馈槽（成功/错误/冲突互斥），位于标题与描述之后、卡片列表之前；面板底部零状态节点。
         savedNode,
         sectionErrorNode,
+        // #264（Refs #221/#262，用户 2026-12-09 目检直令）：「DeepSeek 官方 API 使用官方搜索」开关行与
+        // 「接管网页获取」开关行并为一行——两主开关同行左右并排（官方搜索在左、接管在右），接管行整体
+        // 迁移腾出的一行高度回收。复用 #262 network-timing-rows 合并行同款家族最小 wrapper（inline-style
+        // flex+gap 12px+flexWrap，窄容器换行=同既有纪律；零新 CSS 规则/选择器/token，PANEL_CSS 白名单
+        // 红线零触碰）；两行内部逐字段零动——行类/标签/开关/「?」helpTip 原位原状不合并。
+        React.createElement("div", { "data-role": "official-takeover-rows", style: { display: "flex", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" } },
         // #209（Refs #209，用户实机目检直令）：常驻 hint p 退役→「?」tooltip（仅载体换层，措辞字符逐字
         // 承 OFFICIAL_HELP_TEXT=原文，注册册+ft-209 L2 对账）。定位承 #161「信任所有 PAC」行定版：行 inline
         // position:relative、锚点 inline static → 气泡恒挂列内零越位；三段式序=开关、文案、tooltip（用户口径）。
@@ -4307,9 +4313,10 @@ globalThis.window?.__ModuleLoader__?.load({
           setOpen: (v) => setModel((m) => ({ ...m, officialHelpOpen: v })),
         }),
         )),
-        // #262（Refs #221，用户 2026-12-08 截图直令）：卡面「接管网页获取」主开关行——位置=「DeepSeek
-        // 官方 API 使用官方搜索」行正下方（两主开关同段连排；本行高度由 #262 commit2「回退超时+握手
-        // 超时合并行」腾出，总行数不增）。行制式逐字段照搬上方 SET-005 官方开关行家族（.sc-official-row
+        // #262（Refs #221，用户 2026-12-08 截图直令；#264 移装，用户 2026-12-09 目检直令）：卡面
+        // 「接管网页获取」主开关行——位置=「DeepSeek 官方 API 使用官方搜索」行右边同行（两主开关一行
+        // 左右并排，同容器见上方 #264 wrapper；原 #262 居官方行正下方，本包整体迁移、腾位回收）。
+        // 行制式逐字段照搬上方 SET-005 官方开关行家族（.sc-official-row
         // 行类复用零新 CSS 规则/零新 token、行 relative＋锚点 static 定版、开关/文案/tooltip 三段序、
         // aria-label=可见标签字节）；标签字节=「接管网页获取」与 docs/user/fetch-takeover.md §1 逐字一致
         // （文档先按此口径写好，本控件兑现文档，零返工）。渲染门=常显：FT-003 缺省不接管是全局行为、
@@ -4335,6 +4342,7 @@ globalThis.window?.__ModuleLoader__?.load({
           setOpen: (v) => setModel((m) => ({ ...m, takeoverHelpOpen: v })),
         }),
         )),
+        ), // #264 official-takeover-rows wrapper 收尾（官方搜索行＋接管行同容器同行）
         // #262（Refs #221，用户 2026-12-08 截图直令·lead C 裁决）：「回退超时（毫秒）」输入行与
         // 「直连握手超时」select 行并为一行——两行同为网络计时配置（搜索总预算/建连独立计时），
         // 一行双字段腾出上方「接管网页获取」开关行高度（卡面总行数不增）。复用排查与差异理由
