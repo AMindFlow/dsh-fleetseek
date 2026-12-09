@@ -2,15 +2,17 @@
 // 三态纪律 × FT-003（缺省 false 不实体化/两步显式/插件不代写宿主 web 行）× D-FT9/FT-003 修订注
 // （半开态=官方直通非报错）× A12（未接管不得写成静默——每格假态均写官方直通去向）× FT-004（披露
 // 义务：卡面气泡供应商无关，计费细节在条目气泡）。用户 2026-12-08 截图直令（lead C 裁决）追加
-// 布局钉：接管行紧跟「DeepSeek 官方 API 使用官方搜索」开关行；「回退超时（毫秒）」与「直连握手
-// 超时」同容器一行。#176 同形格纪律：三态×三起点（缺省/显式 true/遗留显式 false）、位置/字节/
+// 布局钉（#264 用户 2026-12-09 目检直令翻正：接管行不再居官方行正下方，而是与「DeepSeek 官方 API
+// 使用官方搜索」开关行同容器一行、官方在左接管在右——「紧跟下方」旧钉作废）；「回退超时（毫秒）」与
+// 「直连握手超时」同容器一行。#176 同形格纪律：三态×三起点（缺省/显式 true/遗留显式 false）、位置/字节/
 // helpTip/阴性面/locked/base 钉残余全装架；注释标 #262 供反查。
 // 真机几何面（合并行视觉并排、窄容器换行）承 ft-209/ft-248 同款 SKIP 先例——fake hook-React 无
 // DOM 面，由冻结 oracle 截图目录承担，本文件零几何约定不重复开格；三层组合的运行真闸归
 // fetch-v040-oracle（本文件=视图侧不嵌套阴性钉）。
 //
 // 格索引：
-//   V1  位置/字节/a11y：接管行紧跟官方搜索开关行（role 序强钉）；标签字节=「接管网页获取」＝
+//   V1  位置/字节/a11y：接管行与官方搜索行同容器一行（官方左·接管右，role 序强钉；#264 翻正，
+//      「紧跟下方」旧钉作废）；标签字节=「接管网页获取」＝
 //      docs/user/fetch-takeover.md §1 逐字（文档先行兑现钉）；aria-label 同串；合并行同容器钉。
 //   V2  渲染门=常显：零条目在场开关照在（FT-003 主门全局，不依赖条目形态）。
 //   V3  缺省=关不实体化：零触碰零键；缺省下拨关（防御格）零 ops 零 mutate。
@@ -58,6 +60,7 @@ const TOG = "takeover-toggle";
 const HELP = "takeover-help";
 const BUBBLE = "takeover-help-disclosure";
 const WRAP = "network-timing-rows";
+const WRAP264 = "official-takeover-rows"; // #264 官方搜索行＋接管行同行容器（官方左·接管右，network-timing-rows 同款家族）
 const LABEL = "接管网页获取"; // docs/user/fetch-takeover.md §1 逐字字节（本文件第三方字节钉）
 const CRED = { TAVILY_KEY_A: { configured: true, writable: true, masked: "sk-****A1B2" } };
 
@@ -68,7 +71,7 @@ const openEdit = async (view, id = "tavily-a") => settle(view, 1).then((tree) =>
 const fetchPlanePaths = (calls) => calls.flatMap((c) => opsOf(c).map((op) => String(op.path[0])));
 
 // ─── V1 位置/字节/a11y 钉 ───────────────────────────────────────────────────────────────
-test(`${CLAUSES} V1 渲染+位置强钉：接管行紧跟官方搜索开关行；标签/无障碍名字节=文档逐字；回退超时与握手超时同容器`, async () => {
+test(`${CLAUSES} V1 渲染+位置强钉：接管行与官方搜索行同容器同行（#264 官方左·接管右）；标签/无障碍名字节=文档逐字；回退超时与握手超时同容器`, async () => {
   const st = makeSettingsState();
   await withEnv(st, async () => {
     const view = await loadSection("262-v1");
@@ -85,14 +88,24 @@ test(`${CLAUSES} V1 渲染+位置强钉：接管行紧跟官方搜索开关行�
     // 文档先行兑现钉：docs/user/fetch-takeover.md §1 含同字节串（文档说有的控件此包真实造出）
     const doc = readFileSync(new URL("../docs/user/fetch-takeover.md", import.meta.url), "utf8");
     assert.ok(doc.includes(LABEL) && doc.includes("打开它不会替你改宿主的任何选择"), "文档 §1 第 2 步字面在场（本控件兑现文档口径）");
-    // 位置强钉：官方开关与其「?」锚点之后、网络计时行之前，恰为接管行（两主开关同段连排）
+    // 位置强钉（#264 翻正，用户 2026-12-09 目检直令）：接管行与官方搜索行同合并行容器——
+    // wrapper 直属子恰两枚 .sc-official-row，序=官方行在前（左）、接管行在后（右）；两开关之间
+    // 仅官方行「?」锚点。旧 #262「接管行居官方行正下方」钉作废（整体移装入同行），role 序
+    // 「官方在前」判据保留。
     const roles = roleSeq(tree);
     const iOff = roles.indexOf("official-toggle");
     const iTake = roles.indexOf(TOG);
     const iHelp = roles.indexOf("takeover-help");
-    assert.ok(iOff >= 0 && iTake > iOff, "接管开关在场且在官方开关之后");
-    assert.deepEqual(roles.slice(iOff + 1, iTake), ["official-help"], "接管行紧跟官方搜索开关行——两 role 之间仅官方行「?」锚点（用户 2026-12-08 直令位序）");
+    assert.ok(iOff >= 0 && iTake > iOff, "接管开关在场且在官方开关之后（role 序=官方在前）");
+    assert.deepEqual(roles.slice(iOff + 1, iTake), ["official-help"], "两开关之间仅官方行「?」锚点——同行左右并排 role 序官方在前（#264；旧 #262「紧跟下方」钉作废）");
     assert.equal(roles[iTake + 1], "takeover-help", "接管行内开关后仅本行「?」锚点（行制式=official 行三段序）");
+    // 同容器强钉：两行同为 #264 wrapper 直属子、行类零动、左右序=官方在左接管在右
+    const wrap264 = one(tree, WRAP264);
+    const rowKids = wrap264.children.filter((c) => c !== null && typeof c === "object");
+    assert.equal(rowKids.length, 2, "同行容器直属子恰两枚开关行（一行双字段——network-timing-rows 同款家族）");
+    assert.deepEqual(rowKids.map((r) => r.props.className), ["sc-official-row", "sc-official-row"], "两行行类=.sc-official-row 零动（复用零新类）");
+    assert.ok(roleSeq(rowKids[0]).includes("official-toggle") && !roleSeq(rowKids[0]).includes(TOG), "首子=官方搜索行（左）");
+    assert.ok(roleSeq(rowKids[1]).includes(TOG) && !roleSeq(rowKids[1]).includes("official-toggle"), "次子=接管行（右）");
     // 合并行同容器钉（lead C 裁决）：回退超时行＋握手超时行同 wrapper、行内序不变、后接全局代理
     const iWrap = roles.indexOf(WRAP);
     assert.ok(iHelp < iWrap, "接管行在网络计时合并行之前");
