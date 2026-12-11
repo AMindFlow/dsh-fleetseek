@@ -32,3 +32,29 @@
 **门槛②结论：不达标。** `results[].url` 的实测行为是请求 URL 回显，不是可验证的最终落点；成功页面没有可用的页面 HTTP 状态字段。失败态 `statuses[].error.httpStatusCode` 是局部失败信息，不能替代成功页状态。因此不能用于 FT-005 的最终 URL 终闸，也不能满足 FT-008 页面码映射；该方向留痕关闭，0.4.1 不含 Exa fetch 腿。若未来供应商提供并验证成功页的真实落点与页面状态，另立实现票按四件扩展：fetch 类型常量 `exa-contents`、适配文件、供应商规格文档行、提取商适配层适配器；公共注册、SSRF 闸、预算/取消、终闸与凭据面不因 Exa 单独改写。
 
 **OQ6 Exa 分支结案注记建议（由 lead 合口；本文件不修改 `fetch-takeover.md`）：**「#276 已完成 Exa `/contents` 实测（核日期 2026-12-09，2 次成功调用）：`results[].url` 在 HTTP→HTTPS 重定向目标上仍回显请求 URL；成功响应不含最终落点字段或页面状态码，错误态 `statuses[].error.httpStatusCode` 仅覆盖失败页面。门槛②不达标，Exa fetch 方向关闭，0.4.1 不含 Exa fetch 腿。Jina Reader 仍按各自实测结案，不由本次结果代决。」
+
+## EXA-003 当前公开契约复核与绕道矩阵（#285，2026-12-12）
+
+- **要求** Exa fetch 只有在供应商可证明地提供「目标页成功后的实际最终 URL」与「目标页 HTTP 状态」两项时才可过 [FT-005](fetch-takeover.md#ft-005-ssrf-边界与重定向逐-hop-过闸) 终闸及 [FT-008](fetch-takeover.md#ft-008-传输预算与结果映射)。本条仅以当前公开文档和 OpenAPI 契约判断路径可否满足，不将 Exa API 响应码、`statuses[].status` 或错误态专属字段当作成功目标页的证据。
+- **来源** [Issue #285](https://github.com/AMindFlow/dsh-fleetseek/issues/285)（2026-12-11 直令）；Exa [Contents API reference](https://exa.ai/docs/reference/get-contents)、[Search API reference](https://exa.ai/docs/reference/search)、[Error Codes](https://exa.ai/docs/admin/error-codes)、[API Deprecations](https://exa.ai/docs/reference/deprecations)、[Changelog](https://exa.ai/docs/changelog#may-22-2025)、[Snapshot](https://exa.ai/docs/search/snapshot)、[Answer](https://exa.ai/docs/reference/answer)、[Agent](https://exa.ai/docs/agent/quickstart)、[Batch](https://exa.ai/docs/reference/batches/create-a-batch)、[官方 OpenAPI spec](https://raw.githubusercontent.com/exa-labs/openapi-spec/master/exa-openapi-spec.yaml)。公开来源核对日：2026-12-12。
+- **验收** 逐条检查直接 `/contents`、Search 内嵌 contents、Search→Contents、批量 URL、缓存/实时抓取控制及其他 Exa API 形态；只在当前契约显式具备两项门槛时判为绕过成功，并将历史实调与本次文档核对分开记账。
+
+截至 2026-12-12，当前公开契约仍未给 `results[].url` 下「已跟随重定向的实际落点」定义；Contents 的 per-URL `statuses` 只给 `success`/`error` 等任务结果，且目标 `httpStatusCode` 仅在 `statuses[].error` 中定义。Exa 的 changelog 说明 `/contents` 改为逐 URL status、接口 HTTP error 只用于内部问题；因此 HTTP 200 与某 URL `status: "success"` 都不是源页面状态码。Search 可嵌套 contents，但响应仍未承诺终址/目标页码。新鲜度选项能影响用缓存还是 livecrawl，不能补出上述字段。与 #276 的公开契约相比，这些字段/语义否决点未见实质改变。
+
+| 候选路线 | 当前公开契约 / 可见证据 | 对两项硬门槛的判定 |
+| --- | --- | --- |
+| 直接 `POST /contents`，给 `urls[]` 或 Exa `ids[]` | `results[]` 文档化 `url`，但未定义为重定向终址或保证回报实际落点；`statuses[]` 以请求项 `id` 逐项给任务状态。仅失败项的 `statuses[].error.httpStatusCode` 是抓取源错误码；成功项没有目标页面状态字段。历史 #276 另实证：带已确认 HTTP→HTTPS 重定向的输入仍在 `results[].url` 回显请求 URL。 | **不通过**：无成功终址契约、无成功页面码。用 `ids[]` 代替 `urls[]` 不改变响应合同。 |
+| `POST /search`，将 contents 参数内嵌 | Search 返回搜索结果的 `url`，contents 能附带抽取正文/高亮；没有实际重定向落点或目标页 HTTP 状态字段。Search endpoint 自身的 2xx/错误码仍只描述 API 请求。 | **不通过**：结果 URL 是搜索来源地址，不是已验证的 fetch 终址；不回报目标页面状态。 |
+| `POST /search` → `POST /contents`（把 search 的 `url` 或 `id` 送入 contents） | 两个 API 响应串接可补内容读取，不会产生独立的 redirect/final-URL 或成功页 status 字段；Search 的 `id` 是 Exa 文档标识，不是终址证明。 | **不通过**：两次调用不等于 HTTP 重定向链证据。 |
+| `/contents` 多 URL 批量提交，按 `statuses[]` 拆分/重试 | 文档支持一组 URL 和 per-URL 状态；`statuses[].id` 用于对应请求项。分批、并发、重试只改善调度/错误隔离，不扩展单 URL 结果字段。 | **不通过**：批次状态不是源页 HTTP 状态，亦无真实终址。 |
+| `maxAgeHours: 0`、`livecrawlTimeout` 等 freshness/livecrawl 控制 | 控制缓存时效、是否实时抓取和等待时间；文档没有承诺这些选项会返回 redirect hops、最终 URL 或成功源页码。历史 #276 的 `maxAgeHours: 0` 成功响应同样没有这些字段。 | **不通过**：抓取新鲜度不等于结果元数据。 |
+| Snapshot、Answer、Agent 或其他 Exa API | Snapshot 处理 Exa 已存页面版本；Answer/Agent 产出答案或任务结果。现有公开 schema 没有为已知目标 URL 提供本票所需的成功终址＋目标 HTTP 状态组合。 | **不通过/非等价替代**：API 自身任务完成、引用或内容不能冒充目标 fetch 证据。 |
+| Exa 返回正文后由本插件另行对原 URL 发 HEAD/GET、手动跟随 | 不属于 Exa 响应契约；目标页若由本地 HTTP 客户端另抓，才可能获得由该客户端观察的跳转与状态。 | **不作为 Exa 绕道**：将引入独立网络/凭据、SSRF 逐 hop、代理、预算、取消及内容一致性问题，须另立架构需求，不能记为 Exa 已满足门槛。 |
+
+### EXA-004 #285 结论与复核边界
+
+- **要求** 在 Exa 公开契约没有实质变化的版本中，不得每个 release 重复重审或发起实调；只有 Exa 发布材料性的公开契约变更，明确增加成功目标页的实际最终 URL 与目标页 HTTP 状态（不是 Exa API 状态，也不是失败专属码），才另立 Issue 重新评估。该关闭只针对当前 Exa `/contents` fetch 引入路径，不代表对未来新契约作永久否定。
+- **来源** [Issue #285](https://github.com/AMindFlow/dsh-fleetseek/issues/285) 与 lead 2026-12-12 裁决；见 EXA-003 当前公开文档链接。
+- **验收** 审阅者可从 EXA-003 的矩阵逐路复核没有任何 Exa-only 路径同时满足两项门槛，并能区分历史实测、当前文档读数及未验证事实；正常 release 不再重复启动本研究。
+
+**最终结论（2026-12-12）：不接入 Exa fetch，不列为 0.4.2 实施项；按当前公开契约将此方向关闭，不做逐版重问。** EXA-003 是公开文档复核，不是新的 API 实调：本轮没有调用 Exa API、没有用凭据、没有新增目标站 HEAD/GET 探测，也没有产生新的运行时响应证据。#276 的 2026-12-09 两次成功 `/contents` 调用及当时对 `http://www.github.com/` 301→HTTPS 的无凭据验证仅属历史证据；不可描述成 2026-12-12 实测。若 Exa 日后公开合同明确补齐两个字段，另立 Issue 并按当时授权做隔离验证；不自动重开本 Issue、不回填当前 release 实调预算。
