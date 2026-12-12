@@ -13,6 +13,7 @@
 | `upstream/` | 上游 HTTP 结局分类样本（FB-005 映射输入） | WP1/2/3/4/5/8/9/10/11 |
 | `chain/` | CFG-004 已保存配置快照样本 | WP1/WP5/WP12 |
 | `fetch/` | 提取商响应样本（Tavily Extract 回显/failed_results 漂移形、Firecrawl Scrape 各结局；#246。#260 实机形翻正：页面码主位 `metadata.statusCode`、tavily 项实机形+恒含 `failed_results`，#249） | fetch 适配层（FT-005/008/009） |
+| `calllog-286.js` | #286 调用记录的 14 条 sanitized synthetic UI samples；独立 transport-generated proof 在 `test/calllog-transport-286.test.js` | #286 UI/transport matrix (Refs #286/#272/#273) |
 
 ## 卫生规则（强制）
 

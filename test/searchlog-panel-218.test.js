@@ -666,13 +666,13 @@ test("O-SRH-005-2（⑦改版）：行序 ts 降序＋行字段（时刻/标题/
     });
 
     // #231（Refs #231 目检三驳改版）：时刻/供应商/终态三列撤 sc-type-badge 描边徽标改纯文本
-    //（描边盒＝输入框观感，用户直令根除）——流水行整行 sc-type-badge 节点数必须=0。
-    // 聚合卡徽标族不受本钉约束（另见 O-SRH-005-7 徽标族格）。
+    //（描边盒＝输入框观感，用户直令根除）；#286 方案 B 仅新增显式 searchlog-kind-badge 类型标签，
+    // 因此排除该新标签后仍钉原三列零徽标，不放宽其他节点。聚合卡徽标族不受本钉约束。
     rows.forEach((row, i) => {
       const badgeCount = allNodes(row).filter(
-        (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
+        (n) => n?.props?.["data-role"] !== "searchlog-kind-badge" && typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
       ).length;
-      assert.equal(badgeCount, 0, `第 ${i + 1} 行：流水行三列必须零 sc-type-badge 纯文本（#231）`);
+      assert.equal(badgeCount, 0, `第 ${i + 1} 行：三定宽列仍必须零 sc-type-badge 纯文本（#231；排除 #286 类型标签）`);
     });
 
     // 负钉（O-SRH-005-2 修订）：列表态逐跳明细节点数=0——聚合卡与流水行均无原地展开面
@@ -1149,9 +1149,9 @@ test("O-SRH-005-7：类名复用既有家族、零新 <select>、PANEL_CSS 零�
     );
     assert.ok(aggBadges.length > 0, "聚合卡徽标须复用 sc-type-badge / sc-pin-badge 家族（#231 不改聚合卡）");
     const rowBadgeCount = allNodes(byRole(expSec, ROLE.searchLogRow)[0]).filter(
-      (n) => typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
+      (n) => n?.props?.["data-role"] !== "searchlog-kind-badge" && typeof n?.props?.className === "string" && n.props.className.split(/\s+/).includes("sc-type-badge"),
     ).length;
-    assert.equal(rowBadgeCount, 0, "流水行三列必须零 sc-type-badge（#231 改纯文本）");
+    assert.equal(rowBadgeCount, 0, "三定宽列必须零 sc-type-badge（#231 改纯文本；排除 #286 新类型标签）");
   });
 });
 
