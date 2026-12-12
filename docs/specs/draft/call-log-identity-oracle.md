@@ -1,14 +1,14 @@
 # 调用记录 Fetch 行辨识度 · 独立验收 Oracle（Issue #286）
 
 > 身份：独立 Oracle；仅定义候选设计的可观察验收与验证方法，不包含生产实现，也不声称任何测试已执行或通过。
-> 状态：lead 2026-12-12 审阅通过；用户选型待定。选择前不得实施生产 UI。
+> 状态：lead 2026-12-12 审阅通过；用户已选择方案 B（左条＋类型标签＋All/Search/Fetch 筛选）。实施期须按此冻结行为验收；未执行的原生 Desktop 视觉/焦点格不得冒报通过。
 > 来源：[#286](https://github.com/AMindFlow/dsh-fleetseek/issues/286)（用户 2026-12-11 目检反馈「看不出哪些是 fetch」）；Refs [#270](https://github.com/AMindFlow/dsh-fleetseek/issues/270)、[#273](https://github.com/AMindFlow/dsh-fleetseek/issues/273)、[#283](https://github.com/AMindFlow/dsh-fleetseek/issues/283)。相关合同：[search-history.md](search-history.md) SRH-008～010、[naming-copy.md](naming-copy.md) NAM-003、[GitHub 协作规则](../../workflow/github.md) 的 #176 钉固测试门禁。
 > 本地事实核对：`src/client-entry.js` 当前将搜索与 fetch 记录放在同一列表；两者均使用 `.sc-searchlog-row`，fetch 行现有可见内容含 URL、服务腿 badge、attempts、耗时与终态；`data-log-kind="fetch"` 是机器可读 DOM 属性，并非视觉文字。搜索行则显示查询和最终供应商。SRH-005 冻结的旧面板契约还包括：同时间戳稳定排序、每页 10 条、搜索行的时刻/最终供应商/终态三定宽列（132px/110px/78px；fetch 行没有最终供应商列）、列表整页视图返回入口、详情关闭焦点回到原行「详情」钮，以及列表返回时焦点回到入口钮；SRH-009 要求 fetch URL 在持久化前完成独立脱敏。以上仅是不可回归的基线，不预设候选方案。
 
 ## 1. 目标与边界
 
 - 目标：使用户在混合的搜索与 fetch 调用记录列表中，能不展开详情、快速且可靠地辨认每一条 fetch 行，包括不同服务腿和成功/失败状态。
-- 设计决策留给用户：候选可以是行内显式类型标记、列表分段、双池页签/过滤器，或其他能满足本 Oracle 的样式；方案说明须披露排序、筛选、空间占用和可见性的取舍。默认基线是保留原合并列表及其时间顺序；只有用户明确选择了会改变可见排序/过滤的方案，且同步修订对应规格后，才允许该例外。未获此明确选择前，不能一边提出分组/分池、一边假定全局混合顺序仍成立。候选草图阶段不得把任一形式写成已定规格。
+- 设计决策已记录于 §3：用户选择方案 B（合并时间序、业务蓝左条、内联类型标、All/Search/Fetch 过滤）。候选设计仍须披露排序、筛选、空间占用和可见性的取舍；默认 All 保持原合并列表时间顺序，Search/Fetch 过滤只隐藏另一池的视图行，不改存储。未经用户明确选择且未同步修订规格，不得改变此默认呈现。
 - 不在本 Oracle 范围内：改动 `searchLog`、`fetchLog`、`searchLogEnabled` 的键、结构、容量、存储、迁移或写入；更改记录详情内容、错误码和现有结果侧标注；改动 fetch 路由或供应商调用。候选和实现均须保留 SRH-005 既有列表排序、每页 10 条、搜索行三定宽列（fetch 行无最终供应商列）、整页视图/详情层级及焦点回链；fetch URL 必须继续只呈现 SRH-009 闸后的值。
 
 ## 2. 统一夹具与候选评审
@@ -16,7 +16,7 @@
 为每个候选使用同一组至少 14 条的本地合成记录，避免靠不同素材造成方案偏差，并足以验证跨页：
 
 1. 至少 2 条搜索行，含成功与失败；
-2. fetch 辨识矩阵覆盖最终服务腿 `extractor`、`official-direct`、`official-fallback` × 成功/失败六格。矩阵逐格用合成 transport 生成：extractor 失败格用关闭 fallback 的轨迹；official fallback 两格均先有 extractor 失败尝试；official-direct 为官方直通轨迹。若某格经现有实现确认不可达，必须在测试结果中记明格号、不可达原因及 SKIP，不得从矩阵静默删除；
+2. fetch 辨识矩阵覆盖最终服务腿 `extractor`、`official-direct`、`official-fallback` × 成功/失败六格。Issue #286 的渲染夹具为 schema-valid 合成样本，**不得声称这些样本由 transport 实际产生**：extractor 失败格应附来源/生成说明，声明 `fetchOfficialFallback:false`，并仅含失败 extractor attempt；official fallback 成功与失败格均含 extractor 失败后再到 official-fallback 的有序 attempts；official-direct 格使用合法官方直通记录形状。attempt 码及 record 字段取自现有真实契约（如 `ENTRY_CODES.NETWORK` / `ENTRY_CODES.RATE_LIMITED`、`WEB_CODES.PROVIDER_ERROR`、`CHAIN_CODES.UPSTREAM_FAILURES`），不造未注册码。若某行为经现有实现确认不可达，测试需注明格号、原因与 SKIP，不得静默删除；
 3. 其余记录用上述格重复构成至少 14 条，并安排至少两条相同 `ts` 的相邻输入，核对同时间戳稳定顺序；
 4. UI/候选输入只使用已通过 SRH-009 URL 脱敏闸的合成记录值（例：`https://docs.example.invalid/a?q=ok&api_key=***`）。原始含 userinfo、fragment 或敏感参数的 URL 仅能作为现有数据层/脱敏函数测试的源输入，不进入本票渲染夹具；本票不为渲染层新增第二道 URL 脱敏闸。
 
@@ -30,29 +30,32 @@
 | O-CLI-002 | 用户从候选中明确选定一个形态及必要文案/交互 | 决策可追溯到用户确认；尚未选择、选择含糊或未覆盖候选细节时，状态仍为「待选」，不得开始生产 UI 实施 | 用户确认记录；H |
 | O-CLI-003 | 候选选择后复核文案 | 中文、英文均直指“Fetch/网页获取”这一记录类型，不与最终服务腿（如 extractor、官方直通、官方 fallback）混为一谈；遵循 NAM-003，不出现其禁止的旧产品称谓；具体冻结字串以用户选择为准 | 双语文字摘录与 NAM-003 对照；R/H |
 
+**决策记录（2026-12-12）**：用户选择方案 B（左条＋类型标签＋`All / Search / Fetch` 筛选），并确认类型字面「搜索 / 网页获取」/ `Search / Fetch`。筛选、双池清空披露及分页/刷新复位规则冻结在本 Oracle O-CLI-013 与 [call-log-identity-proposals.md §3.2](call-log-identity-proposals.md#32-方案-b-已确认交互边界-issue-286)。
+
 ## 4. 选定形态的实现验收
 
-以下是未来实施的验收，不代表当前代码已满足。按用户最终选择的呈现方式执行；不要求同时实现多个候选。
+以下是选定方案的实施验收合同；表中只在实际执行且留存证据后方可标为通过，当前未集成的 Neon UI 格和原生 Desktop 实机格不得冒报通过。
 
 | 编号 | 前置 / 动作 | 可观察通过条件 | 验证 |
 | --- | --- | --- | --- |
 | O-CLI-010 | 渲染 §2 全部混合记录，打开列表但不打开详情 | 对 §2 三服务腿×成功/失败矩阵中的全部可达 fetch 格，每一条均有明确、可见且一致的 fetch 类型提示；无需根据 URL、服务腿、尝试轨迹、颜色或数据属性猜测类型。搜索行仍可辨认是搜索。对比截图由未参与实现的审阅者仅看列表，能够逐条正确分类 fetch/search；不可达格按 §2 明确登记 SKIP 与原因 | DOM/组件断言 + 人工截图盲辨；A+H |
 | O-CLI-011 | 将 fetch 行类型提示分别置于 Light 与 Dark 主题，检查普通、hover、focus、窄窗口状态 | 提示保持可见、对比度足够且不被裁切/遮挡；非颜色的文字、图标或明确结构至少提供一个冗余识别通道；键盘聚焦和辅助文本可识别其意义 | CSS/DOM 检查 + 四态截图/宿主检查；A+H |
 | O-CLI-012 | 依次在中文和英文 locale 观察列表与所选控件 | 所选类型提示在两种 locale 均清晰且语义一致；无截断成无法辨义的标签；若采用图标，图标有可访问名称或同义可见标签 | 文案断言 + 双语截图；A+H |
-| O-CLI-013 | 以 14 条混合记录打开列表，核对页码、翻页与相同时间戳条目 | 默认必须保留旧合并列表时间倒序与同 `ts` 稳定性（相同时间戳沿基线拼接顺序：searchLog 原顺序先于 fetchLog 原顺序），每页仍恰呈现最多 10 条，页码/首末页禁用态正确。仅当用户明确选定会改变合并排序或过滤可见集合的候选、且同步修订规格后，才允许该显示例外；该例外不得改写/删除两池存储值，候选说明须披露顺序变化与隐藏哪些行 | 面板行为断言 + 序列等值；A+H |
+| O-CLI-013 | 以 14 条混合记录打开列表，核对 All、Search、Fetch、页码、翻页与相同时间戳条目 | All 为默认且保持合并时间倒序/同 `ts` 稳定性（相同时间戳沿基线拼接顺序：searchLog 原序先于 fetchLog 原序）；All 每页最多 10 条。Search / Fetch 仅过滤可见集合，不改变存储或身份；筛选切换页码归 1，当前池为空时显示专属空态；Fetch 隐藏 search 聚合。成功 load/refresh 与 clear 后回 All、页 1；clear 仍一次清空两池；按钮字面保持「清空记录」/ `Clear Log`，`aria-label` 与 `title` 明确双池范围，且常显 `data-role=searchlog-clear-scope`，按钮附近与确认态均逐字明示「同时清空搜索与网页获取，不受筛选限制」/ `Clears Search and Fetch, regardless of filter`。详情由全量未筛选记录按稳定 ID 解析。过滤不得新增配置写入 | 面板行为断言 + 序列/身份等值；A+H |
 | O-CLI-014 | 打开一条记录详情并分别用既有关闭方式关闭；从设置页进入列表视图后再返回 | 详情关闭后焦点回到触发该详情的原行按钮；返回设置视图后焦点回到「调用记录」入口；列表/详情层级、ESC 分层规则与 SRH-005 一致，不因新增识别标记改变 | 键盘焦点断言 + 宿主目检；A+H |
-| O-CLI-015 | 对照实现 diff、配置读写 ops、两池输入输出及真实渲染文案 | `searchLog`、`fetchLog`、`searchLogEnabled` 的键、字段、值、顺序、上限、清空语义逐字节不变；不新增持久键、不做数据迁移或保存。渲染输入必须是已通过 SRH-009 的合成脱敏记录，合法 URL 只展示闸后值；原始含 userinfo/fragment/敏感 query 的 URL 只可在现有数据层/脱敏函数测试内作源输入，不进入本票渲染夹具，也不得为渲染层加第二脱敏闸。现有 `data-role` 与记录 ID 绑定不漂移 | 自动化负扫、写载荷/DOM 断言、diff 审阅；A+R |
+| O-CLI-015 | 对照实现 diff、配置读写 ops、两池输入输出及真实渲染文案 | `searchLog`、`fetchLog`、`searchLogEnabled` 的键、字段、值、顺序、上限、清空语义逐字节不变；不新增持久键、不做数据迁移或过滤写入。渲染输入只用 `.invalid` 合成脱敏记录；不把 UI synthetic fixtures 冒称 transport-produced；不为渲染层加第二脱敏闸。记录 ID 在完整稳定合并序列中、筛选/分页前分配，筛选之间不得漂移；详情仍由全量集合解析。旧 `data-role` 与记录绑定不漂移 | 自动化负扫、写载荷/DOM 断言、diff 审阅；A+R |
 | O-CLI-016 | 对比候选/实现前后同一视口中的搜索行和 fetch 行几何 | 仅搜索行保留其既有时刻=132px、最终供应商=110px、终态=78px 三定宽列及左右缘对齐；fetch 行只保持其原本适用的时刻/终态列几何，不新增虚构的 110px 最终供应商列。新增类型提示不得挤压/移动这些既有列；长 URL/标题仍依对应现有 ellipsis/换行规则呈现 | computed style/DOM rect 零漂移断言 + Light/Dark 截图；A+H |
 
 ## 5. #176 钉固测试建议
 
 这是可见性缺陷，生产修复 PR 应添加来源标识为 #286 的钉固测试：在相同混合夹具上先构造旧呈现，使“fetch 类型缺少独立可见提示”的断言为红；实施后断言全部 fetch 状态格存在可见类型提示且搜索格不误标。若测试用假 DOM 无法证明真实视觉/辅助可感知性，仍须保留 Light/Dark 截图人工补证；不可把 `data-log-kind` 属性存在、单元测试全绿或草图截图冒充目检通过。未执行的人工作业格必须明确标记 SKIP 和原因。
 
-## 6. 状态记录模板
+## 6. 状态记录（2026-12-12 实施中）
 
-- 用户选择：待选（候选编号/确认链接：待填）。
-- 自动测试：未执行；待实现后填写命令、格数和结果。
-- Light/Dark 双语目检：未执行；待实施后填写截图路径、视口与审阅者。
-- 未覆盖格 / 风险：待实施验收时逐项列明；不得写“全部通过”代替证据。
+- 用户选择：方案 B（左条＋类型标签＋All/Search/Fetch），选择与文案确认见 §3。
+- 自动化：`node --test --test-timeout=30000 test/calllog-identity-286.test.js`：8 项，1 pass（schema-valid 14 样本矩阵）、6 fail（本次采集时 Neon 可见筛选与种类标签 markup 尚未落地）、1 SKIP（原生视觉/焦点/辅助技术）。这是实现中的预期 UI-only red，不是最终验收通过。
+- 回归：`test/searchlog-panel-218.test.js` 71 项：67 pass、0 fail、4 SKIP；`test/calllog-panel-273.test.js` 6 项：5 pass、0 fail、1 SKIP。`test/fetchlog-272.test.js` 环境检查失败 7 项、通过 2 项，原因是本工作区无法解析 `undici`（`src/index.js` import 时失败），非本次改动引入；须在完整依赖环境重跑。
+- Light/Dark 双语原生 Desktop 目检与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。
+- 未覆盖格 / 风险：Neon UI integration 及随后重跑 #286 自动行为；真实原生布局、键盘焦点、辅助技术仍待实机验收。不得将当前红基线写成最终通过。
 
 > **测试环境脚注（2026-12-12 用户直令同步，仅限定运行环境、不改动上述已批行为条款）**：用户实机使用 DSH Desktop，后续所有 H 档实验与宿主实机验收必须使用**独立 DSH Desktop Electron 原生实例＋自有独立 test profile** 执行（不触碰正式 desktop profile，不得以 Safari 或 Web host 替代）；独立实例启动隔离契约以 Luna-desktop 核对结果为准。若验收时该隔离实例不可得，对应 H 档格须显式标记 `SKIP` 并注明原因。

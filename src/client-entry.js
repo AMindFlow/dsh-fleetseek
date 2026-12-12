@@ -2023,6 +2023,7 @@ globalThis.window?.__ModuleLoader__?.load({
         // searchLogListOpen=true 时整页替换为搜索记录视图；searchLogDetailId 非 null=独立遮罩详情弹层开启。
         // 三刷新时刻（打开面板/本面板成功保存/手动刷新）经 load() 统一复位页码与详情（视图态不持久化）。
         searchLogListOpen: false,
+        searchLogFilter: "all",
         searchLogPage: 1,
         searchLogDetailId: null,
         searchLogConfirmClear: false,
@@ -2254,6 +2255,7 @@ globalThis.window?.__ModuleLoader__?.load({
               // #226（Refs #226，SRH-005 改版）：三刷新时刻（打开面板初始 load/本面板成功保存后
               // load(true)/手动「刷新」load(true)）全部经本收口点复位详情视图态与页码——回列表首页，
               // 视图态不持久化、无残留双视图并存节点（O-SRH-005-12）。
+              searchLogFilter: "all",
               searchLogPage: 1,
               searchLogDetailId: null,
               draft,
@@ -2905,6 +2907,13 @@ globalThis.window?.__ModuleLoader__?.load({
       const refreshSearchLog = () => {
         if (lockRef.current) return;
         load(true);
+      };
+      // #286: the filter is local presentation state only; switching pools resets paging and closes stale detail.
+      const setSearchLogFilter = (filter) => {
+        if (!new Set(["all", "search", "fetch"]).has(filter)) return;
+        setModel((m) => m.searchLogFilter === filter && m.searchLogPage === 1 && m.searchLogDetailId === null
+          ? m
+          : { ...m, searchLogFilter: filter, searchLogPage: 1, searchLogDetailId: null });
       };
       const clearSearchLog = () => {
         if (lockRef.current) return;
@@ -3870,6 +3879,8 @@ globalThis.window?.__ModuleLoader__?.load({
       // 详情记录解析与浮层开启态（与清空确认互斥，保证 role=dialog 遮罩同时 ≤1）。
       const searchLogRecords = Array.isArray(model.searchLog) ? model.searchLog : [];
       const fetchLogRecords = Array.isArray(model.fetchLog) ? model.fetchLog : [];
+      const callLogRecordIdAt = (item, idx) => `${item.kind}-${item.rec && item.rec.ts !== undefined ? item.rec.ts : "0"}-${idx}`;
+      // #286: assign identity on the full, stable merged timeline before any filter or page slice.
       const callLogEntries = [
         ...searchLogRecords.map((rec, sourceIdx) => ({ kind: "search", rec, sourceIdx })),
         ...fetchLogRecords.map((rec, sourceIdx) => ({ kind: "fetch", rec, sourceIdx })),
@@ -3877,8 +3888,15 @@ globalThis.window?.__ModuleLoader__?.load({
         const bTs = b.rec && typeof b.rec.ts === "number" ? b.rec.ts : 0;
         const aTs = a.rec && typeof a.rec.ts === "number" ? a.rec.ts : 0;
         return bTs - aTs;
-      });
-      const callLogRecordIdAt = (item, idx) => `${item.kind}-${item.rec && item.rec.ts !== undefined ? item.rec.ts : "0"}-${idx}`;
+      }).map((item, globalIndex) => ({
+        ...item,
+        globalIndex,
+        recordId: callLogRecordIdAt(item, globalIndex),
+      }));
+      const searchLogFilter = ["all", "search", "fetch"].includes(model.searchLogFilter) ? model.searchLogFilter : "all";
+      const callLogFilteredEntries = searchLogFilter === "all"
+        ? callLogEntries
+        : callLogEntries.filter((item) => item.kind === searchLogFilter);
       const formatSearchLogTime = (ts) => {
         if (typeof ts !== "number" || !Number.isFinite(ts)) return "";
         try {
@@ -3900,7 +3918,7 @@ globalThis.window?.__ModuleLoader__?.load({
       let searchLogDetailRecId = null;
       if (searchLogDetailRecordId !== null) {
         for (let i = 0; i < callLogEntries.length; i++) {
-          if (callLogRecordIdAt(callLogEntries[i], i) === searchLogDetailRecordId) {
+          if (callLogEntries[i].recordId === searchLogDetailRecordId) {
             searchLogDetailEntry = callLogEntries[i];
             searchLogDetailRecId = searchLogDetailRecordId;
             break;
@@ -4001,10 +4019,10 @@ globalThis.window?.__ModuleLoader__?.load({
         const isSearchLogHelpOpen = (key) => Boolean(model.searchLogHelpOpen && model.searchLogHelpOpen[key]);
         const setSearchLogHelp = (key) => (v) =>
           setModel((m) => ({ ...m, searchLogHelpOpen: { ...(m.searchLogHelpOpen || {}), [key]: v } }));
-        const searchLogTotalPages = Math.max(1, Math.ceil(callLogEntries.length / SEARCH_LOG_PAGE_SIZE));
-        const searchLogCurrentPage = Math.min(Math.max(1, Number.isInteger(model.searchLogPage) ? model.searchLogPage : 1), searchLogTotalPages);
+        const searchLogFilteredTotalPages = Math.max(1, Math.ceil(callLogFilteredEntries.length / SEARCH_LOG_PAGE_SIZE));
+        const searchLogCurrentPage = Math.min(Math.max(1, Number.isInteger(model.searchLogPage) ? model.searchLogPage : 1), searchLogFilteredTotalPages);
         const searchLogPageStart = (searchLogCurrentPage - 1) * SEARCH_LOG_PAGE_SIZE;
-        const searchLogPagedEntries = callLogEntries.slice(searchLogPageStart, searchLogPageStart + SEARCH_LOG_PAGE_SIZE);
+        const searchLogFilteredPagedEntries = callLogFilteredEntries.slice(searchLogPageStart, searchLogPageStart + SEARCH_LOG_PAGE_SIZE);
         return React.createElement("div", {
           "data-role": "searchlog-view",
           style: { display: "flex", flexDirection: "column", gap: "12px" },
@@ -4095,7 +4113,7 @@ globalThis.window?.__ModuleLoader__?.load({
                     ? "Logging disabled: new search and fetch calls will not be logged; existing records remain viewable or clearable."
                     : "记录已关闭：新搜索与 fetch 调用不会写入历史，已有记录仍可查看或清空。")
               : null,
-            aggregates.length > 0
+            searchLogFilter !== "fetch" && aggregates.length > 0
               ? React.createElement("div", { className: "sc-card-list" },
                   ...aggregates.map((agg) => {
                     const pathBadges = Object.entries(agg.paths)
@@ -4129,18 +4147,22 @@ globalThis.window?.__ModuleLoader__?.load({
                   }),
                 )
               : null,
-            callLogEntries.length === 0
-              ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty" },
-                  en
-                    ? `No call records yet (up to ${SEARCH_LOG_MAX} recent records each for search and fetch pools; official DeepSeek search is not logged, while routed official direct fetch is logged).`
-                    : `暂无调用记录（搜索与 fetch 两池各自最多保留最近 ${SEARCH_LOG_MAX} 条记录；搜索官方 DeepSeek 分支不记录，路由进本插件的 fetch 官方直通会记录）。`)
+            callLogFilteredEntries.length === 0
+              ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty", "data-empty-scope": searchLogFilter },
+                  searchLogFilter === "all"
+                    ? (en
+                      ? `No call records yet (up to ${SEARCH_LOG_MAX} recent records each for search and fetch pools; official DeepSeek search is not logged, while routed official direct fetch is logged).`
+                      : `暂无调用记录（搜索与 fetch 两池各自最多保留最近 ${SEARCH_LOG_MAX} 条记录；搜索官方 DeepSeek 分支不记录，路由进本插件的 fetch 官方直通会记录）。`)
+                    : (en
+                      ? `No ${searchLogFilter === "search" ? "Search" : "Fetch"} records match this filter.`
+                      : `当前筛选的${searchLogFilter === "search" ? "搜索" : "网页获取"}记录暂无。`))
               : React.createElement("div", {
                   className: "sc-searchlog-list",
                   "data-role": "searchlog-list",
                 },
-                ...searchLogPagedEntries.map((item, idx) => {
+                ...searchLogFilteredPagedEntries.map((item) => {
                   const rec = item.rec;
-                  const rowId = callLogRecordIdAt(item, searchLogPageStart + idx);
+                  const rowId = item.recordId;
                   const endCode = rec && typeof rec.end === "string" ? rec.end : "";
                   const endLabel = searchLogEndLabelOf(endCode);
                   const tsLabel = formatSearchLogTime(rec && rec.ts);
@@ -4228,7 +4250,7 @@ globalThis.window?.__ModuleLoader__?.load({
                   );
                 }),
               ),
-            callLogEntries.length > 0
+            callLogFilteredEntries.length > 0
               ? React.createElement("div", {
                   style: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", marginTop: "8px" },
                 },
@@ -4243,14 +4265,14 @@ globalThis.window?.__ModuleLoader__?.load({
                   React.createElement("span", {
                     "data-role": "searchlog-page-indicator",
                     style: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary)", whiteSpace: "nowrap" },
-                  }, en ? `Page ${searchLogCurrentPage} / ${searchLogTotalPages}` : `第 ${searchLogCurrentPage} / ${searchLogTotalPages} 页`),
+                  }, en ? `Page ${searchLogCurrentPage} / ${searchLogFilteredTotalPages}` : `第 ${searchLogCurrentPage} / ${searchLogFilteredTotalPages} 页`),
                   React.createElement("button", {
                     className: "sc-button sc-button-secondary",
                     type: "button",
                     "data-role": "searchlog-page-next",
                     style: SEARCH_LOG_BUTTON_STYLE,
-                    disabled: searchLogCurrentPage >= searchLogTotalPages,
-                    onClick: () => setModel((m) => ({ ...m, searchLogPage: Math.min(searchLogTotalPages, searchLogCurrentPage + 1) })),
+                    disabled: searchLogCurrentPage >= searchLogFilteredTotalPages,
+                    onClick: () => setModel((m) => ({ ...m, searchLogPage: Math.min(searchLogFilteredTotalPages, searchLogCurrentPage + 1) })),
                   }, en ? "Next" : "下一页"),
                 )
               : null,

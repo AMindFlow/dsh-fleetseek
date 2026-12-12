@@ -87,6 +87,8 @@ ai` 形＝视觉返工面，lead 目检裁 2026-12-04）；表总宽超 dialog�
 
 - **修订注（#271，2026-12-09，Refs [#270](https://github.com/AMindFlow/dsh-fleetseek/issues/270)＋[#271](https://github.com/AMindFlow/dsh-fleetseek/issues/271)）**：原冻结正字面「搜索记录」／「搜索记录详情」分别在面板标题／入口与详情标题中退役，统一改为「调用记录」／「调用记录详情」；英文面板主名为 **Call Log**（lead 2026-12-09 裁定，详情标题相应为 “Call Log Details”）。fetch 行与搜索流水同屏，使用既有行、徽标与帮助文案家族呈现 SRH-008 实际 service leg，不改旧搜索行存储字段或呈现结构。帮助文案须同时说清：搜索的官方 DeepSeek 分支不记记录；实际路由进本插件的 fetch 官方直通会记一条、提取商出网为零；两个池分别最多 200 条，且共用 `searchLogEnabled`、同一清空动作覆盖两池。不得把搜索官方分支规则误套到 fetch。
 
+- **修订注（#286，2026-12-12，Refs [#286](https://github.com/AMindFlow/dsh-fleetseek/issues/286)＋用户选型确认）**：Call Log 列表采用方案 B「左条＋类型标签＋All/Search/Fetch 筛选」。保持 `All` 默认及全量时间倒序/同 `ts` 稳定顺序；筛选只改变可见集合，不写配置。每次切筛选页码归 1；成功 load/refresh 与 clear 后回 All、页 1；Fetch 态隐藏 SRH-004 搜索聚合；筛选池为空时区分全局空态和池专属空态。记录 ID 在完整合并序列、过滤/分页前分配并跨筛选稳定，详情由全量集合解析。clear 保持一次同时清空 `searchLog` 与 `fetchLog`；按钮字面冻结「清空记录」/`Clear Log`，其 `aria-label` 与 `title` 必须明确双池范围；并以常显 `data-role="searchlog-clear-scope"` 可见披露及确认态逐字说明「同时清空搜索与网页获取，不受筛选限制」/`Clears Search and Fetch, regardless of filter`。类型字面冻结为「搜索 / 网页获取」/`Search / Fetch`；左条和种类标识不得挤移既有列，服务腿样式保持中性。实现与验收细则见 [call-log-identity-proposals.md §3.2](call-log-identity-proposals.md#32-方案-b-已确认交互边界-issue-286) 与 [call-log-identity-oracle.md O-CLI-010–016](call-log-identity-oracle.md#4-选定形态的实现验收)。
+
 ## SRH-006 留底失败不中断与静默纪律
 
 - **要求** 留底的任何环节（取数、过闸、持久化写）抛错时：搜索路径的返回、错误与耗时必须与无留底时逐字节一致；同时经宿主日志记一条 `warn` 单行事件（经 host-log 装配与 `sanitizeLogText`/`sanitizeArg` 闸，事件内零秘密），每次失败恰一条，不得重试风暴（同一次调用至多一条）。日志缺席（降级宿主形态）时同样零抛出。
