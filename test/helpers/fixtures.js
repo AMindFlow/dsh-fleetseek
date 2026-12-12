@@ -65,4 +65,6 @@ export const FIXTURE_NAMES = {
   exaContentsDocSuccess: "exa-contents-doc-success.json",
   exaContentsDocError: "exa-contents-doc-error.json",
   exaContentsLiveRedacted: "exa-contents-live-redacted.json",
+  // #286 sanitized synthetic UI samples; generated transport evidence lives in test/calllog-transport-286.test.js.
+  calllog286: "calllog-286.js",
 };
