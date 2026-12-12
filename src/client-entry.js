@@ -150,8 +150,13 @@ const SEARCH_LOG_FETCH_ROW_STYLE = Object.freeze({
   ...SEARCH_LOG_ROW_STYLE,
   boxShadow: "inset 3px 0 0 var(--dsw-alias-state-business-primary)",
 });
-// #286（方案 B）：fetch 调用类型标签强调态——复用 .sc-type-badge 几何，仅覆写已证业务蓝描边与字色（不碰终态红绿）。
+// #286（方案 B）：调用类型标签样式——复用 .sc-type-badge 几何（已带 flex:none; white-space:nowrap），
+// 显式保留 flex:"none" 防长查询/长 URL 挤扁；fetch 态仅覆写已证业务蓝描边与字色（不碰终态红绿）。
+const SEARCH_LOG_KIND_SEARCH_BADGE_STYLE = Object.freeze({
+  flex: "none",
+});
 const SEARCH_LOG_KIND_FETCH_BADGE_STYLE = Object.freeze({
+  flex: "none",
   borderColor: "var(--dsw-alias-state-business-primary)",
   color: "var(--dsw-alias-state-business-primary)",
   fontWeight: 500,
@@ -174,6 +179,16 @@ const SEARCH_LOG_TITLE_STYLE = Object.freeze({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+});
+// #286（方案 B，O-CLI-016）：搜索行「类型标签 + 查询标题」整列槽位——保留原标题列 flex:1 1 auto / minWidth:0 / maxWidth:392px
+// 外层约束，宽视口下不将 110px 供应商列与 78px 终态列右推；内层标题 span 继续 ellipsis/收缩，标签 flex:none 保持完整可见。
+const SEARCH_LOG_TITLE_SLOT_STYLE = Object.freeze({
+  flex: SEARCH_LOG_TITLE_STYLE.flex,
+  minWidth: SEARCH_LOG_TITLE_STYLE.minWidth,
+  maxWidth: SEARCH_LOG_TITLE_STYLE.maxWidth,
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
 });
 // #228：最终供应商列内联样式列册⑭…⑲——lead 裁 2026-12-04 定宽：flex:0 0 auto＋width:110px
 // 定宽（10 汉字等效＝列宽；box-sizing:border-box 使 110px＝列外宽），ellipsis 四件套保持
@@ -4307,12 +4322,13 @@ globalThis.window?.__ModuleLoader__?.load({
                   },
                     tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
                     React.createElement("div", {
-                      style: { flex: "1 1 auto", minWidth: "0", display: "flex", alignItems: "center", gap: "6px" },
+                      style: SEARCH_LOG_TITLE_SLOT_STYLE,
                     },
                       React.createElement("span", {
                         className: "sc-type-badge",
                         "data-role": "searchlog-kind-badge",
                         "data-log-kind": "search",
+                        style: SEARCH_LOG_KIND_SEARCH_BADGE_STYLE,
                       }, en ? "Search" : "搜索"),
                       React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || (en ? "(Empty query)" : "（空查询）")),
                     ),
@@ -4405,7 +4421,7 @@ globalThis.window?.__ModuleLoader__?.load({
                 className: "sc-type-badge",
                 "data-role": "searchlog-detail-kind-badge",
                 "data-log-kind": searchLogDetailEntry.kind,
-                style: isFetchDetail ? SEARCH_LOG_KIND_FETCH_BADGE_STYLE : undefined,
+                style: isFetchDetail ? SEARCH_LOG_KIND_FETCH_BADGE_STYLE : SEARCH_LOG_KIND_SEARCH_BADGE_STYLE,
               }, isFetchDetail ? (en ? "Fetch" : "网页获取") : (en ? "Search" : "搜索")),
               React.createElement("div", {
                 style: { maxWidth: "360px", overflow: "hidden", minWidth: 0, flex: "0 1 auto" },
