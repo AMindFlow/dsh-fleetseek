@@ -1,6 +1,6 @@
-// Refs #286 — sanitized synthetic render fixtures, not transport-generated evidence.
-// Fields and attempt ordering reuse the verified #272/#273 fetchLog record construction contract.
-// Every sample URL uses a reserved .invalid hostname; no credentials or network endpoints are used.
+// Refs #286 — sanitized synthetic render fixture, independently checked against #272/#273 local-stub transport output.
+// The samples themselves are not transport-generated; test/calllog-transport-286.test.js creates all matrix rows through the provider.
+// Every sample URL uses a reserved .invalid hostname; no credentials or real network endpoints are used.
 import { CHAIN_CODES, ENTRY_CODES, WEB_CODES } from "../../src/constants.js";
 
 const BASE = 1_700_000_000_000;
@@ -59,13 +59,14 @@ export const CALLLOG_286_FETCH = [
   extractorOnly("extractor-fail-2", 50_000, "failure"),
 ];
 
-// External test provenance, deliberately not added to the fetchLog record schema. This synthetic
-// extractor-only failure models fetchOfficialFallback:false, so an absent official attempt is not
-// ambiguous. It is not claimed as a trace actually emitted by the transport.
+// External test provenance, deliberately not added to the fetchLog record schema. Both synthetic
+// extractor-only failures model fetchOfficialFallback:false, so absent official attempts are not
+// ambiguous. test/calllog-transport-286.test.js independently generates both traces through the provider.
 export const CALLLOG_286_NO_FALLBACK_PROVENANCE = Object.freeze({
   recordHost: "extractor-fail.invalid",
+  recordHosts: Object.freeze(["extractor-fail.invalid", "extractor-fail-2.invalid"]),
   fetchOfficialFallback: false,
-  note: "Synthetic UI fixture: fallback disabled; the one extractor attempt fails with ENTRY_NETWORK and no official fallback attempt is expected.",
+  note: "Synthetic UI fixtures: fallback disabled for each listed record; each one-extractor attempt fails with ENTRY_NETWORK and no official fallback attempt is expected.",
 });
 
 export const CALLLOG_286_EXPECTED_FETCH_CELLS = Object.freeze([

@@ -16,7 +16,7 @@
 为每个候选使用同一组至少 14 条的本地合成记录，避免靠不同素材造成方案偏差，并足以验证跨页：
 
 1. 至少 2 条搜索行，含成功与失败；
-2. fetch 辨识矩阵覆盖最终服务腿 `extractor`、`official-direct`、`official-fallback` × 成功/失败六格。Issue #286 的渲染夹具为 schema-valid 合成样本，**不得声称这些样本由 transport 实际产生**：extractor 失败格应附来源/生成说明，声明 `fetchOfficialFallback:false`，并仅含失败 extractor attempt；official fallback 成功与失败格均含 extractor 失败后再到 official-fallback 的有序 attempts；official-direct 格使用合法官方直通记录形状。attempt 码及 record 字段取自现有真实契约（如 `ENTRY_CODES.NETWORK` / `ENTRY_CODES.RATE_LIMITED`、`WEB_CODES.PROVIDER_ERROR`、`CHAIN_CODES.UPSTREAM_FAILURES`），不造未注册码。若某行为经现有实现确认不可达，测试需注明格号、原因与 SKIP，不得静默删除；
+2. fetch 辨识矩阵覆盖最终服务腿 `extractor`、`official-direct`、`official-fallback` × 成功/失败六格。矩阵每个格必须通过既有 #272/#273 transport 与官方腿 stub 产生可达的真实 provider 输出记录；逐条核对其 `ts`、SRH-009 脱敏 `url`、终态 `end`、最终 `leg`、有序 `attempts`、`ms`、`bodyBytes` 字段及合法记录键集合，并对照同一组 14 行 UI 夹具的字段/终态。UI 夹具本身仍是 schema-valid 合成样本，不得冒称由 transport 产生；它必须由上述独立 transport 证据核验，而不得自我验证。extractor-only 失败格须附不进入记录 schema 的来源/生成说明，明确 `fetchOfficialFallback:false`，且实际轨迹仅含失败 extractor attempt；official fallback 成功与失败格均须由 extractor 失败后再到 official-fallback 的有序 attempts 实际产生；official-direct 格须由官方直通分支实际产生。attempt 码及 record 字段取自现有真实契约（如 `ENTRY_CODES.NETWORK` / `ENTRY_CODES.RATE_LIMITED`、`WEB_CODES.PROVIDER_ERROR`、`CHAIN_CODES.UPSTREAM_FAILURES`），不得造未注册码。若某格经现有实现确认不可达，测试须注明格号、原因并显式 `SKIP`，不得静默删除；
 3. 其余记录用上述格重复构成至少 14 条，并安排至少两条相同 `ts` 的相邻输入，核对同时间戳稳定顺序；
 4. UI/候选输入只使用已通过 SRH-009 URL 脱敏闸的合成记录值（例：`https://docs.example.invalid/a?q=ok&api_key=***`）。原始含 userinfo、fragment 或敏感参数的 URL 仅能作为现有数据层/脱敏函数测试的源输入，不进入本票渲染夹具；本票不为渲染层新增第二道 URL 脱敏闸。
 
@@ -43,7 +43,7 @@
 | O-CLI-012 | 依次在中文和英文 locale 观察列表与所选控件 | 所选类型提示在两种 locale 均清晰且语义一致；无截断成无法辨义的标签；若采用图标，图标有可访问名称或同义可见标签 | 文案断言 + 双语截图；A+H |
 | O-CLI-013 | 以 14 条混合记录打开列表，核对 All、Search、Fetch、页码、翻页与相同时间戳条目 | All 为默认且保持合并时间倒序/同 `ts` 稳定性（相同时间戳沿基线拼接顺序：searchLog 原序先于 fetchLog 原序）；All 每页最多 10 条。Search / Fetch 仅过滤可见集合，不改变存储或身份；筛选切换页码归 1，当前池为空时显示专属空态；Fetch 隐藏 search 聚合。成功 load/refresh 与 clear 后回 All、页 1；clear 仍一次清空两池；按钮字面保持「清空记录」/ `Clear Log`，`aria-label` 与 `title` 明确双池范围，且常显 `data-role=searchlog-clear-scope`，按钮附近与确认态均逐字明示「同时清空搜索与网页获取，不受筛选限制」/ `Clears Search and Fetch, regardless of filter`。详情由全量未筛选记录按稳定 ID 解析。过滤不得新增配置写入 | 面板行为断言 + 序列/身份等值；A+H |
 | O-CLI-014 | 打开一条记录详情并分别用既有关闭方式关闭；从设置页进入列表视图后再返回 | 详情关闭后焦点回到触发该详情的原行按钮；返回设置视图后焦点回到「调用记录」入口；列表/详情层级、ESC 分层规则与 SRH-005 一致，不因新增识别标记改变 | 键盘焦点断言 + 宿主目检；A+H |
-| O-CLI-015 | 对照实现 diff、配置读写 ops、两池输入输出及真实渲染文案 | `searchLog`、`fetchLog`、`searchLogEnabled` 的键、字段、值、顺序、上限、清空语义逐字节不变；不新增持久键、不做数据迁移或过滤写入。渲染输入只用 `.invalid` 合成脱敏记录；不把 UI synthetic fixtures 冒称 transport-produced；不为渲染层加第二脱敏闸。记录 ID 在完整稳定合并序列中、筛选/分页前分配，筛选之间不得漂移；详情仍由全量集合解析。旧 `data-role` 与记录绑定不漂移 | 自动化负扫、写载荷/DOM 断言、diff 审阅；A+R |
+| O-CLI-015 | 对照实现 diff、配置读写 ops、两池输入输出及真实渲染文案 | `searchLog`、`fetchLog`、`searchLogEnabled` 的键、字段、值、顺序、上限、清空语义逐字节不变；不新增持久键、不做数据迁移或保存。渲染输入必须是已通过 SRH-009 的合成脱敏记录，合法 URL 只展示闸后值；原始含 userinfo/fragment/敏感 query 的 URL 只可在现有数据层/脱敏函数测试内作源输入，不进入本票渲染夹具，也不得为渲染层加第二脱敏闸。现有 `data-role` 与记录 ID 绑定不漂移 | 自动化负扫、写载荷/DOM 断言、diff 审阅；A+R |
 | O-CLI-016 | 对比候选/实现前后同一视口中的搜索行和 fetch 行几何 | 仅搜索行保留其既有时刻=132px、最终供应商=110px、终态=78px 三定宽列及左右缘对齐；fetch 行只保持其原本适用的时刻/终态列几何，不新增虚构的 110px 最终供应商列。新增类型提示不得挤压/移动这些既有列；长 URL/标题仍依对应现有 ellipsis/换行规则呈现 | computed style/DOM rect 零漂移断言 + Light/Dark 截图；A+H |
 
 ## 5. #176 钉固测试建议
@@ -53,9 +53,10 @@
 ## 6. 状态记录（2026-12-12 实施中）
 
 - 用户选择：方案 B（左条＋类型标签＋All/Search/Fetch），选择与文案确认见 §3。
-- 自动化：`node --test --test-timeout=30000 test/calllog-identity-286.test.js`：8 项，1 pass（schema-valid 14 样本矩阵）、6 fail（本次采集时 Neon 可见筛选与种类标签 markup 尚未落地）、1 SKIP（原生视觉/焦点/辅助技术）。这是实现中的预期 UI-only red，不是最终验收通过。
-- 回归：`test/searchlog-panel-218.test.js` 71 项：67 pass、0 fail、4 SKIP；`test/calllog-panel-273.test.js` 6 项：5 pass、0 fail、1 SKIP。`test/fetchlog-272.test.js` 环境检查失败 7 项、通过 2 项，原因是本工作区无法解析 `undici`（`src/index.js` import 时失败），非本次改动引入；须在完整依赖环境重跑。
+- Transport 矩阵：`node --test test/calllog-transport-286.test.js`：2 pass、0 fail、0 SKIP；本地 fake extractor/official provider 为 12 条 fetch UI 记录各自生成 provider 输出并核验记录字段、终态、腿与 attempt 顺序；六个格均可达。两条 extractor-only 失败的 `fetchOfficialFallback:false` 来源说明位于夹具外部，不进入 fetchLog schema。
+- 回归：依赖使用 `npm install --ignore-scripts --package-lock=false --prefer-offline` 补齐（`undici@8.14.0`，无 package/lock tracked diff）；`test/fetchlog-272.test.js` 11 项 9 pass/2 SKIP；`test/calllog-panel-273.test.js` 6 项 5 pass/1 SKIP。SKIP 分别限官方宿主 selector/真实浏览器布局和宿主端到端。
+- UI：Lead 最近一次完整 `test/calllog-identity-286.test.js` 结果为 6 pass、1 fail、1 SKIP；唯一 fail 是可见 clear caption 断言错误使用拼接 aria/title 的 helper。已按批准改为 `leafLabel`，保留双池 ARIA/title 与可见范围断言；修正后的双语控件测试 1 pass。完整 #286/#218/#273 suite 按 lead 指示待 Neon 最终布局 SHA 后统一复跑，当前不宣称 UI suite 全绿。
 - Light/Dark 双语原生 Desktop 目检与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。
-- 未覆盖格 / 风险：Neon UI integration 及随后重跑 #286 自动行为；真实原生布局、键盘焦点、辅助技术仍待实机验收。不得将当前红基线写成最终通过。
+- 未覆盖格 / 风险：完整 UI suite 的最终 SHA 回归和真实原生布局、键盘焦点、辅助技术仍待执行；不得将 targeted UI pass 或 transport pass 报成 UI/native 最终通过。
 
 > **测试环境脚注（2026-12-12 用户直令同步，仅限定运行环境、不改动上述已批行为条款）**：用户实机使用 DSH Desktop，后续所有 H 档实验与宿主实机验收必须使用**独立 DSH Desktop Electron 原生实例＋自有独立 test profile** 执行（不触碰正式 desktop profile，不得以 Safari 或 Web host 替代）；独立实例启动隔离契约以 Luna-desktop 核对结果为准。若验收时该隔离实例不可得，对应 H 档格须显式标记 `SKIP` 并注明原因。

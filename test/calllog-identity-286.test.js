@@ -63,6 +63,10 @@ async function chooseFilter(view, tree, name) {
   return act(view, () => fire(button, "onClick"));
 }
 function pageLabel(tree) { return textOf(one(tree, ROLE.searchLogPageIndicator)).trim(); }
+// Match #218's leafLabel: caption checks must not combine the button's aria-label/title.
+function leafLabel(n) {
+  return typeof n?.children?.[0] === "string" ? n.children[0].trim() : textOf(n).trim();
+}
 
 // Matrix guard prevents fixture erosion and pins actual fetchLog shape, ordered attempt traces, and
 // externally documented no-fallback provenance. These are synthetic render fixtures, not transport evidence.
@@ -178,13 +182,13 @@ test("#286 bilingual filter controls and selected-pool empty state are observabl
       const clearScope = one(tree, "searchlog-clear-scope");
       if (localeCode === "zh-CN") {
         assert.deepEqual(labels, ["全部", "搜索", "网页获取"]);
-        assert.equal(textOf(clearButton).trim(), "清空记录");
+        assert.equal(leafLabel(clearButton), "清空记录");
         assert.equal(textOf(clearScope).trim(), "同时清空搜索与网页获取，不受筛选限制");
         assert.match(clearButton.props["aria-label"], /搜索.*网页获取/);
         assert.match(clearButton.props.title, /搜索.*网页获取/);
       } else {
         assert.deepEqual(labels, ["All", "Search", "Fetch"]);
-        assert.equal(textOf(clearButton).trim(), "Clear Log");
+        assert.equal(leafLabel(clearButton), "Clear Log");
         assert.equal(textOf(clearScope).trim(), "Clears Search and Fetch, regardless of filter");
         assert.match(clearButton.props["aria-label"], /search.*fetch/i);
         assert.match(clearButton.props.title, /search.*fetch/i);
