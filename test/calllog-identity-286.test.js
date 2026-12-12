@@ -122,6 +122,23 @@ test("#286 B default All keeps merged global time order and stable record IDs ac
   });
 });
 
+test("#286 All same-ts merge keeps Search before Fetch and preserves source order within each pool", async () => {
+  const sameTs = 1_700_000_700_000;
+  const searchLog = CALLLOG_286_SEARCH.map((record) => ({ ...record, ts: sameTs }));
+  const fetchLog = CALLLOG_286_FETCH.map((record) => ({ ...record, ts: sameTs }));
+  const expectedIds = [
+    ...searchLog.map((_, index) => `search-${sameTs}-${index}`),
+    ...fetchLog.map((_, index) => `fetch-${sameTs}-${searchLog.length + index}`),
+  ];
+  await withCallLog("same-ts-order", { searchLog, fetchLog }, async ({ view, tree: initial }) => {
+    let tree = await openSearchLogList(view, initial);
+    assert.equal(rows(tree).length, 10);
+    assert.deepEqual(rows(tree).map((row) => row.props["data-record-id"]), expectedIds.slice(0, 10), "Search source rows precede Fetch source rows and each pool retains its input order");
+    tree = await act(view, () => fire(one(tree, ROLE.searchLogPageNext), "onClick"));
+    assert.deepEqual(rows(tree).map((row) => row.props["data-record-id"]), expectedIds.slice(10), "same-ts Fetch source order continues across the page boundary");
+  });
+});
+
 test("#286 selected B exposes one visible type tag per rendered row", async () => {
   await withCallLog("kind-badges", null, async ({ view, tree: initial }) => {
     const tree = await openSearchLogList(view, initial);
@@ -133,10 +150,12 @@ test("#286 selected B exposes one visible type tag per rendered row", async () =
   });
 });
 
-test("#286 filters operate on merged records, reset paging, and preserve global IDs", async () => {
-  await withCallLog("filter-pages", null, async ({ view, tree: initial }) => {
+test("#286 filters operate on merged records, reset paging, preserve IDs, and never write settings", async () => {
+  await withCallLog("filter-pages", null, async ({ view, tree: initial, fetchStub }) => {
     let tree = await openSearchLogList(view, initial);
+    let mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "fetch");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Fetch does not mutate settings");
     assert.equal(filterButton(tree, "fetch").props["aria-pressed"], true);
     assert.equal(rows(tree).length, 10);
     assert.equal(pageLabel(tree), "第 1 / 2 页");
@@ -146,22 +165,28 @@ test("#286 filters operate on merged records, reset paging, and preserve global 
     tree = await act(view, () => fire(one(tree, ROLE.searchLogPageNext), "onClick"));
     assert.equal(rows(tree).length, 2);
     assert.equal(pageLabel(tree), "第 2 / 2 页");
+    mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "search");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Search does not mutate settings");
     assert.equal(pageLabel(tree), "第 1 / 1 页", "filter change resets page to 1");
     assert.equal(rows(tree).length, 2);
     assert.ok(rows(tree).every((row) => row.props["data-record-id"].startsWith("search-")));
+    mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "all");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting All does not mutate settings");
     assert.equal(rows(tree).length, 10);
     assert.equal(pageLabel(tree), "第 1 / 2 页");
   });
 });
 
 test("#286 Fetch-only hides search aggregates and detail resolves by global identity", async () => {
-  await withCallLog("fetch-detail", null, async ({ view, tree: initial }) => {
+  await withCallLog("fetch-detail", null, async ({ view, tree: initial, fetchStub }) => {
     let tree = await openSearchLogList(view, initial);
     const aggregateCount = byRole(tree, ROLE.searchLogAggregate).length;
     assert.ok(aggregateCount > 0, "All keeps search aggregates");
+    const mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "fetch");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Fetch does not mutate settings");
     assert.equal(byRole(tree, ROLE.searchLogAggregate).length, 0, "Fetch-only hides search-only aggregates");
     const row = rows(tree).find((candidate) => candidate.props["data-ts"] === 1_700_000_600_000);
     assert.ok(row, "newest direct fetch remains in Fetch view");
@@ -175,7 +200,7 @@ test("#286 Fetch-only hides search aggregates and detail resolves by global iden
 
 test("#286 bilingual filter controls and selected-pool empty state are observable", async () => {
   for (const localeCode of ["zh-CN", "en-US"]) {
-    await withCallLog(`empty-${localeCode}`, { searchLog: [], localeCode }, async ({ view, tree: initial }) => {
+    await withCallLog(`empty-${localeCode}`, { searchLog: [], localeCode }, async ({ view, tree: initial, fetchStub }) => {
       let tree = await openSearchLogList(view, initial);
       const labels = Object.values(FILTER_ROLES).map((role) => textOf(one(tree, role)).trim());
       const clearButton = one(tree, ROLE.searchLogClear);
@@ -193,7 +218,9 @@ test("#286 bilingual filter controls and selected-pool empty state are observabl
         assert.match(clearButton.props["aria-label"], /search.*fetch/i);
         assert.match(clearButton.props.title, /search.*fetch/i);
       }
+      const mutatesBeforeFilter = fetchStub.mutates().length;
       tree = await chooseFilter(view, tree, "search");
+      assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Search does not mutate settings in either locale");
       assert.equal(textOf(one(tree, "searchlog-clear-scope")).trim(), localeCode === "zh-CN" ? "同时清空搜索与网页获取，不受筛选限制" : "Clears Search and Fetch, regardless of filter", "clear-scope disclosure persists under filters");
       assert.equal(rows(tree).length, 0);
       const empty = one(tree, ROLE.searchLogEmpty);
@@ -203,10 +230,12 @@ test("#286 bilingual filter controls and selected-pool empty state are observabl
   }
 });
 
-test("#286 load refresh returns to All/page 1 without storage writes; clear remains dual-pool", async () => {
+test("#286 refresh resets page; clearing from Fetch page 2 remains dual-pool", async () => {
   await withCallLog("refresh-clear", null, async ({ state, view, tree: initial, fetchStub }) => {
     let tree = await openSearchLogList(view, initial);
+    let mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "fetch");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Fetch does not mutate settings");
     tree = await act(view, () => fire(one(tree, ROLE.searchLogPageNext), "onClick"));
     assert.equal(pageLabel(tree), "第 2 / 2 页");
     const describeBeforeRefresh = fetchStub.describes().length;
@@ -217,7 +246,11 @@ test("#286 load refresh returns to All/page 1 without storage writes; clear rema
     assert.equal(filterButton(tree, "all").props["aria-pressed"], true);
     assert.equal(pageLabel(tree), "第 1 / 2 页");
 
+    mutatesBeforeFilter = fetchStub.mutates().length;
     tree = await chooseFilter(view, tree, "fetch");
+    assert.equal(fetchStub.mutates().length, mutatesBeforeFilter, "selecting Fetch does not mutate settings");
+    tree = await act(view, () => fire(one(tree, ROLE.searchLogPageNext), "onClick"));
+    assert.equal(pageLabel(tree), "第 2 / 2 页", "clear is initiated from Fetch page 2");
     assert.equal(textOf(one(tree, "searchlog-clear-scope")).trim(), "同时清空搜索与网页获取，不受筛选限制", "visible scope disclosure remains explicit in Fetch filter");
     tree = await act(view, () => fire(one(tree, ROLE.searchLogClear), "onClick"));
     assert.ok(textOf(tree).includes("同时清空搜索与网页获取，不受筛选限制"), "clear confirmation includes the exact frozen Chinese scope copy");
@@ -231,6 +264,7 @@ test("#286 load refresh returns to All/page 1 without storage writes; clear rema
     assert.equal(state.user.fetchLog.length, 0);
     assert.equal(filterButton(tree, "all").props["aria-pressed"], true, "successful clear returns to All");
     assert.equal(byRole(tree, ROLE.searchLogEmpty).length, 1);
+    assert.equal(byRole(tree, ROLE.searchLogPageIndicator).length, 0, "empty cleared list unmounts pagination; page 1 is not observable after clear");
     assert.equal(allNodes(tree).some((node) => node.props?.["data-record-id"]), false);
   });
 });
