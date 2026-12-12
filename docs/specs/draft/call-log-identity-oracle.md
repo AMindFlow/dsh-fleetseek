@@ -59,6 +59,8 @@
 - 修复后定向命令 `node --test test/calllog-identity-286.test.js test/calllog-transport-286.test.js test/fetchlog-272.test.js test/calllog-panel-273.test.js test/searchlog-panel-218.test.js test/fixtures-hygiene.test.js`（HEAD `b71121e`）尾部 `tests 102 / pass 94 / fail 0 / skipped 8`；覆盖 #286、#272、#273、#218 与 fixture hygiene。
 - 修复后全量 `npm run test:glob`（HEAD `b71121e`）尾部 `tests 1807 / pass 1781 / fail 0 / skipped 26`。初次失败与绿结果的完整输出路径、依赖信息与语法/diff 命令详见 [HANDOFF-20261212-286.md](../../project/HANDOFF-20261212-286.md)；状态记录以运行时真实 TAP 尾部为准。
 - UI caption test 已按批准将两项可见 caption 检查切换到 `leafLabel`，双池 ARIA/title 与可见范围断言保留；fake hook-React 不证明原生视觉、焦点或辅助技术。
+- Reviewer task-10 在测试树 commit `81e8ae2886f78a0bc701f0e90c12f9af1a9f251e` 补了 P2 guard：构造所有记录相同 `ts` 并逐页验证 Search 原序先于 Fetch 原序、各池保留输入顺序；所有实际筛选切换前后 mutate 计数相等；从 Fetch 第 2 页执行成功 clear 并验证双池为空、返回 All。清空后空列表不渲染分页器，fake UI 因而不能观察“clear 后第 1 页”；同路径 refresh 已从 Fetch 第 2 页可观察地返回 All/第 1 页。没有检查或注入模型缓存，未发真实请求。
+- 该精确测试树的定向 TAP：`103 tests / 95 pass / 0 fail / 8 skipped`；全量：`1808 tests / 1782 pass / 0 fail / 26 skipped`。具体命令、完整输出路径与 syntax/diff 验证见 [HANDOFF-20261212-286.md](../../project/HANDOFF-20261212-286.md)。结果记录提交仅改 `docs/`，不改变测试树；CI 仍需验证最终整棵 HEAD。
 - Light/Dark 双语原生 Desktop 目检与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。
 - 未覆盖格 / 风险：真实原生布局、键盘焦点、辅助技术仍待实机验收；不得将 fake renderer/transport 自动化测试冒报成 UI/native 实测。
 
