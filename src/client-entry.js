@@ -145,6 +145,25 @@ const SEARCH_LOG_ROW_STYLE = Object.freeze({
   gap: "8px",
   minWidth: "0",
 });
+// #286（方案 B）：fetch 行左 3px 业务蓝 inset 竖条——不占列宽、贴合圆角、不写行内联 background、零新增 PANEL_CSS 选择器。
+const SEARCH_LOG_FETCH_ROW_STYLE = Object.freeze({
+  ...SEARCH_LOG_ROW_STYLE,
+  boxShadow: "inset 3px 0 0 var(--dsw-alias-state-business-primary)",
+});
+// #286（方案 B）：fetch 调用类型标签强调态——复用 .sc-type-badge 几何，仅覆写已证业务蓝描边与字色（不碰终态红绿）。
+const SEARCH_LOG_KIND_FETCH_BADGE_STYLE = Object.freeze({
+  borderColor: "var(--dsw-alias-state-business-primary)",
+  color: "var(--dsw-alias-state-business-primary)",
+  fontWeight: 500,
+});
+const SEARCH_LOG_FILTER_BAR_STYLE = Object.freeze({
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+  flexWrap: "wrap",
+});
+const SEARCH_LOG_CLEAR_SCOPE_ZH = "同时清空搜索与网页获取，不受筛选限制";
+const SEARCH_LOG_CLEAR_SCOPE_EN = "Clears Search and Fetch, regardless of filter";
 // #228：标题列内联样式列册⑧…⑬（flex/minWidth/maxWidth/overflow/textOverflow/whiteSpace）——
 // 替换 #226 的 260px 写死；maxWidth＝28 汉字等效（14px 字号×28＝392px，字数等效上限，超出省略号；
 // 用户直令：标题限制最长显示字数，免得变形）。
@@ -4057,12 +4076,18 @@ globalThis.window?.__ModuleLoader__?.load({
                   className: "sc-button sc-button-danger",
                   type: "button",
                   "data-role": "searchlog-clear",
+                  "aria-label": en ? `Clear Log (${SEARCH_LOG_CLEAR_SCOPE_EN})` : `清空记录（${SEARCH_LOG_CLEAR_SCOPE_ZH}）`,
+                  title: en ? SEARCH_LOG_CLEAR_SCOPE_EN : SEARCH_LOG_CLEAR_SCOPE_ZH,
                   style: SEARCH_LOG_BUTTON_STYLE,
                   disabled: locked || callLogEntries.length === 0,
                   onClick: (ev) => { if (!locked && callLogEntries.length > 0) { removeTriggerRef.current = ev?.currentTarget ?? null; setModel((m) => ({ ...m, searchLogConfirmClear: true })); } },
                 }, en ? "Clear Log" : "清空记录"),
               ),
             ),
+            React.createElement("p", {
+              className: "sc-proxy-hint",
+              "data-role": "searchlog-clear-scope",
+            }, en ? SEARCH_LOG_CLEAR_SCOPE_EN : SEARCH_LOG_CLEAR_SCOPE_ZH),
             React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
               disclosureRow("billing", en ? "Outbound requests (est.) ≠ attempts; vendor billing is not visible" : "出站请求数（估算）≠ 尝试次数，供应商计费不可见", helpTip({
                 text: en ? SEARCH_LOG_HELP_EN.billing : SEARCH_LOG_BILLING_HELP_TEXT,
@@ -4113,6 +4138,37 @@ globalThis.window?.__ModuleLoader__?.load({
                     ? "Logging disabled: new search and fetch calls will not be logged; existing records remain viewable or clearable."
                     : "记录已关闭：新搜索与 fetch 调用不会写入历史，已有记录仍可查看或清空。")
               : null,
+            React.createElement("div", {
+              role: "group",
+              "aria-label": en ? "Filter call log by type" : "按调用类型筛选",
+              "data-role": "searchlog-filter",
+              style: SEARCH_LOG_FILTER_BAR_STYLE,
+            },
+              React.createElement("button", {
+                className: searchLogFilter === "all" ? "sc-button sc-button-primary" : "sc-button sc-button-secondary",
+                type: "button",
+                "data-role": "searchlog-filter-all",
+                "aria-pressed": searchLogFilter === "all",
+                style: SEARCH_LOG_BUTTON_STYLE,
+                onClick: () => setSearchLogFilter("all"),
+              }, en ? "All" : "全部"),
+              React.createElement("button", {
+                className: searchLogFilter === "search" ? "sc-button sc-button-primary" : "sc-button sc-button-secondary",
+                type: "button",
+                "data-role": "searchlog-filter-search",
+                "aria-pressed": searchLogFilter === "search",
+                style: SEARCH_LOG_BUTTON_STYLE,
+                onClick: () => setSearchLogFilter("search"),
+              }, en ? "Search" : "搜索"),
+              React.createElement("button", {
+                className: searchLogFilter === "fetch" ? "sc-button sc-button-primary" : "sc-button sc-button-secondary",
+                type: "button",
+                "data-role": "searchlog-filter-fetch",
+                "aria-pressed": searchLogFilter === "fetch",
+                style: SEARCH_LOG_BUTTON_STYLE,
+                onClick: () => setSearchLogFilter("fetch"),
+              }, en ? "Fetch" : "网页获取"),
+            ),
             searchLogFilter !== "fetch" && aggregates.length > 0
               ? React.createElement("div", { className: "sc-card-list" },
                   ...aggregates.map((agg) => {
@@ -4148,14 +4204,20 @@ globalThis.window?.__ModuleLoader__?.load({
                 )
               : null,
             callLogFilteredEntries.length === 0
-              ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty", "data-empty-scope": searchLogFilter },
-                  searchLogFilter === "all"
-                    ? (en
+              ? (searchLogFilter === "all"
+                ? React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty", "data-empty-scope": "all" },
+                    en
                       ? `No call records yet (up to ${SEARCH_LOG_MAX} recent records each for search and fetch pools; official DeepSeek search is not logged, while routed official direct fetch is logged).`
                       : `暂无调用记录（搜索与 fetch 两池各自最多保留最近 ${SEARCH_LOG_MAX} 条记录；搜索官方 DeepSeek 分支不记录，路由进本插件的 fetch 官方直通会记录）。`)
-                    : (en
-                      ? `No ${searchLogFilter === "search" ? "Search" : "Fetch"} records match this filter.`
-                      : `当前筛选的${searchLogFilter === "search" ? "搜索" : "网页获取"}记录暂无。`))
+                : React.createElement("div", {
+                    className: "sc-searchlog-list",
+                    "data-role": "searchlog-list",
+                  },
+                    React.createElement("p", { className: "sc-proxy-hint", "data-role": "searchlog-empty", "data-empty-scope": searchLogFilter },
+                      en
+                        ? `No ${searchLogFilter === "search" ? "Search" : "Fetch"} records match this filter.`
+                        : `当前筛选的${searchLogFilter === "search" ? "搜索" : "网页获取"}记录暂无。`),
+                  ))
               : React.createElement("div", {
                   className: "sc-searchlog-list",
                   "data-role": "searchlog-list",
@@ -4179,13 +4241,23 @@ globalThis.window?.__ModuleLoader__?.load({
                       "data-log-kind": "fetch",
                       "data-record-id": rowId,
                       "data-ts": rec && rec.ts,
-                      style: SEARCH_LOG_ROW_STYLE,
+                      style: SEARCH_LOG_FETCH_ROW_STYLE,
                     },
                       tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
                       React.createElement("div", {
                         style: { flex: "1 1 auto", minWidth: "0", display: "flex", flexDirection: "column", gap: "4px" },
                       },
-                        React.createElement("span", { className: "sc-card-name", style: { ...SEARCH_LOG_TITLE_STYLE, maxWidth: "100%" } }, urlText),
+                        React.createElement("div", {
+                          style: { display: "flex", alignItems: "center", gap: "6px", minWidth: "0" },
+                        },
+                          React.createElement("span", {
+                            className: "sc-type-badge",
+                            "data-role": "searchlog-kind-badge",
+                            "data-log-kind": "fetch",
+                            style: SEARCH_LOG_KIND_FETCH_BADGE_STYLE,
+                          }, en ? "Fetch" : "网页获取"),
+                          React.createElement("span", { className: "sc-card-name", style: { ...SEARCH_LOG_TITLE_STYLE, maxWidth: "100%" } }, urlText),
+                        ),
                         React.createElement("div", {
                           style: { display: "flex", alignItems: "center", gap: "6px", minWidth: "0", flexWrap: "wrap" },
                         },
@@ -4222,7 +4294,8 @@ globalThis.window?.__ModuleLoader__?.load({
                   // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
                   const finalProvider = searchLogFinalProviderOf(rec);
                   // #231（Refs #231，目检三驳）：填充圆角整体行（.sc-searchlog-row 承接填充/边框/圆角/内衬/hover）；
-                  // 时刻/供应商/终态三列撤 sc-type-badge 描边盒改纯文本（12px/18px），双定宽列宽契约不动。
+                  // 时刻/供应商/终态三列撤 sc-type-badge 描边盒改纯文本（12px/18px），双定宽列宽契约不动；
+                  // #286（方案 B）：标题列前置中性 searchlog-kind-badge，零挤占三定宽列。
                   return React.createElement("div", {
                     key: `log-${rowId}`,
                     className: "sc-searchlog-row",
@@ -4233,7 +4306,16 @@ globalThis.window?.__ModuleLoader__?.load({
                     style: SEARCH_LOG_ROW_STYLE,
                   },
                     tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
-                    React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || (en ? "(Empty query)" : "（空查询）")),
+                    React.createElement("div", {
+                      style: { flex: "1 1 auto", minWidth: "0", display: "flex", alignItems: "center", gap: "6px" },
+                    },
+                      React.createElement("span", {
+                        className: "sc-type-badge",
+                        "data-role": "searchlog-kind-badge",
+                        "data-log-kind": "search",
+                      }, en ? "Search" : "搜索"),
+                      React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || (en ? "(Empty query)" : "（空查询）")),
+                    ),
                     React.createElement("span", { "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
                     React.createElement("span", { "data-end": endCode, style: { ...SEARCH_LOG_END_STYLE, color: searchLogEndColorOf(endCode) } }, endLabel),
                     React.createElement("button", {
@@ -4319,6 +4401,12 @@ globalThis.window?.__ModuleLoader__?.load({
               style: { display: "flex", alignItems: "center", gap: "12px", paddingRight: "28px", minWidth: 0 },
             },
               React.createElement("h2", { id: "sc-searchlog-detail-title", className: "sc-title", style: { flex: "none" } }, en ? "Call Log Details" : "调用记录详情"),
+              React.createElement("span", {
+                className: "sc-type-badge",
+                "data-role": "searchlog-detail-kind-badge",
+                "data-log-kind": searchLogDetailEntry.kind,
+                style: isFetchDetail ? SEARCH_LOG_KIND_FETCH_BADGE_STYLE : undefined,
+              }, isFetchDetail ? (en ? "Fetch" : "网页获取") : (en ? "Search" : "搜索")),
               React.createElement("div", {
                 style: { maxWidth: "360px", overflow: "hidden", minWidth: 0, flex: "0 1 auto" },
               },
@@ -4502,8 +4590,8 @@ globalThis.window?.__ModuleLoader__?.load({
           React.createElement("h2", { id: "sc-searchlog-confirm-title", className: "sc-confirm-title" }, en ? "Clear Call Log?" : "清空调用记录?"),
           React.createElement("p", { id: "sc-searchlog-confirm-desc", className: "sc-confirm-desc" },
             en
-              ? "Clears all locally saved search and fetch call records; tool configurations and credentials are not affected."
-              : "将清空本地保存的全部搜索与 fetch 调用记录；此操作仅清理历史记录，不影响搜索与 fetch 配置及凭据。"),
+              ? `${SEARCH_LOG_CLEAR_SCOPE_EN}; this only removes locally saved call history and does not affect tool configurations or credentials.`
+              : `${SEARCH_LOG_CLEAR_SCOPE_ZH}；此操作仅清理本地保存的历史记录，不影响搜索与网页获取配置及凭据。`),
           React.createElement("button", { className: "sc-confirm-close", type: "button", "aria-label": en ? "Close" : "关闭", disabled: locked, onClick: closeSearchLogConfirm }, "×"),
           React.createElement("div", { className: "sc-confirm-actions" },
             React.createElement("button", { className: "sc-button sc-button-secondary", type: "button", disabled: locked, onClick: closeSearchLogConfirm }, en ? "Cancel" : "取消"),
