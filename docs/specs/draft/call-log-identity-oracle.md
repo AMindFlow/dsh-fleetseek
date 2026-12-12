@@ -54,9 +54,12 @@
 
 - 用户选择：方案 B（左条＋类型标签＋All/Search/Fetch），选择与文案确认见 §3。
 - Transport 矩阵：`node --test test/calllog-transport-286.test.js`：2 pass、0 fail、0 SKIP；本地 fake extractor/official provider 为 12 条 fetch UI 记录各自生成 provider 输出并核验记录字段、终态、腿与 attempt 顺序；六个格均可达。两条 extractor-only 失败的 `fetchOfficialFallback:false` 来源说明位于夹具外部，不进入 fetchLog schema。
-- 回归：依赖使用 `npm install --ignore-scripts --package-lock=false --prefer-offline` 补齐（`undici@8.14.0`，无 package/lock tracked diff）；`test/fetchlog-272.test.js` 11 项 9 pass/2 SKIP；`test/calllog-panel-273.test.js` 6 项 5 pass/1 SKIP。SKIP 分别限官方宿主 selector/真实浏览器布局和宿主端到端。
-- UI：Lead 最近一次完整 `test/calllog-identity-286.test.js` 结果为 6 pass、1 fail、1 SKIP；唯一 fail 是可见 clear caption 断言错误使用拼接 aria/title 的 helper。已按批准改为 `leafLabel`，保留双池 ARIA/title 与可见范围断言；修正后的双语控件测试 1 pass。完整 #286/#218/#273 suite 按 lead 指示待 Neon 最终布局 SHA 后统一复跑，当前不宣称 UI suite 全绿。
+- 依赖：`npm install --ignore-scripts --package-lock=false --prefer-offline` 补齐 `undici@8.14.0`；package/lock tracked 文件未变。
+- 初次全量 `npm run test:glob`（HEAD `0f60235`）失败 1 项：`tests 1807 / pass 1780 / fail 1 / skipped 26`，唯一失败为 fixture hygiene rule 6 未登记新增 `calllog-286.js`。follow-up `b71121e` 将真实路径登记到 `FIXTURE_NAMES` 与 README；规则未放宽、fixture 未移动。
+- 修复后定向命令 `node --test test/calllog-identity-286.test.js test/calllog-transport-286.test.js test/fetchlog-272.test.js test/calllog-panel-273.test.js test/searchlog-panel-218.test.js test/fixtures-hygiene.test.js`（HEAD `b71121e`）尾部 `tests 102 / pass 94 / fail 0 / skipped 8`；覆盖 #286、#272、#273、#218 与 fixture hygiene。
+- 修复后全量 `npm run test:glob`（HEAD `b71121e`）尾部 `tests 1807 / pass 1781 / fail 0 / skipped 26`。初次失败与绿结果的完整输出路径、依赖信息与语法/diff 命令详见 [HANDOFF-20261212-286.md](../../project/HANDOFF-20261212-286.md)；状态记录以运行时真实 TAP 尾部为准。
+- UI caption test 已按批准将两项可见 caption 检查切换到 `leafLabel`，双池 ARIA/title 与可见范围断言保留；fake hook-React 不证明原生视觉、焦点或辅助技术。
 - Light/Dark 双语原生 Desktop 目检与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。
-- 未覆盖格 / 风险：完整 UI suite 的最终 SHA 回归和真实原生布局、键盘焦点、辅助技术仍待执行；不得将 targeted UI pass 或 transport pass 报成 UI/native 最终通过。
+- 未覆盖格 / 风险：真实原生布局、键盘焦点、辅助技术仍待实机验收；不得将 fake renderer/transport 自动化测试冒报成 UI/native 实测。
 
 > **测试环境脚注（2026-12-12 用户直令同步，仅限定运行环境、不改动上述已批行为条款）**：用户实机使用 DSH Desktop，后续所有 H 档实验与宿主实机验收必须使用**独立 DSH Desktop Electron 原生实例＋自有独立 test profile** 执行（不触碰正式 desktop profile，不得以 Safari 或 Web host 替代）；独立实例启动隔离契约以 Luna-desktop 核对结果为准。若验收时该隔离实例不可得，对应 H 档格须显式标记 `SKIP` 并注明原因。
