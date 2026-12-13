@@ -222,10 +222,11 @@ test("③FT-006c：兜底事件经装配点派生通道送达宿主 logger（fet
   assert.equal(res.body.content, "fallback-leg-body-1234", "c 格结果通道：兜底腿正文（结果面沿 FT-006#3 既有钉）");
 
   const text = host.logger.text();
-  assert.match(text, /兜底腿/, "宿主通道须记录兜底腿事件（FT-006c 诊断面经本包装线可达）");
+  // 翻钉 Refs #292：NAM-008 矩阵第 10 行「官方兜底腿」→「本机获取」
+  assert.match(text, /本机获取/, "宿主通道须记录本机获取事件（FT-006c 诊断面经本包装线可达）");
   assert.match(text, /vendor down|ENTRY_|提取商/, "诊断事件含插件侧失败原因要素（FT-006c）");
-  const levels = host.logger.records.filter((r) => r.args.some((a) => typeof a === "string" && a.includes("兜底腿"))).map((r) => r.level);
-  assert.ok(levels.includes("warn") && levels.includes("info"), "终态失败 warn + 兜底完成 info 两事件俱在");
+  const levels = host.logger.records.filter((r) => r.args.some((a) => typeof a === "string" && a.includes("本机获取"))).map((r) => r.level);
+  assert.ok(levels.includes("warn") && levels.includes("info"), "终态失败 warn + 本机获取完成 info 两事件俱在");
 
   // 脱敏红线：提取商 key 明文不入宿主通道。
   assert.ok(!text.includes(SYNTHETIC_KEY("fetch-fe1")), "宿主日志不得出现条目 key 明文（CFG-003）");

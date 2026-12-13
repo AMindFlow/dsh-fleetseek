@@ -165,6 +165,6 @@
 | # | 问题 | 状态 |
 | --- | --- | --- |
 | OQ-NAM008-1 | 「官方兜底→本机获取」的英文候选定稿 | **已裁（lead 裁，2026-12-13）**：定稿 **Local fetch**；#292 正文「首候选 Local fetch，备选 Host fetch，实施 review 定稿」由本裁取代，Host fetch 废弃，实施 PR 不再复议。 |
-| OQ-NAM008-2 | 矩阵第 7/8/9 行 en 列标「同义」的具体英文措辞 | 开放：实施 review 定稿并在 PR 留痕；zh 矩阵已冻结，en 定稿不阻塞实施启动。 |
-| OQ-NAM008-3 | 矩阵第 3 行「未获取」与备选「获取未开始」 | 开放（非阻塞）：推荐值已冻结；实施 review 若判备选更通顺可替换，须在 PR 留痕并回写本表。 |
-| OQ-NAM008-4 | 防回潮门禁载体形态：「腿」族枚举与 NAM-003「链」枚举并为一命令还是保持两命令、并入同一 PR 检查单 | 开放：实施时定，以可常设、可机检为准；收编 #294 的口径不变。 |
+| OQ-NAM008-2 | 矩阵第 7/8/9 行 en 列标「同义」的具体英文措辞 | **已裁（2026-12-13，Refs #292）**：定稿与 zh 口径一致的英文措辞——第 7 行 `if a global-proxy retry fails and the next available key in the pool succeeds`（替代 `if a rerouted leg fails but a later pooled key then succeeds`）；第 8 行 `When enabled, web_fetch uses this entry to fetch web pages (shares keys and network routing with search; billed per call)`；第 9 行 `After the designated search fails, automatically try the next available key`（市场索引正文同步第 7 行例外句英文）。 |
+| OQ-NAM008-3 | 矩阵第 3 行「未获取」与备选「获取未开始」 | **已裁（2026-12-13，Refs #292）**：采推荐值「未获取」/ `Not fetched`（统一覆盖徽标、摘要与明细表三处，不采用备选「获取未开始」）。 |
+| OQ-NAM008-4 | 防回潮门禁载体形态：「腿」族枚举与 NAM-003「链」枚举并为一命令还是保持两命令、并入同一 PR 检查单 | **已裁（2026-12-13，Refs #292）**：两条 grep 命令（NAM-008「腿」族枚举＋NAM-003「链」族枚举）保持分立，载体为 PR 检查单＋交付记录（不改 CI）。 |

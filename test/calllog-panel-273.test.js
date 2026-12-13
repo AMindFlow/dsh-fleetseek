@@ -192,7 +192,8 @@ test("#273 SRH-010 双语冻结名称全矩阵：zh「调用记录」/「调用�
       assert.equal(textOf(one(opened, ROLE.searchLogTitle)).trim(), "Call Log");
       const secText = textOf(one(opened, ROLE.searchLogSection));
       assert.ok(secText.includes("Official Direct · 0 Extractor Outbound"), "en fetch official-direct badge");
-      assert.ok(secText.includes("Official Fallback"), "en fetch official-fallback badge");
+      // 翻钉 Refs #292：NAM-008 矩阵第 2 行「Official Fallback」→「Local fetch」
+      assert.ok(secText.includes("Local fetch"), "en fetch official-fallback badge");
       assert.ok(secText.includes("tavily-extract · Tavily 主"), "en fetch extractor badge");
 
       const detailBtn = byRole(opened, ROLE.searchLogDetail)[1];
@@ -277,10 +278,11 @@ test("#273 searchLog∪fetchLog 时间倒序合并、fetch 行三形制徽标/�
     assert.ok(rDirect.includes("42ms"), "fetch 行须展示耗时 42ms");
     assert.ok(rDirect.includes("https://docs.example.test/direct?q=ok&api_key=***"), "fetch 行须展示闸后 URL");
 
-    // Row 2: official-fallback（先 extractor 失败再官方兜底成功，尝试序列两段齐备）
+    // Row 2: official-fallback（先 extractor 失败再本机获取成功，尝试序列两段齐备）
+    // 翻钉 Refs #292：NAM-008 矩阵第 2 行「官方兜底」→「本机获取」
     const rFallback = textOf(rows[2]);
-    assert.ok(rFallback.includes("官方兜底"), "official-fallback 行须呈「官方兜底」徽标");
-    assert.ok(rFallback.includes("ENTRY_NETWORK") && rFallback.includes("官方兜底✓"), "official-fallback 行尝试序列须体现先失败后兜底成功");
+    assert.ok(rFallback.includes("本机获取"), "official-fallback 行须呈「本机获取」徽标");
+    assert.ok(rFallback.includes("ENTRY_NETWORK") && rFallback.includes("本机获取✓"), "official-fallback 行尝试序列须体现先失败后本机获取成功");
     assert.ok(rFallback.includes("47ms"), "fetch fallback 行须展示耗时 47ms");
 
     // Row 3: firecrawl-scrape 提取商条目（先 tavily 限流再 firecrawl 成功）
@@ -360,14 +362,15 @@ test("#273 fetch 行详情遮罩浮层（三关闭路、URL/bodyBytes/attempts �
     assert.equal(textOf(one(after, ROLE.searchLogDetailQuery)).trim(), "https://docs.example.test/page?q=hi&api_key=***");
 
     const panelText = textOf(panel);
-    assert.ok(panelText.includes("官方兜底"), "详情元信息含服务腿徽标");
+    // 翻钉 Refs #292：NAM-008 矩阵第 2 行「官方兜底」→「本机获取」
+    assert.ok(panelText.includes("本机获取"), "详情元信息含获取方式徽标");
     assert.ok(panelText.includes("总耗时 47ms"), "详情元信息含总耗时");
     assert.ok(panelText.includes("正文 1024 字节"), "详情元信息含正文 UTF-8 字节数");
 
     const hopRows = byRole(panel, ROLE.searchLogHop);
     assert.equal(hopRows.length, 2, "attempts 表含 2 次实际尝试行");
     assert.ok(textOf(hopRows[0]).includes("tavily-extract") && textOf(hopRows[0]).includes(ENTRY_CODES.NETWORK) && textOf(hopRows[0]).includes("18ms"));
-    assert.ok(textOf(hopRows[1]).includes("官方兜底") && textOf(hopRows[1]).includes("OK") && textOf(hopRows[1]).includes("29ms"));
+    assert.ok(textOf(hopRows[1]).includes("本机获取") && textOf(hopRows[1]).includes("OK") && textOf(hopRows[1]).includes("29ms"));
 
     // 隐私负扫：无明文 secret 与 userinfo
     assertNoSecrets(t, panel, ["sk-TEST-273-SECRET", "p-secret"], "fetch 详情浮层渲染树");
@@ -378,8 +381,9 @@ test("#273 fetch 行详情遮罩浮层（三关闭路、URL/bodyBytes/attempts �
     assert.equal(byRole(after, ROLE.searchLogDetailPanel).length, 0);
 
     // 打开第 2 条（无尝试）并点遮罩关闭
+    // 翻钉 Refs #292：NAM-008 矩阵第 4 行「未发起任何服务腿尝试」→「未发起任何获取尝试」
     after = await act(view, () => fire(byRole(byRole(after, ROLE.searchLogRow)[1], ROLE.searchLogDetail)[0], "onClick"));
-    assert.ok(textOf(one(after, ROLE.searchLogDetailPanel)).includes("未发起任何服务腿尝试"));
+    assert.ok(textOf(one(after, ROLE.searchLogDetailPanel)).includes("未发起任何获取尝试"));
     after = await act(view, () => fire(one(after, ROLE.searchLogDetailBackdrop), "onClick"));
     assert.equal(byRole(after, ROLE.searchLogDetailPanel).length, 0);
     assert.equal(fetchStub.mutates().length, 0, "详情开合零 mutate");

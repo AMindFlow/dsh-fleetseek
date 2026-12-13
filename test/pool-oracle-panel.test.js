@@ -63,7 +63,8 @@ test("POOL-009① 新增填 2 把 key 保存：credentialSets=2、credentialRefs
     sets.forEach((c, i) => {
       assert.ok(JSON.stringify(c.body).includes(created.credentialRefs[i]), `第 ${i + 1} 次 credentials/set 写入第 ${i + 1} 个引用（顺序=录入顺序）`);
     });
-    assert.match(textOf(one(tree, ROLE.card, { entryId: created.id })), /2\s*把/, "卡片凭据状态显示池规模「2 把」");
+    // 翻钉 Refs #292：NAM-008 key 量词「把」退役，「2 把」→「2 keys」
+    assert.match(textOf(one(tree, ROLE.card, { entryId: created.id })), /2\s*keys/, "卡片凭据状态显示池规模「2 keys」");
     assert.equal(fetchStub.mutates().length, 1, "恰好一次 settings/mutate");
   });
 });

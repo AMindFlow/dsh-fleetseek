@@ -160,7 +160,8 @@ test("FT-006#3 c 格：链终态失败 + 兜底开 → 兜底腿本地服务 + �
     assert.equal(res.url, target.baseUrl + "/page", "url 为兜底腿真实观察值，不得伪造提取商字段");
     assert.equal(target.hits(), 1);
     const logText = g.log.text();
-    assert.match(logText, /兜底腿/, "宿主日志须记录「fetch 经兜底腿服务」（FT-006 c）");
+    // 翻钉 Refs #292：NAM-008 矩阵第 10 行「官方兜底腿」→「本机获取」
+    assert.match(logText, /本机获取/, "宿主日志须记录「转本机获取」（FT-006 c）");
     assert.ok(/vendor down|ENTRY_|链/.test(logText), "日志须含链侧失败原因");
     await g.m.dispose();
   } finally {
@@ -192,7 +193,8 @@ test("FT-006#5 双失败复合：错误同时含链侧与兜底腿两侧原因",
   await assert.rejects(g.m.provider.fetch({ url: `http://127.0.0.1:${deadPort}/x` }), (e) => {
     const dump = `${String(e?.message)} ${JSON.stringify(e?.details ?? {})}`;
     assert.ok(/chain-leg-down|ENTRY_|链/.test(dump), `须含链侧原因：${dump}`);
-    assert.ok(/兜底|fallback/i.test(dump), `须含兜底腿侧原因：${dump}`);
+    // 翻钉 Refs #292：NAM-008 矩阵第 10 行「官方兜底腿」→「本机获取」
+    assert.ok(/本机获取|兜底|fallback/i.test(dump), `须含本机获取侧原因：${dump}`);
     return true;
   });
   await g.m.dispose();

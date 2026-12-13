@@ -677,8 +677,8 @@ test("O-SRH-005-14（#231 ⑦c）：详情表格化等值面迁移矩阵——�
       ["直连条目一", "e-direct", "tavily", ENTRY_CODES.NETWORK, "直连", "12ms", "出站 1", "—", "直连失败_合成"],
       // hop2 跳过型：out=0 原值；key 空→「—」
       ["跳过条目二", "e-skip", "openai", SKIPPED_MIN_BUDGET, "直连", "0ms", "出站 0", "—", "低于预算下限_合成"],
-      // hop3 成功型：池位次「第 2/3 把 key」零换算；reason 空→「—」（既有空列同族占位）
-      ["池改道条目三", "e-pool-esc", "openai", "OK", "经全局代理", "25ms", "出站 3", "第 2/3 把 key", "—"],
+      // hop3 成功型：池位次「key 2/3」零换算（翻钉 Refs #292：NAM-008 key 量词「把」退役）；reason 空→「—」（既有空列同族占位）
+      ["池改道条目三", "e-pool-esc", "openai", "OK", "经全局代理", "25ms", "出站 3", "key 2/3", "—"],
     ];
     for (const [i, hop] of hopNodes.entries()) {
       const tag = `hop ${i + 1}（${i === 0 ? "失败型" : i === 1 ? "跳过型" : "成功型"}）`;
@@ -688,7 +688,7 @@ test("O-SRH-005-14（#231 ⑦c）：详情表格化等值面迁移矩阵——�
       assert.deepEqual(
         tds.map((n) => textOf(n).trim()),
         expectedRows[i],
-        `${tag}: 九格逐格字节等值（entryId 原样/归因码原样/「Nms」形/「出站 N」含前缀/「第 N/M 把 key」原样/reason 全文——任一字段注入错值须杀死）`,
+        `${tag}: 九格逐格字节等值（entryId 原样/归因码原样/「Nms」形/「出站 N」含前缀/「key N/M」原样/reason 全文——任一字段注入错值须杀死）`,
       );
     }
   });

@@ -153,20 +153,21 @@ test("#295 A2/A3 fetch 行 110px 纯文本 leg 与 title hover（含 attempts+ms
     noLegSample,          // none (3ms)
   ];
 
+  // 翻钉 Refs #292：NAM-008 矩阵第 2/3 行「官方兜底/未启动腿」→「本机获取/未获取」、en「Official Fallback/No leg started」→「Local fetch/Not fetched」
   const expectedByLocale = {
     "zh-CN": [
       { kind: "official-direct", legText: "官方直通·零提取商出网", attemptsPart: "官方直通✓", msPart: "12ms" },
-      { kind: "official-fallback", legText: "官方兜底", attemptsPart: "tavily-extract (Tavily Synthetic)✗(ENTRY_NETWORK) → 官方兜底✓", msPart: "33ms" },
+      { kind: "official-fallback", legText: "本机获取", attemptsPart: "tavily-extract (Tavily Synthetic)✗(ENTRY_NETWORK) → 本机获取✓", msPart: "33ms" },
       { kind: "extractor", legText: "tavily-extract · Tavily Synthetic", attemptsPart: "tavily-extract (Tavily Synthetic)✓", msPart: "14ms" },
       { kind: "extractor", legText: "firecrawl-scrape · Firecrawl Synthetic", attemptsPart: "firecrawl-scrape (Firecrawl Synthetic)✗(ENTRY_NETWORK)", msPart: "14ms" },
-      { kind: "none", legText: "未启动腿", attemptsPart: "无尝试", msPart: "3ms" },
+      { kind: "none", legText: "未获取", attemptsPart: "无尝试", msPart: "3ms" },
     ],
     "en-US": [
       { kind: "official-direct", legText: "Official Direct · 0 Extractor Outbound", attemptsPart: "Official Direct✓", msPart: "12ms" },
-      { kind: "official-fallback", legText: "Official Fallback", attemptsPart: "tavily-extract (Tavily Synthetic)✗(ENTRY_NETWORK) → Official Fallback✓", msPart: "33ms" },
+      { kind: "official-fallback", legText: "Local fetch", attemptsPart: "tavily-extract (Tavily Synthetic)✗(ENTRY_NETWORK) → Local fetch✓", msPart: "33ms" },
       { kind: "extractor", legText: "tavily-extract · Tavily Synthetic", attemptsPart: "tavily-extract (Tavily Synthetic)✓", msPart: "14ms" },
       { kind: "extractor", legText: "firecrawl-scrape · Firecrawl Synthetic", attemptsPart: "firecrawl-scrape (Firecrawl Synthetic)✗(ENTRY_NETWORK)", msPart: "14ms" },
-      { kind: "none", legText: "No leg started", attemptsPart: "No attempts", msPart: "3ms" },
+      { kind: "none", legText: "Not fetched", attemptsPart: "No attempts", msPart: "3ms" },
     ],
   };
 
@@ -222,8 +223,9 @@ test("#295 A5 打开 fetch 详情浮层，fetchlog-detail-leg、attempts 表与�
     const panel = one(tree, ROLE.searchLogDetailPanel);
     assert.equal(panel.props["data-log-kind"], "fetch");
 
+    // 翻钉 Refs #292：NAM-008 矩阵第 2 行「官方兜底」→「本机获取」
     const detailLeg = one(panel, "fetchlog-detail-leg");
-    assert.equal(childTextOnly(detailLeg).trim(), "官方兜底");
+    assert.equal(childTextOnly(detailLeg).trim(), "本机获取");
     const panelText = textOf(panel);
     assert.ok(panelText.includes("总耗时 33ms"), "A5 详情浮层元信息徽标行仍含总耗时 ms 徽标");
 
@@ -231,7 +233,7 @@ test("#295 A5 打开 fetch 详情浮层，fetchlog-detail-leg、attempts 表与�
     const hops = byRole(table, ROLE.searchLogHop);
     assert.equal(hops.length, 2, "A5 详情浮层 attempts 表格仍含 2 条尝试行");
     assert.ok(textOf(hops[0]).includes("ENTRY_NETWORK") && textOf(hops[0]).includes("14ms"));
-    assert.ok(textOf(hops[1]).includes("官方兜底") && textOf(hops[1]).includes("19ms"));
+    assert.ok(textOf(hops[1]).includes("本机获取") && textOf(hops[1]).includes("19ms"));
   });
 });
 
