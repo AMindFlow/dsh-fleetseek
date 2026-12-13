@@ -82,7 +82,7 @@ function makeUniqueGlobalProxyRef() {
 // ③用户面零开发记号。内容事实逐字保义：#175 收窄的例外句、四要素、默认开/可关语义未动，只改呈现。
 const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；**仅建连失败（查询尚未发给供应商）时**，按本开关自动经全局代理重试一次；"
   + "建连成功后的供应商侧业务失败**绝不改道**；全局代理需已配置，未配置不改道；"
-  + "改道在结果与诊断可见——**例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见**；关闭=仅当前路径。";
+  + "改道在结果与诊断可见——**例外：经全局代理重试失败后，池内下一个可用 key 命中时，该成功结果不携改道事实、仅脱敏日志可见**；关闭=仅当前路径。";
 // #145 修订注二②（Refs #145）：PX-013 常驻披露全文迁入全局代理标题 tooltip——文本逐字保留，仅载体换层。
 // #175 条目5（lead 裁决选 A·收窄文案，Refs #175）：原「每一次改道在结果首行与诊断中可见」为过度
 // 承诺——sol 收敛轮 lead 裁决（src/search.js escMeta 全路径传递注）明定改道腿失败后池内续轮命中时，
@@ -92,7 +92,7 @@ const RETRY_HELP_TEXT = "条目自有代理（含 PAC）或直连优先；**仅�
 const GLOBAL_PROXY_HELP_TEXT = "全局代理重试**默认开启**：条目自有代理（含 PAC）或直连优先；"
   + "**仅建连失败（查询尚未发给供应商）时**，按条目「自动全局代理」开关自动经全局代理重试一次，建连成功后的供应商侧业务失败**绝不改道**；"
   + "改道以全局代理地址已配置为前提——**未配置不改道**、失败原因会明示；"
-  + "改道在结果首行与诊断中可见——**例外：改道腿失败后池内续轮命中时，该成功结果不携改道事实、仅脱敏日志可见**。条目可在编辑器单独关闭。";
+  + "改道在结果首行与诊断中可见——**例外：经全局代理重试失败后，池内下一个可用 key 命中时，该成功结果不携改道事实、仅脱敏日志可见**。条目可在编辑器单独关闭。";
 // §7 合同①键集并集（Refs #88 #86）：#86 credentialRefs 族 + #88 proxyPin 族并列；任一面板保存不得清他包字段。
 // P2b（sol-87 同源钉）：未知字段透传谓词 = `HANDLED_ENTRY_FIELDS 含 k || SECRET_FIELD.test(k)`，
 // 与 src/config.js 孪生面（L54 常量 + L126 过滤）同一判据源——改本处字段集/正则须同步 config 面
@@ -272,7 +272,7 @@ const SEARCH_LOG_TABLE_HEADERS_EN = Object.freeze([
 ]);
 const FETCH_LOG_TABLE_HEADERS = Object.freeze([
   "序号",
-  "服务腿",
+  "获取方式",
   "供应商类型",
   "条目名",
   "结果码",
@@ -280,7 +280,7 @@ const FETCH_LOG_TABLE_HEADERS = Object.freeze([
 ]);
 const FETCH_LOG_TABLE_HEADERS_EN = Object.freeze([
   "#",
-  "Service Leg",
+  "Fetch mode",
   "Supplier Type",
   "Entry Name",
   "Result",
@@ -479,12 +479,12 @@ const MIN_BUDGET_HELP_TEXT = "至少保证这段等待时间：**轮到该条目
 // 与卡面启用互不影响红线）单一来源拆条，按供应商组成全文（USE_FOR_FETCH_HELP_BY_SUPPLIER）——组件内
 // 散落字面量=禁止；剥 ** 后全文由 test/ft-248 逐字钉（计费事实源：docs/user billing 卡 tavily/firecrawl）。
 const USE_FOR_FETCH_TAVILY_HELP_TEXT =
-  "打开后：被获取的 URL 发给 **Tavily Extract**，本条目 key 作为鉴权随发（与搜索段同一把 key）；宿主凭据与 Cookie 不随发。" +
+  "打开后：被获取的 URL 发给 **Tavily Extract**，本条目 key 作为鉴权随发（与搜索段同一 key）；宿主凭据与 Cookie 不随发。" +
   "localhost 与私网地址本机拒绝，重定向逐跳复检；提取商全链失败时回落宿主官方匿名抓取（默认开，可在兜底开关关闭）。" +
   "计费口径：Basic 提取**每成功提取 5 个 URL 计 1 credit**，免费额度**每月 1,000 credits**（按月额度），超出按账号套餐计费。" +
   "Basic 档不回报重定向落点地址，终址存在残余风险（逐跳复检为本机闸门口径，供应商侧不回报落点）。";
 const USE_FOR_FETCH_FIRECRAWL_HELP_TEXT =
-  "打开后：被获取的 URL 发给 **Firecrawl Scrape**，本条目 key 作为鉴权随发（与搜索段同一把 key）；宿主凭据与 Cookie 不随发。" +
+  "打开后：被获取的 URL 发给 **Firecrawl Scrape**，本条目 key 作为鉴权随发（与搜索段同一 key）；宿主凭据与 Cookie 不随发。" +
   "localhost 与私网地址本机拒绝，重定向逐跳复检；提取商全链失败时回落宿主官方匿名抓取（默认开，可在兜底开关关闭）。" +
   "计费口径：**每页返回文档即计 1 credit**，免费额度**每月 1,000 credits**（按月额度），超出按账号套餐计费；" +
   "社媒 URL 按类型与数据源另行计 **2–50 credits**。";
@@ -505,7 +505,7 @@ const USE_FOR_FETCH_HELP_BY_SUPPLIER = Object.freeze({
 // USE_FOR_FETCH_PRECONDITION 同句族（两气泡同源措辞，test/ft-262 字节钉）。
 const TAKEOVER_HELP_TEXT =
   "打开它不会替你改宿主的选择：本开关、宿主「网页获取」选择本插件、条目「用于获取网页」三层全真，被获取的 URL 才会**经第三方提取商出网**。" +
-  "任一层未开＝零提取商请求；宿主已选择本插件而本开关未开（半开态）时，网页获取**按宿主官方直通继续服务**——URL 不发给提取商，也不报错。" +
+  "任一层未开＝零提取商请求；宿主已选择本插件而本开关未开（已选择但未接管）时，网页获取**按宿主官方直通继续服务**——URL 不发给提取商，也不报错。" +
   "本开关不区分供应商：用哪家提取商、随发的鉴权 key 与计费口径，在条目「用于获取网页」的气泡里披露；拨关本开关，网页获取即回到官方直通。";
 
 // #185（用户目检直令）：tooltip 文案注册册（防矩阵缺席）——全部「?」悬浮气泡文案必须入册；
@@ -1318,9 +1318,9 @@ globalThis.window?.__ModuleLoader__?.load({
         if (sup && name) return `${sup} · ${name}`;
         return sup || name || (en ? "Extractor" : "提取商");
       }
-      if (kind === "official-fallback") return en ? "Official Fallback" : "官方兜底";
+      if (kind === "official-fallback") return en ? "Local fetch" : "本机获取";
       if (kind === "official-direct") return en ? "Official Direct · 0 Extractor Outbound" : "官方直通·零提取商出网";
-      return en ? "No leg started" : "未启动腿";
+      return en ? "Not fetched" : "未获取";
     }
 
     function fetchAttemptLegText(leg, en = false) {
@@ -1330,9 +1330,9 @@ globalThis.window?.__ModuleLoader__?.load({
         const name = typeof leg.entryName === "string" && leg.entryName !== "" ? leg.entryName : "";
         return name ? `${sup} (${name})` : sup;
       }
-      if (kind === "official-fallback") return en ? "Official Fallback" : "官方兜底";
+      if (kind === "official-fallback") return en ? "Local fetch" : "本机获取";
       if (kind === "official-direct") return en ? "Official Direct" : "官方直通";
-      return en ? "No leg" : "未启动腿";
+      return en ? "Not fetched" : "未获取";
     }
 
     function formatFetchAttemptsSummary(attempts, en = false) {
@@ -3613,7 +3613,7 @@ globalThis.window?.__ModuleLoader__?.load({
               const sv = isPlainObject(s) ? (typeof s.value === "string" ? s.value : "") : (typeof s === "string" ? s : "");
               const kept = !!(isPlainObject(s) && typeof s.keptRef === "string" && s.keptRef !== "");
               return React.createElement("label", { className: "sc-field", key: `key-slot-${i}` },
-                React.createElement("span", { className: "sc-field-label" }, i === 0 ? "API key（仅写入，不会回显）" : `第 ${i + 1} 把 key（仅写入，不会回显）`),
+                React.createElement("span", { className: "sc-field-label" }, i === 0 ? "API key（仅写入，不会回显）" : `key ${i + 1}（仅写入，不会回显）`),
                 React.createElement("div", { className: "sc-key-slot-row" },
                   React.createElement("input", {
                     className: "sc-input", type: "password", autoComplete: "new-password",
@@ -3640,7 +3640,7 @@ globalThis.window?.__ModuleLoader__?.load({
               "data-role": "key-add", "data-entry-id": editorEntry.id,
               disabled: locked || model.busy || model.editorBusy || slots.length >= POOL_MAX,
               onClick: () => addPoolSlot(editorEntry.id),
-            }, `新增一把 key（${slots.length}/${POOL_MAX}）`),
+            }, `新增 key（${slots.length}/${POOL_MAX}）`),
           );
         })() : null,
         // #197（Refs #195/#197）：条目级最小预算下限——可选数值字段（SET-006 编辑器既有字段行同款
@@ -3820,7 +3820,7 @@ globalThis.window?.__ModuleLoader__?.load({
               React.createElement("span", { "data-role": "card-type", "data-entry-id": entry.id, className: duplicateTypeLabel ? "sc-type-duplicate" : "sc-type-badge" }, displayType),
               // #86 POOL-009①：卡片凭据状态含池规模「N 把」（仅池条目渲染；legacy 卡片零结构变化）。
               // §7 合同④（Refs #88 #86）：池规模徽标与钉死徽标同排共存——池条目也可被钉死，两徽标互不吞。
-              credPoolSize(entry) > 0 ? React.createElement("span", { "data-role": "card-pool-size", "data-entry-id": entry.id, className: "sc-type-badge" }, `${credPoolSize(entry)} 把`) : null,
+              credPoolSize(entry) > 0 ? React.createElement("span", { "data-role": "card-pool-size", "data-entry-id": entry.id, className: "sc-type-badge" }, `${credPoolSize(entry)} keys`) : null,
               // #120 PX-012 要求5：双态徽标——关=「不全局重试」、legacy proxyOnly 读兼容=「经全局代理」；默认态（开/省略）零徽标。
               (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
                 ? React.createElement("span", { className: "sc-pin-badge", "data-role": "pin-badge", "data-entry-id": entry.id }, entry.proxyPin === PROXY_PINS.DIRECT_ONLY ? "不全局重试" : "经全局代理")
@@ -4193,7 +4193,7 @@ globalThis.window?.__ModuleLoader__?.load({
                     const keyBadges = Object.entries(agg.keyDist)
                       .sort((a, b) => Number(a[0]) - Number(b[0]))
                       .filter(([, count]) => count > 0)
-                      .map(([idxStr, count]) => React.createElement("span", { key: `key-${idxStr}`, className: "sc-type-badge" }, en ? `Key #${idxStr} ×${count}` : `第 ${idxStr} 把 ×${count}`));
+                      .map(([idxStr, count]) => React.createElement("span", { key: `key-${idxStr}`, className: "sc-type-badge" }, en ? `Key #${idxStr} ×${count}` : `key ${idxStr} ×${count}`));
                     const bucketBadges = SEARCH_LOG_BUCKET_ORDER
                       .filter((bucketName) => (agg.buckets[bucketName] || 0) > 0)
                       .map((bucketName) => React.createElement("span", { key: `bucket-${bucketName}`, className: "sc-type-badge" }, `${bucketName} ${agg.buckets[bucketName]}`));
@@ -4514,7 +4514,7 @@ globalThis.window?.__ModuleLoader__?.load({
                     attempts.length === 0
                       ? React.createElement("tr", null,
                           React.createElement("td", { colSpan: fetchHeaders.length, style: { ...SEARCH_LOG_TD_STYLE, color: "var(--dsw-alias-label-secondary)" } },
-                            en ? "No service leg attempts recorded" : "未发起任何服务腿尝试"),
+                            en ? "No fetch attempts recorded" : "未发起任何获取尝试"),
                         )
                       : attempts.map((att, aIdx) => {
                           const leg = att && att.leg;
@@ -4522,10 +4522,10 @@ globalThis.window?.__ModuleLoader__?.load({
                           const legRoleLabel = kind === "extractor"
                             ? (en ? "Extractor" : "提取商")
                             : kind === "official-fallback"
-                              ? (en ? "Official Fallback" : "官方兜底")
+                              ? (en ? "Local fetch" : "本机获取")
                               : kind === "official-direct"
                                 ? (en ? "Official Direct · 0 Extractor Outbound" : "官方直通·零提取商出网")
-                                : (en ? "No leg" : "未启动腿");
+                                : (en ? "Not fetched" : "未获取");
                           const supplierType = kind === "extractor" && typeof leg.supplierType === "string" && leg.supplierType !== "" ? leg.supplierType : "—";
                           const entryName = kind === "extractor" && typeof leg.entryName === "string" && leg.entryName !== "" ? leg.entryName : "—";
                           const attEnd = att && typeof att.end === "string" && att.end !== "" ? att.end : "—";
@@ -4571,7 +4571,7 @@ globalThis.window?.__ModuleLoader__?.load({
                         React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, (hop && hop.path) ? hop.path : "—"),
                         React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, `${hopMs}ms`),
                         React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, en ? `Outbound ${hopOut}` : `出站 ${hopOut}`),
-                        React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, hasKey ? (en ? `Key ${hop.key.index}/${hop.key.size}` : `第 ${hop.key.index}/${hop.key.size} 把 key`) : "—"),
+                        React.createElement("td", { style: SEARCH_LOG_TD_STYLE }, hasKey ? (en ? `Key ${hop.key.index}/${hop.key.size}` : `key ${hop.key.index}/${hop.key.size}`) : "—"),
                         React.createElement("td", { style: { ...SEARCH_LOG_TD_STYLE, whiteSpace: "normal" } }, (hop && hop.reason) ? hop.reason : "—"),
                       );
                     }),

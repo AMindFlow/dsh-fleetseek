@@ -34,9 +34,10 @@ test("#175-5 旧承诺缺席：披露文案不再说「每一次改道都在结�
   assert.doesNotMatch(full, /每一次[^。；]*首行[^。；]*可见/, `条目5 裁决A：不得承诺「每一次…首行…可见」：${full}`);
 });
 
-test("#175-5 例外在场：改道腿失败后池内续轮命中→该成功不携改道事实、仅脱敏日志可见（与裁决同义）", async () => {
+test("#175-5 例外在场：经全局代理重试失败后池内下一个可用 key 命中→该成功不携改道事实、仅脱敏日志可见（与裁决同义）", async () => {
   const { full } = await disclosureText("175-5-exception");
-  assert.match(full, /例外[^。；]*池内续轮命中[^。；]*仅脱敏日志可见/, `条目5：例外须如实入文案（sol 收敛轮 lead 裁决面）：${full}`);
+  // 翻钉 Refs #292：NAM-008 矩阵第 7 行退役「改道腿/池内续轮」
+  assert.match(full, /例外[^。；]*池内下一个可用\s*key\s*命中[^。；]*仅脱敏日志可见/, `条目5：例外须如实入文案（sol 收敛轮 lead 裁决面）：${full}`);
 });
 
 test("#175-5 正常承诺不回归：常规改道仍在结果首行与诊断可见（收窄非删除），px-panel 要素4 同宽正则保绿", async () => {
@@ -79,7 +80,8 @@ test("#175-5b PX-012 tooltip 同形面：旧全称承诺缺席（每一次改道
 
 test("#175-5b PX-012 tooltip 同形面：已裁决例外在场且与 GLOBAL_PROXY 口径同义，要素4 宽正则不回归", async () => {
   const help = await retryHelpText("175-5b-keep");
-  assert.match(help, /例外[^。；]*池内续轮命中[^。；]*仅脱敏日志可见/, `条目5 同步收窄：例外句须与裁决同义入文案：${help}`);
+  // 翻钉 Refs #292：NAM-008 矩阵第 7 行退役「改道腿/池内续轮」
+  assert.match(help, /例外[^。；]*池内下一个可用\s*key\s*命中[^。；]*仅脱敏日志可见/, `条目5 同步收窄：例外句须与裁决同义入文案：${help}`);
   assert.match(help, /改道[^。；]{0,12}可见/, `正常可见性承诺不回归（px-panel:359/editor-labels:102 同款宽正则）：${help}`);
   assert.match(help, /关闭=仅当前路径/, "PX-012「关闭=仅当前路径」尾句不得被文案重写误伤");
   assert.ok(!/升级/.test(help), `零「升级」字样（#117）：${help}`);

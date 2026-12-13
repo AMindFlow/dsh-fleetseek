@@ -220,22 +220,22 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
         // （remaining 已算定、终态码已定）。**正常派发路径永不出现本让出**（remaining>0 直拨官方腿）。
         // 「生产码禁测试导向延时」规矩本体不变，此为点名豁免实例（裁1 条件①-④）。
         await new Promise((r) => setTimeout(r, SETTLE_YIELD_MS));
-        throw new FetchGateError(WEB_CODES.FETCH_TIMEOUT, "fetch 预算耗尽（含独立重闸），官方兜底腿未发起");
+        throw new FetchGateError(WEB_CODES.FETCH_TIMEOUT, "fetch 预算耗尽，本机获取未发起");
       }
       // 日志面（FT-006#3）：链侧终态码 + 末条 attempt 的 ASCII 码（ENTRY_* 断言面）与原因。
       const lastAttempt = Array.isArray(err?.details?.attempts) && err.details.attempts.length > 0
         ? err.details.attempts[err.details.attempts.length - 1]
         : undefined;
-      emit("warn", "fetch 提取路径失败，走官方兜底腿（fallback）", {
+      emit("warn", "fetch 提取失败，转本机获取", {
         code: err?.code,
         attemptId: lastAttempt?.id,
         attemptCode: lastAttempt?.code,
         reason: lastAttempt?.reason ?? attemptsLastReason(err),
       });
-      if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消（兜底腿发起前）", err?.details?.attempts ?? []);
+      if (signal?.aborted) throw new FetchWebError(WEB_CODES.ABORTED, "fetch 已取消（本机获取未发起）", err?.details?.attempts ?? []);
       try {
         const res = await officialLeg(url, remaining, signal, "official-fallback", trace);
-        emit("info", "官方兜底腿完成（fallback）", { ms: remaining });
+        emit("info", "本机获取完成", { ms: remaining });
         return res;
       } catch (officialErr) {
         // P1-1（sol-87 实锤）：兜底期取消必须映射 WEB_ABORTED——优先 signal.aborted / officialErr.code，
@@ -247,15 +247,15 @@ export function createFetchProvider({ getSwitch, getWebPin, getConfig, fetchDeps
         if (cancelled) {
           throw new FetchWebError(
             WEB_CODES.ABORTED,
-            `fetch 已取消：提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿取消（fallback）`,
+            `fetch 已取消：提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；本机获取取消`,
             err?.details?.attempts ?? [],
           );
         }
-        // #5 双败：侧原因 + 兜底原因合并（码取侧终态码；文案含「兜底腿」供断言面，
+        // #5 双败：侧原因 + 本机获取原因合并（码取侧终态码；文案含「本机获取」供断言面，
         // 侧因经 attempts 原码/原因并入——NAM-003：新文案禁「链」字，改提取商侧口径）。
         throw new FetchWebError(
           err?.code ?? WEB_CODES.ABORTED,
-          `提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；官方兜底腿亦失败（fallback）：${safeReason(officialErr)}`,
+          `提取商侧失败（${err?.code ?? "未知"}）：${attemptsLastReason(err) ?? err?.message}；本机获取亦失败：${safeReason(officialErr)}`,
           err?.details?.attempts ?? [],
         );
       }
