@@ -4249,6 +4249,7 @@ globalThis.window?.__ModuleLoader__?.load({
                     const legKind = fetchLegKindOf(rec && rec.leg);
                     const attemptsText = formatFetchAttemptsSummary(rec && rec.attempts, en);
                     const recMs = rec && typeof rec.ms === "number" && Number.isFinite(rec.ms) ? rec.ms : 0;
+                    // #295：fetch 行改单行五列制（复用搜索行既有常量），attempts+ms 撤行面移入 leg title hover 与详情浮层。
                     return React.createElement("div", {
                       key: `log-${rowId}`,
                       className: "sc-searchlog-row",
@@ -4260,36 +4261,23 @@ globalThis.window?.__ModuleLoader__?.load({
                     },
                       tsLabel ? React.createElement("span", { style: SEARCH_LOG_TIME_STYLE }, tsLabel) : null,
                       React.createElement("div", {
-                        style: { flex: "1 1 auto", minWidth: "0", display: "flex", flexDirection: "column", gap: "4px" },
+                        style: SEARCH_LOG_TITLE_SLOT_STYLE,
                       },
-                        React.createElement("div", {
-                          style: { display: "flex", alignItems: "center", gap: "6px", minWidth: "0" },
-                        },
-                          React.createElement("span", {
-                            className: "sc-type-badge",
-                            "data-role": "searchlog-kind-badge",
-                            "data-log-kind": "fetch",
-                            style: SEARCH_LOG_KIND_FETCH_BADGE_STYLE,
-                          }, en ? "Fetch" : "网页获取"),
-                          React.createElement("span", { className: "sc-card-name", style: { ...SEARCH_LOG_TITLE_STYLE, maxWidth: "100%" } }, urlText),
-                        ),
-                        React.createElement("div", {
-                          style: { display: "flex", alignItems: "center", gap: "6px", minWidth: "0", flexWrap: "wrap" },
-                        },
-                          React.createElement("span", {
-                            className: "sc-type-badge",
-                            "data-role": "fetchlog-leg",
-                            "data-leg-kind": legKind,
-                          }, legText),
-                          React.createElement("span", {
-                            "data-role": "fetchlog-attempts",
-                            style: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" },
-                          }, attemptsText),
-                          React.createElement("span", {
-                            "data-role": "fetchlog-ms",
-                            style: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-tertiary)", whiteSpace: "nowrap", flex: "none" },
-                          }, `${recMs}ms`),
-                        ),
+                        React.createElement("span", {
+                          className: "sc-type-badge",
+                          "data-role": "searchlog-kind-badge",
+                          "data-log-kind": "fetch",
+                          style: SEARCH_LOG_KIND_FETCH_BADGE_STYLE,
+                        }, en ? "Fetch" : "网页获取"),
+                        React.createElement("span", { className: "sc-card-name", style: { ...SEARCH_LOG_TITLE_STYLE, maxWidth: "100%" } }, urlText),
+                      ),
+                      React.createElement("span", { style: SEARCH_LOG_PROVIDER_STYLE },
+                        React.createElement("span", {
+                          "data-role": "fetchlog-leg",
+                          "data-leg-kind": legKind,
+                          title: `${legText} · ${attemptsText} · ${recMs}ms`,
+                          style: { fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-label-secondary)" },
+                        }, legText),
                       ),
                       React.createElement("span", { "data-end": endCode, style: { ...SEARCH_LOG_END_STYLE, color: searchLogEndColorOf(endCode) } }, endLabel),
                       React.createElement("button", {

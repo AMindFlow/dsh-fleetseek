@@ -46,6 +46,11 @@
 | O-CLI-015 | 对照实现 diff、配置读写 ops、两池输入输出及真实渲染文案 | `searchLog`、`fetchLog`、`searchLogEnabled` 的键、字段、值、顺序、上限、清空语义逐字节不变；不新增持久键、不做数据迁移或保存。渲染输入必须是已通过 SRH-009 的合成脱敏记录，合法 URL 只展示闸后值；原始含 userinfo/fragment/敏感 query 的 URL 只可在现有数据层/脱敏函数测试内作源输入，不进入本票渲染夹具，也不得为渲染层加第二脱敏闸。现有 `data-role` 与记录 ID 绑定不漂移 | 自动化负扫、写载荷/DOM 断言、diff 审阅；A+R |
 | O-CLI-016 | 对比候选/实现前后同一视口中的搜索行和 fetch 行几何 | 仅搜索行保留其既有时刻=132px、最终供应商=110px、终态=78px 三定宽列及左右缘对齐；fetch 行只保持其原本适用的时刻/终态列几何，不新增虚构的 110px 最终供应商列。新增类型提示不得挤压/移动这些既有列；长 URL/标题仍依对应现有 ellipsis/换行规则呈现 | computed style/DOM rect 零漂移断言 + Light/Dark 截图；A+H |
 
+> **修订注（草案，裁决日期 2026-12-13，用户直令 Refs [#295](https://github.com/AMindFlow/dsh-fleetseek/issues/295)）**：不改写上述历史正文；对 `O-CLI-016` 中 fetch 行形制与「fetch 行无 110px 列」表述作如下修订：
+> 1. **两行制 → 单行五列制**：fetch 行改为与搜索行同构的单行五列结构（行高对齐搜索行，保留 `SEARCH_LOG_FETCH_ROW_STYLE` 左 3px 业务蓝 inset 条与 `data-log-kind="fetch"`）：时刻 `span`（`SEARCH_LOG_TIME_STYLE`，132px）→ 标题槽 `div`（`SEARCH_LOG_TITLE_SLOT_STYLE`，`data-role="searchlog-kind-badge"`「网页获取」/`Fetch`＋`.sc-card-name` URL 省略号）→ 获取方式槽 `span`（复用 `SEARCH_LOG_PROVIDER_STYLE` 110px 定宽 ellipsis，内放纯文本 `span[data-role="fetchlog-leg"]`，行内撤描边盒徽标）→ 终态 `span`（`SEARCH_LOG_END_STYLE`，78px）→ 详情钮（`SEARCH_LOG_BUTTON_STYLE`）。
+> 2. **attempts 与 ms 撤行面**：行面不再渲染第二行容器及 `data-role="fetchlog-attempts"` / `data-role="fetchlog-ms"` 节点；完整信息移入 `fetchlog-leg` 的原生 `title` 属性（`${legText} · ${attemptsText} · ${recMs}ms`）hover 提示，并在详情浮层中完整保留（详情浮层零改动）。
+> 3. **O-CLI-016 三定宽列零移位**：搜索行渲染路径零改动，时刻=132px / 最终供应商=110px / 终态=78px 三定宽列与左右缘对齐保持不变，fetch 行获取方式槽对齐同一 110px 定宽列位。
+
 ## 5. #176 钉固测试建议
 
 这是可见性缺陷，生产修复 PR 应添加来源标识为 #286 的钉固测试：在相同混合夹具上先构造旧呈现，使“fetch 类型缺少独立可见提示”的断言为红；实施后断言全部 fetch 状态格存在可见类型提示且搜索格不误标。若测试用假 DOM 无法证明真实视觉/辅助可感知性，仍须保留 Light/Dark 截图人工补证；不可把 `data-log-kind` 属性存在、单元测试全绿或草图截图冒充目检通过。未执行的人工作业格必须明确标记 SKIP 和原因。
