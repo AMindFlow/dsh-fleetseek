@@ -153,6 +153,7 @@
   ```
 
   同时把 NAM-003 的「链/chain」枚举命令（见 NAM-003 基线枚举）并入同一门禁——「链」残留已被 `git log -S` 核实为 NAM-003 回潮（「链起点」c5aee19、「自定义搜索链」155f17a，均晚于 NAM-003 清理），[#294](https://github.com/AMindFlow/dsh-fleetseek/issues/294) 清扫后由本门禁防再回潮（收编 #294 建议；两族枚举可并为一条命令或保持两条，见 OQ-NAM008-4）。
+  - **白名单行（指认性留痕，非回潮，Refs #292 终审 2026-12-13）**：`src/` 代码注释行（NAM-002 豁免面）；`docs/user/upgrade.md` 旧身份指认行与迁移史注（#294 在册留痕）；`docs/user/upgrade.md`「0.4.2 → 0.4.3」节旧→新对照句（发版说明映射语境，旧词引录仅供指认、不作展示用词）。白名单外出现任一退役字面即按回潮处置。
 - **验收**（按 [#292 验收条件](https://github.com/AMindFlow/dsh-fleetseek/issues/292)规格化）：
   1. 实施后对 NAM-001 清单文件＋运行时文案面重跑本条门禁枚举命令：除标识符与技术引用行（不动清单所列）外零「腿/服务腿/池内续轮/半开」命中；「把」按 #292 D 节逐处对照清零（把字句介词豁免，逐处判定留痕）；en 面 `Service Leg` / `No leg` / `rerouted leg` / `Official Fallback` 在 `src/client-entry.js` 与 `scripts/make-market-index.mjs` 零残留；P2 缓做项不计入本条验收。
   2. NAM-004 归档面零改动：`git diff origin/main…HEAD --name-only` 不含归档文件； NAM-005 oracle 一致性：`node scripts/oracle-style-50.mjs` PASS，PR 附完整结尾输出，冲突时停下上报裁决、不得改 oracle 迁就文案。
