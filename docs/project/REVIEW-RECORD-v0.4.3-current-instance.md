@@ -43,8 +43,8 @@
 
 ## 放行记录
 
-- （待用户目检后填写；放行仅归属本树：commit `039bf57`、tgz SHA-256 `2fc821aa…fe2fe2ec`）
-- 本次任务范围内**不含外发动作**：npm publish、GitHub Release、市场索引写入、渠道同步均待用户另行逐树批准。
+- **2026-12-13 18:48（Asia/Shanghai）用户本人宣布「可以，验收通过，发布吧。npm这边做到让我自己 npm login && npm publish 就行」**——放行归属其当时所见的树：`release/043` commit `039bf57`（tgz SHA-256 `2fc821aa…fe2fe2ec`，整体通过、未逐格标注）。npm 发布动作由维护者本人执行（`npm login && npm publish`），代理仅备料至就绪态并验证 dry-run。
+- 放行后动作范围（沿 HANDOFF-20261128 配方）：放行记录合 main → tag `v0.4.3`（补附注形制）→ GitHub Release → 自建索引 PUT → 渠道同步（Discussion #14418 正文、dshopen #830 追评）；npm publish 由维护者本人。
 
 ## 结论与后续
 
