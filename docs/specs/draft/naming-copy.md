@@ -121,3 +121,50 @@
 - **O-7（用户裁决）**：改名 + oracle 导航匹配串最小同步豁免——`SECTION_TITLE`→「千帆 FleetSeek」（组合展示；分区显示名以「千帆 FleetSeek」落地为准、按通顺取舍并留痕）；oracle 仅导航匹配串（`navClick("网页搜索链")` 五处与锚定正则「网页搜索链」分支）允许同步，断言逻辑/`CATALOG_TEXT`/判定语义一字不动；SET-001 修订注并入 settings-ui.md（CFG-002 先例格式，Refs #102）；NAM-005 对 catalog.js:23 的冻结解除。裁决派生义务：NAM-003 术语表补「网页搜索链」分区→「千帆 FleetSeek」分区映射行（已并入 NAM-003 术语统一句）。
 - **O-7 增量修订（用户反馈，2026-11-29，Refs #118）**：设置抽屉 sidebar 条目位的本插件导航品牌分语言——中文环境显示「千帆」、非中文显示「FleetSeek」（条目位窄空间容纳不下组合名；「英文面一律 FleetSeek」的 O-2 口径原样命中）。**面板内标题位的「千帆 FleetSeek」组合展示裁决不受影响**，本修订仅窄化 sidebar `settings.section` `label` 一面；区域 `id`/命名空间/槽名不动（NAM-002 红线）。oracle 导航匹配串按 O-7 同域再豁免最小同步：五处 `navClick` 串同步为三形态顺序尝试（`FleetSeek`→`千帆`→组合名兜底）＋锚定正则加「千帆|FleetSeek」两**精确字面**分支（遵 #102 sol 教训：evaluate 模板内不新增 `\s` 转义，既有 `Web\s*` 分支字节原样）；FT-009#6 哈希重钉随批。SET-001 修订注②并入 settings-ui.md；验证钉 test/settings-brand-locale-118.test.js。
 - **O-8（用户裁决，2026-11-30，Refs #142）**：条目级全局代理重试开关用户可见标签字面=**「自动全局代理」**（替换「失败后经全局代理重试」对外标签；`aria-label` 全句「自动全局代理 <name>」随迁；代码标识 `proxyPin`/escalation 族与内部技术代号零动）。全局区块总闸控件退役见 proxy-escalation.md #142 修订注③。钉旧字面的测试面与 oracle 导航串按 O-7 同域最小同步豁免，逐处 diff 见实施 PR。
+
+## NAM-008 用户可见文案黑话退役（腿族、量词与服务名）
+
+- **要求** 「腿」族黑话及其同族量词、服务名必须从用户可见文案全量退役——用户看到这类词看不懂（用户直令 2026-12-13）。用户可见面＝NAM-001 清单（`README.md`、`INSTALL.md`、`docs/user/`（`evidence/` 除外）、设置面板与注册 displayName 文案、`package.json` `description`、市场索引文案），并按 NAM-003 O-4 裁决纳入**运行时用户可见 reason/日志/错误文案**（`src/fetch/provider.js` 等 emit 与错误消息）。改写矩阵（下表）为冻结终版：实施 PR 必须逐句按矩阵改写，行号漂移以内容匹配为准；矩阵未覆盖的同形黑话按「缓做清单」归后续票，不得顺手扩权。
+- **来源** [Issue #292 正文与裁决登记评论](https://github.com/AMindFlow/dsh-fleetseek/issues/292)（用户直令 2026-12-13 四项裁决原话照录于评论区）；[NAM-001](#nam-001-用户可见文案的定义)、[NAM-002](#nam-002-标识符与配置不变量)、[NAM-003](#nam-003-替换矩阵与新闻案口径)（O-4 运行时文案收录）、[NAM-004](#nam-004-历史归档例外)、[NAM-005](#nam-005-oracle-一致性)；[#294](https://github.com/AMindFlow/dsh-fleetseek/issues/294)（「链」回潮清扫，门禁收编见本条「防回潮门禁」）。
+- **改写矩阵（终版，2026-12-13 冻结）**
+
+  | # | 现词 | 新词（zh） | en | 依据 |
+  | --- | --- | --- | --- | --- |
+  | 1 | Call Log 列头「服务腿」/「Service Leg」 | 「获取方式」 | Fetch mode | 裁决① |
+  | 2 | 「官方兜底」（fetch 服务名徽标/日志/文档） | 「本机获取」（事实核验：宿主本机进程内 `HttpFetchProvider` 抓取） | Local fetch | 裁决②＋事实核验成立（`src/fetch/official-leg.js` 直接构造宿主公开类 `HttpFetchProvider`，`@deepseek-ai/dsh-web-fetch-http`，宿主本机进程内执行抓取） |
+  | 3 | 「未启动腿」/「No leg (started)」 | 「未获取」（推荐值，附备选「获取未开始」） | Not fetched | 矩阵建议 |
+  | 4 | 「未发起任何服务腿尝试」/「No service leg attempts recorded」 | 「未发起任何获取尝试」 | No fetch attempts recorded | 矩阵建议 |
+  | 5 | 「半开/半开态」（用户面） | 「已选择但未接管」（首现保留「官方直通非报错」解释句） | Selected, not taken over | 裁决③（按建议） |
+  | 6 | key 量词「把」（卡片徽标「N 把」、槽标签「第 N 把 key」、按钮「新增一把 key」、历史徽标/单元「第 N/M 把」等，全量枚举见 #292 D 节） | 退役：「{n} keys」/「新增 key」/「key N」/「第 N 个 key」 | 同 | 裁决④（把字句介词「把」非量词，豁免并逐处留痕） |
+  | 7 | 面板帮助/升级指南「改道腿失败后池内续轮命中…」 | 「指定条目失败后，自动尝试池内下一个可用 key」类通顺句 | 同义 | 矩阵建议 |
+  | 8 | 条目配置项说明「开启后 web_fetch 提取腿使用本条目…」（`src/index.js`） | 「开启后 web_fetch 使用本条目获取网页」 | 同义 | 矩阵建议 |
+  | 9 | 市场索引 headline（「全腿失败」族，zh＋en） | 「指定搜索失败后，自动尝试下一个可用 key」 | 同义 | 矩阵建议 |
+  | 10 | `src/fetch/provider.js` 日志/错误六句逐句 | 以 [#292「改名矩阵（裁决后终版）」第 4 行](https://github.com/AMindFlow/dsh-fleetseek/issues/292)逐句为准：「fetch 提取失败，转本机获取」「本机获取完成」「本机获取取消」「本机获取亦失败」「fetch 预算耗尽，本机获取未发起」（顺手清「含独立重闸」）；现字面六句＝「fetch 提取路径失败，走官方兜底腿（fallback）」「官方兜底腿完成（fallback）」「fetch 预算耗尽（含独立重闸），官方兜底腿未发起」「fetch 已取消（兜底腿发起前）」「…官方兜底腿取消（fallback）」「…官方兜底腿亦失败（fallback）：…」 | — | 裁决②波及面（provider.js 日志/错误字面 ×6） |
+
+- **标识符与配置不动清单**（NAM-002 纪律，逐字节不动）：`fetchLog` 存储字段 `leg`；kind 值 `extractor` / `official-fallback` / `official-direct`（SRH-008 封闭契约）；reason 字面 `fetch-direct-pass`（宿主日志）；配置键 `fetchOfficialFallback`；`src/fetch/official-leg.js` 文件路径与全部代码标识符；「提取商」术语；文档/测试对存储字段的技术引用。代码注释与内部命名中的「腿」不强制改写。
+- **保留例外**：单独「兜底」（兜底开/关、不兜底、兜底开关）保留——用户仅裁决服务名「官方兜底」，单独「兜底」为可读中文；「改道」「直通」「提取商」本身可读，保留。只清理「兜底腿」「官方兜底(腿)」这类组合与服务名字面。
+- **缓做清单（P2，另立后续票，不在本条强制）**：闸族（回报闸/终闸/官方闸/预供应商闸）、三层门/三层齐、「零提取商出网」徽标、池内续轮/正交/拨号在用户文档的进一步改写。后续票文案不受本条约束，但不得回潮本条已退役字面。
+- **防回潮门禁**：实施 PR 落地当日，下列枚举命令转为常设门禁（每次涉及用户可见文案的 PR 必跑，零命中方可合入）：
+
+  ```bash
+  grep -rn '腿\|服务腿\|池内续轮\|半开' README.md INSTALL.md docs/user/ package.json \
+    scripts/make-market-index.mjs src/client.js src/client-entry.js src/settings/ src/index.js \
+    src/fetch/provider.js src/search.js src/official.js | grep -v docs/user/evidence
+  ```
+
+  同时把 NAM-003 的「链/chain」枚举命令（见 NAM-003 基线枚举）并入同一门禁——「链」残留已被 `git log -S` 核实为 NAM-003 回潮（「链起点」c5aee19、「自定义搜索链」155f17a，均晚于 NAM-003 清理），[#294](https://github.com/AMindFlow/dsh-fleetseek/issues/294) 清扫后由本门禁防再回潮（收编 #294 建议；两族枚举可并为一条命令或保持两条，见 OQ-NAM008-4）。
+- **验收**（按 [#292 验收条件](https://github.com/AMindFlow/dsh-fleetseek/issues/292)规格化）：
+  1. 实施后对 NAM-001 清单文件＋运行时文案面重跑本条门禁枚举命令：除标识符与技术引用行（不动清单所列）外零「腿/服务腿/池内续轮/半开」命中；「把」按 #292 D 节逐处对照清零（把字句介词豁免，逐处判定留痕）；en 面 `Service Leg` / `No leg` / `rerouted leg` / `Official Fallback` 在 `src/client-entry.js` 与 `scripts/make-market-index.mjs` 零残留；P2 缓做项不计入本条验收。
+  2. NAM-004 归档面零改动：`git diff origin/main…HEAD --name-only` 不含归档文件； NAM-005 oracle 一致性：`node scripts/oracle-style-50.mjs` PASS，PR 附完整结尾输出，冲突时停下上报裁决、不得改 oracle 迁就文案。
+  3. 引用旧字面的测试/文档同 PR 同步，测试注释标来源 issue 号（AGENTS.md 钉固测试规则）；`docs/user/troubleshooting.md` 逐字引用的日志字面与 `src/fetch/provider.js` 新字面逐字一致。
+  4. 真机用户目检：Call Log 两池记录（搜索＋网页获取）、条目编辑器、一条成功 fetch 日志，三处均无黑话（「腿」「官方兜底」服务名字面、「把」量词）。
+- 修订注（草案，裁决日期 2026-12-13，Refs [#292](https://github.com/AMindFlow/dsh-fleetseek/issues/292)）：本条冻结用户直令四项裁决——①列头「服务腿」→「获取方式/Fetch mode」；②「官方兜底」→「本机获取」（条件裁决的事实核验成立），单独「兜底」保留、`fetchOfficialFallback` 配置键不动；③「半开/半开态」→「已选择但未接管」，P2 三项拆后续票，「链」残留确认回潮另立 #294；④key 量词「把」全量退役。英文候选经 lead 裁口径写死为 **Local fetch**（取代 #292 正文「实施 review 定稿」的留白，见 OQ-NAM008-1）。实施边界与 [#286](https://github.com/AMindFlow/dsh-fleetseek/issues/286)（Call Log 行辨识度）相邻面（本条矩阵第 1、3、4 行徽标/列头）注意不互相踩写。本条与 NAM-001–007 同属 `naming-copy.md` 草案面，随本文件整体走草案→生效流程。
+
+### NAM-008 开放问题（OQ）
+
+| # | 问题 | 状态 |
+| --- | --- | --- |
+| OQ-NAM008-1 | 「官方兜底→本机获取」的英文候选定稿 | **已裁（lead 裁，2026-12-13）**：定稿 **Local fetch**；#292 正文「首候选 Local fetch，备选 Host fetch，实施 review 定稿」由本裁取代，Host fetch 废弃，实施 PR 不再复议。 |
+| OQ-NAM008-2 | 矩阵第 7/8/9 行 en 列标「同义」的具体英文措辞 | 开放：实施 review 定稿并在 PR 留痕；zh 矩阵已冻结，en 定稿不阻塞实施启动。 |
+| OQ-NAM008-3 | 矩阵第 3 行「未获取」与备选「获取未开始」 | 开放（非阻塞）：推荐值已冻结；实施 review 若判备选更通顺可替换，须在 PR 留痕并回写本表。 |
+| OQ-NAM008-4 | 防回潮门禁载体形态：「腿」族枚举与 NAM-003「链」枚举并为一命令还是保持两命令、并入同一 PR 检查单 | 开放：实施时定，以可常设、可机检为准；收编 #294 的口径不变。 |
