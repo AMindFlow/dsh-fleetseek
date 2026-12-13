@@ -84,7 +84,7 @@ test("POOL-002①c 面板打开零感知：open/渲染/卸载全程零 settings/
   assert.equal(bytes(state.user), before, "打开-渲染全程后磁盘逐字节一致");
 });
 
-test("POOL-002② 401/429/网络失败注入：attempts/reason/出站次数 = v0.2.0 基准，无「全部 N 把」池字样", async () => {
+test("POOL-002② 401/429/网络失败注入：attempts/reason/出站次数 = v0.2.0 基准，无「全部 N 个」池字样", async () => {
   const cases = [
     { kind: 401, code: ENTRY_CODES.CREDENTIALS, reason: /key 是否有效/ },
     { kind: 429, code: ENTRY_CODES.RATE_LIMITED, reason: /限流/ },
@@ -101,7 +101,8 @@ test("POOL-002② 401/429/网络失败注入：attempts/reason/出站次数 = v0
     const attempt = err.details.attempts.find((x) => x.entryId === "s");
     assert.equal(attempt.code, code, `${kind}：分类码与 v0.2.0 基准一致`);
     assert.match(attempt.reason, reason, `${kind}：reason 基准文案`);
-    assert.doesNotMatch(attempt.reason, /全部\s*\d+\s*把/, `${kind}：不得出现池耗尽字样`);
+    // 来源 #292：NAM-008 key 量词「把」退役
+    assert.doesNotMatch(attempt.reason, /全部\s*\d+\s*个/, `${kind}：不得出现池耗尽字样`);
     assert.equal(h.fetchFn.calls.length, 1, `${kind}：单 key 出站恰一次`);
   }
 });

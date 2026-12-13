@@ -416,7 +416,7 @@ export function createSearchChain(deps) {
               code === ENTRY_CODES.NETWORK
                 ? `条目钉死仅代理：全局代理失败（${gp.target}，失败阶段：${rawCode}）`
                 : `条目钉死仅代理：全局代理失败（${gp.target}，${FAILURE_REASON[code](entry)}）`;
-            const reason = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
+            const reason = poolWorded ? `全部 ${outcome.tried} 个 key 失败：${baseReason}` : baseReason;
             // R1（lead 裁决）：失败呈现恒带池明细。
             recordFailure(entry, code, reason, poolOf(outcome));
             pushHop(entry, {
@@ -549,7 +549,7 @@ export function createSearchChain(deps) {
           // TIMEOUT 不是轮替码，末次候选超时不代表「全部 key 失败」；race 分支另有判据，此处显式排除。
           const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
           const reason = poolWorded
-            ? `全部 ${outcome.tried} 把 key 失败：${FAILURE_REASON[code](entry, budgetMs)}`
+            ? `全部 ${outcome.tried} 个 key 失败：${FAILURE_REASON[code](entry, budgetMs)}`
             : FAILURE_REASON[code](entry, budgetMs);
           // PX-002..PX-008 + R2（lead 裁决·升级不重放）：升级已在池运行器内完成——网络族拒绝处对失败 candidate
           // 经全局代理改道重试一次（升级状态经 outcome.esc 上抛）；此处仅做终态归因。码归因契约不变：
@@ -589,7 +589,7 @@ export function createSearchChain(deps) {
               const escPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
               const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
               const baseReason = FAILURE_REASON[code](entry, budgetMs);
-              const poolPart = poolWorded ? `全部 ${outcome.tried} 把 key 失败：${baseReason}` : baseReason;
+              const poolPart = poolWorded ? `全部 ${outcome.tried} 个 key 失败：${baseReason}` : baseReason;
               // #120 PX-008 双段扩面 + #142：自有代理条目（固定代理与 PAC 形态，hasOwnProxy 面）的续轮
               // 终局记录冠来源路径字样（直连态维持 v0.3.0 形态逐位不变——池前缀+baseReason 为 #88 钉面）；
               // 重试段（脱敏 target+code2）沿 sol 终局追加钉。
@@ -1336,7 +1336,7 @@ const INFLIGHT_TIMEOUT_NOTE = "在途超时：请求已写出，本次调用可�
 function finalizeSuccess(entry, outcome, { maxResults, issues, escalationTarget, escalationSource }) {
   const built = buildSuccessResult(entry, outcome.value, { maxResults, issues, escalationTarget, escalationSource });
   if (built.sources.length > 0 && outcome.fromPool && outcome.switched && outcome.poolSize > 1) {
-    const note = `已使用第 ${outcome.usedIndex}/${outcome.poolSize} 把 key`;
+    const note = `已使用第 ${outcome.usedIndex}/${outcome.poolSize} 个 key`;
     if (escalationTarget !== undefined && typeof built.content === "string") {
       // 单行双要素：用量要素 + 接管标注（含升级要素与脱敏目标）合并为一条首行。
       const nl = built.content.indexOf("\n");

@@ -247,7 +247,7 @@ function routeSeq(h, entryId) {
     });
 }
 
-test("R1：pool×proxyOnly 成功——钉死池换 key 命中，首行冠「已使用第 2/2 把 key」（共用 finalizer 补注记），零升级", async (t) => {
+test("R1：pool×proxyOnly 成功——钉死池换 key 命中，首行冠「已使用第 2/2 个 key」（共用 finalizer 补注记），零升级", async (t) => {
   const h = await poolHarness(t, "PX-POOL-COMBO", {
     pin: "proxyOnly",
     steps: [stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝" }), stepSuccess({ sources: [{ url: "https://syn.host/1", title: "t", snippet: "s" }] })],
@@ -255,13 +255,14 @@ test("R1：pool×proxyOnly 成功——钉死池换 key 命中，首行冠「已
   const res = await h.runToValue(h.search());
   assert.ok(res.sources.length > 0, "池换 key 命中须返回来源");
   const firstLine = String(res.content ?? "").split("\n")[0];
-  assert.match(firstLine, /已使用第\s*2\/2\s*把\s*key/, `钉死池成功首行须冠 POOL-006 用量要素（R1 共用 finalizer）：${firstLine}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(firstLine, /已使用第\s*2\/2\s*个\s*key/, `钉死池成功首行须冠 POOL-006 用量要素（R1 共用 finalizer）：${firstLine}`);
   assert.ok(!/升级|重试|全局代理/.test(firstLine), "钉死路径零重试/升级要素（钉死与自动重试正交，#120 守卫扩展）");
   assert.deepEqual(routeSeq(h, "p"), ["gp", "gp"], "钉死仅代理：两把 key 全经全局代理出站、A 不重提");
   assert.equal(h.executionCount("p"), 2, "A,B 各一次（每 key 提交 ≤1）");
 });
 
-test("案2：pool×proxyOnly 失败——钉死池耗尽 reason 补「全部 N 把 key 失败」POOL-006 前缀（不豁免），保留钉死要素+脱敏 target", async (t) => {
+test("案2：pool×proxyOnly 失败——钉死池耗尽 reason 补「全部 N 个 key 失败」POOL-006 前缀（不豁免），保留钉死要素+脱敏 target", async (t) => {
   const h = await poolHarness(t, "PX-POOL-COMBO", {
     pin: "proxyOnly",
     steps: [stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "A 凭据拒绝" }), stepFail({ code: ENTRY_CODES.CREDENTIALS, message: "B 凭据拒绝" })],
@@ -270,7 +271,8 @@ test("案2：pool×proxyOnly 失败——钉死池耗尽 reason 补「全部 N �
   assert.equal(err.details.attempts.length, 1, "池明细仍按条目单条汇总");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.CREDENTIALS);
-  assert.match(a.reason, /全部 2 把 key 失败：条目钉死仅(全局)?代理：全局代理失败（http:\/\/gp-host\.invalid:8080，/, `案2 不豁免：池耗尽前缀+钉死要素+脱敏 target：${a.reason}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(a.reason, /全部 2 个 key 失败：条目钉死仅(全局)?代理：全局代理失败（http:\/\/gp-host\.invalid:8080，/, `案2 不豁免：池耗尽前缀+钉死要素+脱敏 target：${a.reason}`);
   assert.deepEqual(a.pool, { size: 2, tried: 2, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.CREDENTIALS }] }, "R1：钉死失败 pool 明细不得丢");
   assert.deepEqual(routeSeq(h, "p"), ["gp", "gp"], "A,B 各一次经全局代理出站");
 });
@@ -305,7 +307,8 @@ test("R2：pool×升级成功——出站序列 A,B,B（自失败 candidate 恢�
   // 单行双要素：N/M 用量与升级事实同一行（第四批红线：不得另起一行 prepend）
   const lines = String(res.content ?? "").split("\n");
   const firstLine = lines[0];
-  assert.match(firstLine, /已使用第\s*2\/2\s*把\s*key/, `首行须含 POOL-006 用量要素：${firstLine}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(firstLine, /已使用第\s*2\/2\s*个\s*key/, `首行须含 POOL-006 用量要素：${firstLine}`);
   assert.match(firstLine, /经全局代理重试/, `首行须含重试事实要素（PX-007 首行约束 #120 重钉）：${firstLine}`);
   assert.ok(lines.length >= 1 && !lines.slice(1).some((l) => /已使用第/.test(l)), "N/M 用量不得另起一行");
   assert.ok(!JSON.stringify(res).includes("gp-pass"), "结果面零认证明文");
@@ -358,7 +361,8 @@ test("案1：code2∈轮替集 → 剩余候选 fresh direct 续轮（序列 A,B
   assert.deepEqual(callKeys(h, "p"), ["syn-key:A", "syn-key:B", "syn-key:B", "syn-key:C"], "逐 call key 身份：A,B,B（升级腿同 key 恢复）,C——防换 key 假绿");
   assert.ok(res.sources.length > 0, "C 命中须返回来源");
   const firstLine = String(res.content ?? "").split("\n")[0];
-  assert.match(firstLine, /已使用第\s*3\/3\s*把\s*key/, `续轮命中首行用量要素（直连形态，无升级要素）：${firstLine}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(firstLine, /已使用第\s*3\/3\s*个\s*key/, `续轮命中首行用量要素（直连形态，无升级要素）：${firstLine}`);
   assert.ok(!/经全局代理(升级|重试)/.test(firstLine), "C 为直连命中——首行无改道要素（守卫扩展）");
   // escMeta 全路径传递禁静默：升级失败→续轮命中事实经脱敏日志承载
   assert.ok(
@@ -482,7 +486,8 @@ test("sol终局 P1-①：四元池 C=BAD_RESPONSE——本轮直连码判硬终�
   assert.equal(h.executionCount("p"), 4, "D 零执行（B 的旧 code2=CREDENTIALS 不得使 C 的 BAD_RESPONSE 续 D）");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.BAD_RESPONSE, "终局记录 = 末次候选（C）自身码，非升级腿 code2（推进面≠记录面）");
-  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `池耗尽前缀（末码口径）+升级事实（脱敏 target+code2）：${a.reason}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(a.reason, new RegExp(`全部 3 个 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `池耗尽前缀（末码口径）+升级事实（脱敏 target+code2）：${a.reason}`);
   assert.deepEqual(a.pool, { size: 4, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.BAD_RESPONSE }] }, "attempts 止于 C（tried=3），D 未试不入 tried");
   assert.match(err.message, /含经全局代理重试仍失败条目/);
 });
@@ -502,7 +507,8 @@ test("sol终局 P1-①：四元池 C=CONTENT_POLICY——终止类按本轮码�
   assert.equal(h.executionCount("p"), 4, "D 零执行（终止类不降级，FB-001/FB-005）");
   const a = err.details.attempts[0];
   assert.equal(a.code, ENTRY_CODES.CONTENT_POLICY, "终局记录 = C 的 CONTENT_POLICY（esc 只供升级事实呈现）");
-  assert.match(a.reason, new RegExp(`全部 3 把 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `终止类 reason 仍带池前缀+升级事实：${a.reason}`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.match(a.reason, new RegExp(`全部 3 个 key 失败：.*经全局代理重试（http://gp-host\\.invalid:8080）仍失败（失败阶段：${ENTRY_CODES.CREDENTIALS}）`), `终止类 reason 仍带池前缀+升级事实：${a.reason}`);
   assert.deepEqual(a.pool, { size: 4, tried: 3, outcomes: [{ index: 1, code: ENTRY_CODES.CREDENTIALS }, { index: 2, code: ENTRY_CODES.NETWORK }, { index: 3, code: ENTRY_CODES.CONTENT_POLICY }] }, "attempts 止于 C（tried=3）");
   assert.match(a.reason, /内容策略/, "内容策略终态要素保留（reason 带终止类归因文案）");
   assert.match(err.message, /上游内容策略明确拒绝（条目「池条目」），整次搜索已终止/, "终止类专用终态消息（FB-001；升级事实经 reason/issues 承载，不并入该消息）");

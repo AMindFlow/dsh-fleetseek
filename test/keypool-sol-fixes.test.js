@@ -249,7 +249,8 @@ test("test(keypool): sol P1 2 元池 401→TIMEOUT 终态——无池措辞、�
   const err = await h.runToError(h.search());
   const attempt = err.details.attempts[0];
   assert.equal(attempt.code, ENTRY_CODES.TIMEOUT, "终态码 = 末次候选已分类 TIMEOUT");
-  assert.ok(!/全部\s*\d+\s*把/.test(attempt.reason), `TIMEOUT 终态不得出现池措辞「全部 N 把 key 失败」（实得：${attempt.reason}）`);
+  // 来源 #292：NAM-008 key 量词「把」退役
+  assert.ok(!/全部\s*\d+\s*个/.test(attempt.reason), `TIMEOUT 终态不得出现池措辞「全部 N 个 key 失败」（实得：${attempt.reason}）`);
   assert.ok(/超时/.test(attempt.reason), "终态原因保留超时可操作信息");
   assert.deepEqual(attempt.pool, {
     size: 2,
