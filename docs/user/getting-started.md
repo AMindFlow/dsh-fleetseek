@@ -39,12 +39,12 @@
 
 - **「DeepSeek 官方 API 使用官方搜索」开关**：官方分支总开关，语义见 §5。标签文本右侧「?」悬停或聚焦呈现披露全文（#209 载体，非常驻提示），原文：「仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。官方搜索不另按次收费，模型用量仍按 token 计费。」
 - **「回退超时（毫秒）」数值输入**：读写顶层 `timeoutMs`（预算语义见 §6）；失焦或回车才落盘。标签右侧「?」悬停或聚焦呈现共享总预算语义的披露全文。
-- **「直连握手超时」三态下拉**：选项为「关闭」「宽松 3 秒」「紧张 1 秒」，取值即顶层 `handshakeTimeout` 的 `off` / `relaxed` / `strict`，默认「宽松 3 秒」。拨动即以单键落盘，面板零连通性探测；行为见 §6。标签右侧「?」悬停或聚焦呈现闸行为披露全文。
+- **「直连握手超时」三态下拉**：选项为「关闭」「宽松 3 秒」「紧张 1 秒」，取值即顶层 `handshakeTimeout` 的 `off` / `relaxed` / `strict`，默认「宽松 3 秒」。拨动即以单键落盘，面板零连通性探测；行为见 §6。标签右侧「?」悬停或聚焦呈现直连握手超时行为的披露全文。
 - **「全局代理」区块**：地址输入（placeholder「全局代理地址（http(s)://host:port，凭据只写不回显）」）、「保存」按钮与状态行。地址只写不回显；未配置时状态行显示「未配置（保存全局代理地址后，失败的条目才会自动经全局代理重试）」。区块标题旁「?」悬停或聚焦呈现全局代理重试的披露全文。同区块下方是「信任所有 PAC」开关——只在拿不到 OS 级隔离的平台有用，风险说明与条目卡徽标见[升级指南](upgrade.md)。
 - **条目卡片列表**：列表顺序就是搜索尝试顺序（§6）。空列表时显示「还没有配置搜索工具，点击下方「添加搜索工具」添加第一条。」
 - **「＋ 添加搜索工具」按钮**：点击后在原位展开新建表单；表单打开期间按钮隐藏，关闭后恢复。
 
-条目卡片行从左到右：拖动把手（悬浮提示「拖动排序；也可按方向键调整位置」，键盘聚焦把手后可用上下方向键移动）、名称、类型徽标、徽标组（凭据池规模「N keys」、代理钉死「不全局重试」或「经全局代理」、PAC 披露徽标「无 OS 隔离 · 经用户确认运行」——三者仅对应状态在场才显示，组内无常显成员）、状态点、启用开关（滑轨形，无可见文字）、「编辑」与「移除」按钮。卡片不显示条目 `id`、`search-chain` 等任何内部 ID（#210）。状态点悬浮提示就是条目态：「已关闭」「缺少凭据引用」「已就绪」，判据见 §3.2。卡片列表上方另有一行父级提示，原文：「千帆 FleetSeek 的搜索工具统一注册在宿主：宿主配置行的契约 ID 是 search-chain——历史契约值，不会随显示名变化。条目与 cordis.patch.yml 的对应关系见 docs/user/entry-identity.md。」条目与 `cordis.patch.yml` 行内 `entries[]` 的对应＝列表顺序即数组顺序（拖拽排序即以新顺序落盘）；三表面映射规则见专文[条目身份](entry-identity.md)，此处不重复。
+条目卡片行从左到右：拖动把手（悬浮提示「拖动排序；也可按方向键调整位置」，键盘聚焦把手后可用上下方向键移动）、名称、类型徽标、徽标组（凭据池规模「N keys」、自动全局代理状态「不全局重试」或「经全局代理」、PAC 披露徽标「无 OS 隔离 · 经用户确认运行」——三者仅对应状态在场才显示，组内无常显成员）、状态点、启用开关（滑轨形，无可见文字）、「编辑」与「移除」按钮。卡片不显示条目 `id`、`search-chain` 等任何内部 ID（#210）。状态点悬浮提示就是条目态：「已关闭」「缺少凭据引用」「已就绪」，判据见 §3.2。卡片列表上方另有一行父级提示，原文：「千帆 FleetSeek 的搜索工具统一注册在宿主：宿主配置行的契约 ID 是 search-chain——历史契约值，不会随显示名变化。条目与 cordis.patch.yml 的对应关系见 docs/user/entry-identity.md。」条目与 `cordis.patch.yml` 行内 `entries[]` 的对应＝列表顺序即数组顺序（拖拽排序即以新顺序落盘）；三表面映射规则见专文[条目身份](entry-identity.md)，此处不重复。
 
 条目编辑器（新建与编辑同一形态）中的字段自上而下：
 
@@ -150,7 +150,7 @@
 
 - **代理配置可填、PAC 路径真实执行，但"经代理出站"本身在 v0.1 不可用**。拆开说：
   - 配置与解析全部生效：`proxy` 三形态校验（`src/config.js` 的 `normalizeProxy`）、代理分类（`src/transport.js` 的 `classifyProxy`，`http:`/`https:` 为固定代理）已合并。
-  - PAC 会真实执行：首次出站前以**直连** GET 下载 PAC（查询参数原样保留，响应上限 2 MiB），在隔离 `vm` 中求值 `FindProxyForURL`，按顺序选第一个受支持指令（`DIRECT`、`PROXY host:port`、`HTTPS host:port`；`SOCKS` 等被跳过）。注意助手子集：vm 只注入 `isPlainHostName`、`dnsDomainIs`、`shExpMatch` 三个助手（`src/transport.js` 的 `evaluatePac`），脚本只能使用它们和标准 `url`/`host` 参数；引用 `isInNet`、`dnsResolve` 等其他常见助手会因未定义而求值失败，记 `PAC_EVAL_FAILED`。失败按条目级降级，原码进 `attempts`（`PAC_FETCH_FAILED` / `PAC_EVAL_FAILED` / `PAC_ROUTE_FAILED`；0.3.2 起另有前置闸 `PAC_ISOLATION_REQUIRED`——无 OS 级隔离时默认拒下载拒求值，见[升级指南](upgrade.md)）。
+  - PAC 会真实执行：首次出站前以**直连** GET 下载 PAC（查询参数原样保留，响应上限 2 MiB），在隔离 `vm` 中求值 `FindProxyForURL`，按顺序选第一个受支持指令（`DIRECT`、`PROXY host:port`、`HTTPS host:port`；`SOCKS` 等被跳过）。注意助手子集：vm 只注入 `isPlainHostName`、`dnsDomainIs`、`shExpMatch` 三个助手（`src/transport.js` 的 `evaluatePac`），脚本只能使用它们和标准 `url`/`host` 参数；引用 `isInNet`、`dnsResolve` 等其他常见助手会因未定义而求值失败，记 `PAC_EVAL_FAILED`。失败按条目级降级，原码进 `attempts`（`PAC_FETCH_FAILED` / `PAC_EVAL_FAILED` / `PAC_ROUTE_FAILED`；0.3.2 起另有前置校验 `PAC_ISOLATION_REQUIRED`——无 OS 级隔离时默认拒下载拒求值，见[升级指南](upgrade.md)）。
   - 但生产装配（`src/index.js` 的 `productionFetch`）零依赖、未接代理分发器：**凡最终需要经代理出站的路由（固定代理 URL，或 PAC 命中 `PROXY`/`HTTPS` 指令）都显式失败、零出站、绝不静默改走直连**；条目记 `ENTRY_PROXY` 并降级到下一条目。只有直连条目、以及 PAC 返回 `DIRECT` 的请求能正常出站。
   - 本节结论有本地 headless 复测支撑（只连回环地址，无真实供应商）：fixture [evidence/proxy-retest-v0.1.mjs](evidence/proxy-retest-v0.1.mjs)，输出 [evidence/proxy-retest-v0.1.log](evidence/proxy-retest-v0.1.log)。复测与上述描述一致，未发现额外缺陷；代理分发器接入前的版本，代理条目请停用或改直连。
 - **响应体上限 2 MiB**（`src/constants.js` 的 `MAX_RESPONSE_BYTES`，PAC 与七家供应商正文共用；bing 适配器的 `MAX_BODY_BYTES` 是该常量的别名，同值）：超限立即停止读取。供应商 2xx 正文超限按异常响应记 `ENTRY_BAD_RESPONSE`（原因含尺寸线索），PAC 超限记 `PAC_FETCH_FAILED`。

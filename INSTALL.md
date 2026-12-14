@@ -32,7 +32,7 @@ npx -y @deepseek-ai/dsh plugin --profile <profile名> add "git+https://github.co
 
 profile 不存在会自动创建；成功后 `<profile>/package.json` 的 dependencies 与 `dsh.profile.bundles` 均写入本插件，重启 DSH 生效。
 
-注意：**spec 必须钉 40 位完整 commit**。用分支名或裸 tag 安装的副本在 DSH 里没有「更新」能力（官方规则：非完整 commit 的 git spec 不可更新）。
+注意：**spec 必须固定指定 40 位完整 commit**。用分支名或裸 tag 安装的副本在 DSH 里没有「更新」能力（官方规则：非完整 commit 的 git spec 不可更新）。
 
 装完重启一次 DSH。安装只注册 provider `search-chain`，不改你现有的搜索选择；要在「设置 → 千帆 FleetSeek」添加条目并保存，再把 `web.searchProvider` 设为 `search-chain`（面板启用开关或 profile 补丁均可）。
 
