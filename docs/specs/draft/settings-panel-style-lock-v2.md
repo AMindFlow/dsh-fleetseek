@@ -2,7 +2,7 @@
 
 > **状态**：定稿 · lead 审阅通过（§7.1 lead 裁定表随文生效；O 项以其为准）。基线 = [settings-panel-style-lock.md](settings-panel-style-lock.md)（下称 v1，`SPC-001`–`SPC-030`，已随分支提交）。本文件只写修订面：未提及的 v1 条款一律原样生效。行为面修订（条目级保存）另立 [settings-ui-save-granularity-amendment.md](settings-ui-save-granularity-amendment.md)（SET-006–SET-008），本文件 R1 与其互引。
 >
-> **裁定方法**：4 个修订块各成一份自包含提示（用户诉求原文 + 官方源码逐字摘录 + token 实证值 + 我方现状逐字 + v1 钉死值），串行调用真实 agy CLI，模型 `gemini-4-hydrogen-high`（Gemini 4 Hydrogen (High)，`agy --list-models` 在档确认）。日志：`/tmp/agy-log-v2-1.txt` … `/tmp/agy-log-v2-4.txt`（各含完整【解读】【判定】【钉死值】输出）。本文件「裁定值」为其原样输出（类名沿用我方 `sc-*` 前缀；②的色值引用按其 alias 链规范为 `var(--dsw-alias-state-*)`，与 v1 token 表一致，未改数值）。
+> **裁定方法**：4 个修订块各成一份自包含提示（用户诉求原文 + 官方源码逐字摘录 + token 实证值 + 我方现状逐字 + v1 固定值），串行调用真实 agy CLI，模型 `gemini-4-hydrogen-high`（Gemini 4 Hydrogen (High)，`agy --list-models` 在档确认）。日志：`/tmp/agy-log-v2-1.txt` … `/tmp/agy-log-v2-4.txt`（各含完整【解读】【判定】【固定值】输出）。本文件「裁定值」为其原样输出（类名沿用我方 `sc-*` 前缀；②的色值引用按其 alias 链规范为 `var(--dsw-alias-state-*)`，与 v1 token 表一致，未改数值）。
 >
 > **官方取证路径**：相对 `/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/`，同 v1 §1.1 表；本轮新读 `dsh-client-ui-settings-models/src/client/locales.ts`（文案键）与 `dsh-client-ui-settings-web-search/src/client/WebSearchCard.tsx`（同域保存粒度佐证）。token 实证自 `dsh-client-ui-theme/src/styles/design-platform.css` 逐行读取。
 
@@ -49,7 +49,7 @@
 - **R1-1d** 全局字段与离散操作独立即时提交：顶部开关 `onChange` 立即发仅含 `useOfficialDeepSeekSearch` 的独立 mutate；超时输入框失焦/Enter 且校验通过才发仅含 `timeoutMs` 的 mutate（不得逐键写入）；卡片启用开关、确认移除、拖拽/键盘排序各自触发后立即独立 mutate。判定：未获取（官方无同形先例、SettingsForm 未分发）+类推延伸（锚：模型区控件自治原则 + SET-004）。
 - **R1-1e** 反馈位置：成功提示迁节级顶部槽位（h3/说明/`.sc-notice` 之后、列表之前，`role="status" aria-live="polite"`，文案 `已保存 ${name}。`；全局字段/离散动作用 `已保存设置。`）；面板底部状态区撤除；编辑器内错误就近渲染于 `.sc-editor-actions` 上方（`role="alert"`）；节级非编辑器错误占顶部槽位（`role="alert"`，与成功互斥）。判定：成功位=直接适用；错误位=未获取+类推。
 - **R1-2** 切分区草稿保全：`SettingsPanel` 组件外模块级内存草稿缓存；键=`entryId`（未提交新增分配稳定临时 id）+`__global__`（超时必入；开关仅失败/pending 期驻留）；记录 `mode`、字段快照、内存态明文 key 缓冲、起草时 `baseRevision`；**不得**写持久配置或 localStorage/sessionStorage。写入=字段 onChange 同步；清除=仅提交成功或显式取消；分区卸载与后台刷新**不得**清除、不得用快照静默覆盖缓存。重挂载后逐条比对：`baseRevision` 一致→回填；冲突/原条目已被外部删除→不得静默丢弃或静默换版本重放，必须 `role="alert"` 冲突告警，仅允许显式「取消」放弃或确认后重提。判定：类推延伸（锚 "background refreshes preserve its drafts" + `expectedRevision` 语义，延伸至卸载-重挂载）。
-- **R1-3 样式钉死**：
+- **R1-3 样式固定**：
   - `.sc-save-button` 类名整体废止（样式表与 DOM 均不得残留）；主按钮视觉收归 v1 SPC-014，右对齐由 SPC-022 `.sc-editor-actions` 承担：`display: flex; justify-content: flex-end; gap: 8px;`。
   - 编辑器两钮均 **SPC-014 standard 档**（36px），必须移除 `-small`（SPC-015 compact）修饰。文案：取消=`取消`；编辑提交=`保存`/进行中 `保存中…`（逐字取官方 `apply`/`applying` zh）；新建提交=`创建工具`/进行中 `创建中…`（官方 `create:'创建提供商'` 的域适配，类推延伸，避免「提供商」术语割裂）。
   - 状态节点拆分：节级成功提示启用 v1 SPC-004 预留位 `.sc-saved-notice { font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-success-primary); }`（`data-role="save-status" data-state="saved" role="status" aria-live="polite"`）；SPC-030 的 `.sc-status-node` 撤离底部，改用于编辑器内（`data-role="save-error" data-state="error" role="alert"`）与节级非成功态，`12px/18px` 与三态色沿用 v1 原值（`label-secondary`/`state-success-primary`/`state-error-primary`），间距继承父容器，不发明未获取的外边距/底色。
@@ -95,7 +95,7 @@ zh 文案逐字：`credentialConfigured: 'API 密钥已配置'`、`credentialMis
 
 ### 3.3 裁定值
 
-- **R2-1 结构钉死**（`data-role`/`data-entry-id`/`data-state` 收口到点元素本身，外层 `.sc-status` wrapper 与文案 `<span>` 移除）：
+- **R2-1 结构固定**（`data-role`/`data-entry-id`/`data-state` 统一收敛到点元素本身，外层 `.sc-status` wrapper 与文案 `<span>` 移除）：
 
 ```js
 const statusLabel = entryStatusText(entry); // "已就绪" | "缺少凭据引用" | "已关闭"
@@ -190,7 +190,7 @@ React.createElement("span", {
 }
 
 /* 并入减弱动画降级组：裁定原文引用官方组（.customizedSummary::before, .switchThumb）；
-   我方文件中并入 v1 SPC-029 已钉的同语义组并追加把手 */
+   我方文件中并入 v1 SPC-029 已固定的同语义组并追加把手 */
 @media (prefers-reduced-motion: reduce) {
   .sc-switch-track, .sc-switch-track::after, .sc-drag-handle { transition: none; }
 }
@@ -226,7 +226,7 @@ React.createElement("span", {
 
 > 「暗色下 bg-layer-1 rgb(35,35,36) 条目 vs module-platform 容器无对比（条目只见微弱更暗一档、无边界；hover 仍难分辨）。条目要"稍微有色差"+边框（候选 border-l3/l4 档）；暗色 hover 换更强对比 token（列候选实值供拍板，给推荐+理由）。」
 
-**读数勘误（token 实证）**：截图把容器读作 rgb(44,44,46)（压缩失真）。`design-platform.css` 逐行：`--dsw-alias-bg-module-platform` 暗=`var(--dsw-static-neutral-bluish-800)`=**rgb(53,54,56)**、亮=bluish-60=rgb(249,250,251)；rgb(44,44,46) 是 bluish-850（bg-layer-2 暗值）。v1 token 表本就登记正确，本节以 token 为准展开：暗容器 53,54,56 vs 条目 35,35,36，Δ≈18 且 v1 条目 `border: 0` 无边界=截图所见；且 v1 hover 钉的 `interactive-bg-hover-solid` 暗值=bluish-800=**与容器同值**——暗色 hover 精确融入容器，这才是"hover 无对比"的根因。
+**读数勘误（token 实证）**：截图把容器读作 rgb(44,44,46)（压缩失真）。`design-platform.css` 逐行：`--dsw-alias-bg-module-platform` 暗=`var(--dsw-static-neutral-bluish-800)`=**rgb(53,54,56)**、亮=bluish-60=rgb(249,250,251)；rgb(44,44,46) 是 bluish-850（bg-layer-2 暗值）。v1 token 表本就登记正确，本节以 token 为准展开：暗容器 53,54,56 vs 条目 35,35,36，Δ≈18 且 v1 条目 `border: 0` 无边界=截图所见；且 v1 hover 固定的 `interactive-bg-hover-solid` 暗值=bluish-800=**与容器同值**——暗色 hover 精确融入容器，这才是"hover 无对比"的根因。
 
 ### 5.2 官方源码逐字（asar 实证）
 
@@ -291,7 +291,7 @@ React.createElement("span", {
 
 ### 5.6 开放问题
 
-见 §7 O-11（hover 档位拍板）、O-12（`-hover` 覆写后条目文字对比度抽样复核——A 档暗色 69,70,72 上 label-primary 属常规组合，实机目检为准）。
+见 §7 O-11（hover 档位拍板）、O-12（`-hover` 覆写后条目文字对比度抽样复核——A 档暗色 69,70,72 上 label-primary 属常规组合，实机人工目视检查为准）。
 
 ## 6. 废止·替换·确认总表
 
@@ -299,7 +299,7 @@ React.createElement("span", {
 | --- | --- | --- |
 | SPC-004 | **启用**（预留→正式节级保存提示位） | R1 |
 | SPC-007 | 修订：骨架 `info[把手,名称,徽章,状态点]`；其余不变 | R2/R3 |
-| SPC-010 | 文案面**废止**；点面保留（`flex:none` 归点自身）；a11y 组合钉死 role=img+aria-label+title，移除 aria-live | R2 |
+| SPC-010 | 文案面**废止**；点面保留（`flex:none` 归点自身）；a11y 组合固定为 role=img+aria-label+title，移除 aria-live | R2 |
 | SPC-014 | 不变（编辑器双钮归 standard 档） | R1 |
 | SPC-015 | 不变；禁用于编辑器动作行 | R1 |
 | SPC-016 | **全条废止**（`.sc-save-button` 类与全局保存钮消亡） | R1 |
@@ -328,7 +328,7 @@ React.createElement("span", {
 | O-10 | 把手 `title` 长文案（"拖动排序；也可按方向键调整位置"）在无 Tooltip 组件下是否缩短 | R2-3/R3 官方对照 |
 | O-11 | **picker hover 档位拍板**：A（推荐）/B/C/E/F（实值见 §5.3 候选表） | R4-2 |
 | O-12 | hover 覆写后条目文字对比实机抽样 | R4-2 |
-| O-13 | 官方错误横幅样式（节级/卡内）未获取：当前按 v1 已钉 token（12/18 + state 色）落地，官方原语分发后回补 | R1-1e |
+| O-13 | 官方错误横幅样式（节级/卡内）未获取：当前按 v1 已固定的 token（12/18 + state 色）落地，官方原语分发后回补 | R1-1e |
 
 ### 7.1 Lead 裁定（2026-11-25，随本文件定稿生效）
 
@@ -344,12 +344,12 @@ React.createElement("span", {
 | O-8 | 实施方迁移：允许**仅限**本 v2/SET-006..008 有意变更的行为面（全局保存钮、状态文案、把手位置/显隐、Escape）更新 `test/` 断言；其余测试保持冻结，逐条列入交付报告。 |
 | O-9 | 触摸可发现性=实机验证 gap，登记不阻塞（`hover:none` 端常显已兜底）。 |
 | O-10 | 把手 title 保持现文案，不缩短（无 Tooltip 层，title 即唯一悬浮说明）。 |
-| O-11 | **A 档**（`interactive-bg-hover` 单声明覆写；HH 推荐；与官方 Menu `.item:hover` 逐字同构；暗 +16/容器 叠 0.5px l4 边框基态已分界）。用户目检仍嫌弱再升 B，换 token 名即可。 |
-| O-12 | Oracle A-045 族采样 hover 合成值入 measured + 用户演示窗口目检双轨。 |
+| O-11 | **A 档**（`interactive-bg-hover` 单声明覆写；HH 推荐；与官方 Menu `.item:hover` 逐字同构；暗 +16/容器 叠 0.5px l4 边框基态已分界）。用户人工目视检查仍嫌弱再升 B，换 token 名即可。 |
+| O-12 | Oracle A-045 族采样 hover 合成值入 measured + 用户演示窗口人工目视检查双轨。 |
 | O-13 | 按 v1 token 落地（12/18 + state 色），官方 `SettingsForm`/错误横幅原语分发后回补修订。 |
 
 ## 8. 诚实声明
 
-- 本修订块全部钉死值出自真实 Hydrogen High 调用：`AGY_PROMPT="$(cat /tmp/agy-prompt-v2-N.prompt)" zsh -lic 'agy --model gemini-4-hydrogen-high -p="$AGY_PROMPT"'`（N=1..4，串行，无并发超限），模型行在档：`gemini-4-hydrogen-high ⇥ Gemini 4 Hydrogen (High)`；完整原始输出在 `/tmp/agy-log-v2-1.txt`…`/tmp/agy-log-v2-4.txt`。
+- 本修订块全部固定值出自真实 Hydrogen High 调用：`AGY_PROMPT="$(cat /tmp/agy-prompt-v2-N.prompt)" zsh -lic 'agy --model gemini-4-hydrogen-high -p="$AGY_PROMPT"'`（N=1..4，串行，无并发超限），模型行在档：`gemini-4-hydrogen-high ⇥ Gemini 4 Hydrogen (High)`；完整原始输出在 `/tmp/agy-log-v2-1.txt`…`/tmp/agy-log-v2-4.txt`。
 - 官方摘录均为 asar 逐字读取（`ELECTRON_RUN_AS_NODE=1` 通道），未转述；「未获取」共 8 处，均标注补证方向；类推均注明锚点。
 - 本文件不落地代码；实施以本表 + SET-006–SET-008 为准。文件中无任何凭据、密钥或配置实值。

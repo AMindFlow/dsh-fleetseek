@@ -2,7 +2,7 @@
 
 > **lead 裁定（2026-11-25）**：开放问题按 [settings-panel-style-lock-v2.md](settings-panel-style-lock-v2.md) §7.1 执行——O-2 缓存寿命=进程存活期；O-3 不跨重启持久（无部分持久化例外）；O-4 窗口内存单例+版本锁互斥；**O-5 Escape 等价「取消」**；**O-6 重挂载自动回填并重新展开编辑器**（冲突不自动重放）。O-1 风险登记不阻塞。`test/` 迁移边界见 v2 §7.1 O-8。
 
-本文件是 [settings-ui.md](settings-ui.md) 的追加条款草案（编号续接 SET-006–SET-008），裁定 Issue #50 目检追加的第①项：删除全局保存按钮，改为条目编辑器内提交；并满足「切分区不丢未保存信息」。样式面见 [settings-panel-style-lock-v2.md](settings-panel-style-lock-v2.md) R1（互引，不重复钉 CSS）。官方依据为 asar 逐字取证（`@deepseek-ai/dsh-client-ui-settings-models`：`EditorFooter.tsx`、`ModelsSection.tsx`、`CustomProviderCard.tsx`、`ProviderEditor.tsx`、`locales.ts`），行为裁定出自真实 Hydrogen High 调用（`gemini-4-hydrogen-high`，日志 `/tmp/agy-log-v2-1.txt`）。
+本文件是 [settings-ui.md](settings-ui.md) 的追加条款草案（编号续接 SET-006–SET-008），裁定 Issue #50 用户人工目视检查追加的第①项：删除全局保存按钮，改为条目编辑器内提交；并满足「切分区不丢未保存信息」。样式部分见 [settings-panel-style-lock-v2.md](settings-panel-style-lock-v2.md) R1（互引，不重复固定 CSS）。官方依据为 asar 逐字取证（`@deepseek-ai/dsh-client-ui-settings-models`：`EditorFooter.tsx`、`ModelsSection.tsx`、`CustomProviderCard.tsx`、`ProviderEditor.tsx`、`locales.ts`），行为裁定出自真实 Hydrogen High 调用（`gemini-4-hydrogen-high`，日志 `/tmp/agy-log-v2-1.txt`）。
 
 ## 对 SET-004 的修正
 
@@ -11,13 +11,13 @@
 ## SET-006 条目级提交与离散落盘
 
 - **要求** 面板不得存在全局保存按钮或任何跨条目批量保存入口（`data-role="save"` 与 `.sc-save-button` 废止）。条目编辑器动作行必须为左「取消」右提交主按钮（样式=风格锁定表 v1 SPC-014 standard 档 + SPC-022，禁 compact 档）；文案固定：取消=`取消`（废止「完成」），编辑提交=`保存`/进行中 `保存中…`，新建提交=`创建工具`/进行中 `创建中…`。提交钮必须对该条目全量提交：新建=完整校验、有新 key 先写凭据、带 `expectedRevision` 的设置变更，仅当成功后以启用状态追加至持久列表末尾并关闭编辑器；编辑=按稳定条目身份合并该条目全部受管字段后提交；提交载荷不得夹带其他条目或全局字段的未提交草稿。提交进行中提交钮禁用并切进行中文案，输入与取消钮同时禁用；除此以外的任何状态（只读、缺 revision、校验失败、上次提交报错），取消钮必须可点击，点击不得写入配置，且必须显式清除该条目字段草稿与明文 key 缓冲、关闭编辑器、焦点归还触发控件。顶部开关切换、超时输入失焦或回车且值变更并通过校验、卡片启用开关、确认移除、拖拽或键盘排序，均必须立即以最新持久快照为底板发起仅含该离散变更的独立提交，遵守「成功才确认生效、失败保留意图并报错」。
-- **来源** Issue #50 用户目检追加评论（对齐官方模型区粒度，用户拍板）；官方 `EditorFooter.tsx` 头注释（dismiss on the left, commit on the right；"Cancel refuses input only while a commit is in flight, never because the card is disabled"）与模型区无全局保存按钮的负例实证；Hydrogen High 裁定 R1-1a/b/c/d（`/tmp/agy-log-v2-1.txt`）。
+- **来源** Issue #50 用户人工目视检查追加评论（对齐官方模型区粒度，用户拍板）；官方 `EditorFooter.tsx` 头注释（dismiss on the left, commit on the right；"Cancel refuses input only while a commit is in flight, never because the card is disabled"）与模型区无全局保存按钮的负例实证；Hydrogen High 裁定 R1-1a/b/c/d（`/tmp/agy-log-v2-1.txt`）。
 - **验收** DOM 无 `data-role="save"`。新建条目填字段与临时 key 后提交：成功后条目出现在列表末尾且启用，其余未提交条目不落盘；编辑仅提交该条目；注入校验失败/凭据失败/版本冲突时编辑器不关闭、输入不丢、错误可见且宿主继续运行旧快照。只读态下取消钮可点。顶部开关、超时（合法/非法）、启用开关、排序、确认移除逐项操作，均无需全局按钮即单独落盘；失败时错误可见且持久快照不变。
-- 修订注（草案，裁决日期 2026-12-03，Refs #209）：本条家族位的说明文字**仅载体换层**（「超时输入失焦或回车……」的提交语义、写路与键集零改动）：① 「回退超时（毫秒）」行的常驻 12/18 提示档 p 退役→标签右侧「?」悬浮 tooltip（文本剥标记后逐字=原文案「单次搜索的共享总预算；……回退到下一个工具。」，test/ft-209 L2 对账迁移前原文）；② 「直连握手超时」三态 select 的常驻说明 p（[settings-ui.md](settings-ui.md) 设计决定 #196 修订注所钉家族位）同法改「?」tooltip（文本逐字=原文案）。label 与「?」同包裹行（inline flex 三件套 gap 8，零新 CSS 规则，承「全局代理」区块标题行形态）；六处「?」点位收敛 `src/client-entry.js` 单一来源 `helpTip`（#176 零模板复刻，L4 源码静钉），气泡定位承 #145/#161 定版零动。验证见 test/ft-209-global-help-tooltip.test.js 六点位矩阵格与 test/settings-panel-v02.test.js「六轮(codex P2) 超时提示文案」格翻钉（tooltip 开态关键词＋常驻 p 退役反向钉）。
+- 修订注（草案，裁决日期 2026-12-03，Refs #209）：本条家族位的说明文字**仅载体换层**（「超时输入失焦或回车……」的提交语义、写路与键集零改动）：① 「回退超时（毫秒）」行的常驻 12/18 提示档 p 退役→标签右侧「?」悬浮 tooltip（文本剥标记后逐字=原文案「单次搜索的共享总预算；……回退到下一个工具。」，test/ft-209 L2 逐行对照迁移前原文）；② 「直连握手超时」三态 select 的常驻说明 p（[settings-ui.md](settings-ui.md) 设计决定 #196 修订注所固定家族位）同法改「?」tooltip（文本逐字=原文案）。label 与「?」同包裹行（inline flex 三件套 gap 8，零新 CSS 规则，承「全局代理」区块标题行形态）；六处「?」点位收敛 `src/client-entry.js` 单一来源 `helpTip`（#176 零模板复刻，L4 源码静默锁定），气泡定位承 #145/#161 定版零动。验证见 test/ft-209-global-help-tooltip.test.js 六点位矩阵格与 test/settings-panel-v02.test.js「六轮(codex P2) 超时提示文案」格断言翻转（tooltip 开态关键词＋常驻 p 退役反向断言）。
 
 ## SET-007 保存状态反馈位置
 
-- **要求** 面板底部状态区撤除。保存成功提示必须显示在节级顶部槽位（区标题与说明、只读提示之后，工具卡片列表之前），使用 `role="status"` 与 `aria-live="polite"`；条目保存成功文案含目标名称（`已保存 ${名称}。`），全局字段与离散动作用 `已保存设置。`。编辑器内提交产生的校验、凭据或版本冲突错误必须就近渲染在编辑器动作行上方（`role="alert"`）；面板加载失败、缺 revision、以及非编辑器发起操作的失败必须显示在同一节级顶部槽位（`role="alert"`，与成功提示互斥）。样式沿用 v1 SPC-004/SPC-030 已钉值（12px/18px 与状态色 token），不发明新数值。
+- **要求** 面板底部状态区撤除。保存成功提示必须显示在节级顶部槽位（区标题与说明、只读提示之后，工具卡片列表之前），使用 `role="status"` 与 `aria-live="polite"`；条目保存成功文案含目标名称（`已保存 ${名称}。`），全局字段与离散动作用 `已保存设置。`。编辑器内提交产生的校验、凭据或版本冲突错误必须就近渲染在编辑器动作行上方（`role="alert"`）；面板加载失败、缺 revision、以及非编辑器发起操作的失败必须显示在同一节级顶部槽位（`role="alert"`，与成功提示互斥）。样式沿用 v1 SPC-004/SPC-030 已固定值（12px/18px 与状态色 token），不发明新数值。
 - **来源** 官方 `ModelsSection.tsx` `savedNotice` 逐字（节级位置、`role="status" aria-live="polite"`、`savedProvider: '已保存 {provider}。'`）；错误位为类推（SET-004 错误可操作可见约束 + 官方错误横幅样式未获取，见 v2 开放问题 O-13）；Hydrogen High 裁定 R1-1e。
 - **验收** 条目保存成功后提示出现在列表上方且播报一次；编辑器提交失败时错误出现在编辑器动作行上方而非面板底部；面板底部不再出现任何状态节点。
 

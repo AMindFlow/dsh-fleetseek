@@ -1,12 +1,12 @@
 # PAC 求值 Worker OS 级最小权限沙箱
 
-本规格定义 `src/transport.js` 启动 `src/pac-eval-worker.js`（[CFG-005](config-network.md#cfg-005-pac-代理路由)）时的操作系统级最小权限隔离、能力探测、无隔离默认拒闸（OSB-004，Refs #152）与验收条件。
+本规格定义 `src/transport.js` 启动 `src/pac-eval-worker.js`（[CFG-005](config-network.md#cfg-005-pac-代理路由)）时的操作系统级最小权限隔离、能力探测、无隔离时默认拒绝（OSB-004，Refs #152）与验收条件。
 
 OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153)）为 Linux 与 Windows 多平台硬隔离**评估草案**：2026-12-01 用户裁定本版本只交付评估规格草案，对应实现另立版本；各条款「验收」为该实现版本的目标验收基准，本轮不引入任何实现改动。事实与假设的区分见「事实基础与待验证假设（#153 评估）」；未标「已验证」的可行性判断一律按待真机验证假设对待。
 
 ## OSB-001 平台适用范围、能力探测与回退
 
-- **要求** 仅当运行平台为 `process.platform === "darwin"` 且 `/usr/bin/sandbox-exec` 能力探测通过时，`src/transport.js` 才必须使用 `/usr/bin/sandbox-exec -p <profile>` 包裹 PAC 求值 worker。能力探测必须在进程生命周期内最多执行一次并缓存结果（按运行时路径实路径与 worker 路径缓存）。若运行于非 `darwin` 平台、`/usr/bin/sandbox-exec` 缺失、路径 `realpath` 解析失败或能力探测失败（包括外层进程已处于更严格沙箱导致 `sandbox_apply: Operation not permitted`，或该运行时组合无法以最小豁免集正常完成空转 IPC 往返），实现必须进入 **OSB-004 默认拒闸**（远程 PAC 不下载、不求值）；仅 OSB-004 显式放行时 worker 才按直 spawn（`spawnProcess(process.execPath, [...])`）启动，且此时对外路由结果、`TransportError` 错误码与错误文本必须与未包裹时逐字节一致。（Refs #152 修订：0.3.1 及此前此处为「静默回退直 spawn」，回退语义由 OSB-004 取代；探测本身、缓存与包裹形态零变化。）
+- **要求** 仅当运行平台为 `process.platform === "darwin"` 且 `/usr/bin/sandbox-exec` 能力探测通过时，`src/transport.js` 才必须使用 `/usr/bin/sandbox-exec -p <profile>` 包裹 PAC 求值 worker。能力探测必须在进程生命周期内最多执行一次并缓存结果（按运行时路径实路径与 worker 路径缓存）。若运行于非 `darwin` 平台、`/usr/bin/sandbox-exec` 缺失、路径 `realpath` 解析失败或能力探测失败（包括外层进程已处于更严格沙箱导致 `sandbox_apply: Operation not permitted`，或该运行时组合无法以最小豁免集正常完成空转 IPC 往返），实现必须进入 **OSB-004 默认拒绝**（远程 PAC 不下载、不求值）；仅 OSB-004 显式放行时 worker 才按直 spawn（`spawnProcess(process.execPath, [...])`）启动，且此时对外路由结果、`TransportError` 错误码与错误文本必须与未包裹时逐字节一致。（Refs #152 修订：0.3.1 及此前此处为「静默回退直 spawn」，回退语义由 OSB-004 取代；探测本身、缓存与包裹形态零变化。）
 - **来源** [GitHub Issue #64](https://github.com/AMindFlow/dsh-fleetseek/issues/64)、codex Security Review finding `4715314739`。
 - **验收**
   1. 通过注入 `deps.spawnProcess` 桩分别验证：`darwin` 且能力探测通过时，`spawnProcess` 首参为 `"/usr/bin/sandbox-exec"`，参数前缀为 `["-p", profile, execPath, "--max-old-space-size=24", workerPath]`；非 `darwin` 或探测失败时（OSB-004 放行态，Refs #152）首参为 `process.execPath` 且不含 `-p`。
@@ -38,10 +38,10 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
 - **验收**
   1. 探测不可用 + 未放行：对 PAC 条目发起搜索（注入 fetch/spawn 记录桩）——终态 attempts 带 `PAC_ISOLATION_REQUIRED` 原码，PAC 下载请求为零、spawn 为零；reason 同时含「无 OS 级隔离」与出路两要素。
   2. 探测不可用 + `allowUnsandboxedPac: true`：`spawnProcess(process.execPath, [...])`（无 `-p`）启动 worker，求值成功，错误语义与直 spawn 基线逐字节一致。
-  3. 探测通过：闸门透明，OSB-001 验收 1 的包裹分支与路由结果逐字节不变（`test/pac-sandbox.test.js` T13 系列零回归）。
-  4. 码同步与改道排除：`PAC_ISOLATION_REQUIRED` 与既有 `PAC_*` 同入 `CONFIG_CODES`、test 契约镜像与 attempts 白名单；px scope 族钉该码零改道，保持绿。
+  3. 探测通过：包裹对行为透明，OSB-001 验收 1 的包裹分支与路由结果逐字节不变（`test/pac-sandbox.test.js` T13 系列零回归）。
+  4. 码同步与改道排除：`PAC_ISOLATION_REQUIRED` 与既有 `PAC_*` 同入 `CONFIG_CODES`、test 契约镜像与 attempts 白名单；px scope 族固定该码零改道，保持绿。
   5. 配置键懒持久：未触碰该键的保存回显全等（absent 仍 absent）；显式布尔落盘；搜索面保存的 unset 保护名单不得顺带清除该键。
-  6. 面板：全局区块存在开关（短标签「信任所有 PAC」）与「?」tooltip 披露（默认不渲染、hover/focus 展开收起零布局位移；DOM 位于官方行之后，命名避开 oracle 禁形）；徽标按「条目远程 PAC × 放行态 × 客户端平台旗标（形似 darwin 则不显）」渲染——旗标取客户端披露面，不作裁决（见设计决定）。
+  6. 面板：全局区块存在开关（短标签「信任所有 PAC」）与「?」tooltip 披露（默认不渲染、hover/focus 展开收起零布局位移；DOM 位于官方行之后，命名避开 oracle 禁用字面串）；徽标按「条目远程 PAC × 放行态 × 客户端平台标志（形似 darwin 则不显）」渲染——标志取客户端披露面，不作裁决（见设计决定）。
 
 ## OSB-005 Linux：seccomp-bpf + Landlock 最小权限面（评估草案 · 目标实现另立版本）
 
@@ -49,27 +49,27 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
   1. **包裹形态与 PID 语义**：包裹进程（外部辅助二进制，或运行时自施加路径）必须先施加全部限制、再 `execvp` 原地替换为目标运行时（`execPath` 的 `realpath`，与 OSB-002 相同的首跳 `execvp` 形态），父进程持有的 `child.pid` 必须即 worker 进程 PID，父侧 `ps -o rss= -p child.pid` RSS 轮询与 `SIGKILL` 强杀语义逐字节不变。bubblewrap 包裹因外层残留包装进程与本项冲突（设计决定「OSB-005（bwrap 为何是备选而非首选）」），仅当该 PID/RSS 语义偏差经用户在实现版本评审中显式认可后方可采用；
   2. **施加前提与继承**：Landlock 必须以 `prctl(PR_SET_NO_NEW_PRIVS)` 先行、`landlock_restrict_self` 施加；限制域随 fork/exec 继承且不可放宽（规则集取交集）——与 Seatbelt profile 同为「子进程及其后代永在罩内」语义；
   3. **文件面**：Landlock 规则集仅对 `execPath` realpath、worker 脚本与所属包根、必要的系统运行时只读面（`ld.so`/`ld-linux`、glibc 目录、`/proc` 必要子集，逐条实路 `realpath` 收集，对齐 OSB-002 的 realpath 沿途收集设计）放行读；对任何路径不得放行写；仅 `/dev/null` 等无状态设备节点单独放行写以免误杀运行时；
-  4. **网络面**：seccomp-bpf 拒（`ERRNO(EPERM)`）新建网络访问——`socket` 按 `domain` 参数拒 `AF_INET`/`AF_INET6`/`AF_NETLINK`/`AF_UNIX`，连同 `connect`/`bind`/`listen`/`sendto`/`sendmsg` 的新建语义；另在 Landlock ABI ≥ v4 的内核上加配 `NET_BIND_TCP`/`NET_CONNECT_TCP` 第二道闸；能力按 `landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)` 返回的 ABI 版本 best-effort 取可用子集（内核 man 页官方建议），探测的最小门限 = ABI ≥ v1；
+  4. **网络面**：seccomp-bpf 拒（`ERRNO(EPERM)`）新建网络访问——`socket` 按 `domain` 参数拒 `AF_INET`/`AF_INET6`/`AF_NETLINK`/`AF_UNIX`，连同 `connect`/`bind`/`listen`/`sendto`/`sendmsg` 的新建语义；另在 Landlock ABI ≥ v4 的内核上加配 `NET_BIND_TCP`/`NET_CONNECT_TCP` 第二道校验；能力按 `landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)` 返回的 ABI 版本 best-effort 取可用子集（内核 man 页官方建议），探测的最小门限 = ABI ≥ v1；
   5. **禁进程创建**：seccomp 拒 `fork`/`vfork`；`clone` 仅在未带 `CLONE_THREAD` 标志时拒（V8/libuv 线程依赖 `clone(CLONE_VM|CLONE_THREAD|...)`，不得波及）；`clone3` 一律 `ERRNO(ENOSYS)` 以触发 glibc legacy `clone()` 回退（seccomp-BPF 无法检视 `clone3` 的标志内存，其他 errno 会被 glibc 判为硬失败）；`io_uring_setup`/`io_uring_enter`/`io_uring_register` 全部拒——io_uring 队列内操作不再经过 syscall 入口，不拦三入口则文件/网络禁令可被整体绕过；`execve` 不设路径白名单（seccomp-bpf 不能检查字符串参数；`execve` 需目标可读，可读集已被 Landlock 收敛，残余不对称见残留风险）；
   6. **JIT 与运行时底座**：第一版采用拒名单而非 syscall 白名单，`mmap`/`mprotect`/`munmap`/`futex`/`rt_sig*`/`epoll*` 等不干预，保障 V8 JIT 代码缓存与指针压缩隔离笼的数 GiB 虚拟地址预留；沿用既有残留风险「明确不做 RLIMIT_AS/ulimit -v」；
-  7. **OSB-003 同义**：seccomp 与 Landlock 均只作用于系统调用与路径解析入口，不审计既有 fd 的后续读写——继承 IPC 通道（`stdio[3]="ipc"` socketpair / `NODE_CHANNEL_FD`）的 `read`/`write`/`sendmsg`/`recvmsg` 与 `disconnect` 自救必须不受影响；既有 `node:vm` 密封与金丝雀、`--max-old-space-size=24` 堆帽、144 MiB RSS 看门狗、2000 ms 墙钟与单槽位串行闸全部原样。
-- **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 1；OSB-004（#152）默认拒闸门承接不变。
+  7. **OSB-003 同义**：seccomp 与 Landlock 均只作用于系统调用与路径解析入口，不审计既有 fd 的后续读写——继承 IPC 通道（`stdio[3]="ipc"` socketpair / `NODE_CHANNEL_FD`）的 `read`/`write`/`sendmsg`/`recvmsg` 与 `disconnect` 自救必须不受影响；既有 `node:vm` 密封与金丝雀、`--max-old-space-size=24` 堆帽、144 MiB RSS 看门狗、2000 ms 墙钟与单槽位串行控制全部原样。
+- **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 1；OSB-004（#152）默认拒绝机制承接不变。
 - **验收** 在 Linux 真机（内核 ≥ 5.13 且 Landlock 启用；另必测 Ubuntu 24.04 形态）运行包裹后的 worker，验证其内部：写文件（临时目录/工作区）、建出站 TCP、bind/listen 监听、连接/监听 unix 域套接字、`child_process.spawn`、`child_process.fork` 均被操作系统拒绝（ERRNO 精确语义以实测记录入交付记录，对齐 OSB-002 验收 1 模式）；合法 `FindProxyForURL` 行为逐字节不变；`ps -o rss=` 轮询命中 worker 本体且 `SIGKILL` 强杀生效；`test/pac-sandbox.test.js` 全套（IPC 往返、`disconnect` 自救、逃逸拦截、堆帽 OOM、RSS 看门狗、`closeAll()` 强杀）在 Node 24 与 Electron-as-node 两形态通过。
 
 ## OSB-006 Windows：AppContainer 最小权限面（评估草案 · 目标实现另立版本）
 
 - **要求** 目标实现版本在 `process.platform === "win32"` 且本平台能力探测通过时，必须以 `CreateProcess` + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`（`SECURITY_CAPABILITIES.AppContainerSid`，零 capability 列表）将 worker **直接**置于 AppContainer/LowBox 进程，不得引入中间包装壳进程，`child.pid` 即 `node.exe`（等价 Electron-as-node）本体 PID；权限面映射：
-  1. **网络**：零 capability = 无任何出站网络（Windows 网络隔离在 WFP 层默认拦截 AppContainer 全部出站连接）；回环自宿主视角恒被拦且无任何 capability 可解除（仅管理员 `CheckNetIsolation LoopbackExempt` 白名单可豁免，本规格不得要求豁免、不得静默建豁免）；验收按「连接不可建立」效果判定，不得钉死 errno 形态——WFP 丢弃表现为超时而非 `ECONNREFUSED`/`EACCES`（OSB-002 的 EACCES/EPERM 验收形态在 Windows 按此替换，是本条款与 OSB-002 的已知语义差）；
+  1. **网络**：零 capability = 无任何出站网络（Windows 网络隔离在 WFP 层默认拦截 AppContainer 全部出站连接）；回环自宿主视角恒被拦且无任何 capability 可解除（仅管理员 `CheckNetIsolation LoopbackExempt` 白名单可豁免，本规格不得要求豁免、不得静默建豁免）；验收按「连接不可建立」效果判定，不得固定 errno 形态——WFP 丢弃表现为超时而非 `ECONNREFUSED`/`EACCES`（OSB-002 的 EACCES/EPERM 验收形态在 Windows 按此替换，是本条款与 OSB-002 的已知语义差）；
   2. **文件**：worker 可读集 = 宿主显式授予「ALL APPLICATION PACKAGES」（SID `S-1-15-2-2`）RX 的路径集（运行时目录/安装目录、包根、worker 路径沿途）；未授予处默认无写无读；不得对可写用户目录整体授予任何 ACE；
   3. **禁进程创建**：AppContainer 子进程默认继承容器且不因容器本身被拒创建，必须以 Job Object（`ActiveProcessLimit = 1`，辅以 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 承接孤儿防护——Windows 无 `PR_SET_PDEATHSIG` 等价物）拒绝 worker 派生子进程；不得用 `PROCESS_MEMORY` 类 Job 限制（V8 指针压缩数 GiB commit 预留必然被抢杀，同 `RLIMIT_AS` 教训）；
   4. **IPC 与资源语义**：宿主 IPC 通道句柄须在 `CreateProcess` 前置为可继承并随进程进入容器，继承句柄不受容器新建对象访问检查约束；既有 24 MiB 堆帽、2000 ms 墙钟、单槽位串行闸、vm 密封与金丝雀原样；Windows 无 `ps`，父侧 RSS 轮询在现状即 `ENOENT → rssDisabled` 自禁用——AppContainer 路径不得比该现状更差；是否引入 Windows 原生 RSS 数据源（`GetProcessMemoryInfo` 级，需宿主侧原生能力）在实现版本单独裁决，不得以轮询慢通道子进程（如 PowerShell 采样）替代 25 ms 轮询；
-  5. Electron-as-node（DSH Windows 安装形态）进入 AppContainer 的读面清单若实测无法以最小授予收敛，实现版本可先仅覆盖 Node 官方发行形态，另一形态经探测失败自然落 OSB-004 默认拒通道——此为允许的降级，不构成静默保护降级。
+  5. Electron-as-node（DSH Windows 安装形态）进入 AppContainer 的读面清单若实测无法以最小授予收敛，实现版本可先仅覆盖 Node 官方发行形态，另一形态经探测失败自然落 OSB-004 默认拒绝通道——此为允许的降级，不构成静默保护降级。
 - **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 2；OSB-004（#152）承接不变。
 - **验收** Windows 真机（Windows 10 21H2+ 服务器 SKU；Windows 11 必测——LPAC 行为差异见残留风险）：worker 内写文件、建 TCP 出站、bind/listen、连接命名管道/AF_UNIX、`child_process.spawn`、`child_process.fork` 全部被 OS 拒绝（文件写 `EACCES`；网络按效果判定「不可建立」；进程创建 EPERM 级）；合法 `FindProxyForURL` 行为逐字节不变；`child.pid` 即 worker 本体且 `SIGKILL`（Windows 映射 `TerminateProcess`）即时强杀、Job kill-on-close 孤儿防护生效；`test/pac-sandbox.test.js` 可移植子集（IPC 往返、`disconnect` 自救、逃逸拦截、堆帽 OOM、墙钟、`closeAll()`）通过，RSS 看门狗用例显式声明为现状自禁用。
 
 ## OSB-007 逐平台能力探测自动接闸（#152 探测制预留接缝）
 
-- **要求** 目标实现版本把 `resolvePacWorkerSpawnSpec` 的分派从「仅 `darwin`，其余平台即时直 spawn 不探测」扩展为**逐平台探测构造表**：每一平台分支产出本平台包裹构造器与探测探针；探测探针沿用现有 `defaultProbeSandbox` 形态——以实际构造的权限面启动目标运行时执行最小无害 IPC/退出探针，同步一次性、进程生命周期内按 `(platform, sandboxExecPath, execRealpath, workerRealpath)` 缓存结论。除 OSB-001 中「仅 darwin 包裹」的分派条件按上述逐平台扩展外，探测机制本身、缓存语义、包裹形态、以及 OSB-004 条款全文与判据（读 `sandboxed` 布尔结论、不挂平台名）**零改动**；`allowUnsandboxedPac` 配置键、设置面开关、徽标与 tooltip 披露面零改动；darwin 既有行为逐字节不变。任一平台探测失败或该平台无探测实现（含实现版本发布前现状）→ 与今日完全一致地落 OSB-004 默认拒通道。实现版本某平台落地前不得改动其他平台行为；macOS 不承诺任何专项（`sandbox-exec` deprecate/移除由探测制天然承接，失败即落默认拒 + 可见披露）。
+- **要求** 目标实现版本把 `resolvePacWorkerSpawnSpec` 的分派从「仅 `darwin`，其余平台即时直 spawn 不探测」扩展为**逐平台探测构造表**：每一平台分支产出本平台包裹构造器与探测探针；探测探针沿用现有 `defaultProbeSandbox` 形态——以实际构造的权限面启动目标运行时执行最小无害 IPC/退出探针，同步一次性、进程生命周期内按 `(platform, sandboxExecPath, execRealpath, workerRealpath)` 缓存结论。除 OSB-001 中「仅 darwin 包裹」的分派条件按上述逐平台扩展外，探测机制本身、缓存语义、包裹形态、以及 OSB-004 条款全文与判据（读 `sandboxed` 布尔结论、不挂平台名）**零改动**；`allowUnsandboxedPac` 配置键、设置面开关、徽标与 tooltip 披露面零改动；darwin 既有行为逐字节不变。任一平台探测失败或该平台无探测实现（含实现版本发布前现状）→ 与今日完全一致地落 OSB-004 默认拒绝通道。实现版本某平台落地前不得改动其他平台行为；macOS 不承诺任何专项（`sandbox-exec` deprecate/移除由探测制天然承接，失败即落默认拒绝 + 可见披露）。
 - **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 3（「探测通过 = 沙箱求值；失败 = 回默认拒通道，零配置变化——这是 #152 探测制设计留给本票的接缝」）；OSB-004 设计决定「闸挂探测、不挂平台名」。
 - **验收** 注入 `probe` 桩逐平台验证分派：`linux`/`win32` 探测通过 → `spawnSpec.sandboxed === true` 且命令形态为该平台包裹形态；探测失败 → `sandboxed: false` → 未放行即 `PAC_ISOLATION_REQUIRED` 零下载零 spawn（OSB-004 验收 1 同形态回归）；`darwin` 既有 OSB-001/OSB-004 全部验收（含 T13 系列与逐字节对拍）零回归；探测缓存跨多次求值仅执行一次；存量配置形状与设置面板 DOM 零变化。
 
@@ -79,15 +79,15 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
   1. **逃逸五项**：worker 内部写文件、建出站 TCP、bind/listen 监听、连接/监听 unix 域（Windows 为命名管道/AF_UNIX）、`spawn`/`fork` 均被 OS 拒绝；
   2. **行为不变**：合法 `FindProxyForURL`（`DIRECT`、`PROXY`、标准助手、密封用例）输出逐字节不变，`TransportError` 错误码与文本不变；
   3. **资源与 PID**：OSB-002/003 的 PID 语义、RSS 轮询（Linux/darwin）、堆帽、墙钟、看门狗与强杀行为按各平台条款验收；
-  4. **探测降级形态**：平台特性缺失（内核 < 5.13、Landlock 启动禁用 `EOPNOTSUPP`、Ubuntu 24.04 AppArmor 限制 unprivileged userns 下的 bwrap 备选失败、Windows 服务 SKU 不可建 AppContainer profile）时探测失败，落 OSB-004 默认拒通道且 CI 绿——探测制的降级路径必须在矩阵内显式覆盖（如 Debian 容器 CI 关闭 Landlock 的负向 job），不得仅测正向形态；
+  4. **探测降级形态**：平台特性缺失（内核 < 5.13、Landlock 启动禁用 `EOPNOTSUPP`、Ubuntu 24.04 AppArmor 限制 unprivileged userns 下的 bwrap 备选失败、Windows 服务 SKU 不可建 AppContainer profile）时探测失败，落 OSB-004 默认拒绝通道且 CI 绿——探测制的降级路径必须在矩阵内显式覆盖（如 Debian 容器 CI 关闭 Landlock 的负向 job），不得仅测正向形态；
   5. **CI 矩阵最小集**：Linux x64（Ubuntu 当前 LTS 真机或等价内核 + Debian 或 Fedora 第二分布，Node 官方发行与 Electron-as-node 两运行时）；Windows x64（Windows Server 镜像 + Windows 11 真机抽查）；macOS 现有 job 不变。真机结果（含 ERRNO 实际形态、内存/CPU 边界实测数、各组合探测耗时）逐条记录入交付记录。
 - **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 4；OSB-002/OSB-003 验收模式。
 - **验收** 给定实现版本提交与其交付记录：核对矩阵每一格有真机或 CI 实测记录、负向降级格存在且落 `PAC_ISOLATION_REQUIRED`；缺格即验收不通过。本评估草案自身的验收即本文件经用户审阅合入，不改实现。
 
 ## 设计决定
 
-- **OSB-001（能力探测与缓存）**：`src/transport.js` 仅在 `process.platform === "darwin"` 且 `/usr/bin/sandbox-exec` 存在时，以实际构造的 profile 同步或一次性探测启动目标运行时执行最小无害 IPC/退出探针（或验证 `sandbox-exec` 可正常完成目标二进制启动与 IPC 握手），并将探测结果按 `(execPathRealpath, workerPathRealpath)` 缓存于模块内。探测失败（如测试/代理终端本身运行在嵌套 Seatbelt 沙箱内、或特定 Electron 打包形态缺少额外系统豁免）时进入 OSB-004 默认拒闸（Refs #152 修订：原「静默回退直 spawn 确保零可用性回归」改为默认拒——无 OS 隔离的静默求值被裁定为比显式失败更不诚实的结局，可用性由用户显式放行找回）。
-- **OSB-004（闸挂探测、不挂平台名）**：闸门条件读 `resolvePacWorkerSpawnSpec` 的 `sandboxed` 结论而非平台字符串——未来任一平台接入硬隔离（#153）或 macOS 收紧/移除 `sandbox-exec`，行为自动落进同一通道，零配置分叉、无静默保护降级窗口。面板徽标的平台旗标取客户端 `navigator` 面，仅作披露（远程浏览器场景旗标可能与宿主实况有出入）；裁决权在宿主侧探测，客户端旗标不改变任何执行行为。
+- **OSB-001（能力探测与缓存）**：`src/transport.js` 仅在 `process.platform === "darwin"` 且 `/usr/bin/sandbox-exec` 存在时，以实际构造的 profile 同步或一次性探测启动目标运行时执行最小无害 IPC/退出探针（或验证 `sandbox-exec` 可正常完成目标二进制启动与 IPC 握手），并将探测结果按 `(execPathRealpath, workerPathRealpath)` 缓存于模块内。探测失败（如测试/代理终端本身运行在嵌套 Seatbelt 沙箱内、或特定 Electron 打包形态缺少额外系统豁免）时进入 OSB-004 默认拒绝（Refs #152 修订：原「静默回退直 spawn 确保零可用性回归」改为默认拒绝——无 OS 隔离的静默求值被裁定为比显式失败更不诚实的结局，可用性由用户显式放行找回）。
+- **OSB-004（闸挂探测、不挂平台名）**：判定条件读 `resolvePacWorkerSpawnSpec` 的 `sandboxed` 结论而非平台字符串——未来任一平台接入硬隔离（#153）或 macOS 收紧/移除 `sandbox-exec`，行为自动落进同一通道，零配置分叉、无静默保护降级窗口。面板徽标的平台标志取客户端 `navigator` 信息，仅作披露（远程浏览器场景标志可能与宿主实况有出入）；裁决权在宿主侧探测，客户端标志不改变任何执行行为。
 - **OSB-002（`realpath` 沿途放行与首跳 `exec`）**：Seatbelt 的 `(literal ...)` 不跟随 symlink。主仓库 checkout、NVM/Homebrew Node、以及 DSH 宿主 profile 经 `node_modules` symlink 挂载插件时，路径上存在多级符号链接；构造 profile 前先对 `process.execPath`、`PAC_WORKER_PATH` 及包根目录执行 `fs.realpathSync`，同时收集原路径与实路径的每一级祖先目录放行 `file-read-metadata`（含 `/private` 等 macOS firmlink 映射前缀），并仅对 `execPathRealpath` 放行 `process-exec`，既解决 `sandbox-exec` `execvp` 首跳被拦问题，又防止 worker 再次 `exec` 任意系统二进制。
 - **OSB-002（无包装壳保持 PID）**：直接将 `"/usr/bin/sandbox-exec"` 作为 `spawnProcess` 首参传入，`sandbox-exec` 完成 `sandbox_init` 后以 `execvp` 原地替换为 Node / Electron-as-node 进程，PID 与父侧监控目标完全一致。
 - **OSB-005（Linux 首选「helper 原地 exec」而非 bwrap 包裹）**：自研最小 helper 二进制（静态链接、无网络无脚本解释面）复刻 Seatbelt 的包裹语义——解析随 spawn 参数传入的权限面描述 → `prctl(PR_SET_NO_NEW_PRIVS)` → 构造并 `landlock_restrict_self` → `seccomp(SECCOMP_SET_MODE_FILTER, TSYNC)` 施加 BPF → `execvp(execPathRealpath, ...)`。PID 语义与 macOS 现状逐点对齐；代价是新增一个跨架构（x64/arm64）构建与随包分发的原生构件，供应链口径在实现版本裁决。纯 Node 自施加（worker 内 `process.binding`/FFI 直接调 `seccomp`/`landlock` 系统调用）在无原生依赖的纯 JS bundle 形态下不可达，排除。参考先例：Deno 生态的 Cage4Deno 研究用 Landlock+eBPF 给 JS 运行时补 OS 级沙箱（[论文](https://cs.unibg.it/seclab-papers/2023/ASIACCS/paper/cage4deno.pdf)）。
@@ -121,12 +121,12 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
 | --- | --- | --- |
 | A1 | Node 24 与 Electron-as-node 在「Landlock 最小读面 + seccomp 拒名单（含拒 AF_UNIX socket 新建）」下能完成启动、vm 密封、金丝雀与一次完整 IPC 往返 | Linux 真机 helper 形态；重点：动态链接器/`ld.so.cache`/locale/iconv/时区数据/`/proc/self/exe` 面、libuv 初始化是否触新 `AF_UNIX`/netlink |
 | A2 | bwrap 形态下父侧 `ps -o rss= -p child.pid` 实际读的是 bwrap 包装进程而非 worker（F6 的直接推论） | 若走 bwrap 备选则必测；否则仅作弃用依据 |
-| A3 | 目标 Linux 发行版默认启用 Landlock（ABI ≥ v1）：Ubuntu 24.04（6.8，ABI v4）/ Debian 12（6.1，v1）/ Fedora（≥6.5）默认开，RHEL 系与云内核未证 | CI 矩阵第一格；探测 `EOPNOTSUPP`/`ENOSYS` 必须落默认拒（负向格） |
-| A4 | Ubuntu 24.04 AppArmor 限制下 bwrap 探测失败 → OSB-004 默认拒，不出现半保护态 | 负向 CI 格 |
-| A5 | Windows：继承的命名管道句柄进 AppContainer 后 `read`/`write` 可用；worker 可读集 = 宿主显式授予 ALL APPLICATION PACKAGES 的 RX 路径集 | AppContainer 探针 IPC 往返；失败 → 探测不过 → 默认拒 |
-| A6 | 零 capability 下 bind/listen/connect 被 WFP 拦为超时形态而非即时拒绝 | Windows 真机；钉死「拒绝/不可建立」的可观察特征 |
+| A3 | 目标 Linux 发行版默认启用 Landlock（ABI ≥ v1）：Ubuntu 24.04（6.8，ABI v4）/ Debian 12（6.1，v1）/ Fedora（≥6.5）默认开，RHEL 系与云内核未证 | CI 矩阵第一格；探测 `EOPNOTSUPP`/`ENOSYS` 必须落默认拒绝（负向格） |
+| A4 | Ubuntu 24.04 AppArmor 限制下 bwrap 探测失败 → OSB-004 默认拒绝，不出现半保护态 | 负向 CI 格 |
+| A5 | Windows：继承的命名管道句柄进 AppContainer 后 `read`/`write` 可用；worker 可读集 = 宿主显式授予 ALL APPLICATION PACKAGES 的 RX 路径集 | AppContainer 探针 IPC 往返；失败 → 探测不过 → 默认拒绝 |
+| A6 | 零 capability 下 bind/listen/connect 被 WFP 拦为超时形态而非即时拒绝 | Windows 真机；固定「拒绝/不可建立」的可观察特征 |
 | A7 | Job Object（`ActiveProcessLimit=1` + `KILL_ON_JOB_CLOSE`）足以拒 worker `spawn`/`fork` 且不影响 V8 线程与指针压缩 commit 预留（不用 `PROCESS_MEMORY` 限制） | Windows 真机逃逸五项 |
-| A8 | Electron-as-node 的 Windows 安装形态进 AppContainer 读面可收敛到最小集 | 不成立则 OSB-006 第 5 条降级路径生效（探测失败 → 默认拒） |
+| A8 | Electron-as-node 的 Windows 安装形态进 AppContainer 读面可收敛到最小集 | 不成立则 OSB-006 第 5 条降级路径生效（探测失败 → 默认拒绝） |
 | A9 | `SECCOMP_FILTER_FLAG_TSYNC` 覆盖 V8 运行期新建线程后，线程创建不受 filter 干扰（`clone` 带 `CLONE_THREAD` 放行成立） | Linux 真机高并发求值 + 看门狗窗口 |
 | A10 | 探测耗时（启动一个受限运行时执行空转 IPC 往返）在现有 2 s 探测预算内（mac 现状同量级） | 三平台各实测记录入实现版本交付记录 |
 | A11 | Alpine/musl 上 `clone3` 拒绝的线程创建回退行为与 glibc 一致 | 仅当发行版矩阵纳入 musl 形态时验证 |
@@ -135,7 +135,7 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
 
 - **明确不做 `rlimit` / `RLIMIT_AS`（`ulimit -v`）**：V8 启用指针压缩（Pointer Compression）时，进程启动即须 `mmap` 数 GiB（典型 4 GiB 起）连续虚拟地址空间用于隔离笼（Pointer Compression Cage）。施加 `RLIMIT_AS` / `ulimit -v` 虚存上限必然导致 V8 在初始化阶段直接分配失败崩溃，因此明确不在 worker 中使用 `RLIMIT_AS`。物理内存边界继续由两层用户态/进程内边界承担：`--max-old-space-size=24`（V8 老生代堆帽即时 `SIGABRT`）与父进程 144 MiB RSS 轮询看门狗（`ps -o rss=`，25 ms 周期，`SIGKILL` 强杀）。
 - **非 `darwin` 平台与嵌套沙箱（Refs #152 改口径）**：Linux / Windows 目前无 `sandbox-exec` 对等实现，以及外层已施加不可嵌套沙箱导致 `sandbox_apply` 拒绝时，默认走 OSB-004 拒绝通道（条目以 `PAC_ISOLATION_REQUIRED` 终态并给出路）；用户显式放行后 worker 按现有直 spawn 运行（仍受 `vm` 密封 + 金丝雀 + 单发无权限 IPC 协议 + 内存/CPU 上限约束，但无 OS 级硬边界——放行态的风险由用户知情承担，界面上以徽标常显）。多平台硬隔离评估草案见本文件 OSB-005~008（#153）。
-- **`sandbox-exec` 平台演进风险**：Apple 将 `sandbox-exec` 标记为 deprecated（尽管当前 macOS 仍随系统内置并可用）；若未来 macOS 大版本移除或收紧 `sandbox_apply`，能力探测机制自动把 mac 用户落进 OSB-004 默认拒通道——表现为「显式终态 + 可放行」的可见降级，而非静默保护降级；mac 移除监控无需专项，#153 多平台隔离是长期承接面。
+- **`sandbox-exec` 平台演进风险**：Apple 将 `sandbox-exec` 标记为 deprecated（尽管当前 macOS 仍随系统内置并可用）；若未来 macOS 大版本移除或收紧 `sandbox_apply`，能力探测机制自动把 mac 用户落进 OSB-004 默认拒绝通道——表现为「显式终态 + 可放行」的可见降级，而非静默保护降级；mac 移除监控无需专项，#153 多平台隔离是长期承接面。
 - **Linux execve 无路径白名单（OSB-005）**：Seatbelt 的 `process-exec (literal ...)` 在 seccomp 侧无等价物（BPF 不看字符串）；worker 已禁 fork、可读即可执行集已被 Landlock 收敛，残余面为「罩内已可读二进制的原地 exec」，接受并记录。
 - **Linux 拒名单的底座不确定性（OSB-005）**：glibc/node 初始化触达的 syscall/fd 面按发行版与运行时形态漂移（`socket(AF_NETLINK)` 探测、`personality`、`arch_prctl` 等），白名单误杀面大故首版取拒名单；代价是新型绕过面需人工补条目，依赖 OSB-002 模式真机逃逸五项 + CI 矩阵兜底。
 - **Windows 资源边界弱于 POSIX（OSB-006）**：无 `ps` → RSS 看门狗维持现状自禁用，物理内存边界在 Windows 仅 24 MiB 堆帽 + 墙钟；不为此引入慢轮询子进程（违背 25 ms 语义）。原生 RSS 数据源与否在实现版本裁决。
