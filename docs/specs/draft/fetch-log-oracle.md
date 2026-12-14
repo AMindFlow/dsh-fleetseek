@@ -67,7 +67,7 @@
 | O-FLOG-003-8 | 对比专用 URL 脱敏链与 `sanitizeLogText` 单独处理 URL | 专用脱敏链结果仍有 path/query；单用 `sanitizeLogText` 丢路径/参数的负向断言保持；不得以 URL 脱敏链为由弱化其它字段凭据清理 | C/S/R；A |
 | O-FLOG-003-9 | 读取、刷新、显示记录详情及关闭开关 | UI 只展示已脱敏的 URL；关开关只禁新写，不能清洗失败后退写原 URL 或删除旧记录 | P/S；A |
 
-## 4. FT-003 全关/半开/接管态 × 服务腿成功失败全矩阵
+## 4. FT-003 全关/半开/接管态 × 获取方式成功失败全矩阵
 
 闭合维度：路由态 `OFF`（插件未被 web 行选中/隐身）、`HALF`（宿主已固定插件但 fetchTakeover=false）、`ON`（宿主已固定且 fetchTakeover=true）；获取方式 `DIRECT`、`FALLBACK`、`EXTRACT`；结果 `SUCCESS`、`FAIL`。以下 18 格均须有断言：不可达格是负断言，不可删格或报为测试 SKIP。
 
@@ -105,7 +105,7 @@
 | O-FLOG-005-5 | 有效 false，任意 base/user | 拨开 | 仅当状态变化时 `set fetchTakeover=true` 一次；重复开零写 | P；A |
 | O-FLOG-005-6 | 切换开/关并带 fetchEntries、fetchOfficialFallback、其他键、`web` provider marker | 循环后对比所有快照 | 只有开关自身值变化；从 true 关落 false；绝不改 web 行或自动修改条目/兜底键；未触碰保存零新键 | P/R；A |
 
-## 6. FT-010 结果侧服务腿标注闭矩阵（0.4.1 缓做；#274 裁决）
+## 6. FT-010 结果侧获取方式标注闭矩阵（0.4.1 缓做；#274 裁决）
 
 | 稳定编号 | 结果/真实路径 | 可观察通过条件 | 档 |
 | --- | --- | --- | --- |
