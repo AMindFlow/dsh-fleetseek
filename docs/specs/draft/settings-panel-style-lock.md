@@ -2,12 +2,12 @@
 
 > **状态：定稿 · lead 审阅通过（2026-11-25，引文对 asar 官方源码抽查逐字一致；Hydrogen High 为本表风格基准，Issue #50 与官方源码冲突处以本表为准并已在 SPC-010 显著标注）**。Refs Issue #50（面板观感对齐「模型」区）；关联 Issue #52（风格锁定表立项）。
 >
-> 本表把 DSH Desktop 官方设置页（「模型」「网页搜索」区及配套原语）的美学语义钉成**可验证数值**。实施代理只允许从本表「钉死值」抄写，不得自行发挥。
+> 本表把 DSH Desktop 官方设置页（「模型」「网页搜索」区及配套原语）的美学语义固定为**可验证数值**。实施代理只允许从本表「固定值」抄写，不得自行发挥。
 > 所有语义解读、取舍与迁移判断由 **Hydrogen High**（agy CLI，模型 `gemini-4-hydrogen-high`）依据逐字官方源码摘录裁定；本文作者只做了取证（asar 反汇编提取官方 CSS/TSX/主题 token）、喂材料与誊录，未自行裁定任何风格数值。调用记录见[附录 A](#附录-ahydrogen-high-调用记录)。
 
 ## 0. 使用规则（对实施代理的硬约束）
 
-- **只抄不改**：视觉调整必须逐字使用第 2 节各 SPC 条款的「钉死值」；钉死值未覆盖的属性维持现状并在第 6 节登记，不得即兴补数值。
+- **只抄不改**：视觉调整必须逐字使用第 2 节各 SPC 条款的「固定值」；固定值未覆盖的属性维持现状并在第 6 节登记，不得即兴补数值。
 - **行为契约冻结**：`data-role`、`checked`、`onChange`、`onKeyDown`、`disabled`、`draggable`、`aria-*` 等语义**不得因本表发生任何变化**。本表只改样式声明与纯视觉包裹结构。官方 `Switch` 是 `button[role=switch]`，我方契约是隐藏 `input[type=checkbox]` + `role=switch aria-checked` + 相邻 `span` 轨道——**保留我方 DOM 语义**，按其状态选择器映射（SPC-011）套用官方数值。
 - **类名说明**：官方组件为 CSS Modules，产物类名带哈希（如 `._switch_1ik0f_5`、`._item_70kcw_173`），**不可复用**；本表一律给出官方源码类名（如 `.switch`、`.item`）与选择器语境，我方只复刻结构与数值。
 - **颜色红线**：一切颜色必须经 `var(--dsw-alias-*)`（或 `--dsw-focus-ring-color` 变量机制）解析，不得硬编码色值、不得给 token 引用追加 `, inherit` 之外的字面色兜底。唯一例外是 `.sc-select-input` 的 chevron data-URI（官方注释逐字：`Data-URI SVGs cannot resolve CSS variables; #81858C is the caption gray shared by both themes.`）。
@@ -32,7 +32,7 @@
 
 ### 1.2 裁定方法
 
-把上述逐字摘录 + 我方 `PANEL_CSS` 现状 + token 实证值分成 5 个主题喂给 Hydrogen High（表面层级与文字阶 / 按钮·输入·footer·危险色 / 弹层与下拉菜单 / 开关·分段·添加块·同域取舍 / 拖拽·焦点·减弱动画·容器与危险色收口），要求逐条输出【解读】【判定：直接适用 | 模型页特有不适用 | 类推延伸 | 未获取】【钉死值】。第 2 节的「裁定」栏为其结论摘要，「钉死值」为其原样输出（类名替换为我方 `sc-*` 前缀，未改数值）。
+把上述逐字摘录 + 我方 `PANEL_CSS` 现状 + token 实证值分成 5 个主题喂给 Hydrogen High（表面层级与文字阶 / 按钮·输入·footer·危险色 / 弹层与下拉菜单 / 开关·分段·添加块·同域取舍 / 拖拽·焦点·减弱动画·容器与危险色收尾），要求逐条输出【解读】【判定：直接适用 | 模型页特有不适用 | 类推延伸 | 未获取】【固定值】。第 2 节的「裁定」栏为其结论摘要，「固定值」为其原样输出（类名替换为我方 `sc-*` 前缀，未改数值）。
 
 ## 2. 逐要素规则条款
 
@@ -41,7 +41,7 @@
 ## SPC-001 面板根容器
 
 - **要求** `.sc-panel` 必须为 `box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 720px; color: var(--dsw-alias-label-primary, inherit); font-family: inherit;`。现状 `display: grid` 必须改为 flex 列；改 flex 后原 grid 子项的 `justify-self: end` 失效，`.sc-button-primary-small`、`.sc-save-button` 同步改 `align-self: flex-end`（见 SPC-016）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-panel {
@@ -63,7 +63,7 @@
 ## SPC-002 区标题
 
 - **要求** `.sc-title` 必须 `margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--dsw-alias-label-primary);`。现状 24px/700 字阶越级（Issue #50「标题字号对齐模型页」）。DOM 保留 `<h3>` 标签以维持既有标题大纲，只锁视觉。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-title {
@@ -82,7 +82,7 @@
 ## SPC-003 说明段
 
 - **要求** `.sc-description` 必须 `margin: 0; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-tertiary);`。现状 15px（不在官方 12/13/14/16 字阶）与 `label-secondary`（过重）均废止；自带 `margin-bottom` 清零，间距交还容器 gap 与列表容器的 `margin: 12px 0 0` 叠加。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-description {
@@ -100,7 +100,7 @@
 ## SPC-004 提示与已保存文案（预留位）
 
 - **要求** 如渲染告警提示，必须 `margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-warn-label);`；如渲染「已保存」确认文案，必须同档字号、`color: var(--dsw-alias-state-success-primary);`（与 SPC-030 状态节点同档）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-notice { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-warn-label); }
@@ -114,7 +114,7 @@
 ## SPC-005 卡片列表容器
 
 - **要求** 全部引擎卡片必须包在列表容器（现网 DOM 类名 `.sc-card-list`；对应 Hydrogen High 摘录中的 `.sc-list`，实施按现网命名）内：`list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px;`。卡片自身 `margin-block: 6px` 必须删除，间距统一由本容器 gap 承担（这也是 SPC-027 插入指示线成立的前提）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-card-list {
@@ -134,7 +134,7 @@
 ## SPC-006 引擎卡片
 
 - **要求** `.sc-card` 必须 `box-sizing: border-box; position: relative; border: 0.5px solid var(--dsw-alias-settings-card-stroke); background: var(--dsw-alias-settings-card-fill); border-radius: var(--dsw-radius-xl); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px;`。废止：`min-height: 90px`、`border: 0`、`border-radius: 14px`（野值）、`background: bg-layer-1`、`padding: 20px 24px`、`margin-block: 6px`、`align-items: center`。`position: relative` 为 SPC-027 指示线定位承接。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-card {
@@ -157,7 +157,7 @@
 ## SPC-007 行头 / 身份组 / 动作组
 
 - **要求** `.sc-card-row` 必须 `display: flex; align-items: center; gap: 10px; min-width: 0;`（废止 `justify-content: space-between`）；`.sc-card-info` 必须 `display: inline-flex; align-items: center; gap: 6px; min-width: 0;`（不设 `flex-wrap`，名称以 `overflow-wrap: anywhere` 折行，注记紧跟名称）；`.sc-card-actions` 必须 `display: inline-flex; align-items: center; gap: 4px; margin-left: auto;`。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-card-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -172,7 +172,7 @@
 ## SPC-008 引擎名称
 
 - **要求** `.sc-card-name` 必须 `font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere;`。现状 20px/600（大于区标题，字阶倒挂）废止。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-card-name {
@@ -191,7 +191,7 @@
 ## SPC-009 类型徽章
 
 - **要求** `.sc-type-badge` 必须 `flex: none; padding: 1px 6px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-xs); font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap;`。废止 `background: bg-layer-2`（卡片改用 settings-card-fill=bg-layer-2 后徽章将与卡面同色隐形）、`padding: 3px 8px`、`border-radius: 6px`（野值）、12px 字号。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-type-badge {
@@ -213,7 +213,7 @@
 ## SPC-010 状态圆点（三态）与状态文案
 
 - **要求** `.sc-status-dot` 必须 `box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; corner-shape: round;`。三态色：已就绪 `var(--dsw-alias-state-success-primary)`；缺少凭据 `var(--dsw-alias-state-error-primary)`（与官方缺凭据点同 token；仅当产品明确定性为「非阻断告警」时可改用 `var(--dsw-alias-state-warn-primary)` 并登记）；已关闭 `var(--dsw-alias-state-idle-primary)`。状态文案容器 `.sc-status` 必须 `display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--dsw-alias-label-secondary); white-space: nowrap;`（gap 现状 7px、字号现状 14px 废止）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-status {
@@ -243,12 +243,12 @@
   ```
 - **官方原文** `.credentialDot { box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; corner-shape: round; }`；`.credentialDotConfigured { background: var(--dsw-alias-state-success-primary); }`；`.credentialDotMissing { background: var(--dsw-alias-state-error-primary); }`；`.accountStatus { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-success-primary); }`
 - **来源** Issue #50（状态圆点：绿=就绪/橙=缺凭据/灰=关闭 + label-secondary 文案——Issue 原始三态口径与官方两态先例的取舍在本题裁定）。`ModelsSection.module.css` `.credentialDot*`、`.accountStatus`。
-- **裁定（Hydrogen High）** 点几何与就绪态直接适用。**缺凭据色裁定**：官方全区无黄点先例，「同页认知零成本」优先，钉 `state-error-primary`；`state-warn-primary` 仅作产品明确降级为非阻断告警时的类推备选（登记）。「已关闭」官方无先例：**未获取**，用 `state-idle-primary` 属**类推延伸**（依据：主题 token 已定义）。状态文案：官方点旁无文案，**类推延伸**锚 `.accountStatus` 几何（gap 6 / 13 / 20）+ `.rowTag` 降噪色（label-secondary，由圆点独担三态色相），避免与 14px 引擎名撞号。摘录中未附 `.advancedHint`，该轮引证以本表 SPC-020 原文为准。
+- **裁定（Hydrogen High）** 点几何与就绪态直接适用。**缺凭据色裁定**：官方全区无黄点先例，「同页认知零成本」优先，固定采用 `state-error-primary`；`state-warn-primary` 仅作产品明确降级为非阻断告警时的类推备选（登记）。「已关闭」官方无先例：**未获取**，用 `state-idle-primary` 属**类推延伸**（依据：主题 token 已定义）。状态文案：官方点旁无文案，**类推延伸**锚 `.accountStatus` 几何（gap 6 / 13 / 20）+ `.rowTag` 降噪色（label-secondary，由圆点独担三态色相），避免与 14px 引擎名撞号。摘录中未附 `.advancedHint`，该轮引证以本表 SPC-020 原文为准。
 - **验收** 三态点在亮/暗下均可辨且不与文本色混同；状态文案 13px 不压过名称；点旁文案 DOM 保留（契约）。
 
 ## SPC-011 开关：轨道与滑块
 
-- **要求** `.sc-switch-track` 与 `::after` 必须按官方 `Switch` 原语数值钉死：轨道 36×20、`padding: 2px`、`border: 0`、`border-radius: 999px; corner-shape: round`、关态底 `var(--dsw-alias-border-l3)`、开态底 `var(--dsw-alias-brand-primary)`（**废止绿色 state-success-primary 与 l1 描边**）；滑块 16px、`border-radius: 50%; corner-shape: round`、关态 `var(--dsw-alias-switch-thumb)`（亮白/暗灰，**废止 #fff 硬编码**）、开态 `var(--dsw-alias-label-primary-foreground)`、`transition: transform .12s ease`（轨道自身不做背景过渡——官方原文无）；选中位移 `transform: translate(16px)`；`:disabled` `cursor: default; opacity: .5`（废止 .55）。**DOM 语义不变**，按下表映射套用（隐藏 checkbox + 相邻兄弟选择器，不改 button[role=switch]）：
+- **要求** `.sc-switch-track` 与 `::after` 必须按官方 `Switch` 原语数值固定：轨道 36×20、`padding: 2px`、`border: 0`、`border-radius: 999px; corner-shape: round`、关态底 `var(--dsw-alias-border-l3)`、开态底 `var(--dsw-alias-brand-primary)`（**废止绿色 state-success-primary 与 l1 描边**）；滑块 16px、`border-radius: 50%; corner-shape: round`、关态 `var(--dsw-alias-switch-thumb)`（亮白/暗灰，**废止 #fff 硬编码**）、开态 `var(--dsw-alias-label-primary-foreground)`、`transition: transform .12s ease`（轨道自身不做背景过渡——官方原文无）；选中位移 `transform: translate(16px)`；`:disabled` `cursor: default; opacity: .5`（废止 .55）。**DOM 语义不变**，按下表映射套用（隐藏 checkbox + 相邻兄弟选择器，不改 button[role=switch]）：
 
   | 官方（button 语义） | 我方（checkbox 语义） |
   | --- | --- |
@@ -258,7 +258,7 @@
   | `.switch[aria-checked=true] .thumb` | `.sc-switch-input:checked + .sc-switch-track::after` |
   | `.switch:focus-visible` | `.sc-switch-input:focus-visible + .sc-switch-track`（另见 SPC-018） |
   | `.switch:disabled` | `.sc-switch-input:disabled + .sc-switch-track` |
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-switch-track {
@@ -294,13 +294,13 @@
   ```
 - **官方原文**（primitives 编译 CSS 反解，`dsh-web-frontend/dist/assets/index-CSAdOBx6.css`，哈希类 `._switch_1ik0f_5` 族）：`.switch { box-sizing: border-box; position: relative; flex: 0 0 auto; width: 36px; height: 20px; padding: 2px; border: 0; border-radius: 999px; corner-shape: round; background: var(--dsw-alias-border-l3); cursor: pointer; }`；`.switch[aria-checked=true] { background: var(--dsw-alias-brand-primary); }`；`.switch:disabled { cursor: default; opacity: .5; }`；`.switch:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }`；`.thumb { display: block; width: 16px; height: 16px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-primary-foreground); transition: transform .12s ease; }`；`.switch[aria-checked=false] .thumb { background: var(--dsw-alias-switch-thumb); }`；`.switch[aria-checked=true] .thumb { transform: translate(16px); }`
 - **来源** Issue #50（药丸开关保 props.checked+onChange）。官方 Switch 编译 CSS（1.1 表）；token：`switch-thumb` 亮 `rgb(255,255,255)` / 暗 `rgb(173,178,184)`，`label-primary-foreground` 亮 `rgb(255,255,255)` / 暗 `rgb(15,17,21)`，`brand-primary` 亮 `rgb(15,17,21)` / 暗 `rgb(249,250,251)`（第 4 节）。
-- **裁定（Hydrogen High）** 直接适用（视觉规格 100%；实现为契约零改动的兄弟选择器映射）。特别裁定：**开启色绿错误**——官方开关从不绿，`state-success-primary` 只用于状态文案，开着绿色的开关与同页割裂；**#fff 双态失效**——暗色开态轨道为近白 `rgb(249,250,251)`，白滑块与轨道融为一体，必须走 token。我方 38×22 + 描边为野值体系，全数收口 36×20。
+- **裁定（Hydrogen High）** 直接适用（视觉规格 100%；实现为契约零改动的兄弟选择器映射）。特别裁定：**开启色绿错误**——官方开关从不绿，`state-success-primary` 只用于状态文案，开着绿色的开关与同页割裂；**#fff 双态失效**——暗色开态轨道为近白 `rgb(249,250,251)`，白滑块与轨道融为一体，必须走 token。我方 38×22 + 描边为野值体系，全部统一为 36×20。
 - **验收** 开关与官方组件并排截图逐像素同尺寸；暗色下开态滑块为深色（可见）；关态轨道为 12% 黑描边灰（亮）/16% 白（暗）；`props.checked/onChange/disabled` 行为回归测试全绿。
 
 ## SPC-012 开关容器、文字标签与视觉隐藏输入
 
 - **要求** `.sc-switch` 必须 `position: relative; display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); cursor: pointer; white-space: nowrap;`，且 `:has(.sc-switch-input:disabled)` 时 `cursor: default`。`.sc-switch-label` 必须 `font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-secondary);`，禁用联动 `opacity: .5`（废止 .55）。视觉隐藏输入必须与官方 `.hiddenLabel` 同构（`.sc-hidden-label` 工具类一并保留备用）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-switch {
@@ -333,7 +333,7 @@
 ## SPC-013 面板顶部总开关行
 
 - **要求** 「DeepSeek 官方 API 使用官方搜索」行必须为**无卡裸行**置于标题块之下、列表之上：行容器 `display: flex; flex-direction: column; align-items: flex-start; gap: 8px;`；行内 `.sc-switch`/`.sc-switch-label` 覆盖为 `color/font 主文本档`（`var(--dsw-alias-label-primary)`）；副说明 `.sc-official-hint` 必须 `margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);`。**禁止**做大于 36×20 的「大开关」；**禁止**套用条目 `.sc-card`（避免被误读为列表条目）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-official-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -349,7 +349,7 @@
 ## SPC-014 按钮基底与三变体
 
 - **要求** 所有文字按钮共享基底：`box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); font: inherit; font-size: 14px; line-height: 22px; cursor: pointer;`（standard 档；行内 compact 档见 SPC-015）。三变体：primary 底 `var(--dsw-alias-button-primary-fill)` + 字 `var(--dsw-alias-label-primary-foreground)`，hover `var(--dsw-alias-button-primary-hover)`；secondary `border: 0.5px solid var(--dsw-alias-border-l3); background: transparent; color: var(--dsw-alias-label-primary);`，hover `var(--dsw-alias-interactive-bg-hover-solid)`；danger `border: none; background: transparent; color: var(--dsw-alias-state-error-primary);`，hover `var(--dsw-alias-interactive-bg-hover-danger)`。**废止**：1px l1 实描边、8px 野圆角、`padding: 8px 14px/8px 6px`、danger 下划线 hover、secondary 的 `bg-layer-1` hover（亮色白上无反馈）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-button,
@@ -404,7 +404,7 @@
     .sc-button-danger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); }
   }
   ```
-- **官方原文** `/* `box-sizing` on every control here: the app has no global border-box reset, so without it the outlined variants stand 2px taller than the filled ones they sit beside (Cancel next to Apply, Edit next to Delete). */ .primaryButton, .secondaryButton, .addButton { …基底如钉死值… }`；`.primaryButton { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }`；`.secondaryButton, .addButton { border: 0.5px solid var(--dsw-alias-border-l3); background: transparent; color: var(--dsw-alias-label-primary); }`；`@media (hover: hover) { .secondaryButton:hover:not(:disabled), .addButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); } .secondaryButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-solid); } }`；`.dangerButton { …base…, border: none; background: transparent; color: var(--dsw-alias-state-error-primary); }`；`@media (hover: hover) { .dangerButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); } }`
+- **官方原文** `/* `box-sizing` on every control here: the app has no global border-box reset, so without it the outlined variants stand 2px taller than the filled ones they sit beside (Cancel next to Apply, Edit next to Delete). */ .primaryButton, .secondaryButton, .addButton { …基底如固定值… }`；`.primaryButton { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }`；`.secondaryButton, .addButton { border: 0.5px solid var(--dsw-alias-border-l3); background: transparent; color: var(--dsw-alias-label-primary); }`；`@media (hover: hover) { .secondaryButton:hover:not(:disabled), .addButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); } .secondaryButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-solid); } }`；`.dangerButton { …base…, border: none; background: transparent; color: var(--dsw-alias-state-error-primary); }`；`@media (hover: hover) { .dangerButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); } }`
 - **来源** Issue #50（edit=secondary 圆角描边；remove=纯红字）。`ModelsSection.module.css` `.primaryButton/.secondaryButton/.dangerButton`。
 - **裁定（Hydrogen High）** 直接适用。语义：`box-sizing` 因应用无全局 border-box；secondary hover 先铺半透明再被 `-solid` 二次覆盖——标准次级按钮悬停呈现**不透明浅灰底**防透色（`.addButton` 则保留半透明底）；danger 是「无边框透明 + 浅红底浮现」而非高饱和实心，官方无下划线语言。官方 `.dangerButton` 基底未含 `gap: 4px`，按原文不补。
 - **验收** 同一行 primary 与 secondary 并排等高（无 2px 漂移）；暗色下 primary 为白底黑字；danger hover 为极浅红底无下划线。
@@ -412,7 +412,7 @@
 ## SPC-015 行内 compact 档与标准档
 
 - **要求** 卡片行内 `.sc-card-actions` 中的「编辑/移除」必须套 compact 档：`height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm); font-size: 12px; line-height: 18px;`（其余沿用 SPC-014 变体声明）。编辑器 footer、全局保存、确认框按钮一律 standard 档（36px），**不得**因类名 `-small` 而套 compact。
-- **钉死值**
+- **固定值**
 
   ```css
   /* 行内「编辑」（secondary compact） */
@@ -450,7 +450,7 @@
 ## SPC-016 保存 / 完成主按钮
 
 - **要求** `.sc-save-button`、`.sc-button-primary-small` 必须完整复用 primaryButton standard 档：`box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 4px; align-self: flex-end; height: 36px; padding: 0 14px; border: none; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); font: inherit; font-size: 14px; line-height: 22px; cursor: pointer;` + hover `var(--dsw-alias-button-primary-hover)`。**废止** `color: #fff`（暗色=白底白字不可读）、`font-weight: 600`、`border-radius: 10px/8px` 野值、`padding: 10px 28px / 9px 18px`、`background: brand-primary` 裸用（应经 `button-primary-fill` 别名）、`justify-self: end`（flex 下改 `align-self: flex-end`，宽度自适应由按钮自身承担）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-button-primary-small,
@@ -485,7 +485,7 @@
 ## SPC-017 disabled 分层
 
 - **要求** 禁用态按元素族分档：动作按钮类（`.sc-button*`、`.sc-save-button`、`.sc-add-button` 未来动作钮）`opacity: 0.4; cursor: default;`；输入类（`.sc-input`）`opacity: 0.6; cursor: default;`；开关（track 及 label 联动）`opacity: .5; cursor: default;`。全站**废止** `cursor: not-allowed` 与一刀切 `.55`。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-button:disabled,
@@ -505,9 +505,9 @@
 
 ## SPC-018 焦点态规范表（红线）
 
-- **要求** 焦点态必须按下表钉死；`--dsw-focus-ring-color` 变量机制不得绕过。
+- **要求** 焦点态必须按下表固定；`--dsw-focus-ring-color` 变量机制不得绕过。
 
-  | 控件类别 | 我方选择器 | 钉死声明 | 依据 |
+  | 控件类别 | 我方选择器 | 固定声明 | 依据 |
   | --- | --- | --- | --- |
   | 按钮 / 图标 / 把手 / 添加钮 / picker 项 | `.sc-button*`、`.sc-save-button`、`.sc-drag-handle`、`.sc-icon-button`、`.sc-add-button`、`.sc-picker-item` | `:focus-visible { outline: none; box-shadow: 0 0 0 var(--dsw-focus-ring-width, 2px) var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }` | 官方按钮焦点组 + `.trigger/.cell/.item` 同款 box-shadow 环 |
   | 文本/密码输入 | `.sc-input` | `:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); }`（`:focus` 而非 `:focus-visible`——输入属 `:read-write` 不受指针模态抑制） | `.input:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); }`（outline:none 为防双框类推建议，官方此项**未获取**） |
@@ -521,7 +521,7 @@
 ## SPC-019 编辑器 / 内嵌面板容器（模块铬层）
 
 - **要求** 卡片内展开编辑器 `.sc-editor`、添加/编辑内嵌块 `.sc-picker`、内嵌编辑弹块 `.sc-dialog` 一律使用**模块铬层**：`box-sizing: border-box; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-module-platform); padding: 14px 16px; display: flex; flex-direction: column; gap: 14px;`（`.sc-picker` 的子项间距例外见 SPC-025）。**废止** `.sc-dialog` 现状 `bg-layer-2`（亮=纯白，白底上无边界）、`border-radius: 14px` 野值、`padding: 24px` 过宽、`position: relative; z-index: 1` 中的悬浮层语义（无遮罩弹窗遗留）。嵌套变体：当编辑器渲染在已带铬层父卡内时，必须 `background: none; padding: 0;`（官方 `.addCard .editor` 原文）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-editor,
@@ -548,8 +548,8 @@
 
 ## SPC-020 字段、标签、提示与编辑器标题
 
-- **要求** `.sc-field` 必须 `display: flex; flex-direction: column; gap: 6px; margin-block: 0;`（field 间节奏交还容器 gap 14）；字段标签 `.sc-field-label` 必须 `display: inline-flex; align-items: center; gap: 10px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary);`；提示 `.sc-advanced-hint` 与错误 `.sc-error` 同档 12/18（色分别 `label-tertiary` / `state-error-primary`）；编辑器头 `.sc-editor-header` `display: flex; align-items: baseline; gap: 8px;`；编辑器标题 `.sc-editor-title` 必须 `margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary);`（现状仅 `margin: 0 0 4px`，字号随宿主继承须钉死）；路由摘要 `.sc-editor-route` `12px/18px/label-tertiary`。
-- **钉死值**
+- **要求** `.sc-field` 必须 `display: flex; flex-direction: column; gap: 6px; margin-block: 0;`（field 间节奏交还容器 gap 14）；字段标签 `.sc-field-label` 必须 `display: inline-flex; align-items: center; gap: 10px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary);`；提示 `.sc-advanced-hint` 与错误 `.sc-error` 同档 12/18（色分别 `label-tertiary` / `state-error-primary`）；编辑器头 `.sc-editor-header` `display: flex; align-items: baseline; gap: 8px;`；编辑器标题 `.sc-editor-title` 必须 `margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary);`（现状仅 `margin: 0 0 4px`，字号随宿主继承须固定）；路由摘要 `.sc-editor-route` `12px/18px/label-tertiary`。
+- **固定值**
 
   ```css
   .sc-editor-header { display: flex; align-items: baseline; gap: 8px; }
@@ -571,7 +571,7 @@
 ## SPC-021 输入框与下拉型 select
 
 - **要求** `.sc-input` 必须 `box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); font: inherit; font-size: 14px; line-height: 22px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);`；placeholder `var(--dsw-alias-label-dimmed)`；`:focus` 见 SPC-018；`:disabled` 见 SPC-017。`select.sc-input` 必须 `max-width: 240px; cursor: pointer;`；自绘 chevron 类 `.sc-select-input` 必须 `appearance: none; padding-right: 32px; background-image: url("<官方 data-uri 逐字，见下>"); background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 12px;`。**不适用**（模型页/官方密钥控件特有，我方契约无对应 DOM，强行引入即改行为）：`.keyToggle`、`.keyInputFilled`（padding-right 40px）、`.savedKeyInput` placeholder 提亮（我方从不回显已存 key，提亮会误导「框内已有值」，必须保持 `label-dimmed`）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-input {
@@ -600,15 +600,15 @@
     background-size: 12px 12px;
   }
   ```
-- **官方原文** `.input { …如钉死值… }`；`/* Enum pickers hold a handful of short options; a field-width dropdown reads as a text field the user is expected to fill. */ select.input { max-width: 240px; cursor: pointer; }`；`/* Select variant of .input: … */ .selectInput { …如钉死值（含原文注释）… }`；`.input::placeholder { color: var(--dsw-alias-label-dimmed); }`。data-uri 已按裁定要求从 `ModelsSection.module.css` 890-899 行逐字补全（Hydrogen High 摘录时为省略写法）。
+- **官方原文** `.input { …如固定值… }`；`/* Enum pickers hold a handful of short options; a field-width dropdown reads as a text field the user is expected to fill. */ select.input { max-width: 240px; cursor: pointer; }`；`/* Select variant of .input: … */ .selectInput { …如固定值（含原文注释）… }`；`.input::placeholder { color: var(--dsw-alias-label-dimmed); }`。data-uri 已按裁定要求从 `ModelsSection.module.css` 890-899 行逐字补全（Hydrogen High 摘录时为省略写法）。
 - **来源** Issue #50。`ModelsSection.module.css` `.input/select.input/.selectInput`；`ApiKeyInput.tsx`（我方 API key password 输入框套用 `.input` 基础全组）。
 - **裁定（Hydrogen High）** `.input`/`.selectInput` 直接适用；`keyToggle/keyInputFilled/savedKeyInput` **不适用**（行为契约冻结、从不回显 key 的策略）。
 - **验收** 输入框 32px 高、hover 无跳变、focus 描边变蓝无外环；select 右缘留 32px chevron 位、箭头不贴边；已保存 key 的 placeholder 仍为 dimmed 灰。
 
 ## SPC-022 操作行（编辑器 footer 与确认框按钮行）
 
-- **要求** 编辑器操作行 `.sc-editor-actions`（新）与确认框操作行 `.sc-confirm-actions` 必须 `display: flex; justify-content: flex-end; gap: 8px;`；内部按钮一律 standard 档（36px）；「取消 secondary 在左、提交 primary 在右」为官方秩序——调整 DOM 顺序涉及焦点流时**允许保留现状顺序**，仅钉视觉。确认框若为独立对话框容器才可参考 `width: min(480px, 100%)`（官方 `.deleteDialog` 仅此一条实证，其余弹窗壳层**未获取**）；我方确认区为面板内嵌，弹窗壳层**不适用**。
-- **钉死值**
+- **要求** 编辑器操作行 `.sc-editor-actions`（新）与确认框操作行 `.sc-confirm-actions` 必须 `display: flex; justify-content: flex-end; gap: 8px;`；内部按钮一律 standard 档（36px）；「取消 secondary 在左、提交 primary 在右」为官方秩序——调整 DOM 顺序涉及焦点流时**允许保留现状顺序**，仅固定视觉。确认框若为独立对话框容器才可参考 `width: min(480px, 100%)`（官方 `.deleteDialog` 仅此一条实证，其余弹窗壳层**未获取**）；我方确认区为面板内嵌，弹窗壳层**不适用**。
+- **固定值**
 
   ```css
   .sc-editor-actions,
@@ -619,10 +619,10 @@
 - **裁定（Hydrogen High）** `.editorActions` 骨架直接适用；`.deleteDialog` 弹窗壳层不适用（内嵌契约），仅留宽度参考值；顺序若受契约约束则保持原 DOM 顺序仅对齐视觉。
 - **验收** footer 两钮右对齐 gap 8px；确认框按钮 36px 标准档。
 
-## SPC-023 危险文案色总表（收口）
+## SPC-023 危险文案色总表（收尾归口）
 
-- **要求** 危险/错误语义全部收口两枚 token：前景 `var(--dsw-alias-state-error-primary)`（亮 `rgb(236,19,19)`/暗 `rgb(242,90,90)`）、hover 底 `var(--dsw-alias-interactive-bg-hover-danger)`（`rgba(236,19,19,.05)`/`rgba(242,90,90,.15)`）。落点：移除/danger 文字按钮（SPC-014/015）；图标危险钮 `.sc-icon-button-danger:hover`（SPC-027）；error 文案 12/18（SPC-020）；删除确认 `.sc-delete-confirm:not(:disabled)` 必须 `--dsh-button-outline-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary);` + hover danger 底（官方 `.deleteConfirm` 逐字）；确认按钮如需键盘红环，只允许 `--dsw-focus-ring-color: var(--dsw-alias-state-error-primary)` 变量覆写（保持指针模态抑制）；菜单 danger 项规范预留于 SPC-026（当前无菜单 DOM，不生成冗余样式）。
-- **钉死值**
+- **要求** 危险/错误语义全部统一为两枚 token：前景 `var(--dsw-alias-state-error-primary)`（亮 `rgb(236,19,19)`/暗 `rgb(242,90,90)`）、hover 底 `var(--dsw-alias-interactive-bg-hover-danger)`（`rgba(236,19,19,.05)`/`rgba(242,90,90,.15)`）。落点：移除/danger 文字按钮（SPC-014/015）；图标危险钮 `.sc-icon-button-danger:hover`（SPC-027）；error 文案 12/18（SPC-020）；删除确认 `.sc-delete-confirm:not(:disabled)` 必须 `--dsh-button-outline-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary);` + hover danger 底（官方 `.deleteConfirm` 逐字）；确认按钮如需键盘红环，只允许 `--dsw-focus-ring-color: var(--dsw-alias-state-error-primary)` 变量覆写（保持指针模态抑制）；菜单 danger 项规范预留于 SPC-026（当前无菜单 DOM，不生成冗余样式）。
+- **固定值**
 
   ```css
   .sc-delete-confirm:not(:disabled) {
@@ -635,13 +635,13 @@
   ```
 - **官方原文** `.deleteConfirm:not(:disabled) { --dsh-button-outline-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }`；`@media (hover: hover) { .deleteConfirm:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); } }`；`/* The delete glyph keeps the danger tint the rest of the section uses. */ @media (hover: hover) { .iconButtonDanger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); color: var(--dsw-alias-state-error-primary); } }`
 - **来源** Issue #50（remove=纯红字 state-error-primary）。`ModelsSection.module.css` `.deleteConfirm/.iconButtonDanger`；`WebSearchCard.module.css` `.notice`（同 token）。
-- **裁定（Hydrogen High）** 直接适用（token 层收口；菜单 danger 的完整官方逐字声明该轮未附材料，规范以 SPC-026 编译反解为准）。
+- **裁定（Hydrogen High）** 直接适用（token 层统一收尾；菜单 danger 的完整官方逐字声明该轮未附材料，规范以 SPC-026 编译反解为准）。
 - **验收** 亮/暗下危险文字均可辨；无任何「红底白字实心删除钮」出现。
 
 ## SPC-024 添加块（整宽虚线按钮）
 
 - **要求** 添加区容器 `.sc-add-block` `display: flex; flex-direction: column; gap: 12px;`；按钮行 `.sc-add-actions` `display: flex;`；`.sc-add-button` 必须 `box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 180px; height: 44px; padding: 0 14px; gap: 6px; border: 1px dashed var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; cursor: pointer;` + hover `var(--dsw-alias-interactive-bg-hover)`。**废止**：`min-height: 70px`、`padding: 18px`、`1.5px dashed border-l2`（过粗过浅）、`border-radius: 14px` 野值、`label-secondary` 文字、`bg-layer-1` hover（白上无反馈）、`text-align: center`（flex 居中已足）、`margin-block: 8px`。图标与文字两元素由 `gap: 6px` 排布（对应官方 `<IconPlusOutlineRegular size={14}/> + t('add')`）。
-- **钉死值**
+- **固定值**
 
   ```css
   .sc-add-block { display: flex; flex-direction: column; gap: 12px; }
@@ -676,8 +676,8 @@
 
 ## SPC-025 添加展开类型列表（内嵌 picker）
 
-- **要求** 形态定性：**内嵌操作列表**，不是下拉浮层——保留内嵌展开，不改 portal。容器 `.sc-picker` 吃模块铬层（SPC-019）但子项间距钉 `gap: 8px`（8 项竖排取紧凑档，类推 `.addModes`；与 `.addCard` 节块 14px 的偏离在此登记）。类型项 `.sc-picker-item` 保留双行卡行：`display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border: 0; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer;`；hover 必须 `var(--dsw-alias-interactive-bg-hover-solid)`（**废止 bg-layer-2**——亮色白上无反馈；白底上铺半透明 `interactive-bg-hover` 会透灰变脏，实底 token 零叠加副作用为裁定钉死）〔勘误·lead 2026-11-25：本条钉死值原文 token 名笔误 `interactive-bg-solid`，实证更正为 `interactive-bg-hover-solid`——`design-platform.css` 仅此后者（2 处定义，前者 0 处）；HH 裁定语义（实底 hover、废止 bg-layer-2）不变，§4 token 表与 A-045 即此名〕；focus 环按 SPC-018；title `.sc-picker-title` 必须 `font-size: 14px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary);`；billing `.sc-picker-billing` 必须 `font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);`（**废止 14px label-secondary**——与标题同大倒挂）。
-- **钉死值**
+- **要求** 形态定性：**内嵌操作列表**，不是下拉浮层——保留内嵌展开，不改 portal。容器 `.sc-picker` 吃模块铬层（SPC-019）但子项间距固定为 `gap: 8px`（8 项竖排取紧凑档，类推 `.addModes`；与 `.addCard` 节块 14px 的偏离在此登记）。类型项 `.sc-picker-item` 保留双行卡行：`display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border: 0; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer;`；hover 必须 `var(--dsw-alias-interactive-bg-hover-solid)`（**废止 bg-layer-2**——亮色白上无反馈；白底上铺半透明 `interactive-bg-hover` 会透灰变脏，实底 token 零叠加副作用为裁定锁定）〔勘误·lead 2026-11-25：本条固定值原文 token 名笔误 `interactive-bg-solid`，实证更正为 `interactive-bg-hover-solid`——`design-platform.css` 仅此后者（2 处定义，前者 0 处）；HH 裁定语义（实底 hover、废止 bg-layer-2）不变，§4 token 表与 A-045 即此名〕；focus 环按 SPC-018；title `.sc-picker-title` 必须 `font-size: 14px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary);`；billing `.sc-picker-billing` 必须 `font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);`（**废止 14px label-secondary**——与标题同大倒挂）。
+- **固定值**
 
   ```css
   .sc-picker { gap: 8px; } /* 其余声明并入 SPC-019 的 .sc-picker 铬层组 */
@@ -704,13 +704,13 @@
   ```
 - **官方原文** 容器锚 `.addCard`（SPC-019 原文）；间距类推 `.addModes { … gap: 8px; }`；副文字档锚 `.advancedHint`（SPC-020 原文）；圆角嵌套律出处 `.tabs { border-radius: var(--dsw-radius-lg); }` 内 `.indicator { border-radius: var(--dsw-radius-md); }`（「外 lg 内 md」）。
 - **来源** Issue #50。`ModelsSection.module.css` `.addCard/.addModes/.advancedHint`；`Menu` 编译 CSS（交互态参照）；`WebSearchCard.module.css`（同域下拉形态对照，裁定不采）。
-- **裁定（Hydrogen High）** 容器直接适用（`.addCard` 铬层）；项为**类推延伸**（官方无内嵌双行 picker 先例，Menu 34px 单行项不适用——双行计费文案放不下；title 14/22/600 中 600 沿用我方现状，官方行标题字重**未获取**；billing 字档直接锚 `.advancedHint`）。`border-radius: 10px` 野值收口 radius-md；`text-align: left` 写作 `start`（官方 `.item` 用 left，此处保留我方 RTL 友好写法，登记无碍）。
+- **裁定（Hydrogen High）** 容器直接适用（`.addCard` 铬层）；项为**类推延伸**（官方无内嵌双行 picker 先例，Menu 34px 单行项不适用——双行计费文案放不下；title 14/22/600 中 600 沿用我方现状，官方行标题字重**未获取**；billing 字档直接锚 `.advancedHint`）。`border-radius: 10px` 野值统一为 radius-md；`text-align: left` 写作 `start`（官方 `.item` 用 left，此处保留我方 RTL 友好写法，登记无碍）。
 - **验收** 「添加搜索工具」展开为灰模块 + 8 张白双行卡行；hover 白行变实底浅灰可辨；billing 恒小于 title；键盘可达出焦点环。
 
 ## SPC-026 下拉菜单浮层规范（预留，当前不落地）
 
-- **要求** 本面板当前**无浮层 DOM**，本节为预留规范（未来引入下拉/右键菜单时必须按此执行）：浮层材质 `box-sizing: border-box; padding: 4px; border: 0; --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); box-shadow: var(--dsw-elevation-prominent);`（描边由 elevation 变量的 stroke 色承担）；材质层 `.material`：`position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--dsw-menu-surface-fill); backdrop-filter: var(--dsw-menu-backdrop-filter); pointer-events: none;`；定位（非 portal 档）`position: absolute; top: calc(100% + 4px); left: 0; z-index: 100; min-width: min(144px, calc(100vw - 24px)); max-width: min(360px, calc(100vw - 24px));`（portal 档 ModelSelect：`position: fixed; z-index: 1100; min-width: min(240px,…); max-width: min(420px,…); max-height: min(360px, calc(100dvh - 96px)); overflow: hidden;`）。标准项 `.item`：`display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 6px 8px; border: none; border-radius: var(--dsw-radius-md); background: transparent; cursor: pointer; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); text-align: left;`，hover/focus-visible `background: var(--dsw-alias-interactive-bg-hover)`（focus 去 outline），disabled `opacity: .4`；选中态 `background: transparent` + 尾部勾 `.check`（`flex: none; color: var(--dsw-alias-label-primary);`，A 变体 `display: grid; place-items: center; flex: 0 0 14px;`）；danger 项=SPC-023 色组；分组标签 `padding: 6px 8px; font-size: 11px; line-height: 15px; color: var(--dsw-alias-label-tertiary);`；分隔线 `height: .5px; margin: 3px 8px; background: var(--dsw-alias-border-l2);`。紧凑触发器 `.trigger`（28px/13-20/label-secondary/box-shadow 环）与二级行 `.cell`（34px + `cellValue` 右对齐 tertiary + `cellChevron` 12px `menu-icon`）数值保留作对照。**浮层外层 border-radius、`--dsw-elevation-prominent`、`--dsw-menu-backdrop-filter` 具体值：未获取**（几何参考：内项 12px + padding 4px = 16px；不得按猜测钉死）。
-- **钉死值** 见本节要求（预留条款，不产出现网样式）。
+- **要求** 本面板当前**无浮层 DOM**，本节为预留规范（未来引入下拉/右键菜单时必须按此执行）：浮层材质 `box-sizing: border-box; padding: 4px; border: 0; --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); box-shadow: var(--dsw-elevation-prominent);`（描边由 elevation 变量的 stroke 色承担）；材质层 `.material`：`position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--dsw-menu-surface-fill); backdrop-filter: var(--dsw-menu-backdrop-filter); pointer-events: none;`；定位（非 portal 档）`position: absolute; top: calc(100% + 4px); left: 0; z-index: 100; min-width: min(144px, calc(100vw - 24px)); max-width: min(360px, calc(100vw - 24px));`（portal 档 ModelSelect：`position: fixed; z-index: 1100; min-width: min(240px,…); max-width: min(420px,…); max-height: min(360px, calc(100dvh - 96px)); overflow: hidden;`）。标准项 `.item`：`display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 6px 8px; border: none; border-radius: var(--dsw-radius-md); background: transparent; cursor: pointer; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); text-align: left;`，hover/focus-visible `background: var(--dsw-alias-interactive-bg-hover)`（focus 去 outline），disabled `opacity: .4`；选中态 `background: transparent` + 尾部勾 `.check`（`flex: none; color: var(--dsw-alias-label-primary);`，A 变体 `display: grid; place-items: center; flex: 0 0 14px;`）；danger 项=SPC-023 色组；分组标签 `padding: 6px 8px; font-size: 11px; line-height: 15px; color: var(--dsw-alias-label-tertiary);`；分隔线 `height: .5px; margin: 3px 8px; background: var(--dsw-alias-border-l2);`。紧凑触发器 `.trigger`（28px/13-20/label-secondary/box-shadow 环）与二级行 `.cell`（34px + `cellValue` 右对齐 tertiary + `cellChevron` 12px `menu-icon`）数值保留作对照。**浮层外层 border-radius、`--dsw-elevation-prominent`、`--dsw-menu-backdrop-filter` 具体值：未获取**（几何参考：内项 12px + padding 4px = 16px；不得按猜测固定）。
+- **固定值** 见本节要求（预留条款，不产出现网样式）。
 - **官方原文** `.list, .submenu { box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; gap: 0; border: 0; --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); box-shadow: var(--dsw-elevation-prominent); … }`；`.material { … }`、`.item { … }`、`.label`、`.separator`（编译反解，`70kcw`/`1w4el` 段）；`ModelSelect.module.css` `.menu/.trigger/.option/.cell/.cellValue/.cellChevron`（注释逐字：`Surface tokens match the Menu primitive card (ui-primitives Menu.module.css) so every dropdown reads as the same material.`）
 - **来源** Issue #52（lead 补充③：下拉取证超出 context-menu 范围）。`ModelSelect.module.css`；编译 Menu 原语。
 - **裁定（Hydrogen High）** 对浮层组件直接适用；对我方**内嵌 picker 不适用**（内嵌块不叠毛玻璃/浮层阴影/4px 紧凑内距，走 SPC-025）；`.trigger/.cell` 对我方整宽添加钮**不适用**（形态定位不同，强行套用破坏主入口可发现性），焦点环模式类推可复用。`.cellValue` 亮 disabled 变体（`color: label-dimmed`）为 ModelSelect 特有，与 B 主干（`opacity: .4`）并列标注不得混写。
@@ -743,8 +743,8 @@
 
 ## SPC-028 分段控件（当前不适用）
 
-- **要求** 本面板无互斥添加模式/tablist 场景，**不引入** SegmentedControl。若未来引入，必须按官方两档钉死：容器 `--segmented-tabs-inset: 4px; position: relative; display: grid; padding: var(--segmented-tabs-inset); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-module-platform);`，主变体滑块 `inset: var(--segmented-tabs-inset) auto var(--segmented-tabs-inset) var(--segmented-tabs-inset); border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); transition: transform .18s ease; pointer-events: none;`；sm 档 `--segmented-tabs-inset: 2px; border-radius: calc(var(--dsw-radius-md) + var(--segmented-tabs-inset));`，其 tab `height: 30px`、选中 `[aria-selected=true] { font-weight: 500; }`（编译实证）；浮起变体滑块 `border: 0; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); box-shadow: var(--dsw-elevation-soft); transform: translate(calc(var(--dsh-segment-index) * (100% + 2px))); transition: transform .16s ease;`（宽 `calc((100% - 8px - 2px * (var(--dsh-segment-count) - 1)) / var(--dsh-segment-count))`、`height: calc(100% - 8px)`、`top: 4px; left: 4px`）。主档 tab 按钮字号/内距/高度、`--dsw-elevation-soft` 实值：**未获取**。隐藏面板 `tabpanel[hidden] { display: none; }`。
-- **钉死值** 预留条款，不产出现网样式。
+- **要求** 本面板无互斥添加模式/tablist 场景，**不引入** SegmentedControl。若未来引入，必须按官方两档固定：容器 `--segmented-tabs-inset: 4px; position: relative; display: grid; padding: var(--segmented-tabs-inset); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-module-platform);`，主变体滑块 `inset: var(--segmented-tabs-inset) auto var(--segmented-tabs-inset) var(--segmented-tabs-inset); border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-3); transition: transform .18s ease; pointer-events: none;`；sm 档 `--segmented-tabs-inset: 2px; border-radius: calc(var(--dsw-radius-md) + var(--segmented-tabs-inset));`，其 tab `height: 30px`、选中 `[aria-selected=true] { font-weight: 500; }`（编译实证）；浮起变体滑块 `border: 0; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); box-shadow: var(--dsw-elevation-soft); transform: translate(calc(var(--dsh-segment-index) * (100% + 2px))); transition: transform .16s ease;`（宽 `calc((100% - 8px - 2px * (var(--dsh-segment-count) - 1)) / var(--dsh-segment-count))`、`height: calc(100% - 8px)`、`top: 4px; left: 4px`）。主档 tab 按钮字号/内距/高度、`--dsw-elevation-soft` 实值：**未获取**。隐藏面板 `tabpanel[hidden] { display: none; }`。
+- **固定值** 预留条款，不产出现网样式。
 - **官方原文** 编译 CSS 反解（`1lga9`/`1ocp1` 段，见 1.1）；官方用法：`ModelsSection.tsx` 添加区 catalog/custom 二模式切换。
 - **来源** Issue #52（lead 补充③排查项）。
 - **裁定（Hydrogen High）** **不适用**：模型页「添加区」特有控件；我方面板 8 类线性挑选点选即添加，无互斥模式，强行引入属无依据扩张。
@@ -753,7 +753,7 @@
 ## SPC-029 减弱动画
 
 - **要求** 必须存在 `@media (prefers-reduced-motion: reduce) { .sc-switch-track, .sc-switch-track::after { transition: none; } }`（轨道颜色过渡已按 SPC-011 取消，本条覆盖滑块位移过渡；现状 120ms 全组件过渡废止——官方仅 `.thumb` 有 transform 过渡，其余控件无过渡声明，不保留多余 transition）。未来 chevron/折叠类 transform 过渡须并入本组。
-- **钉死值**
+- **固定值**
 
   ```css
   @media (prefers-reduced-motion: reduce) {
@@ -768,8 +768,8 @@
 
 ## SPC-030 保存状态节点文案
 
-- **要求** `.sc-status-node` 必须 `margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);`；`[data-state="saved"]` 必须 `color: var(--dsw-alias-state-success-primary);`；`[data-state="error"]` 必须 `color: var(--dsw-alias-state-error-primary);`（字号现状未钉、随宿主继承——本条钉死 12/18 类推档）。
-- **钉死值**
+- **要求** `.sc-status-node` 必须 `margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);`；`[data-state="saved"]` 必须 `color: var(--dsw-alias-state-success-primary);`；`[data-state="error"]` 必须 `color: var(--dsw-alias-state-error-primary);`（字号现状未固定、随宿主继承——本条固定为 12/18 类推档）。
+- **固定值**
 
   ```css
   .sc-status-node { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
@@ -898,7 +898,7 @@ div.root (relative; inline-flex)
     └── button.cell (可选, A)         二级入口行 + cellValue(右 tertiary) + cellChevron(12px)
 ```
 
-## 4. Token 实证核对表
+## 4. Token 实证对照表
 
 来源：`dsh-client-ui-theme/src/styles/design-platform.css`（`body{}`=亮、`body[data-ds-dark-theme]{}`=暗）、`theme-base.css`。凡标「运行时注入未实证」者**不得展开为字面量使用**，只能引用变量名。
 
@@ -938,16 +938,16 @@ div.root (relative; inline-flex)
 | `--dsw-alias-menu-icon`（亮色定义处） | 暗色块 415 行=`label-primary-dimmed` | 亮色未定位 | 半实证（引用变量名安全；亮色具体值未获取） |
 | `state-*-bg-base / -bg-overlay` | — | — | **不存在于主题源**（仅 -primary/-secondary/-tertiary/-label 存在；实施中不得引用） |
 
-## 5. 迁移表（PANEL_CSS 现状 → 钉死值）
+## 5. 迁移表（PANEL_CSS 现状 → 固定值）
 
 「判定」列为 Hydrogen High 结论：**直接适用**（照官方搬）｜**类推延伸**（附依据）｜**模型页特有/不适用**｜**未覆盖**（第 6 节）。
 
-| 现状（行号见 379-431） | 钉死 | 判定（Hydrogen High 理由摘要） | 条款 |
+| 现状（行号见 379-431） | 固定值 | 判定（Hydrogen High 理由摘要） | 条款 |
 | --- | --- | --- | --- |
 | `.sc-panel` grid | flex column + max-width 720 | 直接适用（同 .section 逐字；grid 轨道宽度差异） | SPC-001 |
 | `.sc-title` 24px/700, margin-top 4 | 16/24/500, margin 0 | 直接适用（Issue #50 目测版做大了；WebSearchCard 14 档=二级节，不适用） | SPC-002 |
 | `.sc-description` 15px secondary | 14/22 tertiary, margin 0 | 直接适用（15 不在字阶；secondary 主次倒置） | SPC-003 |
-| `.sc-card` 14px 圆角/无描边/bg-layer-1/20-24 内距/min-height 90/margin-block 6 | settings-card 描边填充、radius-xl、12/14、无 min-height、position relative | 直接适用（近白表面层级靠 stroke 分层；野值 14px 收口 token） | SPC-005/006 |
+| `.sc-card` 14px 圆角/无描边/bg-layer-1/20-24 内距/min-height 90/margin-block 6 | settings-card 描边填充、radius-xl、12/14、无 min-height、position relative | 直接适用（近白表面层级靠 stroke 分层；野值 14px 统一为 token） | SPC-005/006 |
 | `.sc-card-row` space-between gap16 / `.sc-card-info` wrap gap10 / `.sc-card-actions` gap8 justify-end | 10 / 6 / 4 + margin-left:auto | 直接适用；wrap 保留=类推延伸（可选） | SPC-007 |
 | `.sc-card-name` 20px/600 | 14/22/500 | 直接适用（字阶倒挂修正） | SPC-008 |
 | `.sc-type-badge` bg-layer-2 填充/6px 圆角/12px | 描边 chip：0.5px l3、radius-xs、1px 6、11/16 | 直接适用（bg-layer-2 与新卡面同色会隐形；rowTag 注释意图 100% 契合） | SPC-009 |
@@ -966,7 +966,7 @@ div.root (relative; inline-flex)
 | `.sc-switch-track::after` #fff | switch-thumb / label-primary-foreground + translate(16px) | 直接适用（#fff 暗色双态失效） | SPC-011 |
 | `.sc-switch` focus brand 环 | business 环 + pointer 模态补规则 | 直接适用（焦点红线） | SPC-018 |
 | `.sc-switch*-disabled` .55 | .5 | 直接适用（编译原语实证） | SPC-011/012 |
-| `.sc-add-button` 70px/1.5px l2/14px 圆角/secondary 字/bg-layer-1 hover | 44px/1px dashed l3/radius-lg/primary 字/interactive-bg-hover | 直接适用（5 处漂移全收口） | SPC-024 |
+| `.sc-add-button` 70px/1.5px l2/14px 圆角/secondary 字/bg-layer-1 hover | 44px/1px dashed l3/radius-lg/primary 字/interactive-bg-hover | 直接适用（5 处漂移全部统一） | SPC-024 |
 | `.sc-picker/.sc-dialog` bg-layer-2 白底/14px/24px | 模块铬层（module-platform、lg、14/16、gap14；picker gap8） | 直接适用（容器）+类推延伸（picker 项） | SPC-019/025 |
 | `.sc-picker-item` radius10 / hover bg-layer-2（白上无反馈） | radius-md / hover interactive-bg-hover-solid | 类推延伸（外 lg 内 md 嵌套律；白卡上实底 hover） | SPC-025 |
 | `.sc-picker-title` 无字号 / billing 14px 硬编码 | 14/22/600 / 12/18 tertiary | 类推延伸（billing 锚 advancedHint；title 600 沿用我方，官方字重未获取） | SPC-025 |
@@ -1003,7 +1003,7 @@ div.root (relative; inline-flex)
 - **未获取**：第 6 节清单，实施中不得以猜测值填充；需要这些值时补取证或补裁定。
 - **模型裁定边界**：Hydrogen High 只见到本文提交的摘录；凡摘录遗漏导致其标注「未获取」者（如 selectInput data-uri，后已按官方 890-899 行逐字补全入表），不代表官方无值，仅代表当时证据缺失。
 - **行为契约**：本表通篇未提议更改任何 `data-role/checked/onChange/onKeyDown/disabled/draggable/aria-*` 语义；SPC-011 的映射表即为「契约零改动套官方数值」的裁定。
-- **一处需 lead/产品确认的语义偏离**：Issue #50 口径「橙=缺凭据」，Hydrogen High 裁定优先对齐官方 credentialDot 绿/红语言（`state-error-primary`），`state-warn-primary` 保留为登记备选（SPC-010）。此为裁定与 Issue 字面口径的已知分歧，请 lead 定夺；本表默认按裁定值钉死。
+- **一处需 lead/产品确认的语义偏离**：Issue #50 口径「橙=缺凭据」，Hydrogen High 裁定优先对齐官方 credentialDot 绿/红语言（`state-error-primary`），`state-warn-primary` 保留为登记备选（SPC-010）。此为裁定与 Issue 字面口径的已知分歧，请 lead 定夺；本表默认按裁定值固定。
 
 ## 附录 A：Hydrogen High 调用记录
 
@@ -1026,6 +1026,6 @@ AGY_PROMPT="$(cat /tmp/agy-prompt-N.prompt)" zsh -lic 'agy --model gemini-4-hydr
 | 2 | 按钮三变体/compact/footer/输入框/focus 模式/危险文案 | `/tmp/agy-prompt-2.prompt` | `/tmp/agy-log-2.txt` | 10 条全量返回 |
 | 3 | 弹层与下拉菜单（ModelSelect+Menu 原语+焦点态+内嵌定性） | `/tmp/agy-prompt-3.prompt` | `/tmp/agy-log-3.txt` | 前置定性 + 7 条全量返回 |
 | 4 | 开关/分段控件/添加块/picker/大开关行/同域取舍 | `/tmp/agy-prompt-4.prompt` | `/tmp/agy-log-4.txt` | 7 条全量返回。首次与 #1-#3 并发时输出为空（疑似并发会话上限，非模型错误），按规程诊断后**重试一次**成功；该文件现为成功一次的内容。 |
-| 5 | 图标钮/把手/拖拽视觉/焦点总则/隐藏文本/reduced-motion/容器/危险色收口 | `/tmp/agy-prompt-5.prompt` | `/tmp/agy-log-5.txt` | 8 条全量返回（首跑迟回，未重试） |
+| 5 | 图标钮/把手/拖拽视觉/焦点总则/隐藏文本/reduced-motion/容器/危险色收尾 | `/tmp/agy-prompt-5.prompt` | `/tmp/agy-log-5.txt` | 8 条全量返回（首跑迟回，未重试） |
 
 合计 agy 调用 7 次（1 预热 + 5 主题 + 1 次 call-4 空输出重试）。所有日志文件无凭据、无真实供应商请求。

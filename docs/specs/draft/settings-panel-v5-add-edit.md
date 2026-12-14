@@ -54,7 +54,7 @@
 ## V5-7 代理配置暴露
 
 - **要求** 编辑器（新建与编辑两条路径都显示）在既有表单字段之后新增高级折叠区：`<details class="sc-advanced">`，`<summary>` 文本「网络代理（高级）」；区内含 label「代理」+ 输入框（`class="sc-input"`、`data-role="proxy-field"`、`data-field="proxy"`、`data-entry-id`=当前编辑条目 id）+ 一行小字说明「留空=直连；填 http(s)://host:port；PAC 填 pac:http(s)://…」。三态语义：输入值以 `pac:` 开头 → 存 `{ pac: 去前缀后 URL }`；其余非空 → 存 URL 字符串；留空 = 直连（删除字段）。**只写不回显**（CFG-002 类 key 政策，含认证参数）：条目已持久 proxy 时，输入框 `value` 必须为空字符串、`placeholder="已配置（输入新值覆盖，清空并提交=删除）"`、元素带 `data-configured="true"`；未配置时 `placeholder="留空=直连"`。任何渲染路径不得把 proxy 值（含 user:pass）写进 DOM 文本或属性。提交语义：输入未被触碰 → 条目原 proxy 字段原样保留（undefined 保留 undefined、原值保留原值）；触碰后空串 → 提交时删除该条目 proxy 字段；触碰后非空 → 按上述形态写入。`normalizeProxy`（`src/client-entry.js` 内联纯函数面）是唯一校验权威，错误文案原样透出到既有保存错误面（编辑器动作行上方 `role=alert`）。keyless 条目（bing）同样可配代理，与 `editorCredInputs` 凭据逻辑正交（上轮 P2 修复语义保持）。保存成功后折叠区随编辑器关闭收起；再次进入编辑器回到「未触碰 + 已配置态」placeholder。
-- **来源** 用户 2026-11-26 指令（本版本交付可用代理）+ Issue #58（#57 后续：面板暴露条目级代理配置，CFG-001 UI 缺口）；范围钉：本单只做面板暴露三态输入与只写不回显，出站实现由 #61 承接。
+- **来源** 用户 2026-11-26 指令（本版本交付可用代理）+ Issue #58（#57 后续：面板暴露条目级代理配置，CFG-001 UI 缺口）；范围锁定：本单只做面板暴露三态输入与只写不回显，出站实现由 #61 承接。
 - **验收** `test/settings-panel-proxy-ui.test.js` 八用例（GPT-6 Luna 惯例替身，复用 `test/helpers/settings-panel-v02.js`）：a) 新建与编辑两条路径的编辑器都存在高级区与 proxy 字段（初始未触碰 + 未配置态 placeholder「留空=直连」）；b) 新建填 `http://127.0.0.1:8192` 保存 → 持久条目 `.proxy` 为该字符串（恰一次 mutate）；c) 编辑填 `pac:http://x/y.pac` 保存 → 条目 `.proxy` 为 `{ pac: "http://x/y.pac" }`；d) 编辑已含 proxy 的条目 → 输入框 `value===""`、`data-configured=="true"`、placeholder 含「已配置」，且渲染树（文本与全部 props 字符串）不含该 URL 文本；e) 不触碰输入直接保存 → proxy 原值原样保留；f) 触碰并清空提交 → 条目无 proxy 字段；g) 非法值（如 `127.0.0.1:8192` 缺协议）→ 保存报错含 normalizeProxy 文案（「必须是绝对 HTTP(S) URL」）且不落配置（零 mutate、原值不变）；h) bing 条目配 proxy 保存 → 持久条目有 proxy、无 `credentialRef`/`key` 字段。
 
 设计决定：
@@ -62,7 +62,7 @@
 - 代理输入明文缓冲为模型级 `proxyTexts`（entryId → 文本），与 `model.keys` 同生命周期（仅触碰后建档；成功提交/显式取消清除；后台读回与切换条目不清）；不进 SET-008 草稿缓存（缓存记录 shape 不变）。
 - 提交候选经 `candidateEntriesFor` 新增 proxyIntent 第三语义（null=原样保留 / {proxy}=覆盖 / {removeProxy}=删除）；与 `editorCredInputs` 正交。绑定守卫 `singleEntryDiff` 的 `sameRow` 判据不变（proxy 不参与行身份比对）。
 - 实时校验门 `editorBlock` 同样纳入触碰后的代理值（与名称门/凭据门同判据）；非法值期间提交钮禁用，提交时兜底同判据，错误经既有保存错误面原样透出。
-- 说明行使用专用类 `.sc-proxy-hint`（不复用 `.sc-billing-hint`）——V5-6 判据钉「编辑路径零 `.sc-billing-hint` 节点」，专用类实现零迁移。
+- 说明行使用专用类 `.sc-proxy-hint`（不复用 `.sc-billing-hint`）——V5-6 判据锁定「编辑路径零 `.sc-billing-hint` 节点」，专用类实现零迁移。
 
 ## §目录影响清单（转 Luna 勘定）
 
@@ -77,7 +77,7 @@
 
 ## 修订注（草案，日期 2026-11-30，用户复验裁决 Refs #142）
 
-条目编辑器内「启用本条目」开关行（#110 锁定态承载件、#139 注①可见标签/无障碍名两面）**整行退役**——与条目卡片自带启用开关功能重复（用户复验实见）。`enabled` 仅经卡片行开关离散提交（V5-4 零可见文案域与卡片行为零动）；#110 的编辑器承载域随之退役，风格锁定 v2 SPC-011/SPC-017 三档 disabled 判据的开关承载收敛回卡片行域，其余承载面（拖拽、确认移除、官方行）不受影响。本注为该开关在编辑器内是否存在面的唯一解释；测试面同 PR 翻钉。
+条目编辑器内「启用本条目」开关行（#110 锁定态承载件、#139 注①的可见标签与无障碍名两项）**整行退役**——与条目卡片自带启用开关功能重复（用户复验实见）。`enabled` 仅经卡片行开关离散提交（V5-4 零可见文案域与卡片行为零动）；#110 的编辑器承载域随之退役，风格锁定 v2 SPC-011/SPC-017 三档 disabled 判据的开关承载收敛回卡片行域，其余承载部分（拖拽、确认移除、官方行）不受影响。本注为该开关在编辑器内是否存在的唯一解释；测试侧同 PR 断言翻转。
 
 ## 修订注二（草案，日期 2026-11-30，用户复验裁决 Refs #145，承 #142 round-1）
 
@@ -88,7 +88,7 @@
 3. **网络代理高级区常开**：`details/summary`（「网络代理（高级）」折叠）退役，高级区=常开 `.sc-advanced` 容器（`data-role="proxy-advanced"` 保留），区内三态代理输入与提示行零动。
 4. **重试行并排**：`.sc-pin-row` 由列改行（`align-items:center; gap:8px`），自左至右=开关（`.sc-pin-retry-switch`）、「自动全局代理」标题、tooltip「?」；`.sc-pin-options` 承载层随之注销（零选择器残留）。
 
-新增样式类=既有 token 组合（`settings-card-fill/stroke`、`border-l3` 描边、12/18 字阶、`radius-l`），零新数值发明；`.sc-escalation-disclosure` 规则注销、`.sc-escalation-title` 新增（flex row gap 8）。测试面同 PR 翻钉；oracle 目录零涉（无 pinned 行涉及①-④四面）。
+新增样式类=既有 token 组合（`settings-card-fill/stroke`、`border-l3` 描边、12/18 字阶、`radius-l`），零新数值发明；`.sc-escalation-disclosure` 规则注销、`.sc-escalation-title` 新增（flex row gap 8）。测试侧同 PR 断言翻转；oracle 目录零涉（无 pinned 行涉及①-④四项）。
 
 ## 修订注三（草案，日期 2026-11-30，用户复验裁决 Refs #148，承修订注二）
 
