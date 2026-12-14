@@ -67,7 +67,7 @@ OSB-005~OSB-008（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/
 - **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 2；OSB-004（#152）承接不变。
 - **验收** Windows 真机（Windows 10 21H2+ 服务器 SKU；Windows 11 必测——LPAC 行为差异见残留风险）：worker 内写文件、建 TCP 出站、bind/listen、连接命名管道/AF_UNIX、`child_process.spawn`、`child_process.fork` 全部被 OS 拒绝（文件写 `EACCES`；网络按效果判定「不可建立」；进程创建 EPERM 级）；合法 `FindProxyForURL` 行为逐字节不变；`child.pid` 即 worker 本体且 `SIGKILL`（Windows 映射 `TerminateProcess`）即时强杀、Job kill-on-close 孤儿防护生效；`test/pac-sandbox.test.js` 可移植子集（IPC 往返、`disconnect` 自救、逃逸拦截、堆帽 OOM、墙钟、`closeAll()`）通过，RSS 看门狗用例显式声明为现状自禁用。
 
-## OSB-007 逐平台能力探测自动接闸（#152 探测制预留接缝）
+## OSB-007 逐平台能力探测自动决定隔离或拒绝（#152 探测制预留接缝）
 
 - **要求** 目标实现版本把 `resolvePacWorkerSpawnSpec` 的分派从「仅 `darwin`，其余平台即时直 spawn 不探测」扩展为**逐平台探测构造表**：每一平台分支产出本平台包裹构造器与探测探针；探测探针沿用现有 `defaultProbeSandbox` 形态——以实际构造的权限面启动目标运行时执行最小无害 IPC/退出探针，同步一次性、进程生命周期内按 `(platform, sandboxExecPath, execRealpath, workerRealpath)` 缓存结论。除 OSB-001 中「仅 darwin 包裹」的分派条件按上述逐平台扩展外，探测机制本身、缓存语义、包裹形态、以及 OSB-004 条款全文与判据（读 `sandboxed` 布尔结论、不挂平台名）**零改动**；`allowUnsandboxedPac` 配置键、设置面开关、徽标与 tooltip 披露面零改动；darwin 既有行为逐字节不变。任一平台探测失败或该平台无探测实现（含实现版本发布前现状）→ 与今日完全一致地落 OSB-004 默认拒绝通道。实现版本某平台落地前不得改动其他平台行为；macOS 不承诺任何专项（`sandbox-exec` deprecate/移除由探测制天然承接，失败即落默认拒绝 + 可见披露）。
 - **来源** [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 目标 3（「探测通过 = 沙箱求值；失败 = 回默认拒通道，零配置变化——这是 #152 探测制设计留给本票的接缝」）；OSB-004 设计决定「闸挂探测、不挂平台名」。

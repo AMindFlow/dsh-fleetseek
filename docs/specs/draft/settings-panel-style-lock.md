@@ -619,7 +619,7 @@
 - **裁定（Hydrogen High）** `.editorActions` 骨架直接适用；`.deleteDialog` 弹窗壳层不适用（内嵌契约），仅留宽度参考值；顺序若受契约约束则保持原 DOM 顺序仅对齐视觉。
 - **验收** footer 两钮右对齐 gap 8px；确认框按钮 36px 标准档。
 
-## SPC-023 危险文案色总表（收口）
+## SPC-023 危险文案色总表（收尾归口）
 
 - **要求** 危险/错误语义全部统一为两枚 token：前景 `var(--dsw-alias-state-error-primary)`（亮 `rgb(236,19,19)`/暗 `rgb(242,90,90)`）、hover 底 `var(--dsw-alias-interactive-bg-hover-danger)`（`rgba(236,19,19,.05)`/`rgba(242,90,90,.15)`）。落点：移除/danger 文字按钮（SPC-014/015）；图标危险钮 `.sc-icon-button-danger:hover`（SPC-027）；error 文案 12/18（SPC-020）；删除确认 `.sc-delete-confirm:not(:disabled)` 必须 `--dsh-button-outline-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary);` + hover danger 底（官方 `.deleteConfirm` 逐字）；确认按钮如需键盘红环，只允许 `--dsw-focus-ring-color: var(--dsw-alias-state-error-primary)` 变量覆写（保持指针模态抑制）；菜单 danger 项规范预留于 SPC-026（当前无菜单 DOM，不生成冗余样式）。
 - **固定值**
@@ -898,7 +898,7 @@ div.root (relative; inline-flex)
     └── button.cell (可选, A)         二级入口行 + cellValue(右 tertiary) + cellChevron(12px)
 ```
 
-## 4. Token 实证核对表
+## 4. Token 实证对照表
 
 来源：`dsh-client-ui-theme/src/styles/design-platform.css`（`body{}`=亮、`body[data-ds-dark-theme]{}`=暗）、`theme-base.css`。凡标「运行时注入未实证」者**不得展开为字面量使用**，只能引用变量名。
 
@@ -938,7 +938,7 @@ div.root (relative; inline-flex)
 | `--dsw-alias-menu-icon`（亮色定义处） | 暗色块 415 行=`label-primary-dimmed` | 亮色未定位 | 半实证（引用变量名安全；亮色具体值未获取） |
 | `state-*-bg-base / -bg-overlay` | — | — | **不存在于主题源**（仅 -primary/-secondary/-tertiary/-label 存在；实施中不得引用） |
 
-## 5. 迁移表（PANEL_CSS 现状 → 钉死值）
+## 5. 迁移表（PANEL_CSS 现状 → 固定值）
 
 「判定」列为 Hydrogen High 结论：**直接适用**（照官方搬）｜**类推延伸**（附依据）｜**模型页特有/不适用**｜**未覆盖**（第 6 节）。
 

@@ -1,4 +1,4 @@
-# 设置面板风格锁定表 v2 修订草案（Issue #50 目检追加）
+# 设置面板风格锁定表 v2 修订草案（Issue #50 人工目视检查追加）
 
 > **状态**：定稿 · lead 审阅通过（§7.1 lead 裁定表随文生效；O 项以其为准）。基线 = [settings-panel-style-lock.md](settings-panel-style-lock.md)（下称 v1，`SPC-001`–`SPC-030`，已随分支提交）。本文件只写修订面：未提及的 v1 条款一律原样生效。行为面修订（条目级保存）另立 [settings-ui-save-granularity-amendment.md](settings-ui-save-granularity-amendment.md)（SET-006–SET-008），本文件 R1 与其互引。
 >
