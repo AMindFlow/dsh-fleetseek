@@ -1,11 +1,11 @@
 # fetch 接管 Oracle（web_fetch 接管 · 工作包 #87）
 
-> **0.4.0 轮注记（#244，2026-12-08，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)/[#244](https://github.com/AMindFlow/dsh-fleetseek/issues/244)）**：0.4.0/#221 的验收以 [fetch-v040-oracle.md](fetch-v040-oracle.md) 为准——接管语义（`available()` 判据＝宿主钉死、半开态官方直通、`AMBIGUOUS` 消除）与统一条目模型（`entries[].useForFetch`）的预期格已按 DR-2/DR-3 在该 Oracle 重写，本文件 FT-003/FT-004/FT-007/FT-009 各行相对 [fetch-takeover.md](fetch-takeover.md) #244 修订注群属历史读数。本文件不作逐行改写，保留 #87 Oracle 定位：0.3.x 历史验收记录＋SSRF/失败归类/传输矩阵的权威来源（v040 Oracle 未覆盖的矩阵面继续引用本文件）。
+> **0.4.0 轮注记（#244，2026-12-08，Refs [#221](https://github.com/AMindFlow/dsh-fleetseek/issues/221)/[#244](https://github.com/AMindFlow/dsh-fleetseek/issues/244)）**：0.4.0/#221 的验收以 [fetch-v040-oracle.md](fetch-v040-oracle.md) 为准——接管语义（`available()` 判据＝宿主已固定、半开态官方直通、`AMBIGUOUS` 消除）与统一条目模型（`entries[].useForFetch`）的预期格已按 DR-2/DR-3 在该 Oracle 重写，本文件 FT-003/FT-004/FT-007/FT-009 各行相对 [fetch-takeover.md](fetch-takeover.md) #244 修订注群属历史读数。本文件不作逐行改写，保留 #87 Oracle 定位：0.3.x 历史验收记录＋SSRF/失败归类/传输矩阵的权威来源（v040 Oracle 未覆盖的矩阵面继续引用本文件）。
 
 本文件是 [fetch-takeover.md](fetch-takeover.md) 的**独立测试 Oracle**：只依据规格草案 + PR #104 lead 审阅裁决编制「可观察预期 + 验证方法 + 档位」，不写实现、不改 `src/`。实现 PR 使红测试转绿；**当前全红属预期**，实现方不得删断言、改 skip 或用 skip 路径绕过（红/绿策略同 `test/helpers/impl.js`：模块缺失 → `failIfUnimplemented` 记红，不 skip）。
 
-- 依据基线：`5e9665e`（规格草案，PR #104）。裁决输入：PR #104 lead 审阅（gate 1 通过；Tavily Extract 已由用户拍板为 v1 终稿；维持两步显式钉死，不提供一键引导写行；DNS rebinding 采「归一化判定为主 + 尽力预解析为辅 + docs/user 披露」；真实付费调用发布前另行申请次数）。
-- 宿主契约实证来源：`@deepseek-ai/dsh-web@0.2.2-rc.5` 包内 `src/index.ts`/`src/types.ts`（`registerFetchProvider` 与 `WEB_DUPLICATE_PROVIDER`、选择语义：钉死优先 → 恰一可用自动选中 → 多可用 `WEB_PROVIDER_AMBIGUOUS` → 零可用 `WEB_PROVIDER_UNAVAILABLE`；`WebFetchResult = {url, statusCode, body:{kind:'html'|'text',content}, truncated}`；非 2xx 是结果；`listProviders` 按注册序列出、不受 `available()` 过滤）；`@deepseek-ai/dsh-web-fetch-http@0.0.1-rc.5` 包内 `lib/`（编译自其包内 src，语义一致）：公开导出 `HttpFetchProvider`、`LOCAL_FETCH_PROVIDER_ID="http"`；默认闸 `maxUrlLength=2048`、`maxResponseBytes=5e6`、`maxBodyChars=1e5`、`timeoutMs=3e4`、`maxRedirects=5`；`validateFetchUrl` 只查 scheme(http/https)/凭据/长度——内嵌凭据抛 `WEB_BLOCKED_URL`、超长抛 `WEB_INVALID_URL`（下文歧义 OQ-O2 相关）。
+- 依据基线：`5e9665e`（规格草案，PR #104）。裁决输入：PR #104 lead 审阅（gate 1 通过；Tavily Extract 已由用户拍板为 v1 终稿；维持两步显式固定，不提供一键引导写行；DNS rebinding 采「归一化判定为主 + 尽力预解析为辅 + docs/user 披露」；真实付费调用发布前另行申请次数）。
+- 宿主契约实证来源：`@deepseek-ai/dsh-web@0.2.2-rc.5` 包内 `src/index.ts`/`src/types.ts`（`registerFetchProvider` 与 `WEB_DUPLICATE_PROVIDER`、选择语义：固定值优先 → 恰一可用自动选中 → 多可用 `WEB_PROVIDER_AMBIGUOUS` → 零可用 `WEB_PROVIDER_UNAVAILABLE`；`WebFetchResult = {url, statusCode, body:{kind:'html'|'text',content}, truncated}`；非 2xx 是结果；`listProviders` 按注册序列出、不受 `available()` 过滤）；`@deepseek-ai/dsh-web-fetch-http@0.0.1-rc.5` 包内 `lib/`（编译自其包内 src，语义一致）：公开导出 `HttpFetchProvider`、`LOCAL_FETCH_PROVIDER_ID="http"`；默认限额 `maxUrlLength=2048`、`maxResponseBytes=5e6`、`maxBodyChars=1e5`、`timeoutMs=3e4`、`maxRedirects=5`；`validateFetchUrl` 只查 scheme(http/https)/凭据/长度——内嵌凭据抛 `WEB_BLOCKED_URL`、超长抛 `WEB_INVALID_URL`（下文歧义 OQ-O2 相关）。
 - WHATWG URL 归一化事实以 Node（engines ≥24）`new URL()` 实测为矩阵「归一化列」，全部已实机核对（见 §5 注脚列）。
 
 ## 0. 观测面与测试资产
@@ -20,7 +20,7 @@
 | `WEB_BLOCKED_URL` | `err.code === "WEB_BLOCKED_URL"`；文案要素：含命中规则类别 + scheme；host 仅以地址类别词呈现；断言不含 query 子串、fragment、`user:`、`pass:` 与完整路径（可辨识合成片段零命中）。 |
 | `mutates()/credentialSets()` | `test/helpers/settings-panel-v02.js` 的 `fetchStub`：`mutates()`、`credentialSets()`、`outbound` 计数。 |
 | `WebFetchResult` | `{url, statusCode, body.kind, body.content, truncated}` 字段映射逐项断言。 |
-| 兜底腿本地服务 | 兜底腿目标 = 本地 http 服务（监听命中即「兜底成功且只打本地」）；`file://`/拒绝场景该监听命中必须为零。 |
+| 兜底路径本地服务 | 兜底路径目标 = 本地 http 服务（监听命中即「兜底成功且只打本地」）；`file://`/拒绝场景该监听命中必须为零。 |
 | 日志 | `createLogCapture()`/`installConsole()`：兜底标记与链侧原因在场；秘密值（`SYNTHETIC_KEY`）零命中。 |
 | 受控时钟 | `test/helpers/clock.js`：预算分配、到期、取消后零出站。 |
 
@@ -58,9 +58,9 @@
 | --- | --- | --- | --- |
 | 1 | 开关关：`available()` 同步返回 `false`；同步性 = 不需 `await` 即得布尔 | 断言返回值为 boolean `false`（非 Promise） | A |
 | 2 | `available()` 零网络：离线（无监听、fake-fetch default never、无本地监听命中、无 DNS） | 装具下调用 N 次断言 `fetchFn.calls.length===0` 且监听计数 0 | A |
-| 3 | 开关开 + 无非法配置：`available()` 为 `true`；「开而未钉死」不变——不为假（D-FT2），选路期才见 `WEB_PROVIDER_AMBIGUOUS` | `available()===true`；seam 未钉死选择断言 `WEB_PROVIDER_AMBIGUOUS` | A |
+| 3 | 开关开 + 无非法配置：`available()` 为 `true`；「开而未固定」不变——不为假（D-FT2），选路期才见 `WEB_PROVIDER_AMBIGUOUS` | `available()===true`；seam 未固定选择断言 `WEB_PROVIDER_AMBIGUOUS` | A |
 | 4 | 开 + 非法配置：`available()` 仍 `true`，非法在执行期以结构化错误报告（不被静默吞掉） | 注入非法 `fetchEntries` 形状 → `available()===true`；`fetch()` 拒且码可读（`CONFIG_INVALID` 类，见 OQ-O5） | A |
-| 5 | 成功腿：经 seam `fetch({url})` 返回映射结果（`WebFetchResult` 四字段） | 替身提取商（本地监听或 fake-fetch 路由）成功应答 | A |
+| 5 | 成功路径：经 seam `fetch({url})` 返回映射结果（`WebFetchResult` 四字段） | 替身提取商（本地监听或 fake-fetch 路由）成功应答 | A |
 | 6 | 中途取消两时点：fetch 前 abort、响应体读取中 abort → 终态码 `WEB_ABORTED`；之后替身后续请求数增量为 0 | 受控时钟 + `AbortController` 两时点注入；abort 后清计数再等待一个宏任务断言零增量 | A |
 | 7 | 总预算耗尽：受控时钟拨满 25000ms → 超时类码（OQ-O4 定码）；到期取消在途、取消后零新出站 | `clock.advance` 拨钟；断言码 ∈ 批准集合 + 出站计数冻结 | A |
 | 8 | 单次调用只处理一个 URL：一次 `fetch()` 对提取商出站 ≤1 请求（不含重定向 hop 链） | 监听请求计数断言 ≤1 | A |
@@ -74,8 +74,8 @@
 | 3 | 存量 profile 不打开开关：三个示例 URL 的响应体、`statusCode`、错误码与未装载插件基线**逐位一致**；磁盘 profile 未被写入新键（含 `!!js` 标签与其他行原样） | 实机独立测试 profile 装载候选包，`web_fetch` 三 URL（公网、非 2xx、坏 URL）比对基线快照；前后 `diff` profile patch 文件 | B |
 | 4 | 未触碰 fetch 面时保存不落新键：面板任意保存路径的 `mutates()` 载荷路径不含 `fetchTakeover`/`fetchEntries`/`fetchOfficialFallback` | `fetchStub`：面板切换无关开关/重排/保存条目后 `mutates()` 操作路径扫描 | A |
 | 5 | 两步显式之②不代写：插件任何路径不写宿主 `web` 行 `fetchProvider` | seam/`editor` 写记录扫描无 `web.fetchProvider` 写 | A |
-| 6 | 开关开而未钉死：自动选择路径得 `WEB_PROVIDER_AMBIGUOUS`，提示文案可见（钉死办法文案见 FT-004 文档项） | seam 选择断言码与消息含两 id | A |
-| 7 | 撤销钉死（恢复 `fetchProvider: http` 或删除）→ 行为回落到 #3 的逐位一致 | 实机：改回 web 行后重放三 URL 比对 | B |
+| 6 | 开关开而未固定：自动选择路径得 `WEB_PROVIDER_AMBIGUOUS`，提示文案可见（固定值办法文案见 FT-004 文档项） | seam 选择断言码与消息含两 id | A |
+| 7 | 撤销固定值（恢复 `fetchProvider: http` 或删除）→ 行为回落到 #3 的逐位一致 | 实机：改回 web 行后重放三 URL 比对 | B |
 
 ### FT-004 URL 外发披露与按条目关闭
 
@@ -86,7 +86,7 @@
 | 3 | 启用后每次外发头：提取商请求携带该条目鉴权头；**不携带**宿主 Cookie/其他凭据头（监听 `headersOf` 断言 `cookie` 零、鉴权头 = 该条目 key） | 本地监听头检查 | A |
 | 4 | 按条目关闭：A/B 两启用条目，禁用 A 后发起 fetch → A 供应商监听零请求、B 正常命中 | 两监听端口分别计数 | A |
 | 5 | 全部条目禁用 ≡ 链未配置终态 | `fetch()` 报未配置类终态（FB-004 `CHAIN_NOT_CONFIGURED` 口径，见 OQ-O5） | A |
-| 6 | 设置页开关旁披露四要素（提取商名、随 URL 发出内容清单、SSRF 边界、兜底行为）+ 文档链接；README 与 docs/user 同四要素 | 设置页实机目检 + `grep` 文档四要素清单评审（PR diff 评审项） | B/C |
+| 6 | 设置页开关旁披露四要素（提取商名、随 URL 发出内容清单、SSRF 边界、兜底行为）+ 文档链接；README 与 docs/user 同四要素 | 设置页实机人工目视 + `grep` 文档四要素清单评审（PR diff 评审项） | B/C |
 
 ### FT-005 SSRF 边界与重定向逐 hop 过闸
 
@@ -95,10 +95,10 @@
 | 1 | §5 全矩阵每行：`fetch(url)` 抛 `err.code === "WEB_BLOCKED_URL"`（OQ-O1/O2 批准前按本行「预期码」列）；提取商监听与 `fetchFn.calls` 零出站；文案含规则类别词 + scheme，host 仅类别词，无 query/fragment/用户名/密码/完整路径片段 | 数据驱动循环逐行断言（`ft-oracle-ssrf.test.js`） | A |
 | 2 | 重定向链 fixture R-1（公网→私网）：提取商脚本回报 hop 链含 `192.168.1.1`、最终 URL 私网、并**已带回正文**（正文含 `LEAK-MARKER`）→ 整份作废：结果不含 `LEAK-MARKER` 任何子串、`WEB_BLOCKED_URL` 上抛 | 提取商脚本 = 本地监听脚本应答 JSON（含 `failed_urls`/`final_url` 预留字段，形态见 OQ-O3） | A |
 | 3 | 重定向链 fixture R-2（公网→公网→环回）：同上，最终 URL `http://127.0.0.1:port/x` → 零回传 + `WEB_BLOCKED_URL` | 同上 | A |
-| 4 | 终闸：脚本回报最终 URL = `http://127.0.0.1:port/x` 但链字段缺省（只有最终 URL）→ 同样作废 | 同上 | A |
+| 4 | 终址校验：脚本回报最终 URL = `http://127.0.0.1:port/x` 但链字段缺省（只有最终 URL）→ 同样作废 | 同上 | A |
 | 5 | 对照组：全 hop 公网（`.invalid` 域 + 合法公网 IP 字面）链完整通过，`url`/`statusCode`/正文透传不误拦 | 脚本应答公网链 | A |
 | 6 | 第 7 点尽力预解析：`evil.test` 的 DNS 解析（注入 lookup 桩）= `127.0.0.1` → 拒绝；解析失败（桩抛 `ENOTFOUND`）→ 可外发（监听命中 1 次，交由提取商失败）；预解析出站仅 DNS 不出提取商监听 | `fetchDeps.dns` 注入桩（OQ-O6） | A |
-| 7 | `*.localhost` 仅闸拒，兜底腿不受本闸影响（联动语义归 FT-006 #8/#9，此处只闸侧断言） | 已在矩阵行覆盖 | A |
+| 7 | `*.localhost` 仅 SSRF 校验拒绝，兜底路径不受该校验影响（联动语义归 FT-006 #8/#9，此处只校验侧断言） | 已在矩阵行覆盖 | A |
 | 8 | 残余风险披露：提取商侧解析不受本机控制、预解析尽力而为的措辞在 docs/user 在场 | 文档评审 | C |
 
 ### FT-006 官方 fetch 兜底开关联动
@@ -107,16 +107,16 @@
 | --- | --- | --- | --- |
 | 1 | a 格：接管关 → 本开关无效果，宿主官方 `http` 服务（= FT-003 #3 逐位一致，本文件不重复） | 引用 FT-003 | B |
 | 2 | b 格：接管开 + 替身提取商成功 → 返回提取商映射结果（透传字段，无兜底命中） | seam `fetch()` 断言 + 兜底目标监听零命中 | A |
-| 3 | c 格：链终态失败（全启用条目失败/超时/预算耗尽三注入各一）+ 兜底开 → 改由兜底腿服务：目标 = 本地 http 服务，监听命中 1 次、结果 = 本地正文；宿主日志含「fetch 经兜底腿服务」标记与链侧原因；结果不含伪造提取商标记 | 提取商脚本 500/超时/拨钟三态；目标监听 + `createLogCapture()` 断言 | A |
+| 3 | c 格：链终态失败（全启用条目失败/超时/预算耗尽三注入各一）+ 兜底开 → 改由兜底路径服务：目标 = 本地 http 服务，监听命中 1 次、结果 = 本地正文；宿主日志含「fetch 经兜底路径服务」标记与链侧原因；结果不含伪造提取商标记 | 提取商脚本 500/超时/拨钟三态；目标监听 + `createLogCapture()` 断言 | A |
 | 4 | d 格：兜底关 + 链失败 → 向宿主返回结构化链终态错误，码与原因可见（`details.attempts` 含各条目码，FB-006 不压平） | 断言 `err.code`/`details.attempts` 原码 | A |
-| 5 | 双失败复合：链失败 + 兜底目标也失败（本地服务返回 500/拒连）→ 复合终态**同时**含链侧与兜底腿两侧原因文本 | 断言 message/details 两侧标记都在 | A |
-| 6 | 兜底腿 = 宿主官方 provider 构造：限额语义实证——兜底响应 `Content-Length` > 5e6 拒绝（`WEB_FETCH_TOO_LARGE` 类）、解码 > 1e5 字符截断 `truncated:true`、重定向 > 5 hop `WEB_REDIRECT_BLOCKED`、跨源重定向拒（同 hop 上限观察） | 本地目标服务构造超限/多跳/跨源 fixture；观察随 D-FT3 实现（构造点为替身注入面，见 OQ-O7） | A |
-| 7 | 兜底腿超时 = 当时剩余预算（非官方 30s 默认）：拨钟到链剩余点，兜底在途请求被取消，总出站冻结 | 受控时钟；链先耗预算剩 R ms，兜底腿在 R 处被断 | A |
-| 8 | e 格①：目标 `http://127.0.0.1:port/`（本地服务）、兜底开 → 提取商监听**零**请求、兜底腿本地服务成功、行为与官方一致 | 监听双计数断言 | A |
+| 5 | 双失败复合：链失败 + 兜底目标也失败（本地服务返回 500/拒连）→ 复合终态**同时**含链侧与兜底路径两侧原因文本 | 断言 message/details 两侧标记都在 | A |
+| 6 | 兜底路径 = 宿主官方 provider 构造：限额语义实证——兜底响应 `Content-Length` > 5e6 拒绝（`WEB_FETCH_TOO_LARGE` 类）、解码 > 1e5 字符截断 `truncated:true`、重定向 > 5 hop `WEB_REDIRECT_BLOCKED`、跨源重定向拒（同 hop 上限观察） | 本地目标服务构造超限/多跳/跨源 fixture；观察随 D-FT3 实现（构造点为替身注入面，见 OQ-O7） | A |
+| 7 | 兜底路径超时 = 当时剩余预算（非官方 30s 默认）：拨钟到链剩余点，兜底在途请求被取消，总出站冻结 | 受控时钟；链先耗预算剩 R ms，兜底路径在 R 处被断 | A |
+| 8 | e 格①：目标 `http://127.0.0.1:port/`（本地服务）、兜底开 → 提取商监听**零**请求、兜底路径本地服务成功、行为与官方一致 | 监听双计数断言 | A |
 | 9 | e 格②：同目标、兜底关 → `WEB_BLOCKED_URL` 上抛；本地兜底目标服务零命中 | 同上反转 | A |
-| 10 | e 格③：`file:///etc/passwd` 兜底两态都拒（提取商腿 `WEB_BLOCKED_URL`；兜底腿宿主闸同拒——只 http/https），零出站、无正文 | 两态各断言 | A |
+| 10 | e 格③：`file:///etc/passwd` 兜底两态都拒（提取商请求 `WEB_BLOCKED_URL`；兜底路径宿主官方校验同拒——只 http/https），零出站、无正文 | 两态各断言 | A |
 | 11 | 链顺序/跳过：两条目一条缺 key 一条失败 → 缺 key 条目零出站跳过（`SKIPPED_NO_KEY`，CFG-002/FB-001），失败条目降级进 c/d 分支；数组序为准 | 顺序探针（监听命中序）+ attempts | A |
-| 12 | 兜底成功不得伪造提取商字段：c 格结果的 `url` 等字段来自兜底腿真实观察值，日志区分腿别 | 断言结果 url = 本地目标 url | A |
+| 12 | 兜底成功不得伪造提取商字段：c 格结果的 `url` 等字段来自兜底路径真实观察值，日志区分服务方 | 断言结果 url = 本地目标 url | A |
 
 ### FT-007 fetch 条目模型与凭据边界
 
@@ -138,7 +138,7 @@
 | --- | --- | --- | --- |
 | 1 | 提取商出站复用 `createEntryTransport`：直连/固定代理/PAC 三形态路由可观察（注入 transport 桩时 `init.route` 形态断言，代理条目实际路由断言） | fake-transport 注入 + 本地代理监听 | A |
 | 2 | `body.kind` 恒 `"text"`：正常正文、markdown、无正文等全 fixture 断言 kind=text、不自创 kind、不伪造 html | 逐 fixture | A |
-| 3 | `url` = 提取商回报最终 URL 且过终闸；不回报最终 URL 时 = 请求 URL | 脚本两种回报形态 | A |
+| 3 | `url` = 提取商回报最终 URL 且过终址校验；不回报最终 URL 时 = 请求 URL | 脚本两种回报形态 | A |
 | 4 | `statusCode`：提取商回报页面状态优先；不回报时以提取商自身响应状态映射 | 脚本构造回报字段缺省 | A |
 | 5 | 非 2xx 是结果：页面 404 + 可用正文 → resolve 为 `WebFetchResult{statusCode:404, body…}`，不抛异常 | 断言 resolve 非 reject | A |
 | 6 | 解码正文 > `100_000` 字符：截断到上限并 `truncated==="true"`；≤ 上限 `truncated==="false"` | 100_001 与 100_000 两侧边界 | A |
@@ -151,17 +151,17 @@
 | # | 可观察预期 | 验证方法 | 档 |
 | --- | --- | --- | --- |
 | 1 | v1 仅 `tavily-extract` 一个 fetch 类型常量；其余提取商类型不存在 | 常量集合断言（OQ-O8） | A |
-| 2 | 免 key fetch 条目形态被写闸拒绝且原因可读 | 保存流断言 `mutates()`=0 + 错误文案含「需要 key」类可操作原因 | A |
+| 2 | 免 key fetch 条目形态被配置写入校验拒绝且原因可读 | 保存流断言 `mutates()`=0 + 错误文案含「需要 key」类可操作原因 | A |
 | 3 | 缺 key 的启用条目：FB-001 跳过零出站；全缺 → FB-004 缺 key 终态说明缺失项 | 监听零计数 + 终态码 | A |
 | 4 | 端到端替身：成功/失败/超限三态（正文与限额断言并入 FT-008 对应行） | 脚本三态 | A |
-| 5 | 扩展点：以替身类型 T2 走「仅新增 fetch 类型常量 + 适配文件 + 文档行」即可被链调度；provider 注册、SSRF 闸、兜底腿、凭据面**测试代码路径零修改**仍通过其用例（diff 审查 + 替身注入） | 替身适配注入 + `git diff` 审查 FT-001–008 相关文件为空 | A/C |
-| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 钉死 `dc1f51bbc12badca5fadcde5125168e418886b7907bd128d74ae1a7712fab5d1` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test`。**#247 已重钉（2026-12-08 用户直令，Refs #221 DR-4）**：原括注「哈希值待 #247 重钉」兑现——唯一差异＝A-044 行九类型扩容四处（逐处 diff 见 `ft-oracle-mapping.test.js` FT-009#6 翻钉记录；[NAM-004 修订注](naming-copy.md#nam-004-历史归档例外)/O-7 先例）；**#253 再重钉（2026-12-08，Refs #221/#253，纯文案事实修正包）**：唯一差异＝A-044 行计费文案两处（notes 口径句＋exec 第九元素，官方 billing.mdx 核日期 2026-12-08，NAM-005 只动文案值与注记、判定逻辑零改）；基线沿革 `7f347309…`→（#102…#205 豁免链）→ `511a0b05…`→（#247 A-044 重钉）→ `1df3f293…`→（#253 文案事实修正）→ 现值；CATALOG 行级 sha 同步 `2a922e1b…`→ `d21b98a2…`→ `f7c55bd6…`（#253，antithrottle-205/dark-busy-192 T3 随动） | A |
+| 5 | 扩展点：以替身类型 T2 走「仅新增 fetch 类型常量 + 适配文件 + 文档行」即可被链调度；provider 注册、SSRF 校验、兜底路径、凭据面**测试代码路径零修改**仍通过其用例（diff 审查 + 替身注入） | 替身适配注入 + `git diff` 审查 FT-001–008 相关文件为空 | A/C |
+| 6 | `scripts/oracle-style-50.mjs`（含 `CATALOG_TEXT`）零改动且其测试持续通过 | 基线 sha256 锁定值 `dc1f51bbc12badca5fadcde5125168e418886b7907bd128d74ae1a7712fab5d1` 比对（`ft-oracle-mapping.test.js` 静态断言）+ `npm test`。**#247 已重新计算哈希并锁定（2026-12-08 用户直令，Refs #221 DR-4）**：原括注「哈希值待 #247 重新计算哈希并锁定」兑现——唯一差异＝A-044 行九类型扩容四处（逐处 diff 见 `ft-oracle-mapping.test.js` FT-009#6 断言翻转记录；[NAM-004 修订注](naming-copy.md#nam-004-历史归档例外)/O-7 先例）；**#253 再次重新计算哈希并锁定（2026-12-08，Refs #221/#253，纯文案事实修正包）**：唯一差异＝A-044 行计费文案两处（notes 口径句＋exec 第九元素，官方 billing.mdx 核日期 2026-12-08，NAM-005 只动文案值与注记、判定逻辑零改）；基线沿革 `7f347309…`→（#102…#205 豁免链）→ `511a0b05…`→（#247 A-044 哈希重新计算并锁定）→ `1df3f293…`→（#253 文案事实修正）→ 现值；CATALOG 行级 sha 同步 `2a922e1b…`→ `d21b98a2…`→ `f7c55bd6…`（#253，antithrottle-205/dark-busy-192 T3 随动） | A |
 | 7 | 真实付费调用：仅在获批准预算内执行并留脱敏记录；Oracle 编制轮**不执行** | 发布前向用户申请次数（lead 已确认发布前另批）；记录归档脱敏样本 | B |
 
 ## 2. 档位分布
 
 - **A 单元自动化**：FT-001(1–6)、FT-002(1–8)、FT-003(1,2,4–6)、FT-004(1–5)、FT-005(1–7)、FT-006(2–12)、FT-007(1–3,5–9)、FT-008(1–9)、FT-009(1–6) —— 全部由 `test/ft-oracle-*.test.js` 骨架承载（当前红）。
-- **B 宿主实机**：FT-001#7（真 profile `web/listProviders`、装卸与热重载实机、监听残留）、FT-003#3/#7（存量 profile 三 URL 逐位一致与撤销钉死回归）、FT-004#6（设置页披露目检）、FT-006#1（a 格逐位一致引用）、FT-007#4/#6 的实机面板复核、FT-009#7（真实付费调用——**留发布**，发布前申请预算，本 Oracle 不执行）。
+- **B 宿主实机**：FT-001#7（真 profile `web/listProviders`、装卸与热重载实机、监听残留）、FT-003#3/#7（存量 profile 三 URL 逐位一致与撤销固定值回归）、FT-004#6（设置页披露人工目视）、FT-006#1（a 格逐位一致引用）、FT-007#4/#6 的实机面板复核、FT-009#7（真实付费调用——**留发布**，发布前申请预算，本 Oracle 不执行）。
 - **C 文档评审**：FT-004#6（README/docs/user 四要素 + PR 同步更新）、FT-005#8（残余风险披露）、FT-009#5 的 diff 审查半边、OQ-O1/O2/O4 的定码回写文档。
 
 ## 3. 歧义上报（不擅自裁决）
@@ -172,7 +172,7 @@
 - **OQ-O4 超时终码**：FT-002 验收写「超时类码」。宿主先例 `WEB_FETCH_TIMEOUT`；插件链先例 `CHAIN_BUDGET_EXHAUSTED`/`ENTRY_TIMEOUT`。骨架接受集合 `{WEB_FETCH_TIMEOUT, ENTRY_TIMEOUT, CHAIN_BUDGET_EXHAUSTED}`（+`WEB_ABORTED` 不混入），请定唯一码。
 - **OQ-O5 配置非法/链未配置的 fetch 面终码**：FT-002/FT-004 只写「结构化错误」。骨架按 FB-004/FB-006 既有码集合（`CHAIN_NOT_CONFIGURED`/`CHAIN_KEYS_MISSING`/`CONFIG_INVALID`）断言，若 fetch 面新增专用码请回写。
 - **OQ-O6 预解析注入面**：FT-005 第 7 点尽力预解析需要 DNS 出站；CI 零真实出网要求 DNS 也必须可桩。骨架假定依赖注入 `fetchDeps.dns.lookup`；实现若走别的注入面（如复用 transport 依赖）请在实现 PR 同步该替身面。
-- **OQ-O7 兜底腿构造注入面**：D-FT3 要求复用宿主公开导出 `HttpFetchProvider`。单元观察限额语义需要可注入其 limits（官方 `Config` 全有默认，可注入即合规）。骨架假定依赖注入 `fetchDeps.officialFetchProvider`（缺省由插件用官方默认构造）；「不得自建第二套官方语义」以实机 b/c 格限额行为 + diff 审查兜底。
+- **OQ-O7 兜底路径构造注入面**：D-FT3 要求复用宿主公开导出 `HttpFetchProvider`。单元观察限额语义需要可注入其 limits（官方 `Config` 全有默认，可注入即合规）。骨架假定依赖注入 `fetchDeps.officialFetchProvider`（缺省由插件用官方默认构造）；「不得自建第二套官方语义」以实机 b/c 格限额行为 + diff 审查兜底。
 - **OQ-O8 fetch 类型常量命名/位置**：FT-007/FT-009 要求 fetch 侧常量扩展，但命名（如 `FETCH_TOOL_TYPES`）与所在模块未定。骨架从 `src/constants.js` 取，缺失即红（正常）；实现落地后如更名请仅改 helper 单点。
 
 ## 4. 骨架约定
@@ -279,4 +279,4 @@
 1. `fetch-oracle.js` 的本地监听必须绑定 `127.0.0.1` 且 `address().family` 为 IPv4 环回（端口 0 自分配）。
 2. 全局守护：`fake-fetch default:"never"` 装具下，声明路由表之外的一切出站直接抛错（既有 helper 语义复用）。
 3. 域名纪律：本包全部 oracle 测试文件中出现的 host 只允许 `.invalid`/`.test`/`.example` 保留域、`localhost`、环回字面量、以及注入桩的假 DNS——静态扫描 `test/ft-oracle-*.test.js` 与 `fetch-oracle.js`，正则提取 URL host 后白名单校验，且禁止出现真实提取商端点域名字面（`api.tavily.com` 等）。
-4. 兜底腿只打本地：FT-006 全部兜底用例目标 = 本地监听；断言测试进程不产生 `127.0.0.1` 之外 TCP 连接（活动句柄扫描兜底断言；实现若走外部 DNS 属 OQ-O6 注入桩）。
+4. 兜底路径只打本地：FT-006 全部兜底用例目标 = 本地监听；断言测试进程不产生 `127.0.0.1` 之外 TCP 连接（活动句柄扫描兜底断言；实现若走外部 DNS 属 OQ-O6 注入桩）。
