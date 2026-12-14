@@ -13,8 +13,8 @@
 
 | 观测面 | 载体 | 用于 |
 | --- | --- | --- |
-| 读闸结论/归一化输出 | `normalizeConfig`（src/config.js）返回或抛出 | POOL-001/003/010 双闸等价 |
-| 写闸结论/ops 与落盘字节 | `Component.contract.validate/toOps` + 面板 state.user 回放 | 同上 + POOL-002/008/009 |
+| 配置读取校验结论/归一化输出 | `normalizeConfig`（src/config.js）返回或抛出 | POOL-001/003/010 读写双向校验等价 |
+| 配置写入校验结论/ops 与落盘字节 | `Component.contract.validate/toOps` + 面板 state.user 回放 | 同上 + POOL-002/008/009 |
 | 出站计数与鉴权头 | `fake-fetch.calls[i].headers.authorization` | POOL-004/005/006/007/010（哪把 key、几次） |
 | attempts / reason | `WebError.details.attempts[]`（含池扩展 `pool` 明细，假设 A1） | POOL-006 归因与文案 |
 | content 首行 | 成功结果 `content` 第一行 | FB-002 接管提示 + 「已使用第 N/M 把 key」标注 |
@@ -34,19 +34,19 @@
 
 | # | 可观察期望 | 验证方法 | 层级 |
 | --- | --- | --- | --- |
-| 1.1 | `credentialRefs: ["A","B"]` 两闸都接受；归一化保留数组、trim 后原顺序 | 两闸等价矩阵行 A-2/A-3 + 归一化输出 deepEqual | [U] |
-| 1.2 | 与 `credentialRef` 共存 → 两闸都拒绝，文案含「互斥」（规范要素） | 矩阵行 R-10；两闸结论相等 + /互斥/ | [U] |
+| 1.1 | `credentialRefs: ["A","B"]` 读写双向校验都接受；归一化保留数组、trim 后原顺序 | 读写双向校验等价矩阵行 A-2/A-3 + 归一化输出 deepEqual | [U] |
+| 1.2 | 与 `credentialRef` 共存 → 读写双向校验都拒绝，文案含「互斥」（规范要素） | 矩阵行 R-10；读写双向校验结论相等 + /互斥/ | [U] |
 | 1.3 | 空数组 `[]` = 省略该键（形态归一） | 矩阵行 A-6 + 归一化 deepEqual 与省略形态一致 | [U] |
 | 1.4 | 单元素数组 = 合法（1 元池） | 矩阵行 A-2 | [U] |
 | 1.5 | 非数组（null/字符串/数字）→ 拒「必须是数组」；元素非非空字符串 → 拒并定位 `entries[i].credentialRefs[j]` | 矩阵行 R-4…R-9 | [U] |
-| 1.6 | 双闸等价（CFG-W-001）：任意同一形态，两闸 接受/拒绝 结论必须相等 | `GATE_MATRIX` 19 行 × 双向断言 `okRead === okWrite` | [U] |
+| 1.6 | 读写双向校验等价（CFG-W-001）：任意同一形态，读侧与写侧校验的 接受/拒绝 结论必须相等 | `GATE_MATRIX` 19 行 × 双向断言 `okRead === okWrite` | [U] |
 | 1.7 | 面板对数组字段的 schemastery 投影（增删行控件渲染） | 宿主实机（role 缺省下的数组编辑器可达性/可操作性） | [H]（gate-1 批准：发布阶段） |
 
 ## 2. POOL-002 存量单引用 = 1 元池（零感知迁移）
 
 | # | 可观察期望 | 验证方法 | 层级 |
 | --- | --- | --- | --- |
-| 2.1 | 升级后读闸不补写 `credentialRefs` 键、不动 `credentialRef` | v0.2.0 fixture 过 normalizeConfig：`"credentialRefs" in entry === false`、输出序列化不含池键 | [U] |
+| 2.1 | 升级后配置读取校验不补写 `credentialRefs` 键、不动 `credentialRef` | v0.2.0 fixture 过 normalizeConfig：`"credentialRefs" in entry === false`、输出序列化不含池键 | [U] |
 | 2.2 | 启动+一次搜索磁盘**逐字节一致**：键序与内容均不变 | tmp 快照 stringify 前后对比 + `Object.keys` deepEqual（无写路径介入） | [U] |
 | 2.3 | 面板仅打开/渲染/卸载：`settings/mutate` 调用数 0，state.user stringify 不变 | installSettingsFetch 留痕 + 字节对比 | [U] |
 | 2.4 | 401/429/网络失败注入：attempts 分类码/reason 正则/出站数 = v0.2.0 基准（/key 是否有效/、/限流/、/直连网络失败/）；reason 不含「全部 N 把」 | issuing 后端逐形态注入 + 基准正则 + doesNotMatch 池字样 | [U] |
@@ -59,10 +59,10 @@
 
 | # | 可观察期望 | 验证方法 | 层级 |
 | --- | --- | --- | --- |
-| 3.1 | 8 元数组两闸接受（上限内） | 矩阵行 A-5 | [U] |
-| 3.2 | 9 元两闸拒绝，文案同时含**实际数量 9** 与**上限 8**（/9/ ∧ /8/）+ 定位 | 矩阵行 R-3：`/9/`、`/8|上限/` 双正则 | [U] |
-| 3.3 | trim 后重复（相邻/非相邻）两闸拒绝，文案含「重复」 | 矩阵行 R-1/R-2 | [U] |
-| 3.4 | 写闸 `toOps` 对非法池抛 CONFIG_INVALID 类错误（不落半态） | 直调 contract.toOps 抛错正则 | [U] |
+| 3.1 | 8 元数组读写双向校验接受（上限内） | 矩阵行 A-5 | [U] |
+| 3.2 | 9 元读写双向校验拒绝，文案同时含**实际数量 9** 与**上限 8**（/9/ ∧ /8/）+ 定位 | 矩阵行 R-3：`/9/`、`/8|上限/` 双正则 | [U] |
+| 3.3 | trim 后重复（相邻/非相邻）读写双向校验拒绝，文案含「重复」 | 矩阵行 R-1/R-2 | [U] |
+| 3.4 | 配置写入校验 `toOps` 对非法池抛 CONFIG_INVALID 类错误（不落半态） | 直调 contract.toOps 抛错正则 | [U] |
 | 3.5 | 面板重复引用提交 → 可见定位报错（role=alert）+ `credentialSets` 0 + `settings/mutate` 0（CFG-W-004 先校验后凭据） | panel dup 用例（键值派生重复面）+ gates 面板矩阵（磁盘注入 3 形态） | [U] |
 | 3.6 | 第 9 把槽位不可达：8 槽可用；第 9 次「新增」不产生第 9 输入框且（禁用按钮或可见提示） | panel cap 用例（按钮 disabled / 槽数封顶 / 错误可见三态兼容） | [U] |
 | 3.7 | stripSecrets 深度覆盖数组内元素（CFG-W-003 修订） | gates POOL-008② 用例：ops value 载荷 `secretPathsIn` 深查零 apiKey | [U] |
@@ -122,7 +122,7 @@
 
 | # | 可观察期望 | 验证方法 | 层级 |
 | --- | --- | --- | --- |
-| 8.1 | 写闸（contract.validate）池规则 = 读闸（§1/§3 矩阵，双向等价） | gates 矩阵 | [U] |
+| 8.1 | 配置写入校验（contract.validate）池规则 = 配置读取校验（§1/§3 矩阵，双向等价） | gates 矩阵 | [U] |
 | 8.2 | 面板对磁盘 3 种坏池形态（refs 非数组/共存/bing 带池）逐条目离散保存：save-error role=alert + `mutates` 0 + `credentialSets` 0 + 出站 0 | gates 面板拒绝形态用例（CFG-W-004） | [U] |
 | 8.3 | 合法池形态保存：ops value 载荷深层零 secret 键（stripSecrets 数组覆盖）、credentialRefs 完整落盘、不复活 credentialRef | gates POOL-008② | [U] |
 | 8.4 | 池编辑器 write-only：任何时刻明文只存在于当前草稿输入框 value；关闭即零驻留 | panel leak/rejected（leaksIn 豁免面） | [U] |
@@ -140,13 +140,13 @@
 | 9.5 | 卡片凭据状态显示池规模（「N 把」）；重复/第 9 把可见定位报错（§3.5/3.6） | panel add/cap/dup 用例 | [U] |
 | 9.6 | 面板全程零供应商/外部出站（SET-004） | outbound.length 0 | [U] |
 | 9.7 | DOM 锚点命名（key-add/key-remove/每槽一输入）与可访问性（alert、focus、键盘） | 假设 A3 + 宿主实机可访问性抽查 | [H] |
-| 9.8 | 视觉样式符合 style-lock v2（Oracle 只钉数据面） | 设计走查 | [R] |
+| 9.8 | 视觉样式符合 style-lock v2（Oracle 只锁定数据面） | 设计走查 | [R] |
 
 ## 10. POOL-010 免 key 形态与池共存
 
 | # | 可观察期望 | 验证方法 | 层级 |
 | --- | --- | --- | --- |
-| 10.1 | bing + 非空池两闸拒绝（文案含 bing/免 key 要素）；bing + `[]` 接受 = 等同 v0.2.0 | 矩阵行 R-11/A-7 | [U] |
+| 10.1 | bing + 非空池读写双向校验拒绝（文案含 bing/免 key 要素）；bing + `[]` 接受 = 等同 v0.2.0 | 矩阵行 R-11/A-7 | [U] |
 | 10.2 | bing 搜索全程 `credentials.resolve` 0 次 | layers ③ | [U] |
 | 10.3 | bing 编辑器无 key/credentialRef 输入、无 key 槽位动作 | panel bing 用例 | [U] |
 | 10.4 | bing 真实免 key 通道零 Authorization | bing-* 既有适配测试面（本 Oracle 引用不重写） | [U] |
@@ -162,12 +162,12 @@
 | test/pool-oracle-rotation.test.js | 10 | 0 绿 / 10 红 |
 | test/pool-oracle-budget.test.js | 4 | 1 绿（FB-003 回归）/ 3 红 |
 | test/pool-oracle-exhaust.test.js | 5 | 1 绿（单 key 基准）/ 4 红 |
-| test/pool-oracle-layers.test.js | 5 | 3 绿（②b/③/④ 回归钉）/ 2 红 |
+| test/pool-oracle-layers.test.js | 5 | 3 绿（②b/③/④ 回归锁定断言）/ 2 红 |
 | test/pool-oracle-panel.test.js | 8 | 2 绿（③/10.3 现状一致）/ 6 红 |
 | 共享套件 test/helpers/pool-oracle-kit.js | — | 会真实出站的薄适配器 + 脚本路由 + 脱敏断言 |
 
-- 合计 42 用例：**30 红（POOL 新行为）+ 12 绿（回归钉/现状基线）**；既有全套 879/879 绿，零修改。
-- 两闸矩阵规模：**19 行 × 双向结论相等 + 归一化/文案要素断言**（接受 7 + 拒绝 12）。
+- 合计 42 用例：**30 红（POOL 新行为）+ 12 绿（回归锁定断言/现状基线）**；既有全套 879/879 绿，零修改。
+- 读写双向校验矩阵规模：**19 行 × 双向结论相等 + 归一化/文案要素断言**（接受 7 + 拒绝 12）。
 - 条款覆盖：POOL-001…010 验收子项映射 **71 项**（§1–§10 表行）。
 - 三档分布：**[U] 62 / [H] 6 / [R] 3**。
 
@@ -175,13 +175,13 @@
 
 | # | 歧义 | Oracle 临时取定 |
 | --- | --- | --- |
-| A1 | attempts 池明细字段名/形状未钉规格 | 暂按设计决定「实现建议」`pool={size,tried,outcomes:[{index,code}]}` 断言；改名须同步 budget/exhaust 骨架 |
+| A1 | attempts 池明细字段名/形状尚无锁定规格 | 暂按设计决定「实现建议」`pool={size,tried,outcomes:[{index,code}]}` 断言；改名须同步 budget/exhaust 骨架 |
 | A2 | 「全部 N 把」N = 池总数还是已尝试数（absent 项占比时） | 取**已尝试候选数**（POOL-006①「N=实际尝试过的候选数」原文） |
-| A3 | 面板槽位 DOM 锚点命名未钉 | 暂用 key-add/key-remove/每槽 data-field="key"；实装命名不同则同步 panel 骨架 |
-| A4 | FB-002 接管提示与「已使用第 N/M 把」同行叠加时的首行格式 | 只断言两个子串各自存在于首行，不钉拼接顺序 |
+| A3 | 面板槽位 DOM 锚点命名尚未锁定 | 暂用 key-add/key-remove/每槽 data-field="key"；实装命名不同则同步 panel 骨架 |
+| A4 | FB-002 接管提示与「已使用第 N/M 把」同行叠加时的首行格式 | 只断言两个子串各自存在于首行，不锁定拼接顺序 |
 | A5 | 「已使用第 N/M」M = 池规模还是可解析数（含 absent） | 取池数组长度 M（对用户可核对） |
-| A6 | 池化后 `credentialRef` 在 MANAGED_ENTRY_KEYS/toOps 白名单的去留 | 按惰性迁移口径：unset 合法、不接受共存（矩阵 R-10 已钉） |
-| A7 | 轮替日志事件的可识别标记未钉 | 暂以日志 message 含「轮替」+ details 含 entryId 计数；实现换标记词则同步 exhaust ③ |
+| A6 | 池化后 `credentialRef` 在 MANAGED_ENTRY_KEYS/toOps 白名单的去留 | 按惰性迁移口径：unset 合法、不接受共存（矩阵 R-10 已断言锁定） |
+| A7 | 轮替日志事件的可识别标记尚未锁定 | 暂以日志 message 含「轮替」+ details 含 entryId 计数；实现换标记词则同步 exhaust ③ |
 
 ## 13. 运行与红线
 

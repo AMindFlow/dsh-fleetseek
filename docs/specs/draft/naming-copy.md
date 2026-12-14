@@ -51,7 +51,7 @@
 
 ## 设计决定
 
-- 关联 NAM-003：#88 已先行给出对外承诺句「每一次出网路径的改变都可见、可钉死」（[HANDOFF-20261128 · 红线](../project/HANDOFF-20261128.md)），本次新闻案沿用该句不重造；#102 文案翻新在 #88 规格合入后 rebase，rebase 后对全部清单文件做全文翻新（矩阵按 rebase 当日重跑，见 NAM-003），依赖方向取 PR #103 的 PX-010：#102 依赖 #88 的出网承诺措辞定型，反向不依赖。
+- 关联 NAM-003：#88 已先行给出对外承诺句「每一次出网路径的改变都可见、可钉死」（句中「钉死」为旧称，现规范措辞「锁定」；[HANDOFF-20261128 · 红线](../project/HANDOFF-20261128.md)），本次新闻案沿用该句不重造；#102 文案翻新在 #88 规格合入后 rebase，rebase 后对全部清单文件做全文翻新（矩阵按 rebase 当日重跑，见 NAM-003），依赖方向取 PR #103 的 PX-010：#102 依赖 #88 的出网承诺措辞定型，反向不依赖。
 - 关联 NAM-001：`src/client-entry.js` 为入库的 client 产物镜像（含 `SECTION_TITLE` 与面板文案副本）；实施 PR 需同步该产物的文案镜像，同步方式为重新构建或等量替换，不引入新构建系统。
 - 关联 NAM-003：`src/cordis.patch.yml` 配置行 `name: 'dsh-fleetseek'` 属宿主配置行显示名，是否改为「千帆 FleetSeek」以宿主语义核实为前提（行以 `id` 为主键、`name` 仅展示时才可改），核实前保持原样——开放问题 O-3。
 
@@ -108,19 +108,19 @@
 
 ### oracle 预判与实跑
 
-`CATALOG_TEXT` 实 grep「链」计 0 处——oracle 校验的目录文本本身无「链」措辞。基线 `2ad3cb7` 实跑 `node scripts/oracle-style-50.mjs`：**PASS，零 FAIL，14 条 SKIP（既有验证缺口如实登记），退出码 0**。但实跑附带发现：oracle 以可见文本「网页搜索链」导航进面板（`navClick("网页搜索链")`、正则含「网页搜索链」），`SECTION_TITLE` 改名会令 oracle 面板不可达整面 skip——NAM-005 冲突项 O-7。经用户裁决（PR #106 gate-1）：catalog.js:23 解冻实施为 `SECTION_TITLE = "千帆 FleetSeek"`，oracle 导航匹配串最小同步豁免（逐处 diff 见实施 PR，Refs #102）。
+`CATALOG_TEXT` 实 grep「链」计 0 处——oracle 校验的目录文本本身无「链」措辞。基线 `2ad3cb7` 实跑 `node scripts/oracle-style-50.mjs`：**PASS，零 FAIL，14 条 SKIP（既有验证缺口如实登记），退出码 0**。但实跑附带发现：oracle 以可见文本「网页搜索链」导航进面板（`navClick("网页搜索链")`、正则含「网页搜索链」），`SECTION_TITLE` 改名会令 oracle 面板不可达整面 skip——NAM-005 冲突项 O-7。经用户裁决（PR #106 gate-1）：catalog.js:23 解除冻结并实施为 `SECTION_TITLE = "千帆 FleetSeek"`，oracle 导航匹配串最小同步豁免（逐处 diff 见实施 PR，Refs #102）。
 
 ## 开放问题（gate-1 已裁：用户三裁 O-1/O-2/O-7 + lead 五裁 O-3~O-6，见 PR #106 审阅评论）
 
-- **O-1（用户裁决）**：产品名义与编排概念义的 chain/「链」措辞全改；「链接」等技术通用词由改写者按通顺自然处理，不硬扫零残留；「原型链」（README.md:26）按矩阵取「原型访问」从严规避。矩阵实施日重新对表时按此口径归类。
+- **O-1（用户裁决）**：产品名义与编排概念义的 chain/「链」措辞全改；「链接」等技术通用词由改写者按通顺自然处理，不硬扫零残留；「原型链」（README.md:26）按矩阵取「原型访问」从严规避。矩阵实施日重新逐行对照时按此口径归类。
 - **O-2（用户裁决）**：英文面一律 `FleetSeek`，headline/描述去除 Chain 字样；不采 Qianfan 罗马化。
 - **O-3（lead 裁）**：`src/cordis.patch.yml` 行 `name` 可改的前提＝实施者在宿主实机确认 `id` 为主键、`name` 纯展示、存量行不被迁移回写；确认不了就不动，文档口径以插件面板/README 为准。实施日结果：无可实机确认的宿主环境（需独立测试 profile 与真实宿主），依裁决保持原样并在 PR 备案。
 - **O-4（lead 裁）**：运行时用户可见 reason 文案（`src/search.js` 「全链未获得有效来源」等终态/降级 reason、`src/official.js` 「未回退自定义链」）收录进 NAM-001 清单；实施排最后，在 #86/#88/#87 合入后的最终态上改，并同步 `troubleshooting.md` 引用行与受影响测试断言（同 PR 内自洽）。
 - **O-5（lead 裁）**：`src/client-entry.js` 按既有产物镜像义务等量替换（不引入新构建系统：手工等量替换文案字符串镜像），其显示名相关内嵌文案随 `SECTION_TITLE` 新值同步（与 oracle 豁免串同源）。
 - **O-6（lead 裁）**：对外渠道在 NAM-006 发布阶段整体切换；getting-started.md:16 等文档先行更新可接受。
 - **O-7（用户裁决）**：改名 + oracle 导航匹配串最小同步豁免——`SECTION_TITLE`→「千帆 FleetSeek」（组合展示；分区显示名以「千帆 FleetSeek」落地为准、按通顺取舍并留痕）；oracle 仅导航匹配串（`navClick("网页搜索链")` 五处与锚定正则「网页搜索链」分支）允许同步，断言逻辑/`CATALOG_TEXT`/判定语义一字不动；SET-001 修订注并入 settings-ui.md（CFG-002 先例格式，Refs #102）；NAM-005 对 catalog.js:23 的冻结解除。裁决派生义务：NAM-003 术语表补「网页搜索链」分区→「千帆 FleetSeek」分区映射行（已并入 NAM-003 术语统一句）。
-- **O-7 增量修订（用户反馈，2026-11-29，Refs #118）**：设置抽屉 sidebar 条目位的本插件导航品牌分语言——中文环境显示「千帆」、非中文显示「FleetSeek」（条目位窄空间容纳不下组合名；「英文面一律 FleetSeek」的 O-2 口径原样命中）。**面板内标题位的「千帆 FleetSeek」组合展示裁决不受影响**，本修订仅窄化 sidebar `settings.section` `label` 一面；区域 `id`/命名空间/槽名不动（NAM-002 红线）。oracle 导航匹配串按 O-7 同域再豁免最小同步：五处 `navClick` 串同步为三形态顺序尝试（`FleetSeek`→`千帆`→组合名兜底）＋锚定正则加「千帆|FleetSeek」两**精确字面**分支（遵 #102 sol 教训：evaluate 模板内不新增 `\s` 转义，既有 `Web\s*` 分支字节原样）；FT-009#6 哈希重钉随批。SET-001 修订注②并入 settings-ui.md；验证钉 test/settings-brand-locale-118.test.js。
-- **O-8（用户裁决，2026-11-30，Refs #142）**：条目级全局代理重试开关用户可见标签字面=**「自动全局代理」**（替换「失败后经全局代理重试」对外标签；`aria-label` 全句「自动全局代理 <name>」随迁；代码标识 `proxyPin`/escalation 族与内部技术代号零动）。全局区块总闸控件退役见 proxy-escalation.md #142 修订注③。钉旧字面的测试面与 oracle 导航串按 O-7 同域最小同步豁免，逐处 diff 见实施 PR。
+- **O-7 增量修订（用户反馈，2026-11-29，Refs #118）**：设置抽屉 sidebar 条目位的本插件导航品牌分语言——中文环境显示「千帆」、非中文显示「FleetSeek」（条目位窄空间容纳不下组合名；「英文面一律 FleetSeek」的 O-2 口径原样命中）。**面板内标题位的「千帆 FleetSeek」组合展示裁决不受影响**，本修订仅窄化 sidebar `settings.section` `label` 一面；区域 `id`/命名空间/槽名不动（NAM-002 红线）。oracle 导航匹配串按 O-7 同域再豁免最小同步：五处 `navClick` 串同步为三形态顺序尝试（`FleetSeek`→`千帆`→组合名兜底）＋锚定正则加「千帆|FleetSeek」两**精确字面**分支（遵 #102 sol 教训：evaluate 模板内不新增 `\s` 转义，既有 `Web\s*` 分支字节原样）；FT-009#6 哈希随批重新计算并锁定。SET-001 修订注②并入 settings-ui.md；验证钉 test/settings-brand-locale-118.test.js。
+- **O-8（用户裁决，2026-11-30，Refs #142）**：条目级全局代理重试开关用户可见标签字面=**「自动全局代理」**（替换「失败后经全局代理重试」对外标签；`aria-label` 全句「自动全局代理 <name>」随迁；代码标识 `proxyPin`/escalation 族与内部技术代号零动）。全局区块总开关控件退役见 proxy-escalation.md #142 修订注③。锁定旧字面的测试面与 oracle 导航串按 O-7 同域最小同步豁免，逐处 diff 见实施 PR。
 
 ## NAM-008 用户可见文案黑话退役（腿族、量词与服务名）
 
