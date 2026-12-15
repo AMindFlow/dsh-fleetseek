@@ -1,0 +1,1544 @@
+#!/usr/bin/env node
+// #302 WP-E 实机验收台架——千帆 FleetSeek 多渠道并行搜索（parallel）真实例验收，零付费。
+// 承袭 scripts/visual-searchlog-286.mjs 全套编排纪律（骨架逐函数注「承 286 LNNN」反查）：
+// 自拥有 profile `~/.dsh/profiles/302live`（幂等重建，KEEP_PROFILE=1 可留）／被测插件 npm pack
+// 注入（零 install）／宿主 serve＋headless Chrome CDP 可信输入／明暗双主题／SIGTERM→3s→SIGKILL
+// await 清理／任一步失败＝可操作错误＋清理＋exit 1，如实报「实机验证不可得」，不造假证据。
+//
+// ── 零付费出站纪律（G6 判据源）────────────────────────────────────────────────────────────
+// 全部供应商出站指向脚本自起的本地 mock：node http server 绑 127.0.0.1:<随机端口>。
+// **改造注（任务书「条目 baseUrl 指向 mock」在本仓库不可得的实证与替代面）**：本插件九类后端
+// 端点全部为源码固定常量（src/backends/*.js *_ENDPOINT，全仓零 baseUrl 配置键——HANDLED_ENTRY_FIELDS
+// 实证），条目级「baseUrl」不存在；替代面＝条目自有 `proxy` 键（CFG-001 合法字段，normalizeProxy
+// 收 http(s) 代理 URL）指向本地 mock：mock 实现 CONNECT 隧道＋TLS MITM（本地 CA，openssl 生成），
+// 宿主进程经 NODE_EXTRA_CA_CERTS 信任该 CA（undici/ProxyAgent 同款接受，机制已单独实证）。
+// 隧道内按 Host 头分发 openai-compat 形态的搜索结果集（tavily/exa 各自线协议形，2–3 条含
+// 标题/URL/正文；两渠道结果集不同；brave 腿恒 500＝任务书「失败腿」条目）。网络层出站 host
+// 全 127.0.0.1（CONNECT 目标仅本地 mock；隧道内 TLS 为假端点证书）。
+//
+// ── 真实搜索触发通道（如实记录，含不可达面）────────────────────────────────────────────────
+// 探查结论：① 蓝本 231/286 从未触发过真实搜索调用（searchLog 素材直注入）；② 千帆面板无
+// 「测试搜索」类按钮（client-entry.js 全量 data-role 清单实证，仅 调用记录/设置面）；③ dsh CLI
+// 无工具调用子命令（--help 实证）。故「真实搜索一次」采用最小真实面＝**伴生 Cordis 插件**
+// dsh-live302-trigger（本脚本 npm pack 注入 profile bundles 末位）：经宿主 web seam
+// ctx.web.search(request) 发起——宿主选择面钉死 searchProvider="search-chain"（cordis.patch.yml
+// web 行），搜索本体 100% 走被测插件真实代码路径（真实并行调度器/传输层/合并层/留底持久化），
+// 仅供应商端点为本地 mock（零付费所必需）。触发时序经 profile 内 requests/results 文件轮询。
+//
+// ── 闸面清单（#302 WP-E G1–G6；全绿才算过，失败 exit 1 如实报）──────────────────────────────
+//   G1 面板并行区块：三控件在场（sc-parallel-select 三态＋parallelMaxProviders/parallelMinResults
+//      两数字输入）＋三「?」气泡点开冻结文案在场（hover 可信路径）；明暗双主题截图；并行下拉用
+//      真实键盘路径（可信点击聚焦＋ArrowDown×2）切「始终并行」并确认落盘（profile 配置
+//      parallel:"always" 在场）——补 panel SKIP⑨⑩ 两格。
+//   G2 真实并行一次（两场景，结果读自伴生插件 dump＋面板截图＋profile 配置文件 grep 双证）：
+//      场景一 mock 两渠道成功；场景二 mock 一渠道 500→content 首行逐字
+//      「并行搜索：1/2 个渠道返回结果，1 个渠道失败」。
+//      **规格偏差如实注**：场景一（无失败无取消）按 PARA-005 规格与 test/para-terminal-302.test.js
+//      冻结格「无失败无取消不冠标注行」——实现（src/search.js L1435「无异常不冠行」）不产出
+//      「并行搜索：2/2 个渠道返回结果」首行；本闸按真实行为断言（无标注行＋双渠道来源在场＋
+//      留底双 OK 跳），不造假首行。任务书原文期望与规格/实现的冲突在此登记，供 lead 裁决。
+//   G3 留底：伴生插件 dump 的活配置 searchLog 记录 par={mode:"always",pool:[两 id],budgetMs,
+//      earlyStop:false,fusion:"rrf"} 逐字段在场（tail 为规格合法附加键，原样贴出）；
+//      profile 配置文件 grep q 标记＋par 字段双证。
+//   G4 记录面板徽标列「已取消」渲染在场：预置一条含 PARA_CANCELLED 跳的记录注入后，聚合卡
+//      「已取消 N」badge 渲染断言＋截图（只验渲染，产生面已由单测锁定）。
+//   G5 明暗双主题各 ≥3 张 PNG 落盘（artifacts/302/visual/）。
+//   G6 全程 mock server 出站计数>0 且宿主日志零 127.0.0.1 以外出站（如实贴计数；lsof 采样辅助）。
+//
+// CLI：
+//   [--only G1,G3]  只跑选中闸面的断言（采证流程仍全量；缺省＝全跑 G1–G6）。
+//   [OUT_DIR]       位参覆盖输出目录（缺省＝<repo>/artifacts/302/visual；同名覆盖＝幂等续跑）。
+//   --resolve-only  只走内核解析链打印内核绝对路径后退出（承 286，供主控与 CI 预检）。
+// 环境事实（承 286 头注）：本机无系统 Chrome——内核四环解析链（CHROME_BIN→系统 Chrome→
+// puppeteer 缓存→npx 自动拉取 chrome-headless-shell@stable）；--lang=zh-CN 钉中文界面。
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import http from "node:http";
+import tls from "node:tls";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+// ─── CLI 解析（--only 续跑＋位参 OUT_DIR；承 286 L46-63 改造）──────────────────────────────
+const ARGV = process.argv.slice(2);
+const RESOLVE_ONLY = ARGV.includes("--resolve-only");
+let onlyRaw = null;
+let outDirArg = null;
+for (let i = 0; i < ARGV.length; i++) {
+  const a = ARGV[i];
+  if (a === "--only") onlyRaw = ARGV[++i] ?? "";
+  else if (a.startsWith("--only=")) onlyRaw = a.slice("--only=".length);
+  else if (!a.startsWith("--") && outDirArg === null) outDirArg = a;
+}
+const GATE_IDS = Object.freeze(["G1", "G2", "G3", "G4", "G5", "G6"]);
+const ONLY_GATES =
+  onlyRaw === null
+    ? null
+    : new Set(onlyRaw.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean));
+const gateSelected = (id) => ONLY_GATES === null || ONLY_GATES.has(id);
+const OUT_DIR = outDirArg ? path.resolve(outDirArg) : path.resolve(REPO_ROOT, "artifacts/302/visual");
+const PROFILE = "302live";
+const PROFILE_DIR = path.join(os.homedir(), ".dsh", "profiles", PROFILE);
+const DSH_CLI = "@deepseek-ai/dsh@0.2.2-rc.5";
+const KEEP_PROFILE = process.env.KEEP_PROFILE === "1";
+const LOG_DIR = mkdtempSync(path.join(os.tmpdir(), "live-302-logs-"));
+
+// ─── 素材常量（#302 WP-E）──────────────────────────────────────────────────────────────────
+const ENTRY_A = { id: "mock-tavily-a", type: "tavily", name: "Mock 渠道A（Tavily 形）" };
+const ENTRY_B = { id: "mock-exa-b", type: "exa", name: "Mock 渠道B（Exa 形）" };
+const ENTRY_C = { id: "mock-brave-c", type: "brave", name: "Mock 失败腿C（Brave 形，恒 500）" };
+const POOL_IDS = Object.freeze([ENTRY_A.id, ENTRY_B.id]);
+const TAIL_IDS = Object.freeze([ENTRY_C.id]);
+const TIMEOUT_MS = 25_000;
+const QUERY_1 = "302live 并行验收查询甲（mock 双渠道成功）";
+const QUERY_2 = "302live 并行验收查询乙（mock 一渠道 500）";
+// mock 结果集：渠道A 三条＋渠道B 三条（b3 与 a1 同 URL＝canonical 去重证据；合并后 5 唯一来源）。
+const MOCK_RESULTS_A = Object.freeze([
+  { url: "https://mock-a-302.invalid/a1", title: "渠道A结果1", content: "渠道A正文一（302live 合成样本）" },
+  { url: "https://mock-a-302.invalid/a2", title: "渠道A结果2", content: "渠道A正文二（302live 合成样本）" },
+  { url: "https://mock-a-302.invalid/a3", title: "渠道A结果3", content: "渠道A正文三（302live 合成样本）" },
+]);
+const MOCK_RESULTS_B = Object.freeze([
+  { url: "https://mock-b-302.invalid/b1", title: "渠道B结果1", highlights: ["渠道B正文一（302live 合成样本）"] },
+  { url: "https://mock-b-302.invalid/b2", title: "渠道B结果2", highlights: ["渠道B正文二（302live 合成样本）"] },
+  { url: "https://mock-a-302.invalid/a1", title: "渠道A结果1（渠道B重合项）", highlights: ["重合项正文（去重证据）"] },
+]);
+// 宿主端点→mock 路由表（隧道内 Host 头分发；证书 SAN 同源）。
+const HOST_TAVILY = "api.tavily.com";
+const HOST_EXA = "api.exa.ai";
+const HOST_BRAVE = "api.search.brave.com";
+const MOCK_HOSTS = Object.freeze([HOST_TAVILY, HOST_EXA, HOST_BRAVE]);
+// G4 预置记录（SRH-001 形制；仅验「已取消」徽标渲染——产生面已由 test/para-* 单测锁定）。
+const BENCH_BASE = 1_700_000_000_000;
+const BENCH_CANCELLED_LOG = Object.freeze({
+  ts: BENCH_BASE + 100_000,
+  q: "302live 预置已取消样本（仅验渲染）",
+  end: "OK",
+  ms: 30,
+  hops: [
+    { entryId: ENTRY_A.id, name: ENTRY_A.name, type: ENTRY_A.type, code: "OK", out: 1, ms: 12, path: "自有代理" },
+    { entryId: ENTRY_B.id, name: ENTRY_B.name, type: ENTRY_B.type, code: "PARA_CANCELLED", reason: "快停取消（在途）", out: 1, ms: 8, path: "自有代理" },
+  ],
+});
+// 三「?」气泡冻结文案断言子串（client-entry.js L510-512 剥 ** 标记后口径）。
+const HELP_SUBSTRINGS = Object.freeze([
+  { role: "parallel-help-disclosure", must: ["始终并行＝每次搜索把所有可用条目同时发起", "各自计入供应商用量"] },
+  { role: "parallel-max-help-disclosure", must: ["供应商请求数＝问题数×并行条目数", "只有并行渠道全部失败或没有结果时才依次尝试"] },
+  { role: "parallel-min-help-disclosure", must: ["取消其余渠道并合并已有结果", "留空 = 关闭 = 等全部渠道返回后再合并"] },
+]);
+
+// ─── 内核解析链常量（承 286 L70-71）─────────────────────────────────────────────────────────
+const SYSTEM_CHROME_PATHS = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+const PUPPETEER_CACHE_ROOT = path.join(os.homedir(), ".cache", "puppeteer", "chrome-headless-shell");
+
+// ─── 子进程纪律（承 286 L74-142：唯一命名目录；SIGTERM→3s→SIGKILL await 终态；失败如实）───
+const liveProcs = [];
+const tmpDirs = [];
+async function cleanupAll() {
+  const procs = liveProcs.splice(0);
+  const exits = [];
+  for (const p of procs) exits.push(await killProc(p));
+  try {
+    execFileSync("pkill", ["-f", `--profile ${PROFILE}`], { stdio: "ignore" });
+  } catch {}
+  for (const d of tmpDirs.splice(0)) {
+    try {
+      rmSync(d, { recursive: true, force: true });
+    } catch {}
+  }
+  if (!KEEP_PROFILE) {
+    try {
+      rmSync(PROFILE_DIR, { recursive: true, force: true });
+    } catch {}
+  }
+  return exits;
+}
+function track(proc) {
+  liveProcs.push(proc);
+  return proc;
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function killProc(proc, label) {
+  const name = label ?? `pid=${proc.pid}`;
+  const report = (code, signal) => {
+    console.log(`[live-302] cleanup: ${name} 终态 code=${code} signal=${signal}`);
+    return { code, signal };
+  };
+  if (proc.exitCode !== null || proc.signalCode !== null) return report(proc.exitCode, proc.signalCode);
+  const exited = new Promise((resolve) => proc.once("exit", (code, signal) => resolve({ code, signal })));
+  try {
+    process.kill(-proc.pid, "SIGTERM");
+  } catch {}
+  try {
+    proc.kill("SIGTERM");
+  } catch {}
+  const grace = await Promise.race([exited, wait(3000).then(() => null)]);
+  if (grace) return report(grace.code, grace.signal);
+  try {
+    process.kill(-proc.pid, "SIGKILL");
+  } catch {}
+  try {
+    proc.kill("SIGKILL");
+  } catch {}
+  return report(...Object.values(await exited));
+}
+async function fail(msg) {
+  console.error(`[live-302] 失败：${msg}`);
+  console.error("[live-302] 如实报告：实机验证不可得（不造假证据）。");
+  await cleanupAll();
+  process.exit(1);
+}
+
+// OS 选口（承 286 L136-142）：唯一自用端口，绝不碰 desktop profile。
+async function pickPort() {
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const { port } = srv.address();
+  await new Promise((r) => srv.close(r));
+  return port;
+}
+
+// ─── 本地 CA＋服务端证书（openssl；SAN 覆盖三 mock 宿主）───────────────────────────────────
+function ensureCerts(certDir) {
+  mkdirSync(certDir, { recursive: true });
+  const caCrt = path.join(certDir, "ca.crt");
+  const serverKey = path.join(certDir, "server.key");
+  const serverCrt = path.join(certDir, "server.crt");
+  if (existsSync(caCrt) && existsSync(serverKey) && existsSync(serverCrt)) {
+    return { caCrt, serverKey, serverCrt };
+  }
+  const run = (args) => execFileSync("openssl", args, { cwd: certDir, stdio: ["ignore", "ignore", "pipe"] });
+  run(["req", "-x509", "-newkey", "rsa:2048", "-keyout", "ca.key", "-out", "ca.crt", "-days", "2", "-nodes", "-subj", "/CN=302live-test-ca"]);
+  run(["req", "-newkey", "rsa:2048", "-keyout", "server.key", "-out", "server.csr", "-nodes", "-subj", `/CN=${HOST_TAVILY}`]);
+  writeFileSync(path.join(certDir, "san.cnf"), `subjectAltName=${MOCK_HOSTS.map((h) => `DNS:${h}`).join(",")}\nbasicConstraints=CA:FALSE\n`);
+  run(["x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-out", "server.crt", "-days", "2", "-extfile", "san.cnf"]);
+  return { caCrt, serverKey, serverCrt };
+}
+
+// ─── 本地 mock 供应商（CONNECT 隧道＋TLS MITM；控制面＋出站计数）──────────────────────────
+// 线协议形：tavily=POST /search → {results:[{url,title,content}]}（TAV-002）；exa=POST /search →
+// {results:[{url,title,highlights}]}（EXA-001）；brave 腿恒 500（失败腿条目，门控场景不派发）。
+// 控制面：GET /__302/state（计数快照）；POST /__302/control {host,fail}（切某宿主成败）。
+async function startMock(certs) {
+  const state = {
+    connects: [], // {host:port, ts}
+    requests: [], // {host, method, url, body, status, ts}
+    tlsErrors: [],
+    plainHits: [], // 非 CONNECT 非控制面的意外明文请求（应为零）
+    failHosts: new Set(),
+  };
+  const serverKey = readFileSync(certs.serverKey);
+  const serverCert = readFileSync(certs.serverCrt);
+  const respondJson = (res, status, payload) => {
+    const body = JSON.stringify(payload);
+    res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+    res.end(body);
+  };
+  // 隧道内层应用：按 Host 分发（origin-form 请求）。
+  const app = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const host = String(req.headers.host ?? "").split(":")[0];
+      const body = Buffer.concat(chunks).toString("utf8");
+      let status = 200;
+      let payload;
+      if (host === HOST_TAVILY) {
+        if (state.failHosts.has(host)) {
+          status = 500;
+          payload = { error: "302live mock failure leg" };
+        } else {
+          payload = { results: MOCK_RESULTS_A };
+        }
+      } else if (host === HOST_EXA) {
+        if (state.failHosts.has(host)) {
+          status = 500;
+          payload = { error: "302live mock failure leg" };
+        } else {
+          payload = { results: MOCK_RESULTS_B };
+        }
+      } else if (host === HOST_BRAVE) {
+        status = 500; // 失败腿条目：恒 500（parallelMaxProviders=2 下尾腿门控场景零派发）。
+        payload = { error: "302live mock tail failure leg" };
+      } else {
+        status = 404;
+        payload = { error: "unexpected host" };
+        state.plainHits.push({ host, url: req.url, via: "tunnel" });
+      }
+      state.requests.push({ host, method: req.method, url: req.url, body, status, ts: Date.now() });
+      respondJson(res, status, payload);
+    });
+  });
+  app.on("connection", () => {});
+  // 外层：控制面（明文）＋ CONNECT 隧道。
+  const proxy = http.createServer((req, res) => {
+    const u = new URL(req.url, `http://127.0.0.1`);
+    if (u.pathname === "/__302/state") {
+      respondJson(res, 200, {
+        connects: state.connects,
+        requests: state.requests,
+        tlsErrors: state.tlsErrors,
+        plainHits: state.plainHits,
+        failHosts: [...state.failHosts],
+      });
+      return;
+    }
+    if (u.pathname === "/__302/control" && req.method === "POST") {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+          const host = String(body.host ?? "");
+          if (!MOCK_HOSTS.includes(host)) {
+            respondJson(res, 400, { error: `unknown host ${host}` });
+            return;
+          }
+          if (body.fail === true) state.failHosts.add(host);
+          else state.failHosts.delete(host);
+          respondJson(res, 200, { ok: true, failHosts: [...state.failHosts] });
+        } catch (e) {
+          respondJson(res, 400, { error: String(e?.message ?? e) });
+        }
+      });
+      return;
+    }
+    state.plainHits.push({ host: "control-plane", url: req.url, via: "plain" });
+    respondJson(res, 404, { error: "unknown control path" });
+  });
+  proxy.on("connect", (req, clientSocket, head) => {
+    state.connects.push({ target: req.url, ts: Date.now() });
+    clientSocket.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: 302live-mock\r\n\r\n");
+    let tlsSocket;
+    try {
+      tlsSocket = new tls.TLSSocket(clientSocket, { isServer: true, key: serverKey, cert: serverCert, ALPNProtocols: ["http/1.1"] });
+    } catch (e) {
+      state.tlsErrors.push(String(e?.message ?? e));
+      clientSocket.destroy();
+      return;
+    }
+    tlsSocket.on("error", (e) => state.tlsErrors.push(String(e?.message ?? e)));
+    app.emit("connection", tlsSocket);
+    if (head && head.length) tlsSocket.unshift(head);
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const port = proxy.address().port;
+  const close = async () => {
+    proxy.close();
+    app.close();
+    // 残留隧道 socket 由进程退出兜底（脚本生命周期内唯一监听者）。
+  };
+  console.log(`[live-302] mock 供应商就绪：http://127.0.0.1:${port}（CONNECT 隧道＋TLS MITM；宿主 ${MOCK_HOSTS.join("、")}）`);
+  return { port, baseUrl: `http://127.0.0.1:${port}`, state, close };
+}
+
+async function mockControl(mock, host, fail) {
+  const res = await fetch(`${mock.baseUrl}/__302/control`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ host, fail }),
+  });
+  if (!res.ok) throw new Error(`mock 控制面拒绝：HTTP ${res.status} ${await res.text()}`);
+  return res.json();
+}
+async function mockState(mock) {
+  const res = await fetch(`${mock.baseUrl}/__302/state`);
+  if (!res.ok) throw new Error(`mock 控制面 state 失败：HTTP ${res.status}`);
+  return res.json();
+}
+
+// ─── 伴生触发插件 dsh-live302-trigger（宿主 Cordis 通道；npm pack 注入，零 install）────────
+// 职责：等 search-chain provider 注册→轮询 requests 文件→ctx.web.search 真实调用→结果与
+// 活配置 dump（searchLog 记录含 par 的宿主原生 JSON 读面）写 results 文件。纯 node 内置，
+// 零外部依赖；Config 省略（loader runtime?.Config 可选实证）。
+const TRIGGER_PKG = "dsh-live302-trigger";
+function triggerSource(opts) {
+  const lines = [
+    "// dsh-live302-trigger（#302 WP-E 实机验收伴生插件；脚本生成物，不入库）。",
+    "// 真实搜索触发通道：宿主 web seam ctx.web.search → 被测插件 search-chain 真实代码路径。",
+    "import { existsSync, mkdirSync, readFileSync, writeFileSync } from \"node:fs\";",
+    "import path from \"node:path\";",
+    "",
+    "export const inject = [\"web\", \"configEditor\"];",
+    "",
+    `const REQUESTS_FILE = ${JSON.stringify(opts.requestsFile)};`,
+    `const RESULTS_DIR = ${JSON.stringify(opts.resultsDir)};`,
+    `const STATUS_FILE = ${JSON.stringify(opts.statusFile)};`,
+    `const DEADLINE_MS = ${opts.deadlineMs};`,
+    "",
+    "export function apply(ctx) {",
+    "  mkdirSync(RESULTS_DIR, { recursive: true });",
+    "  const processed = new Set();",
+    "  const state = { phase: \"waiting-provider\", providers: [], searches: 0, errors: [] };",
+    "  const writeStatus = () => {",
+    "    try { writeFileSync(STATUS_FILE, JSON.stringify({ ts: Date.now(), pid: process.pid, ...state })); } catch {}",
+    "  };",
+    "  writeStatus();",
+    "  const dumpLiveConfig = (toFile) => {",
+    "    try {",
+    "      const rows = ctx.configEditor.configuration();",
+    "      let row = rows.find((r) => String(r?.entry?.id ?? \"\").includes(\"search-chain\"));",
+    "      if (!row) {",
+    "        row = rows.find((r) => {",
+    "          const merged = { ...(r?.inherited ?? {}), ...(r?.override ?? {}) };",
+    "          return Array.isArray(merged.entries) && merged.entries.some((e) => e && e.id === \"mock-tavily-a\");",
+    "        });",
+    "      }",
+    "      if (!row) return { error: \"search-chain row not found in configuration()\" };",
+    "      const out = {",
+    "        entryId: row.entry?.id ?? null,",
+    "        documentPath: typeof ctx.configEditor.documentPath === \"string\" ? ctx.configEditor.documentPath : null,",
+    "        config: { ...(row.inherited ?? {}), ...(row.override ?? {}) },",
+    "      };",
+    "      if (toFile) writeFileSync(toFile, JSON.stringify(out, null, 2));",
+    "      return out;",
+    "    } catch (e) {",
+    "      return { error: String(e?.message ?? e) };",
+    "    }",
+    "  };",
+    "  const deadline = Date.now() + DEADLINE_MS;",
+    "  const timer = setInterval(async () => {",
+    "    try {",
+    "      if (Date.now() > deadline) {",
+    "        state.phase = \"deadline\";",
+    "        state.errors.push(\"trigger deadline reached\");",
+    "        writeStatus();",
+    "        return;",
+    "      }",
+    "      let ids = [];",
+    "      try {",
+    "        const list = ctx.web.listProviders();",
+    "        ids = (list?.search ?? []).map((p) => p?.id).filter(Boolean);",
+    "      } catch (e) {",
+    "        state.errors.push(`listProviders: ${String(e?.message ?? e)}`);",
+    "      }",
+    "      state.providers = ids;",
+    "      if (!ids.includes(\"search-chain\")) {",
+    "        state.phase = \"waiting-provider\";",
+    "        writeStatus();",
+    "        return;",
+    "      }",
+    "      let reqs = [];",
+    "      try {",
+    "        if (existsSync(REQUESTS_FILE)) reqs = JSON.parse(readFileSync(REQUESTS_FILE, \"utf8\"));",
+    "      } catch (e) {",
+    "        state.errors.push(`requests read: ${String(e?.message ?? e)}`);",
+    "        writeStatus();",
+    "        return;",
+    "      }",
+    "      if (!Array.isArray(reqs)) return;",
+    "      for (const req of reqs) {",
+    "        if (!req || typeof req.id !== \"string\" || processed.has(req.id)) continue;",
+    "        processed.add(req.id);",
+    "        state.phase = `searching:${req.id}`;",
+    "        writeStatus();",
+    "        const t0 = Date.now();",
+    "        const outFile = path.join(RESULTS_DIR, `${req.id}.json`);",
+    "        try {",
+    "          const init = { query: String(req.query ?? \"\") };",
+    "          if (Number.isInteger(req.maxResults) && req.maxResults >= 1) init.maxResults = req.maxResults;",
+    "          const result = await ctx.web.search(init);",
+    "          writeFileSync(outFile, JSON.stringify({",
+    "            id: req.id, ok: true, ts: t0, ms: Date.now() - t0,",
+    "            content: typeof result?.content === \"string\" ? result.content : null,",
+    "            sources: Array.isArray(result?.sources) ? result.sources : [],",
+    "            truncated: result?.truncated === true,",
+    "          }, null, 2));",
+    "          state.searches += 1;",
+    "        } catch (err) {",
+    "          writeFileSync(outFile, JSON.stringify({",
+    "            id: req.id, ok: false, ts: t0, ms: Date.now() - t0,",
+    "            error: { name: err?.name ?? null, code: err?.code ?? null, message: String(err?.message ?? err) },",
+    "          }, null, 2));",
+    "          state.errors.push(`search ${req.id}: ${String(err?.code ?? err?.name ?? err)}`);",
+    "        }",
+    "        try {",
+    "          dumpLiveConfig(path.join(RESULTS_DIR, `${req.id}.live-config.json`));",
+    "        } catch (e) {",
+    "          state.errors.push(`live-config dump ${req.id}: ${String(e?.message ?? e)}`);",
+    "        }",
+    "        state.phase = \"idle\";",
+    "        writeStatus();",
+    "      }",
+    "    } catch (e) {",
+    "      state.errors.push(String(e?.message ?? e));",
+    "      writeStatus();",
+    "    }",
+    "  }, 250);",
+    "  return () => { clearInterval(timer); writeStatus(); };",
+    "}",
+    "",
+  ];
+  return lines.join("\n");
+}
+
+function buildTriggerPackage(packDir, opts) {
+  const dir = path.join(packDir, TRIGGER_PKG);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify(
+      {
+        name: TRIGGER_PKG,
+        version: "0.0.1",
+        private: true,
+        type: "module",
+        description: "#302 WP-E 实机验收伴生触发插件（脚本生成物）",
+        exports: { ".": "./index.js" },
+        dsh: { bundle: { patch: "./cordis.patch.yml" } },
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  writeFileSync(path.join(dir, "index.js"), triggerSource(opts));
+  writeFileSync(
+    path.join(dir, "cordis.patch.yml"),
+    [
+      "- insert:",
+      "    - id: live302-trigger",
+      `      name: '${TRIGGER_PKG}'`,
+      "      config:",
+      `        requestsFile: ${JSON.stringify(opts.requestsFile)}`,
+      `        resultsDir: ${JSON.stringify(opts.resultsDir)}`,
+      `        statusFile: ${JSON.stringify(opts.statusFile)}`,
+      `        deadlineMs: ${opts.deadlineMs}`,
+      "",
+    ].join("\n"),
+  );
+  const tgz = execFileSync("npm", ["pack", "--pack-destination", packDir], { cwd: dir }).toString().trim().split("\n").pop();
+  return path.join(packDir, tgz);
+}
+
+// ─── 触发文件助手（脚本侧；轮询伴生插件产物）──────────────────────────────────────────────
+const TRIGGER_DIR = path.join(PROFILE_DIR, "live302");
+const REQUESTS_FILE = path.join(TRIGGER_DIR, "requests.json");
+const RESULTS_DIR = path.join(TRIGGER_DIR, "results");
+const STATUS_FILE = path.join(TRIGGER_DIR, "status.json");
+
+function writeRequests(list) {
+  mkdirSync(TRIGGER_DIR, { recursive: true });
+  writeFileSync(REQUESTS_FILE, JSON.stringify(list, null, 2));
+}
+async function waitTriggerReady(timeoutMs = 90_000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const st = JSON.parse(readFileSync(STATUS_FILE, "utf8"));
+      if (Array.isArray(st.providers) && st.providers.includes("search-chain")) return st;
+      if (st.phase === "deadline") throw new Error(`伴生插件超时：${JSON.stringify(st.errors ?? [])}`);
+    } catch (e) {
+      if (String(e?.message ?? "").includes("伴生插件超时")) throw e;
+    }
+    await wait(300);
+  }
+  throw new Error(`伴生插件 ${timeoutMs}ms 未就绪（status=${STATUS_FILE}）`);
+}
+async function waitResult(id, timeoutMs = 120_000) {
+  const file = path.join(RESULTS_DIR, `${id}.json`);
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (existsSync(file)) {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch {}
+    }
+    await wait(300);
+  }
+  let st = null;
+  try {
+    st = readFileSync(STATUS_FILE, "utf8");
+  } catch {}
+  throw new Error(`搜索结果 ${id} 未落盘（${timeoutMs}ms）；伴生插件状态=${st ?? "无"}`);
+}
+function readLiveConfig(id) {
+  const file = path.join(RESULTS_DIR, `${id}.live-config.json`);
+  if (!existsSync(file)) throw new Error(`活配置 dump 缺失：${file}`);
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+// ─── profile 准备（承 286 L189-273 改造：mock 条目＋web 钉死＋trigger 注入；无 parallel 键）──
+function yamlOf(v, ind = 0) {
+  const pad = " ".repeat(ind);
+  if (Array.isArray(v)) return v.map((x) => `${pad}- ${yamlOf(x, ind + 2).trimStart()}`).join("\n");
+  if (v && typeof v === "object")
+    return Object.entries(v)
+      .map(([k, x]) => (x && typeof x === "object" ? `${pad}${k}:\n${yamlOf(x, ind + 2)}` : `${pad}${k}: ${JSON.stringify(x)}`))
+      .join("\n");
+  return JSON.stringify(v);
+}
+
+function patchYaml({ theme, mockPort }) {
+  const proxyUrl = `http://127.0.0.1:${mockPort}`;
+  const doc = [
+    // 主题（ui-theme 命名空间 preference：light|dark|system——宿主主题持久层同形）。
+    { id: "ui-theme", name: "@deepseek-ai/dsh-client-ui-theme", config: { preference: theme } },
+    // 宿主 web seam：searchProvider 钉死 search-chain（伴生插件触发面的选择确定性；CFG 同形行）。
+    { id: "web", name: "@deepseek-ai/dsh-web", config: { searchProvider: "search-chain" } },
+    // 插件设置持久层（search-chain 行）：三 mock 条目（条目自有 proxy→本地 mock）＋并行上限 2
+    // （池=前两条目，第三条目=尾腿）＋searchLogEnabled＋G4 预置记录。**parallel 键初始省略
+    // （=off）——G1 经面板真实键盘路径切「始终并行」后由宿主落盘**。
+    {
+      id: "search-chain",
+      name: "dsh-fleetseek",
+      config: {
+        entries: [
+          { id: ENTRY_A.id, type: ENTRY_A.type, name: ENTRY_A.name, enabled: true, proxy: proxyUrl },
+          { id: ENTRY_B.id, type: ENTRY_B.type, name: ENTRY_B.name, enabled: true, proxy: proxyUrl },
+          { id: ENTRY_C.id, type: ENTRY_C.type, name: ENTRY_C.name, enabled: true, proxy: proxyUrl },
+        ],
+        timeoutMs: TIMEOUT_MS,
+        searchLogEnabled: true,
+        parallelMaxProviders: 2,
+        searchLog: [BENCH_CANCELLED_LOG],
+      },
+    },
+    // 首启闸门①：账号 onboarding 完成（承 286 L220-233）——否则首启遮罩盖住账号菜单入口。
+    {
+      id: "ui-settings-account",
+      name: "@deepseek-ai/dsh-client-ui-settings-account",
+      config: {
+        version: 1,
+        step: "done",
+        purpose: "both",
+        process: "standard",
+        completion: "completed",
+        usage: "detailed",
+        developerTools: true,
+      },
+    },
+    // 首启闸门②：「预览版说明」welcome notice 确认（承 286 L234-239）。
+    {
+      id: "ui-settings-general",
+      name: "@deepseek-ai/dsh-client-ui-settings-general",
+      config: { welcomeNoticeVersion: "2026-09-28.1" },
+    },
+  ];
+  return yamlOf(doc) + "\n";
+}
+
+async function prepareProfile(mock) {
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
+  mkdirSync(path.join(PROFILE_DIR, "node_modules"), { recursive: true });
+  mkdirSync(TRIGGER_DIR, { recursive: true });
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  writeFileSync(
+    path.join(PROFILE_DIR, "package.json"),
+    JSON.stringify(
+      {
+        name: `dsh-profile-${PROFILE}`,
+        private: true,
+        dependencies: {},
+        dsh: {
+          profile: {
+            bundles: ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-fleetseek", TRIGGER_PKG],
+          },
+        },
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  writeFileSync(path.join(PROFILE_DIR, "cordis.yml"), "[]\n");
+  writeFileSync(
+    path.join(PROFILE_DIR, "pnpm-workspace.yaml"),
+    "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n",
+  );
+  const packDir = mkdtempSync(path.join(os.tmpdir(), "live-302-pack-"));
+  tmpDirs.push(packDir);
+  // 被测插件：当前树 npm pack（零 install；承 286 L265-271）。
+  const tgz = execFileSync("npm", ["pack", "--pack-destination", packDir], { cwd: REPO_ROOT }).toString().trim().split("\n").pop();
+  const dest = path.join(PROFILE_DIR, "node_modules", "dsh-fleetseek");
+  mkdirSync(dest, { recursive: true });
+  execFileSync("tar", ["-xzf", path.join(packDir, tgz), "-C", dest, "--strip-components=1"]);
+  // 伴生触发插件：脚本生成→npm pack→解包（零 install）。
+  const triggerTgz = buildTriggerPackage(packDir, {
+    requestsFile: REQUESTS_FILE,
+    resultsDir: RESULTS_DIR,
+    statusFile: STATUS_FILE,
+    deadlineMs: 900_000,
+  });
+  const triggerDest = path.join(PROFILE_DIR, "node_modules", TRIGGER_PKG);
+  mkdirSync(triggerDest, { recursive: true });
+  execFileSync("tar", ["-xzf", triggerTgz, "-C", triggerDest, "--strip-components=1"]);
+  writeRequests([]);
+  console.log(`[live-302] profile 就绪：${PROFILE_DIR}（插件树＝${tgz}；触发插件＝${path.basename(triggerTgz)}）`);
+}
+
+// ─── profile 配置文件读面（grep 双证用；宿主重发格式实证后收窄）──────────────────────────
+function readPatchText() {
+  return readFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), "utf8");
+}
+function searchChainBlock(text) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => /^- id: ["']?search-chain["']?\s*$/.test(l));
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^- id: /.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join("\n");
+}
+// parallel 落盘值：search-chain 块内 `parallel:` 键（宿主落盘形态实证前宽松读）。
+function patchParallelValue(text) {
+  const block = searchChainBlock(text);
+  if (block === null) return { blockFound: false, keyFound: false, value: null };
+  const m = block.match(/^\s*parallel:\s*(.*?)\s*$/m);
+  if (!m) return { blockFound: true, keyFound: false, value: null };
+  return { blockFound: true, keyFound: true, value: m[1].replace(/^["']|["']$/g, "") };
+}
+
+// ─── 实例编排（承 286 L276-298：--port 0 OS 选口；stdout 捕 web URL；90s 有界；env 注入）────
+async function bootInstance(certs, logName) {
+  const outLog = path.join(LOG_DIR, logName);
+  const errLog = path.join(LOG_DIR, `${logName}.stderr`);
+  const outFd = openSync(outLog, "w");
+  const errFd = openSync(errLog, "w");
+  const proc = track(
+    spawn("npx", ["-y", DSH_CLI, "--profile", PROFILE, "--no-open", "--port", "0"], {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        // 宿主进程信任本地 mock CA（undici/ProxyAgent 经 Node 默认 CA 库合并）。
+        NODE_EXTRA_CA_CERTS: certs.caCrt,
+        // 三 mock 条目凭据（环境层兜底解析；mock 忽略其值——零真实凭据）。
+        TAVILY_API_KEY: "sk-302live-mock-a",
+        EXA_API_KEY: "sk-302live-mock-b",
+        BRAVE_API_KEY: "sk-302live-mock-c",
+      },
+    }),
+  );
+  let stdoutBuf = "";
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("实例 90s 未打印 web URL")), 90_000);
+    proc.stdout.on("data", (d) => {
+      const s = d.toString();
+      outFdWrite(outFd, s);
+      stdoutBuf += s;
+      const m = stdoutBuf.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m[0]);
+      }
+    });
+    proc.stderr.on("data", (d) => outFdWrite(errFd, d.toString()));
+    proc.on("exit", (code) => reject(new Error(`实例提前退出 code=${code}: ${stdoutBuf.slice(0, 300)}`)));
+  });
+  return { proc, url, outLog, errLog };
+}
+function outFdWrite(fd, s) {
+  try {
+    writeSync(fd, s);
+  } catch {}
+}
+
+// ─── CDP 客户端（承 286 L301-408 逐字改造＋ArrowDown 可信键扩展）──────────────────────────
+async function connectCdp(cdpPort) {
+  let list = null;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+      list = await res.json();
+      if (list?.length) break;
+    } catch {}
+    await wait(250);
+  }
+  const page = list?.find((t) => t.type === "page");
+  if (!page) throw new Error(`CDP ${cdpPort} 无 page target`);
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r, j) => {
+    ws.onopen = r;
+    ws.onerror = j;
+  });
+  let idSeq = 0;
+  const pending = new Map();
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const p = pending.get(m.id);
+      pending.delete(m.id);
+      m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
+    }
+  };
+  ws.onclose = () => {
+    const stuck = [...pending.values()];
+    pending.clear();
+    for (const p of stuck) p.reject(new Error("CDP socket 已关闭：沉默对端拒绝路径触发"));
+  };
+  ws.onerror = () => {
+    /* close 事件随后到达，由 onclose 统一拒绝 */
+  };
+  const send = (method, params = {}, timeoutMs = 15_000) =>
+    new Promise((resolve, reject) => {
+      const id = ++idSeq;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`CDP ${method} 超时（${timeoutMs}ms）`));
+      }, timeoutMs);
+      pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
+  const rectOf = (expr) =>
+    ev(`(() => { const el = ${expr}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const trustedClick = async (pt) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  };
+  const trustedHover = async (pt) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+  };
+  // 可信方向键（原生 select 键盘导航＝真实键盘路径；rawKeyDown/keyUp 同承 286 trustedEscape 形）。
+  const trustedArrow = async (key, vk) => {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+  };
+  const trustedEscape = async () => {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  };
+  const waitFor = async (expr, label, ms = 20_000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (await ev(expr)) return true;
+      await wait(300);
+    }
+    const diag = await ev(
+      `JSON.stringify({ parallelRows: !!document.querySelector('[data-role="parallel-rows"]'), settings: !!document.querySelector('[data-shortcut-modal="settings"]'), rows: document.querySelectorAll('[data-role="searchlog-row"]').length, url: location.href.slice(0, 48) })`,
+    ).catch(() => "diag-failed");
+    throw new Error(`等待超时：${label}；现场=${diag}`);
+  };
+  const clickAndWait = async (rectExpr, waitForExpr, label, { settle = 0, attempts = 4, pollMs = 4000 } = {}) => {
+    for (let a = 1; a <= attempts; a++) {
+      if (settle) await wait(settle);
+      await ev(`(() => { const el = ${rectExpr}; if (!el) return false; el.scrollIntoView({ block: "center", behavior: "instant" }); return true; })()`);
+      const pt = await rectOf(rectExpr);
+      if (!pt) {
+        await wait(300);
+        continue;
+      }
+      await trustedClick(pt);
+      const t0 = Date.now();
+      while (Date.now() - t0 < pollMs) {
+        if (await ev(waitForExpr)) return true;
+        await wait(250);
+      }
+    }
+    throw new Error(`点击未达目标态：${label}（attempts=${attempts}）`);
+  };
+  return { send, ev, rectOf, trustedClick, trustedHover, trustedArrow, trustedEscape, waitFor, clickAndWait, close: () => ws.close() };
+}
+
+// ─── 出图族（承 286 L657-687：元素裁剪图＋section 裁剪图＋viewport 整页图）─────────────────
+async function shootElement(cdp, outPng, selector) {
+  const rect = await cdp.ev(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return null;
+    el.scrollIntoView({ block: "center" });
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight };
+  })()`);
+  if (!rect) throw new Error(`出图目标缺失：${selector}`);
+  await wait(500); // 字体/布局沉降
+  const rect2 = await cdp.ev(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight }; })()`);
+  const clip = {
+    x: Math.max(0, rect2.x - 12),
+    y: Math.max(0, rect2.y - 12),
+    width: Math.min(rect2.width + 24, 1920),
+    height: Math.min(rect2.height + 24, rect2.vh - Math.max(0, rect2.y - 12) - 4),
+    scale: 1,
+  };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
+  console.log(`[live-302] 出图：${outPng}`);
+}
+
+async function shootViewport(cdp, outPng) {
+  await wait(700);
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
+  console.log(`[live-302] 出图：${outPng}`);
+}
+
+// ─── 导航链（承 286 L753-787：账号菜单→设置→千帆；等待目标改并行区块）──────────────────────
+async function openQianfanSettings(cdp) {
+  await cdp.clickAndWait(
+    `[...document.querySelectorAll("button")].find((x) => (x.getAttribute("aria-label") || "") === "账号菜单")`,
+    `!!document.querySelector('[role=menu]')`,
+    "账号菜单展开",
+    { settle: 500 },
+  );
+  await cdp.clickAndWait(
+    `[...document.querySelectorAll("[role=menuitem], [role=menu] button, [role=menu] li, [role=option]")].find((e) => /^设置/.test((e.textContent || "").trim()))`,
+    `!!document.querySelector('[data-shortcut-modal="settings"]')`,
+    "设置对话框打开",
+    { settle: 400 },
+  );
+  await cdp.clickAndWait(
+    `[...document.querySelectorAll('[data-shortcut-modal="settings"] button, [data-shortcut-modal="settings"] [role=tab], [data-shortcut-modal="settings"] a')].find((e) => /千帆/.test(e.textContent || ""))`,
+    `!!document.querySelector('[data-role="parallel-rows"]')`,
+    "千帆区并行搜索区块挂载",
+    { settle: 500 },
+  );
+}
+
+// ─── 内核解析链（承 286 L557-654：四环顺序解析，失败信息逐环如实）─────────────────────────
+function versionOf(v) {
+  return (v.match(/\d+(?:\.\d+)*/g) ?? []).map(Number);
+}
+function compareVersionsDesc(a, b) {
+  const va = versionOf(a.version);
+  const vb = versionOf(b.version);
+  for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+    const d = (vb[i] ?? 0) - (va[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+function scanCachedHeadlessShells() {
+  const out = [];
+  const visit = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) visit(p);
+      else if (e.isFile() && e.name === "chrome-headless-shell") {
+        const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+        out.push({ bin: p, version: m ? m[0] : "", kind: "headless-shell" });
+      }
+    }
+  };
+  visit(PUPPETEER_CACHE_ROOT);
+  return out.sort(compareVersionsDesc);
+}
+async function resolveKernel() {
+  const envBin = process.env.CHROME_BIN;
+  if (envBin) {
+    if (existsSync(envBin)) {
+      return { bin: envBin, version: "", source: "①CHROME_BIN", kind: path.basename(envBin) === "chrome-headless-shell" ? "headless-shell" : "chrome" };
+    }
+    throw new Error(`内核解析链①失败：CHROME_BIN=${envBin} 不存在（显式路径无效，不回退他环）`);
+  }
+  for (const cand of SYSTEM_CHROME_PATHS) {
+    if (existsSync(cand)) return { bin: cand, version: "", source: "②系统Chrome标准路径", kind: "chrome" };
+  }
+  const cached = scanCachedHeadlessShells();
+  if (cached.length > 0) {
+    return { ...cached[0], source: `③puppeteer缓存（${cached.length} 版取最高）` };
+  }
+  let pullStdout = "";
+  let pullStderr = "";
+  try {
+    pullStdout = execFileSync(
+      "npx",
+      ["--yes", "@puppeteer/browsers", "install", "--path", PUPPETEER_CACHE_ROOT, "chrome-headless-shell@stable"],
+      { timeout: 300_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    throw new Error(
+      `内核解析链④失败：拉取 chrome-headless-shell@stable 未成功：${e.message}；stderr 摘要=${String(e.stderr ?? "").slice(0, 400)}`,
+    );
+  }
+  const stdoutPaths = [...pullStdout.matchAll(/\/[^\s'"]*chrome-headless-shell[^\s'"]*/g)].map((m) => m[0]);
+  for (const p of stdoutPaths) {
+    if (!existsSync(p)) continue;
+    let isDir = false;
+    try {
+      isDir = statSync(p).isDirectory();
+    } catch {}
+    if (!isDir && path.basename(p) === "chrome-headless-shell") {
+      const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+      return { bin: p, version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+    }
+    if (isDir) {
+      try {
+        if (readdirSync(p).includes("chrome-headless-shell")) {
+          const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+          return { bin: path.join(p, "chrome-headless-shell"), version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+        }
+      } catch {}
+    }
+  }
+  const afterPull = scanCachedHeadlessShells();
+  if (afterPull.length > 0) {
+    return { ...afterPull[0], source: "④拉取（缓存重扫兜底）" };
+  }
+  throw new Error(
+    `内核解析链④失败：拉取命令未报错但缓存与 stdout 均无内核路径；stdout 摘要=${pullStdout.slice(0, 400)}；stderr 摘要=${pullStderr.slice(0, 400)}`,
+  );
+}
+
+// ─── 闸面 G1–G4（M2 骨架注：断言失败 throw，runGate 记 FAIL 继续其余闸面，矩阵如实汇总）──
+// 契约：async (ctx) => void；ctx＝{ cdp, theme, mock, bag, shoot }（runTheme 注入）。
+const GATES = {
+  // G1 面板并行区块：三控件在场＋三「?」气泡点开冻结文案在场（真实 hover 路径）＋真实键盘路径
+  // 切「始终并行」并确认落盘（switch=true 时执行切换；dark 主题只验在场＋持久值回显）。
+  G1: async (ctx) => {
+    const { cdp, theme, mock, bag, switchMode } = ctx;
+    // ① 三控件在场（select 三态＋两数字输入；client-entry.js L4957-5029）。
+    const controls = JSON.parse(
+      await cdp.ev(
+        `JSON.stringify((() => {
+          const sel = document.querySelector("#sc-parallel-select");
+          const max = document.querySelector("#sc-parallel-max-input");
+          const min = document.querySelector("#sc-parallel-min-input");
+          const rows = document.querySelector('[data-role="parallel-rows"]');
+          if (!rows || !sel || !max || !min) return { ok: false, rows: !!rows, sel: !!sel, max: !!max, min: !!min };
+          const options = [...sel.querySelectorAll("option")].map((o) => ({ value: o.value, text: (o.textContent || "").trim() }));
+          const labels = [...rows.querySelectorAll("label.sc-timeout-label")].map((l) => (l.textContent || "").trim());
+          return {
+            ok: true,
+            value: sel.value,
+            options,
+            labels,
+            maxField: max.getAttribute("data-field"),
+            minField: min.getAttribute("data-field"),
+            maxDisabled: max.disabled,
+            minDisabled: min.disabled,
+          };
+        })())`,
+      ),
+    );
+    if (!controls.ok) throw new Error(`G1：并行区块三控件缺失（rows=${controls.rows} select=${controls.sel} max=${controls.max} min=${controls.min}）`);
+    const optionValues = controls.options.map((o) => o.value).join(",");
+    if (optionValues !== "off,auto,always") throw new Error(`G1：并行下拉三态必须 off/auto/always（实得 ${optionValues}）`);
+    const optionTexts = controls.options.map((o) => o.text).join("/");
+    if (optionTexts !== "关闭/智能判断/始终并行") throw new Error(`G1：并行下拉文案必须 关闭/智能判断/始终并行（实得 ${optionTexts}）`);
+    if (controls.maxField !== "parallelMaxProviders" || controls.minField !== "parallelMinResults") {
+      throw new Error(`G1：数字输入字段位漂移（max=${controls.maxField} min=${controls.minField}）`);
+    }
+    console.log(`[live-302] G1[${theme}] 三控件在场：select(off/auto/always)＋parallelMaxProviders＋parallelMinResults；标签=${controls.labels.join("、")}`);
+    await ctx.shoot(`302-parallel-block-${theme}.png`, "01-parallel-block", "element", '[data-role="parallel-rows"]');
+    // ② 三「?」气泡：真实 hover 路径点开→冻结文案在场→移开收起（helpTip 家族：hover/focus 开，
+    // 零 click 语义——client-entry.js L1988-2007）。
+    for (const { role, must } of HELP_SUBSTRINGS) {
+      const btnSel = `[data-role="${role.replace(/-disclosure$/, "-help")}"]`;
+      await cdp.ev(`(() => { const el = document.querySelector(${JSON.stringify(btnSel)}); if (!el) return false; el.scrollIntoView({ block: "center" }); return true; })()`);
+      const pt = await cdp.rectOf(`document.querySelector(${JSON.stringify(btnSel)})`);
+      if (!pt) throw new Error(`G1：「?」钮缺失：${btnSel}`);
+      await cdp.trustedHover(pt);
+      const bubbleSel = `[data-role="${role}"]`;
+      const t0 = Date.now();
+      let text = null;
+      while (Date.now() - t0 < 6000) {
+        text = await cdp.ev(`(() => { const el = document.querySelector(${JSON.stringify(bubbleSel)}); return el ? (el.textContent || "").trim() : null; })()`);
+        if (text) break;
+        await wait(200);
+      }
+      if (!text) throw new Error(`G1：气泡未点开：${bubbleSel}（hover 后可见性失败）`);
+      for (const s of must) {
+        if (!text.includes(s)) throw new Error(`G1：气泡冻结文案缺失（${bubbleSel} 须含「${s}」；实得 ${JSON.stringify(text.slice(0, 120))}）`);
+      }
+      console.log(`[live-302] G1[${theme}] 气泡在场：${bubbleSel}（冻结文案 ${must.length} 段逐段子串命中）`);
+      if (role === "parallel-help-disclosure") {
+        await ctx.shoot(`302-parallel-help-${theme}.png`, "02-parallel-help", "viewport");
+      }
+      // 移开收起（hover 中性的设置对话框标题区）。
+      const away = await cdp.rectOf(`document.querySelector('[data-shortcut-modal="settings"]')`);
+      if (away) await cdp.trustedHover({ x: away.x, y: Math.max(0, away.y - 200) });
+      await wait(300);
+    }
+    // ③ 真实键盘路径切「始终并行」（仅 light 主题执行切换；dark 只验持久值回显）。
+    if (switchMode) {
+      const before = controls.value;
+      await cdp.ev(`(() => { const el = document.querySelector("#sc-parallel-select"); if (!el) return false; el.scrollIntoView({ block: "center" }); return true; })()`);
+      const pt = await cdp.rectOf(`document.querySelector("#sc-parallel-select")`);
+      if (!pt) throw new Error("G1：并行下拉不可点（rect 缺失）");
+      await cdp.trustedClick(pt); // 可信点击聚焦（headless 下原生 popup 不呈现，聚焦＋方向键＝真实键盘路径）
+      await wait(300);
+      let focused = await cdp.ev(`document.activeElement?.id ?? null`);
+      let focusVia = "trustedClick";
+      if (focused !== "sc-parallel-select") {
+        // 兜底（如实登记）：点击未聚焦时经 evaluate 聚焦——方向键仍为可信输入事件。
+        await cdp.ev(`document.querySelector("#sc-parallel-select")?.focus?.() ?? null`);
+        focused = await cdp.ev(`document.activeElement?.id ?? null`);
+        focusVia = "evaluate-focus（兜底，如实登记）";
+        console.log(`[live-302] G1[${theme}] 注：trustedClick 未达成聚焦（activeElement=${focused}），改 ${focusVia}`);
+      }
+      if (focused !== "sc-parallel-select") throw new Error(`G1：聚焦失败（activeElement=${focused}）`);
+      // ArrowDown #1：off→auto（原生 select 键盘导航；change 即单键落盘——commitParallel L3037）。
+      await cdp.trustedArrow("ArrowDown", 40);
+      const reachedAuto = await pollValue(cdp, "auto", 8000);
+      if (!reachedAuto) throw new Error(`G1：第一次 ArrowDown 未达 auto（真实键盘路径失败；focusVia=${focusVia}）`);
+      console.log(`[live-302] G1[${theme}] ArrowDown#1：${before}→auto（change 落盘链路触发）`);
+      // ArrowDown #2：auto→always。
+      await cdp.trustedArrow("ArrowDown", 40);
+      const reachedAlways = await pollValue(cdp, "always", 8000);
+      if (!reachedAlways) throw new Error("G1：第二次 ArrowDown 未达 always");
+      console.log(`[live-302] G1[${theme}] ArrowDown#2：auto→always（focusVia=${focusVia}）`);
+      await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-after-switch", "element", '[data-role="parallel-rows"]');
+      // 落盘确认：profile 配置 parallel:"always" 在场（宿主 mutate→cordis.patch.yml；轮询 12s）。
+      const t1 = Date.now();
+      let persisted = { blockFound: false, keyFound: false, value: null };
+      while (Date.now() - t1 < 12_000) {
+        persisted = patchParallelValue(readPatchText());
+        if (persisted.keyFound && persisted.value === "always") break;
+        await wait(400);
+      }
+      if (!persisted.blockFound) throw new Error("G1：cordis.patch.yml 无 search-chain 行块");
+      if (!persisted.keyFound || persisted.value !== "always") {
+        throw new Error(`G1：落盘确认失败——parallel 键实得 ${JSON.stringify(persisted)}（期望 value="always"）`);
+      }
+      console.log(`[live-302] G1[${theme}] 落盘确认：cordis.patch.yml search-chain.parallel="always" 在场（真实键盘路径全程）`);
+      bag.parallelPersisted = true;
+    } else {
+      // dark：持久值回显（跨主题重启后 select 仍为 always＝落盘持久的 UI 面证据）。
+      if (controls.value !== "always") {
+        throw new Error(`G1[${theme}]：并行下拉回显必须为 always（light 轮已切；实得 ${JSON.stringify(controls.value)}）`);
+      }
+      console.log(`[live-302] G1[${theme}] 持久值回显：select.value="always"（始终并行）`);
+      await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-persisted", "element", '[data-role="parallel-rows"]');
+    }
+  },
+  // G2 真实并行一次（两场景；结果读自伴生插件 dump＋mock 计数；面板双证在编排层采图）。
+  // 场景一（双渠道成功）：**规格偏差如实断言**——PARA-005＋test/para-terminal-302 冻结格
+  // 「无失败无取消不冠标注行」：content 无并行标注行（实现 src/search.js L1435 同口径）。
+  // 场景二（一渠道 500）：content 首行逐字「并行搜索：1/2 个渠道返回结果，1 个渠道失败」。
+  G2: async (ctx) => {
+    const { mock, bag } = ctx;
+    // 场景一：双渠道成功。
+    const r1 = bag.r1;
+    if (!r1) throw new Error("G2：场景一结果缺失（编排层未执行 r1）");
+    if (!r1.ok) throw new Error(`G2：场景一搜索失败：${JSON.stringify(r1.error ?? r1)}`);
+    if (typeof r1.content === "string" && r1.content.includes("并行搜索")) {
+      throw new Error(`G2：场景一（无失败无取消）不得冠并行标注行（PARA-005 冻结口径）；实得首行 ${JSON.stringify(r1.content.split("\n")[0])}`);
+    }
+    const urls1 = (r1.sources ?? []).map((s) => s?.url).filter(Boolean);
+    const hasA = urls1.some((u) => u.includes("mock-a-302.invalid"));
+    const hasB = urls1.some((u) => u.includes("mock-b-302.invalid"));
+    if (!hasA || !hasB) throw new Error(`G2：场景一来源须双渠道齐备（A=${hasA} B=${hasB}；urls=${JSON.stringify(urls1)}）`);
+    const a1Count = urls1.filter((u) => u === "https://mock-a-302.invalid/a1").length;
+    if (a1Count !== 1) throw new Error(`G2：canonical 跨渠道去重失效（a1 应恰 1 次；实得 ${a1Count}）`);
+    if (urls1.length !== 5) throw new Error(`G2：合并去重后应 5 唯一来源（A3＋B3−重合1；实得 ${urls1.length}：${JSON.stringify(urls1)}）`);
+    const st1 = await mockState(mock);
+    const c1 = st1.connects.filter((c) => c.target === `${HOST_TAVILY}:443`).length;
+    const c2 = st1.connects.filter((c) => c.target === `${HOST_EXA}:443`).length;
+    if (c1 < 1 || c2 < 1) throw new Error(`G2：mock 未收到双渠道 CONNECT（tavily=${c1} exa=${c2}）`);
+    console.log(`[live-302] G2 场景一：双渠道成功——5 唯一来源（去重生效）、无标注行（规格口径）、mock CONNECT tavily×${c1} exa×${c2}`);
+    // 场景二：一渠道 500。
+    const r2 = bag.r2;
+    if (!r2) throw new Error("G2：场景二结果缺失（编排层未执行 r2）");
+    if (!r2.ok) throw new Error(`G2：场景二搜索失败：${JSON.stringify(r2.error ?? r2)}`);
+    const firstLine = String(r2.content ?? "").split("\n")[0];
+    const expectedLine = "并行搜索：1/2 个渠道返回结果，1 个渠道失败";
+    if (firstLine !== expectedLine) {
+      throw new Error(`G2：场景二首行必须逐字「${expectedLine}」（实得 ${JSON.stringify(firstLine)}；完整 content=${JSON.stringify(r2.content)}）`);
+    }
+    const st2 = await mockState(mock);
+    const exa500 = st2.requests.filter((q) => q.host === HOST_EXA && q.status === 500).length;
+    if (exa500 < 1) throw new Error(`G2：mock 未记录 exa 500 应答（计数=${exa500}）`);
+    console.log(`[live-302] G2 场景二：首行逐字「${firstLine}」（mock exa 500×${exa500}）`);
+  },
+  // G3 留底：par 逐字段（伴生插件活配置 dump＝宿主原生 JSON 读面）＋profile 配置文件 grep 双证。
+  G3: async (ctx) => {
+    const { bag } = ctx;
+    const live = readLiveConfig("r1");
+    if (live.error) throw new Error(`G3：活配置 dump 失败：${live.error}`);
+    const rec = (live.config?.searchLog ?? []).find((r) => r?.q === QUERY_1);
+    if (!rec) throw new Error(`G3：searchLog 无场景一记录（q=${QUERY_1}；条数=${(live.config?.searchLog ?? []).length}）`);
+    const par = rec.par;
+    if (!par || typeof par !== "object") throw new Error(`G3：记录无 par 字段（${JSON.stringify(rec).slice(0, 200)}）`);
+    if (par.mode !== "always") throw new Error(`G3：par.mode 必须 "always"（实得 ${JSON.stringify(par.mode)}）`);
+    if (JSON.stringify(par.pool) !== JSON.stringify(POOL_IDS)) {
+      throw new Error(`G3：par.pool 必须 ${JSON.stringify(POOL_IDS)}（拖动序；实得 ${JSON.stringify(par.pool)}）`);
+    }
+    if (typeof par.budgetMs !== "number" || !Number.isFinite(par.budgetMs) || par.budgetMs <= 0) {
+      throw new Error(`G3：par.budgetMs 必须正数（实得 ${JSON.stringify(par.budgetMs)}）`);
+    }
+    if (par.earlyStop !== false) throw new Error(`G3：par.earlyStop 必须 false（parallelMinResults 省略＝快停关；实得 ${JSON.stringify(par.earlyStop)}）`);
+    if (par.fusion !== "rrf") throw new Error(`G3：par.fusion 必须 "rrf"（实得 ${JSON.stringify(par.fusion)}）`);
+    // hops 拖动序（PARA-007：并发完成时序不入记录）。
+    const hopIds = (rec.hops ?? []).map((h) => h?.entryId);
+    if (JSON.stringify(hopIds) !== JSON.stringify(POOL_IDS)) {
+      throw new Error(`G3：hops 须按拖动序 ${JSON.stringify(POOL_IDS)}（实得 ${JSON.stringify(hopIds)}）`);
+    }
+    const hopCodes = (rec.hops ?? []).map((h) => h?.code);
+    if (hopCodes.some((c) => c !== "OK")) throw new Error(`G3：场景一记录 hops 码须全 OK（实得 ${JSON.stringify(hopCodes)}）`);
+    if (rec.end !== "OK") throw new Error(`G3：场景一记录终态须 OK（实得 ${JSON.stringify(rec.end)}）`);
+    console.log(`[live-302] G3 par 原样 JSON：${JSON.stringify(par)}`);
+    console.log(`[live-302] G3 记录面：end=${rec.end} ms=${rec.ms} hops 拖动序=${JSON.stringify(hopIds)} codes=${JSON.stringify(hopCodes)}`);
+    // tail 为规格合法附加键（parallelMaxProviders=2 下第三条目入尾）——原样贴出，不设闸。
+    if (par.tail !== undefined) console.log(`[live-302] G3 par.tail（规格合法附加键，原样）：${JSON.stringify(par.tail)}`);
+    // 配置文件 grep 双证（宿主重发后的 cordis.patch.yml）。
+    const text = readPatchText();
+    const block = searchChainBlock(text);
+    if (block === null) throw new Error("G3：cordis.patch.yml 无 search-chain 行块");
+    if (!block.includes("302live 并行验收查询甲")) throw new Error("G3：配置文件 grep 未见场景一 q 标记（双证失败）");
+    if (!block.includes("rrf") || !block.includes("earlyStop") || !block.includes("fusion")) {
+      throw new Error("G3：配置文件 grep 未见 par 字段族（rrf/earlyStop/fusion；双证失败）");
+    }
+    if (live.documentPath !== null && live.documentPath !== path.join(PROFILE_DIR, "cordis.patch.yml")) {
+      console.log(`[live-302] G3 注：宿主 documentPath=${live.documentPath}（≠ 预期 profile 路径，如实登记）`);
+    } else {
+      console.log(`[live-302] G3 documentPath 核对：${live.documentPath ?? "null"}＝profile cordis.patch.yml`);
+    }
+    console.log("[live-302] G3 配置文件 grep 双证：q 标记＋par 字段族在场");
+  },
+  // G4 记录面板徽标列「已取消」渲染在场（预置 PARA_CANCELLED 记录注入；只验渲染）。
+  G4: async (ctx) => {
+    const { cdp } = ctx;
+    const badge = JSON.parse(
+      await cdp.ev(
+        `JSON.stringify((() => {
+          const cards = [...document.querySelectorAll('[data-role="searchlog-aggregate"]')];
+          for (const c of cards) {
+            const badges = [...c.querySelectorAll(".sc-type-badge")].map((b) => (b.textContent || "").trim());
+            const hit = badges.find((t) => t.startsWith("已取消"));
+            if (hit) return { entryId: c.getAttribute("data-entry-id"), text: hit, badges };
+          }
+          return null;
+        })())`,
+      ),
+    );
+    if (!badge) throw new Error("G4：聚合卡「已取消」徽标不在场（预置 PARA_CANCELLED 记录渲染失败）");
+    if (badge.text !== "已取消 1") throw new Error(`G4：「已取消」徽标须为「已取消 1」（预置单跳；实得 ${JSON.stringify(badge.text)}）`);
+    console.log(`[live-302] G4 聚合卡徽标在场：entry=${badge.entryId} 徽标列=${JSON.stringify(badge.badges)}`);
+    await ctx.shoot(`302-cancelled-badge-${ctx.theme}.png`, "04-cancelled-badge", "element", `[data-role="searchlog-aggregate"][data-entry-id="${ENTRY_B.id}"]`);
+  },
+};
+
+// select 值轮询（真实键盘路径后的状态收敛确认）。
+async function pollValue(cdp, want, timeoutMs) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const v = await cdp.ev(`document.querySelector("#sc-parallel-select")?.value ?? null`);
+    if (v === want) return true;
+    await wait(250);
+  }
+  return false;
+}
+
+// ─── 调用记录视图导航＋行定位（承 286 L772-787 入口链改造）─────────────────────────────────
+async function openSearchLogView(cdp) {
+  const entryLabel = await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.textContent?.trim() ?? null`);
+  if (entryLabel !== "调用记录") throw new Error(`入口文案必须为「调用记录」（实得 ${JSON.stringify(entryLabel)}）`);
+  await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.scrollIntoView({ block: "center" })`);
+  await cdp.clickAndWait(
+    `document.querySelector('[data-role="searchlog-open"]')`,
+    `!!document.querySelector('[data-role="searchlog-view"]') && !!document.querySelector('[data-role="searchlog-section"]')`,
+    "调用记录视图打开（整页替换设置视图）",
+    { settle: 500 },
+  );
+  const viewTitle = await cdp.ev(`document.querySelector('[data-role="searchlog-title"]')?.textContent?.trim() ?? null`);
+  if (viewTitle !== "调用记录") throw new Error(`视图标题必须为「调用记录」（实得 ${JSON.stringify(viewTitle)}）`);
+}
+
+const rowSelForQuery = (q) =>
+  `[...document.querySelectorAll('[data-role="searchlog-view"] [data-role="searchlog-row"][data-log-kind="search"]')].find((r) => (r.textContent || "").includes(${JSON.stringify(q)}))?.getAttribute("data-record-id") ?? null`;
+
+async function openRowDetail(cdp, recordId) {
+  await cdp.clickAndWait(
+    `document.querySelector('[data-role="searchlog-view"] [data-role="searchlog-detail"][data-record-id="${recordId}"]')`,
+    `!!document.querySelector('[data-role="searchlog-detail-panel"]') && !!document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+    "详情浮层＋遮罩在场",
+    { settle: 300 },
+  );
+}
+async function closeRowDetail(cdp) {
+  await cdp.trustedEscape();
+  await cdp.waitFor(`!document.querySelector('[data-role="searchlog-detail-panel"]')`, "详情浮层收起");
+}
+
+// ─── lsof 出站采样（G6 辅助；宿主 node pid 取自伴生插件 status）────────────────────────────
+function startLsofSampler(pid) {
+  const remotes = new Set();
+  let available = true;
+  const timer = setInterval(() => {
+    try {
+      const out = execFileSync("lsof", ["-nP", "-i", "TCP", "-a", "-p", String(pid)], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split("\n")) {
+        const i = line.indexOf("->");
+        if (i < 0) continue;
+        const addr = line.slice(i + 2).trim().split(/\s+/)[0] ?? "";
+        const host = addr.split(":")[0];
+        if (host) remotes.add(host);
+      }
+    } catch (e) {
+      available = false; // lsof 缺席/失败：如实降级（G6 主判据＝mock 计数＋宿主日志扫描）
+    }
+  }, 1500);
+  return { remotes, isAvailable: () => available, stop: () => clearInterval(timer) };
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0", "*"]);
+function scanHostLogsForEgress(logFiles) {
+  const hits = [];
+  for (const f of logFiles) {
+    let text = "";
+    try {
+      text = readFileSync(f, "utf8");
+    } catch {
+      continue;
+    }
+    for (const m of text.matchAll(/https?:\/\/[^\s"'`()<>[\]]+/g)) {
+      const url = m[0];
+      let host = "";
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        host = "";
+      }
+      if (!LOOPBACK_HOSTS.has(host)) hits.push({ file: path.basename(f), url, host });
+    }
+  }
+  return hits;
+}
+
+// ─── 主题编排（承 286 L725-856 改造：light＝G1 切换＋G2/G3/G4 采证；dark＝持久回显＋采证）──
+async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTag }) {
+  const cdpPort = await pickPort();
+  const chromeDir = mkdtempSync(path.join(os.tmpdir(), `live-302-chrome-${theme}-`));
+  tmpDirs.push(chromeDir);
+  const chromeFlags = [
+    ...(kernel.kind === "headless-shell" ? [] : ["--headless=new"]),
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--no-sandbox",
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${chromeDir}`,
+    "--lang=zh-CN",
+    "--accept-lang=zh-CN,zh",
+    "--window-size=960,1400",
+    "--force-device-scale-factor=2",
+    "about:blank",
+  ];
+  const chrome = track(spawn(kernel.bin, chromeFlags, { detached: true, stdio: "ignore" }));
+  const inst = await bootInstance(certs, logTag);
+  let cdp = null;
+  try {
+    cdp = await connectCdp(cdpPort);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.navigate", { url: inst.url });
+    await cdp.waitFor(`typeof window.__DSH_BOOT__ !== "undefined" && document.readyState === "complete"`, "GUI boot");
+    await openQianfanSettings(cdp);
+    const shoot = async (name, section, mode, selector) => {
+      const file = path.join(OUT_DIR, name);
+      if (mode === "viewport") await shootViewport(cdp, file);
+      else if (mode === "element") await shootElement(cdp, file, selector);
+      else throw new Error(`未知出图模式：${mode}`);
+      bag.shots.push({ theme, section, file });
+    };
+    const ctx = { cdp, theme, mock, bag, shoot, switchMode };
+    const runGate = async (id, fn) => {
+      if (!gateSelected(id)) return;
+      try {
+        await fn(ctx);
+        bag.matrix.push({ id, theme, status: "PASS", detail: "断言通过（实测值见 stdout）" });
+        console.log(`[live-302] ${id}[${theme}] PASS`);
+      } catch (e) {
+        bag.matrix.push({ id, theme, status: "FAIL", detail: e?.message ?? String(e) });
+        console.error(`[live-302] ${id}[${theme}] FAIL：${e?.message ?? e}`);
+      }
+    };
+    await runGate("G1", () => GATES.G1(ctx));
+    if (theme === "light") {
+      // ── G2/G3 采证流（无论闸面选中与否均执行：伴生插件真实搜索两次＋面板双证）──────────
+      await waitTriggerReady();
+      const st0 = await mockState(mock);
+      bag.exaBefore = st0.requests.filter((q) => q.host === HOST_EXA).length;
+      // 场景一：双渠道成功。
+      writeRequests([{ id: "r1", query: QUERY_1, maxResults: 8 }]);
+      bag.r1 = await waitResult("r1");
+      // 宿主 node pid（伴生插件 status）→ lsof 采样窗口覆盖两场景。
+      let sampler = null;
+      try {
+        const st = JSON.parse(readFileSync(STATUS_FILE, "utf8"));
+        if (typeof st.pid === "number") sampler = startLsofSampler(st.pid);
+      } catch {}
+      // 面板双证①：r1 行＋详情。
+      try {
+        await openSearchLogView(cdp);
+        await cdp.waitFor(
+          `(() => { const r = ${rowSelForQuery(QUERY_1)}; return !!r; })()`,
+          "调用记录视图内场景一行在场",
+          15_000,
+        );
+        const rid1 = await cdp.ev(rowSelForQuery(QUERY_1));
+        await openRowDetail(cdp, rid1);
+        await shoot(`302-searchlog-r1-detail-${theme}.png`, "05-searchlog-r1-detail", "viewport");
+        await closeRowDetail(cdp);
+      } catch (e) {
+        bag.matrix.push({ id: "G2-panel", theme, status: "FAIL", detail: `场景一面板采证失败：${e?.message ?? e}` });
+      }
+      // 场景二：切 exa 失败腿→搜索→首行断言素材。
+      await mockControl(mock, HOST_EXA, true);
+      writeRequests([
+        { id: "r1", query: QUERY_1, maxResults: 8 },
+        { id: "r2", query: QUERY_2, maxResults: 8 },
+      ]);
+      bag.r2 = await waitResult("r2");
+      if (sampler) {
+        sampler.stop();
+        bag.lsofRemotes = [...sampler.remotes];
+        bag.lsofAvailable = sampler.isAvailable();
+      }
+      // 面板双证②：场景二整页（聚合卡「已取消」＋r2 行同屏）。
+      try {
+        await cdp.waitFor(
+          `(() => { const r = ${rowSelForQuery(QUERY_2)}; return !!r; })()`,
+          "调用记录视图内场景二行在场",
+          15_000,
+        );
+        await shoot(`302-searchlog-${theme}.png`, "06-searchlog-view", "viewport");
+        const rid2 = await cdp.ev(rowSelForQuery(QUERY_2));
+        await openRowDetail(cdp, rid2);
+        await shoot(`302-searchlog-r2-detail-${theme}.png`, "07-searchlog-r2-detail", "viewport");
+        await closeRowDetail(cdp);
+      } catch (e) {
+        bag.matrix.push({ id: "G2-panel", theme, status: "FAIL", detail: `场景二面板采证失败：${e?.message ?? e}` });
+      }
+      await runGate("G2", () => GATES.G2(ctx));
+      await runGate("G3", () => GATES.G3(ctx));
+      await runGate("G4", () => GATES.G4(ctx));
+    }
+  } finally {
+    try {
+      cdp?.close();
+    } catch {}
+    await killProc(chrome, `chrome-${theme}`);
+    await killProc(inst.proc, `instance-${theme}`);
+  }
+}
+
+function printMatrix(matrix) {
+  console.log("[live-302] 闸面矩阵：");
+  for (const r of matrix) {
+    console.log(`[live-302]   ${r.id} [${r.theme}] ${r.status}：${r.detail}`);
+  }
+}
+
+// ─── 主循环（承 286 L866-916 改造：--only 子集＋G5/G6 汇总＋矩阵如实 exit 1）──────────────
+if (ONLY_GATES) {
+  const unknown = [...ONLY_GATES].filter((id) => !GATE_IDS.includes(id));
+  if (unknown.length > 0) {
+    console.error(`[live-302] --only 含未知闸面：${unknown.join(",")}（合法＝${GATE_IDS.join("/")}）`);
+    process.exit(1);
+  }
+}
+if (RESOLVE_ONLY) {
+  try {
+    const kernel = await resolveKernel();
+    console.log(`[live-302] 内核解析链 ${kernel.source}：${kernel.bin}`);
+    console.log(`[live-302] 内核类型：${kernel.kind}${kernel.version ? `；版本：${kernel.version}` : ""}`);
+  } catch (e) {
+    console.error(`[live-302] 内核解析失败：${e.message}`);
+    console.error("[live-302] 如实报告：实机验证不可得：内核不可得。");
+    process.exit(1);
+  }
+  process.exit(0);
+}
+mkdirSync(OUT_DIR, { recursive: true });
+const bag = { matrix: [], shots: [] };
+const hostLogFiles = [];
+let mock = null;
+try {
+  const kernel = await resolveKernel();
+  console.log(`[live-302] 内核解析链 ${kernel.source}：${kernel.bin}（${kernel.kind}）`);
+  const certDir = mkdtempSync(path.join(os.tmpdir(), "live-302-certs-"));
+  tmpDirs.push(certDir);
+  const certs = ensureCerts(certDir);
+  console.log(`[live-302] 本地 CA/证书就绪：${certDir}`);
+  mock = await startMock(certs);
+  await prepareProfile(mock);
+  // light 轮：初始 patch（无 parallel 键）由 prepareProfile 已写？——prepareProfile 未写 patch
+  //（mockPort 依赖）；此处补写。
+  writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml({ theme: "light", mockPort: mock.port }));
+  console.log("[live-302] 主题 light：起实例→G1（切换）→G2/G3/G4 采证");
+  await runThemePass({ theme: "light", mock, certs, bag, kernel, switchMode: true, logTag: "host-light.log" });
+  hostLogFiles.push(path.join(LOG_DIR, "host-light.log"), path.join(LOG_DIR, "host-light.log.stderr"));
+  // dark 轮：宿主重发后的 cordis.patch.yml 只换主题（parallel/searchLog 宿主落盘面零触碰）。
+  const patched = readPatchText();
+  const darkText = switchThemeInPatch(patched, "dark");
+  if (darkText === null) {
+    throw new Error("dark 轮主题手术失败：宿主重发文件中未找到 ui-theme preference 行（不降级整文件重写——避免触碰落盘面）");
+  }
+  writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), darkText);
+  console.log("[live-302] 主题 dark：起实例→G1 持久回显＋采证");
+  await runThemePass({ theme: "dark", mock, certs, bag, kernel, switchMode: false, logTag: "host-dark.log" });
+  hostLogFiles.push(path.join(LOG_DIR, "host-dark.log"), path.join(LOG_DIR, "host-dark.log.stderr"));
+  // G5：明暗双主题各 ≥3 PNG。
+  if (gateSelected("G5")) {
+    const byTheme = { light: [], dark: [] };
+    for (const s of bag.shots) (byTheme[s.theme] ??= []).push(s.file);
+    const missing = bag.shots.filter((s) => !existsSync(s.file)).map((s) => s.file);
+    const okLight = byTheme.light.length >= 3;
+    const okDark = byTheme.dark.length >= 3;
+    const pass = okLight && okDark && missing.length === 0;
+    bag.matrix.push({
+      id: "G5",
+      theme: "—",
+      status: pass ? "PASS" : "FAIL",
+      detail: `light=${byTheme.light.length} dark=${byTheme.dark.length}（各需 ≥3；缺盘 ${missing.length} 张${missing.length ? `：${missing.join("、")}` : ""}）`,
+    });
+  }
+  // G6：mock 出站计数>0＋宿主日志零 127.0.0.1 以外出站（lsof 采样辅助）。
+  if (gateSelected("G6")) {
+    const st = await mockState(mock);
+    const outbound = st.connects.length + st.requests.length;
+    const logHits = scanHostLogsForEgress(hostLogFiles);
+    const remotes = bag.lsofRemotes ?? [];
+    const nonLoopbackRemotes = remotes.filter((h) => !LOOPBACK_HOSTS.has(h));
+    const details = [
+      `mock 出站计数：CONNECT=${st.connects.length} 请求=${st.requests.length}（合计 ${outbound}；TLS 错误=${st.tlsErrors.length} 意外明文=${st.plainHits.length}）`,
+      `宿主日志非回环 URL 命中=${logHits.length}${logHits.length ? `：${JSON.stringify(logHits.slice(0, 5))}` : ""}`,
+      bag.lsofAvailable
+        ? `lsof 采样远端=${JSON.stringify(remotes)}（非回环=${nonLoopbackRemotes.length}）`
+        : "lsof 采样不可得（如实降级；主判据＝mock 计数＋日志扫描）",
+    ];
+    const pass = outbound > 0 && logHits.length === 0 && nonLoopbackRemotes.length === 0;
+    bag.matrix.push({ id: "G6", theme: "—", status: pass ? "PASS" : "FAIL", detail: details.join("；") });
+    console.log(`[live-302] G6 计数如实：${details.join("；")}`);
+  }
+  printMatrix(bag.matrix);
+  const failed = bag.matrix.filter((r) => r.status === "FAIL");
+  if (failed.length > 0) {
+    await fail(`${failed.length} 项闸面未过：${failed.map((r) => `${r.id}[${r.theme}]`).join("、")}（矩阵见上；不软化断言）`);
+  }
+  console.log(`[live-302] 完成：矩阵全绿；PNG → ${OUT_DIR}`);
+} catch (e) {
+  await fail(e?.message ?? String(e));
+} finally {
+  try {
+    await mock?.close();
+  } catch {}
+}
+
+// 主题手术：宿主重发文件中只换 ui-theme 块 preference 值（parallel/searchLog 落盘面零触碰）。
+function switchThemeInPatch(text, theme) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => /^- id: ["']?ui-theme["']?\s*$/.test(l));
+  if (start < 0) return null;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^- id: /.test(lines[i])) break;
+    const m = lines[i].match(/^(\s*preference:\s*)(.*?)(\s*)$/);
+    if (m) {
+      lines[i] = `${m[1]}${JSON.stringify(theme)}${m[3]}`;
+      return lines.join("\n");
+    }
+  }
+  return null;
+}
