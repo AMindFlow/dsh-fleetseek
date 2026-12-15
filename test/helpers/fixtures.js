@@ -67,4 +67,6 @@ export const FIXTURE_NAMES = {
   exaContentsLiveRedacted: "exa-contents-live-redacted.json",
   // #286 sanitized synthetic UI samples; generated transport evidence lives in test/calllog-transport-286.test.js.
   calllog286: "calllog-286.js",
+  // #302（PARA-004）合并层三渠道重叠/独有来源与渠道内重复样本（卫生规则 6 登记）。
+  paraMerge302: "para-merge-302.js",
 };

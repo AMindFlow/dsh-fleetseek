@@ -17,6 +17,11 @@
 //   - 条目执行期带 ENTRY_*/CONFIG_*（含 PAC_*）码的适配器错误按条目级失败降级，原码进 attempts（PR#35 裁决补充）；
 //     TRANSPORT_RELEASED（停机释放）与全局 CONFIG_*（链级配置读取失败）仍裸上抛；
 //   - 输出脱敏：错误与日志只含链自产的条目级文本，不带上游原始报文（CFG-003）。
+//   - #302 并行形态（行为单一来源＝docs/specs/draft/parallel-search.md PARA 族；Refs #302/#312）：
+//     parallel=auto/always 且池 ≥2 → 墙钟=max(timeoutMs, 池内 minBudgetMs 最大值)、池同时发出
+//     （runEntryPool 渠道化复用，轮替/改道渠道内零重写）、快停双条件（parallelMinResults）、
+//     宿主取消 externalSignal 广播全渠道、PARA-004 RRF 合并＋PARA-005 标注行＋PARA-007 par 留底；
+//     池 ≤1/off/脏值 → 全量直通上方串行路径（逐字节同形，反向锁定面）。
 //
 // 运行时代码不 import test/；常量来自 ./constants.js（运行时共享常量唯一来源，与 test/helpers/contract.js 同值）。
 
@@ -35,8 +40,13 @@ import {
   SEARCH_LOG_QUERY_MAX,
   supplierOfToolType,
   isPostConnectPhase,
+  PARA_CANCELLED,
 } from "./constants.js";
 import { sanitizeLogText, warnSearchLogFailure } from "./host-log.js";
+// #302 WP-B（Refs #302/#312）：并行调度（PARA-001/003/005/007）接线本文件；
+// auto 启发式路由（PARA-002）与合并层（PARA-004）为独立纯函数模块，单一来源不在本文件重写。
+import { classifyAutoRoute } from "./parallel-route.js";
+import { mergeChannelResults, canonicalizeUrl } from "./parallel-merge.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
 
@@ -247,7 +257,39 @@ export function createSearchChain(deps) {
     // attempts 码表对外契约，不塞自造值（ESCALATED_EMPTY 已撤）。
     const escalatedEmptyFacts = [];
 
+    // ─── #302 PARA-001：并行模式判定（消费侧防御，WP-C 读写校验未合入时独立成立）──────────────
+    // parallel 脏值（非 "off"|"auto"|"always" 三值之一的盘上形态）视同 off（#197 消费侧脏值口径同族，绝不断链）；
+    // "auto" 由 classifyAutoRoute（PARA-002 纯函数）判定串行/并行；off/serial 路径零改动逐字节同形。
+    const parallelMode = normalizeParallelMode(rawConfig.parallel);
+    const parallelMaxProviders = normalizeParallelMaxProviders(rawConfig.parallelMaxProviders);
+    const parallelMinResults = normalizeParallelMinResults(rawConfig.parallelMinResults);
+    const autoDecision = parallelMode === "auto" ? classifyAutoRoute(query) : null;
+    // auto/always 且池 ≥2 才真并行（runParallel 内判池规模：池 1 条目直通现行单条目流程、空池走现行 FB-004 终态）。
+    const parallelWanted = parallelMode === "always" || (parallelMode === "auto" && autoDecision?.route === "parallel");
+
+    // ─── #302 PARA-007：并行留底承载面（仅并行路径实体化；串行/off 零 par 逐字节同形）──────────
+    let parRecord = null;
+    // 并行路径 hop 记账（entryId → hop 数据）：收敛后按拖动序一次性装配（PARA-007 hops 确定性纪律）。
+    const hopByEntry = new Map();
+    // 并行墙钟（runParallelSearch ② 段实体化；渠道执行器/失败归因镜像读取——仅并行路径可达）。
+    let parallelWallMs = 0;
+
     const run = async () => {
+      // #302 PARA-001：auto/always 先做池准备（凭据解析零出站）；池 ≤1 返回 null → 全量直通现行串行流程
+      // （不建并行层、记录与 off 态逐字节同形；跳过记录由串行循环自身完成，判定面逐字沿用 FB-001）。
+      let prepared = null;
+      if (parallelWanted) prepared = await prepareParallelPool();
+      // PARA-002 决策 info 事件（无查询词、无凭据——与 FB-003 起点对齐事件同纪律）：
+      // 池规模＝实际并行池（封顶后）；auto 判串行时未建池 = 0。
+      if (parallelMode === "auto" && autoDecision) {
+        log?.("info", "search-chain auto 路由判定", {
+          parallel: "auto",
+          mode: autoDecision.route,
+          ruleId: autoDecision.ruleId,
+          poolSize: prepared ? prepared.pool.length : 0,
+        });
+      }
+      if (prepared !== null) return runParallelSearch(prepared);
       if (minBudgetSum > configuredBudget) {
         log?.("info", "search-chain 总预算已自动对齐启用条目最小预算之和", {
           timeoutMs: configuredBudget,
@@ -711,6 +753,651 @@ export function createSearchChain(deps) {
       pushHop(entry, { code: last.code, reason: last.reason, out, ms, path, key });
     }
 
+    /**
+     * #302 PARA-001 池准备：启用条目按拖动序逐条解析凭据（零出站），分类为并行池/尾巴候选与跳过记录素材。
+     * 本函数**不写** attempts/hops/issues——池 ≤1 时返回 null 全量直通现行串行流程（串行循环自行记录，
+     * 记录与 off 态逐字节同形）；池 ≥2 时由 runParallelSearch 落判定面（FB-001 跳过纪律逐字）。
+     * @returns {Promise<{pool: object[], tail: object[], credErrors: object[], noKeys: object[]}|null>}
+     */
+    async function prepareParallelPool() {
+      const pool = []; // { entry, plan } 可用条目（拖动序）；免 key 类型 plan=null（runEntryPool 单候选兜底）
+      const credErrors = []; // { entry, ms } 凭据引用读取失败（CFG-002 条目凭据失败，可降级）
+      const noKeys = []; // { entry, ms } 缺凭据（SKIPPED_NO_KEY，零出站）
+      for (const entry of snapshotEntries) {
+        if (entry?.enabled !== true) continue; // 停用条目：不解析凭据、不记录（FB-001/FB-002）
+        const envName = KEY_ENV_BY_TYPE[entry.type];
+        const credStartAt = clock.now();
+        let plan = null;
+        let credentialReadError = null;
+        if (envName) {
+          try {
+            plan = await resolvePoolPlan(entry, envName);
+          } catch (err) {
+            credentialReadError = err;
+          }
+        }
+        const ms = Math.max(0, clock.now() - credStartAt);
+        if (credentialReadError) credErrors.push({ entry, ms });
+        else if (envName && plan === null) noKeys.push({ entry, ms });
+        else pool.push({ entry, plan });
+      }
+      // PARA-001：池 ≤1（含空池）不建并行层——池 1 直通现行单条目流程、空池走现行 FB-004 终态。
+      if (pool.length <= 1) return null;
+      let head = pool;
+      let tail = [];
+      // PARA-001：parallelMaxProviders 截前 N 为池，其余可用条目组成串行 fallback 尾巴。
+      if (parallelMaxProviders !== null && pool.length > parallelMaxProviders) {
+        head = pool.slice(0, parallelMaxProviders);
+        tail = pool.slice(parallelMaxProviders);
+      }
+      return { pool: head, tail, credErrors, noKeys };
+    }
+
+    /**
+     * #302 PARA-001/003/005/007 并行主路径（池 ≥2 已定）：
+     * 墙钟 = max(timeoutMs, 池内 minBudgetMs 最大值)；池同时发出（runEntryPool 渠道化复用，
+     * 适配器/key 轮替/全局代理改道渠道内零重写）；快停双条件；宿主取消 externalSignal 广播全渠道；
+     * 合并 = PARA-004 RRF；标注 = PARA-005 冻结串；par = PARA-007。
+     * 串行/off 反向锁定面：本函数及其被调函数在串行路径零产生。
+     */
+    async function runParallelSearch(prepared) {
+      const { pool, tail, credErrors, noKeys } = prepared;
+
+      // ① 判定面记录（FB-001 跳过纪律逐字：SKIPPED_NO_KEY / 凭据读取失败——零出站、不入池）。
+      for (const rec of credErrors) {
+        const reason = "凭据引用读取失败（凭据服务不可用或引用损坏，内容已脱敏）";
+        recordFailure(rec.entry, ENTRY_CODES.CREDENTIALS, reason);
+        hopByEntry.set(rec.entry.id, { code: ENTRY_CODES.CREDENTIALS, reason, out: 0, ms: rec.ms, path: pathWordOf(rec.entry) });
+      }
+      for (const rec of noKeys) {
+        const envName = KEY_ENV_BY_TYPE[rec.entry.type];
+        const reason = `缺少凭据：${envName} 未配置（条目引用、环境变量与 DSH 托管记录均未提供）`;
+        attempts.push(attemptOf(rec.entry, SKIPPED_NO_KEY, reason));
+        issues.push({ kind: "skip", name: rec.entry.name, envName });
+        hopByEntry.set(rec.entry.id, { code: SKIPPED_NO_KEY, reason, out: 0, ms: rec.ms, path: pathWordOf(rec.entry) });
+      }
+
+      // ② PARA-003 墙钟：timeoutMs = 整次搜索墙钟上限；对齐式 = max(timeoutMs, 池内 minBudgetMs 最大值)。
+      // 抬升时链起点一条 info 事件（要素同 FB-003 #233 修订注②，无查询词无凭据）。
+      let poolMinMax = 0;
+      for (const m of pool) poolMinMax = Math.max(poolMinMax, entryMinBudget(m.entry));
+      const wallMs = Math.max(configuredBudget, poolMinMax);
+      parallelWallMs = wallMs;
+      if (poolMinMax > configuredBudget) {
+        log?.("info", "search-chain 并行墙钟已自动对齐池内条目最小预算最大值", {
+          timeoutMs: configuredBudget,
+          poolMinBudgetMax: poolMinMax,
+          effectiveBudgetMs: wallMs,
+        });
+      }
+
+      // ③ PARA-007 par 留底面（earlyStop 恒在场；tail 空则省略该键；fusion 恒 rrf）。
+      parRecord = {
+        mode: parallelMode,
+        pool: pool.map((m) => m.entry.id),
+        ...(tail.length > 0 ? { tail: tail.map((m) => m.entry.id) } : {}),
+        budgetMs: wallMs,
+        earlyStop: false,
+        fusion: "rrf",
+      };
+
+      // ④ 取消检查点（PARA-007：池起点前宿主取消 → 已计划渠道全部承载 PARA_CANCELLED out:0）。
+      if (state.cancelled || externalSignal?.aborted) {
+        for (const m of pool) {
+          hopByEntry.set(m.entry.id, {
+            code: PARA_CANCELLED,
+            reason: "宿主取消（未出站）",
+            out: 0,
+            ms: 0,
+            path: pathWordOf(m.entry),
+          });
+        }
+        assembleParallelHops();
+        throw abortError(externalSignal);
+      }
+
+      // ⑤ 池同时发出（PARA-001/003）：每渠道预算 = 发出时剩余墙钟；
+      // 宿主取消 externalSignal 广播全渠道（FB-003 取消纪律逐字：冻结出站、迟到不改已收敛终态）。
+      const chanAbs = pool.map(() => new AbortController());
+      const onHostAbort = () => {
+        for (const ac of chanAbs) {
+          if (!ac.signal.aborted) ac.abort(externalSignal?.reason);
+        }
+      };
+      if (externalSignal) externalSignal.addEventListener("abort", onHostAbort, { once: true });
+      try {
+        const startedAt = [];
+        const channelBudgets = [];
+        const channelRouting = [];
+        const chanSources = []; // idx → 有效来源（快停条件①累计去重计数面）
+        const convergedFlags = pool.map(() => false);
+        let converged = 0;
+        let earlyStopTriggered = false;
+
+        // PARA-003 快停（双条件同时成立才取消，缺一不得取消）：
+        // ①已有渠道返回且累计去重来源数 ≥ parallelMinResults；②已返回（含失败/超时）渠道数 ≥ 2。
+        // minBudgetMs 窗口未完的渠道不得被快停取消（墙钟对齐式保证窗口可达）。
+        const evaluateEarlyStop = () => {
+          if (parallelMinResults === null || earlyStopTriggered) return;
+          if (converged < 2) return;
+          const keys = new Set();
+          for (const sources of chanSources) {
+            if (!Array.isArray(sources)) continue;
+            for (const s of sources) keys.add(dedupSourceKey(s.url));
+          }
+          if (keys.size < parallelMinResults) return;
+          const now = clock.now();
+          let abortedAny = false;
+          for (let i = 0; i < pool.length; i++) {
+            if (convergedFlags[i] || chanAbs[i].signal.aborted) continue;
+            const minW = entryMinBudget(pool[i].entry);
+            if (minW > 0 && now - startedAt[i] < minW) continue; // 保底等待窗口保护
+            chanAbs[i].abort(new Error("并行快停：parallelMinResults 已达"));
+            abortedAny = true;
+          }
+          if (abortedAny) {
+            earlyStopTriggered = true;
+            parRecord.earlyStop = true;
+          }
+        };
+
+        const runChannel = async (m, i) => {
+          const entryStartAt = clock.now();
+          startedAt[i] = entryStartAt;
+          // PARA-003：每渠道预算 = 发出时剩余墙钟（池起点同发 → 同 tick 同值）。
+          const budgetMs = Math.max(0, wallMs - (entryStartAt - startAt));
+          channelBudgets[i] = budgetMs;
+          // 渠道内行为不变（PARA-003）：key 池轮替与全局代理改道在渠道内原样生效——
+          // 路由/武装判定镜像串行主循环（#120/#142 PX 面），runEntryPool 渠道化复用。
+          const routing = channelRoutingOf(m.entry);
+          channelRouting[i] = routing;
+          let outcome;
+          try {
+            outcome = await runPinnedAware(m.entry, {
+              plan: m.plan,
+              budgetMs,
+              signal: chanAbs[i].signal, // 渠道级合成信号：宿主广播 + 快停 abort
+              routing,
+              entryStartAt,
+            });
+          } catch (err) {
+            // A5/FB-005 程序违约（无条目可降级码）：捕获后随池收敛原样上抛（不再新出站）。
+            return { kind: "program-error", error: err };
+          }
+          convergedFlags[i] = true;
+          converged += 1;
+          if (outcome.kind === "success") {
+            chanSources[i] = validSourcesOf(outcome.value);
+          } else if (outcome.kind === "cancelled") {
+            // PARA-005/007：取消渠道承载 PARA_CANCELLED（out/ms 如实；未出站 out:0）——
+            // 非失败分类，不入 attempts、不计 failed。
+            const hostCancelled = state.cancelled || Boolean(externalSignal?.aborted);
+            hopByEntry.set(m.entry.id, {
+              code: PARA_CANCELLED,
+              reason: hostCancelled ? "宿主取消" : "快停取消（parallelMinResults 已达）",
+              out: outcome.outboundCount ?? 0,
+              ms: Math.max(0, clock.now() - entryStartAt),
+              path: routing.sourceWord,
+            });
+          }
+          evaluateEarlyStop();
+          return outcome;
+        };
+
+        const outcomes = await Promise.all(pool.map((m, i) => runChannel(m, i)));
+        const violation = outcomes.find((o) => o.kind === "program-error");
+        if (violation) {
+          // FB-005：程序违约原样暴露，不包装、不再发起新上游请求。
+          assembleParallelHops();
+          throw violation.error;
+        }
+        // ⑥ 宿主取消优先（FB-003）：取消渠道已在收敛面承载 PARA_CANCELLED 跳，
+        // 自然收敛渠道保留事实跳；终态 CANCELLED 现行形不变。
+        if (state.cancelled || externalSignal?.aborted) {
+          assembleParallelHops();
+          throw abortError(externalSignal);
+        }
+
+        // ⑦ 逐渠道归因（拖动序；PARA_CANCELLED 不入 failed/attempts）。
+        const withSources = [];
+        let failedCount = 0;
+        let cancelledCount = 0;
+        for (let i = 0; i < pool.length; i++) {
+          const o = outcomes[i];
+          const m = pool[i];
+          const routing = channelRouting[i];
+          if (o.kind === "success") {
+            const hasEscOut = Boolean(o.escalated || o.escAttempted);
+            hopByEntry.set(m.entry.id, {
+              code: "OK",
+              out: o.outboundCount,
+              ms: Math.max(0, clock.now() - startedAt[i]),
+              path: hasEscOut ? "经全局代理" : routing.sourceWord,
+              ...(hopKeyOf(o) ? { key: hopKeyOf(o) } : {}),
+            });
+            const valid = chanSources[i] ?? [];
+            if (valid.length > 0) {
+              withSources.push({ entry: m.entry, rank: i + 1, value: o.value, sources: valid, outcome: o });
+            } else {
+              anyExplicitEmpty = true;
+              // #88 二次整改 + R2（并行面）：升级出网但空结果——issues/escalatedEmptyFacts 双通道沿用。
+              if (o.escalated) {
+                issues.push({
+                  kind: "escalated-empty",
+                  name: m.entry.name,
+                  issueSummary: `重试路径返回空结果（经全局代理 ${o.escalationTarget} 出站未返回来源）`,
+                });
+                escalatedEmptyFacts.push({ entryId: m.entry.id, type: m.entry.type, target: o.escalationTarget });
+              }
+            }
+            continue;
+          }
+          if (o.kind === "cancelled") {
+            cancelledCount += 1; // PARA_CANCELLED：非失败（PARA-005），跳已在收敛面承载。
+            continue;
+          }
+          if (o.kind === "pinned-unavailable") {
+            // PX-006（并行面）：钉死仅代理零出站边缘——判定文案与串行钉死路径同形。
+            recordFailure(m.entry, ENTRY_CODES.NETWORK, o.reason, undefined);
+            hopByEntry.set(m.entry.id, {
+              code: ENTRY_CODES.NETWORK,
+              reason: o.reason,
+              out: 0,
+              ms: Math.max(0, clock.now() - startedAt[i]),
+              path: "经全局代理",
+            });
+            failedCount += 1;
+            continue;
+          }
+          renderChannelFailure(m.entry, o, {
+            budgetMs: channelBudgets[i],
+            entryStartAt: startedAt[i],
+            sourceWord: routing.sourceWord,
+            hasOwnProxy: routing.hasOwnProxy,
+            escalationArmed: routing.escalationArmed,
+          });
+          failedCount += 1;
+        }
+
+        // ⑧ 成功终态（PARA-005 部分成功默认）：任一渠道有有效来源即成功。
+        if (withSources.length > 0) {
+          log?.("debug", "search-chain 并行命中", { poolSize: pool.length, returned: withSources.length });
+          const built = buildParallelSuccess(withSources, pool, failedCount, cancelledCount, { maxResults });
+          assembleParallelHops();
+          return built;
+        }
+
+        // ⑨ 尾巴段（PARA-001）：仅池全部失败/明确空——FB-003 现行分配式，
+        // 剩余预算取剩余墙钟、r/R 仅按尾巴自身剩余条目计算，minBudgetMs 保底语义不变。
+        if (tail.length > 0) {
+          const tailResult = await runTail(tail, { failedCount, cancelledCount, wallMs, poolLength: pool.length });
+          if (tailResult.kind === "success") {
+            assembleParallelHops();
+            return tailResult.built;
+          }
+          if (tailResult.kind === "cancelled") {
+            assembleParallelHops();
+            throw tailResult.error;
+          }
+          // 尾巴全败/全空 → 落终态判定（FB-004 零改动；并行面不设 stoppedByBudget——
+          // 墙钟耗尽的在途渠道已按 ENTRY_TIMEOUT 真实归因，para-budget 墙钟耗尽显面钉）。
+        }
+        assembleParallelHops();
+        return terminalResult();
+      } finally {
+        if (externalSignal) externalSignal.removeEventListener("abort", onHostAbort);
+      }
+    }
+
+    /**
+     * PARA-001 尾巴段执行器：池全败/全空后按拖动序串行尝试（首个有结果即停）。
+     * FB-003 现行分配式（r/R 仅按尾巴自身、剩余预算取剩余墙钟）；未尝试的尾巴条目不产生跳、
+     * 不计失败；宿主取消/超时/取消纪律逐字同串行（取消条目不记跳）。
+     */
+    async function runTail(tailEntries, poolFacts) {
+      let remaining = poolFacts.wallMs - (clock.now() - startAt);
+      for (let i = 0; i < tailEntries.length; i++) {
+        if (state.cancelled || externalSignal?.aborted) {
+          return { kind: "cancelled", error: abortError(externalSignal) };
+        }
+        if (remaining <= 0) break; // FB-003：无可用时间不得发出请求。
+        const m = tailEntries[i];
+        const entry = m.entry;
+        // FB-003 分配式（尾巴面）：r/R 仅按尾巴自身剩余条目计算。
+        let r = 0;
+        let reserve = 0;
+        for (let j = i; j < tailEntries.length; j++) {
+          r += 1;
+          reserve += entryMinBudget(tailEntries[j].entry);
+        }
+        const minBudgetMs = entryMinBudget(entry);
+        const budgetMs = minBudgetMs + Math.floor(Math.max(0, remaining - reserve) / r);
+        if (budgetMs <= 0) continue; // FB-003：无可用时间不得发出请求（不计入 attempts）。
+        const routing = channelRoutingOf(entry);
+        const entryStartAt = clock.now();
+        const outcome = await runPinnedAware(entry, {
+          plan: m.plan,
+          budgetMs,
+          signal: externalSignal, // 尾巴段 = 宿主信号直接（无快停面）
+          routing,
+          entryStartAt,
+        });
+        remaining = poolFacts.wallMs - (clock.now() - startAt);
+        if (outcome.kind === "cancelled") {
+          // FB-003：宿主取消须终止整链（拒绝），不得再请求；取消的尾巴条目不记跳（串行纪律逐字）。
+          return { kind: "cancelled", error: abortError(externalSignal) };
+        }
+        if (outcome.kind === "pinned-unavailable") {
+          recordFailure(entry, ENTRY_CODES.NETWORK, outcome.reason, undefined);
+          hopByEntry.set(entry.id, {
+            code: ENTRY_CODES.NETWORK,
+            reason: outcome.reason,
+            out: 0,
+            ms: Math.max(0, clock.now() - entryStartAt),
+            path: "经全局代理",
+          });
+          continue;
+        }
+        if (outcome.kind === "timeout" || outcome.kind === "error") {
+          renderChannelFailure(entry, outcome, {
+            budgetMs,
+            entryStartAt,
+            sourceWord: routing.sourceWord,
+            hasOwnProxy: routing.hasOwnProxy,
+            escalationArmed: routing.escalationArmed,
+          });
+          continue; // FB-003：剩余墙钟允许时继续下一条（耗尽在循环头停发）。
+        }
+        // 成功：有效来源 → 首个有结果即停（FB-001）；空结果 → 继续（FB-004）。
+        const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
+        hopByEntry.set(entry.id, {
+          code: "OK",
+          out: outcome.outboundCount,
+          ms: Math.max(0, clock.now() - entryStartAt),
+          path: hasEscOut ? "经全局代理" : routing.sourceWord,
+          ...(hopKeyOf(outcome) ? { key: hopKeyOf(outcome) } : {}),
+        });
+        const valid = validSourcesOf(outcome.value);
+        if (valid.length > 0) {
+          const built = finalizeSuccess(entry, outcome, {
+            maxResults,
+            issues: [],
+            escalationTarget: outcome.escalationTarget,
+            escalationSource: outcome.escalationSource,
+          });
+          // PARA-005 标注面（尾巴命中）：M = 实际发出渠道数（池 + 尾巴已发出段）；
+          // 池有失败/取消才冠标注行（无异常不冠行）。
+          if (poolFacts.failedCount > 0 || poolFacts.cancelledCount > 0) {
+            const dispatched = poolFacts.poolLength + (i + 1);
+            let line = `并行搜索：1/${dispatched} 个渠道返回结果`;
+            if (poolFacts.failedCount > 0) line += `，${poolFacts.failedCount} 个渠道失败`;
+            if (poolFacts.cancelledCount > 0) line += `，${poolFacts.cancelledCount} 个渠道已取消`;
+            built.content = built.content !== undefined ? `${line}\n${built.content}` : line;
+          }
+          return { kind: "success", built };
+        }
+        anyExplicitEmpty = true;
+        continue;
+      }
+      return { kind: "terminal" };
+    }
+
+    /** #302 并行面：条目来源路径字样（串行主循环同口径：自有代理/直连）。 */
+    function pathWordOf(entry) {
+      const hasOwnProxy =
+        typeof entry.proxy === "string" ? entry.proxy.trim() !== "" : Boolean(entry.proxy && typeof entry.proxy === "object");
+      return hasOwnProxy ? "自有代理" : "直连";
+    }
+
+    /**
+     * #302 并行面：条目路由判定（串行主循环 #120/#142 PX 面镜像——串行热路径零改动，
+     * 并行渠道/尾巴段共用；判据逐字同串行：自有代理双形态、pin 状态、武装四条件）。
+     */
+    function channelRoutingOf(entry) {
+      const hasOwnProxy =
+        typeof entry.proxy === "string" ? entry.proxy.trim() !== "" : Boolean(entry.proxy && typeof entry.proxy === "object");
+      const ownFixedProxy = typeof entry.proxy === "string" && entry.proxy.trim() !== "";
+      const ownPacProxy = Boolean(
+        entry.proxy && typeof entry.proxy === "object" && typeof entry.proxy.pac === "string" && entry.proxy.pac.trim() !== "",
+      );
+      const entryRetryOn = entry.proxyPin !== PROXY_PINS.DIRECT_ONLY && entry.proxyPin !== PROXY_PINS.PROXY_ONLY;
+      const sourceWord = hasOwnProxy ? "自有代理" : "直连";
+      const pin =
+        !hasOwnProxy && (entry.proxyPin === PROXY_PINS.DIRECT_ONLY || entry.proxyPin === PROXY_PINS.PROXY_ONLY)
+          ? entry.proxyPin
+          : PROXY_PINS.INHERIT;
+      const escalationArmed =
+        entryRetryOn &&
+        pin === PROXY_PINS.INHERIT &&
+        escalationEnabled &&
+        Boolean(globalProxyRef) &&
+        (!hasOwnProxy || ownFixedProxy || ownPacProxy);
+      return { hasOwnProxy, ownFixedProxy, ownPacProxy, sourceWord, pin, escalationArmed };
+    }
+
+    /**
+     * #302 并行面渠道执行器：proxyOnly 钉死条目先经全局代理解析（PX-006 绝不直连），
+     * 普通/钉死两路均走 runEntryPool 渠道化执行（key 轮替/改道渠道内零重写）。
+     * @returns runEntryPool 原生形 outcome，或 { kind: "pinned-unavailable", reason }（钉死路径零出站边缘）。
+     */
+    async function runPinnedAware(entry, { plan, budgetMs, signal, routing, entryStartAt }) {
+      const escalation = routing.escalationArmed
+        ? {
+            // PX-004 触发码族分路由（镜像串行主循环，#142 修订注②）。
+            triggerCodes: routing.ownPacProxy
+              ? [CONFIG_CODES.PAC_FETCH_FAILED, CONFIG_CODES.PAC_EVAL_FAILED, CONFIG_CODES.PAC_ROUTE_FAILED, ENTRY_CODES.PROXY]
+              : routing.ownFixedProxy
+                ? [ENTRY_CODES.PROXY]
+                : [ENTRY_CODES.NETWORK],
+            source: routing.sourceWord,
+            resolveRoute: (rem) => resolveGlobalProxy(globalProxyRef, rem, signal),
+          }
+        : undefined;
+      if (routing.pin !== PROXY_PINS.PROXY_ONLY) {
+        return runEntryPool(entry, {
+          query,
+          maxResults,
+          plan,
+          budgetMs,
+          externalSignal: signal,
+          state,
+          escalation,
+          allowUnsandboxedPac,
+          handshakeTimeout,
+        });
+      }
+      // PX-006（并行面）：钉死仅代理——仅经 globalProxy 解析出的代理出站，绝不直连；判定文案同串行钉死路径。
+      const gpBudget = Math.min(budgetMs - (clock.now() - entryStartAt), parallelWallMs - (clock.now() - startAt));
+      const gp = await resolveGlobalProxy(globalProxyRef, gpBudget, signal);
+      if (state.cancelled || externalSignal?.aborted || signal.aborted) {
+        return { kind: "cancelled", outboundCount: 0 }; // 宿主/快停取消：取消面承载 PARA_CANCELLED（未出站 out:0）。
+      }
+      if (!gp.ok) {
+        return { kind: "pinned-unavailable", reason: "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站" };
+      }
+      const pinBudget = Math.min(budgetMs - (clock.now() - entryStartAt), parallelWallMs - (clock.now() - startAt));
+      if (pinBudget <= 0) {
+        return { kind: "pinned-unavailable", reason: "条目钉死仅代理：剩余预算不足，未执行全局代理出站" };
+      }
+      return runEntryPool(entry, {
+        query,
+        maxResults,
+        plan,
+        budgetMs: pinBudget,
+        externalSignal: signal,
+        state,
+        routeOpts: { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true },
+        allowUnsandboxedPac,
+        handshakeTimeout,
+      });
+    }
+
+    /**
+     * #302 渠道失败归因（并行池面与尾巴段共用同源）：镜像串行主循环判定表——
+     * 原码面（ENTRY_* 与 CONFIG_* 不压平）、池耗尽文案（POOL-006①）、PX 升级状态面（#120/#142）、
+     * #197 在途超时计费归属。reason 确定性与串行同源（FAILURE_REASON 家族）；
+     * PARA_CANCELLED 不经本函数（非失败分类，PARA-005）。
+     */
+    function renderChannelFailure(entry, outcome, { budgetMs, entryStartAt, sourceWord, hasOwnProxy, escalationArmed }) {
+      let code;
+      let reason;
+      let issueSummary;
+      let billing;
+      if (outcome.kind === "timeout") {
+        const remAtTimeout = Math.min(budgetMs - (clock.now() - entryStartAt), parallelWallMs - (clock.now() - startAt));
+        if (escalationArmed && remAtTimeout <= 0) {
+          // PX-005：剩余 ≤0 零改道出站（并行面：墙钟耗尽可能未执行升级请求，文案同串行）。
+          if (outcome.esc) {
+            const esc = outcome.esc;
+            escalationFailed = true;
+            code = ENTRY_CODES.TIMEOUT;
+            reason = `${sourceWord}失败；经全局代理重试（${esc.target}）${
+              esc.timeout ? "在途时条目预算到期" : `仍失败（失败阶段：${esc.code}）后剩余候选条目预算到期`
+            }（已取消）`;
+            issueSummary = "重试失败";
+          } else {
+            code = ENTRY_CODES.NETWORK;
+            reason = `${sourceWord}失败；剩余预算不足，未执行全局代理重试`;
+          }
+        } else if (outcome.latePhase === "post-connect") {
+          // #197：post-connect 相位证据成立 → 计费归属注记（保守面同串行）。
+          code = ENTRY_CODES.TIMEOUT;
+          reason = `${FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs)}；${INFLIGHT_TIMEOUT_NOTE}`;
+          billing = true;
+        } else {
+          code = ENTRY_CODES.TIMEOUT;
+          reason = FAILURE_REASON[ENTRY_CODES.TIMEOUT](entry, budgetMs);
+        }
+      } else {
+        const rawCode = outcome.error?.code; // 调用方已判 isEntryPhaseCode（程序违约不经本函数）
+        const poolWorded = outcome.fromPool && outcome.tried >= 2 && rawCode !== ENTRY_CODES.TIMEOUT;
+        const baseReason = FAILURE_REASON[rawCode](entry, budgetMs);
+        const esc = outcome.esc;
+        if (esc) {
+          if (esc.state === "no-budget") {
+            code = ENTRY_CODES.NETWORK;
+            reason = `${sourceWord}失败；剩余预算不足，未执行全局代理重试`;
+          } else if (esc.state === "unresolved") {
+            // PX-002b：零改道出站 + 可操作指引（文案同串行）。
+            code = ENTRY_CODES.NETWORK;
+            reason =
+              esc.kind === "expired"
+                ? `${sourceWord}失败；剩余预算不足，未执行全局代理重试`
+                : `${sourceWord}失败；「失败后自动经全局代理重试」已开启，但全局代理凭据${
+                    esc.kind === "unreadable" ? "不可读" : "未配置或不可读"
+                  }，不会执行重试（请在设置中重新保存全局代理地址）`;
+          } else if (esc.timeout) {
+            escalationFailed = true;
+            code = ENTRY_CODES.TIMEOUT;
+            reason = `${sourceWord}失败；经全局代理重试（${esc.target}）在途时条目预算到期（已取消）`;
+            issueSummary = "重试失败";
+          } else if (esc.continued) {
+            escalationFailed = true;
+            const escPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
+            const poolPart = poolWorded ? `全部 ${outcome.tried} 个 key 失败：${baseReason}` : baseReason;
+            const srcPrefix = hasOwnProxy ? `${sourceWord}失败；` : "";
+            code = rawCode;
+            reason = `${srcPrefix}${poolPart}；经全局代理重试（${esc.target}）仍失败（失败阶段：${escPhase}）`;
+            issueSummary = "重试失败";
+          } else {
+            // PX-008：改道仍失败 → NETWORK 归因 + 改道事实段（文案同串行）。
+            escalationFailed = true;
+            const reportedPhase = esc.code === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : esc.code;
+            code = ENTRY_CODES.NETWORK;
+            reason = `${sourceWord}失败；经全局代理重试仍失败（${esc.target}，失败阶段：${reportedPhase}）`;
+            issueSummary = "重试失败";
+          }
+        } else {
+          const inFlightBill = rawCode === ENTRY_CODES.TIMEOUT && isPostConnectPhase(outcome.error);
+          code = rawCode;
+          reason = poolWorded ? `全部 ${outcome.tried} 个 key 失败：${baseReason}` : baseReason;
+          if (inFlightBill) {
+            reason = `${reason}；${INFLIGHT_TIMEOUT_NOTE}`;
+            billing = true;
+          }
+        }
+      }
+      recordFailure(entry, code, reason, poolOf(outcome), issueSummary, billing);
+      const hasEscOut = Boolean(outcome.escalated || outcome.escAttempted);
+      hopByEntry.set(entry.id, {
+        code,
+        reason,
+        out: outcome.outboundCount ?? 0,
+        ms: Math.max(0, clock.now() - entryStartAt),
+        path: hasEscOut ? "经全局代理" : sourceWord,
+        ...(hopKeyOf(outcome) ? { key: hopKeyOf(outcome) } : {}),
+      });
+    }
+
+    /**
+     * #302 PARA-007：hops 按拖动序装配（快照拖动序全行走——跳过/池渠道/尾巴一跳齐）。
+     * 并发完成时序不进入记录（确定性纪律）；尾巴未启用/程序违约渠道无跳。
+     * 幂等重建：各收敛点（成功返回/终态拒绝/取消拒绝）前装配一次。
+     */
+    function assembleParallelHops() {
+      hops.length = 0;
+      for (const entry of snapshotEntries) {
+        if (entry?.enabled !== true) continue; // 停用：零记录（FB-001）。
+        const hop = hopByEntry.get(entry.id);
+        if (!hop) continue; // 尾巴未启用/程序违约渠道：不产生跳。
+        hops.push({
+          entryId: entry.id,
+          name: entry.name,
+          type: entry.type,
+          code: hop.code,
+          ...(hop.code !== "OK" ? { reason: hop.reason } : {}),
+          out: hop.out,
+          ms: hop.ms,
+          path: hop.path,
+          ...(hop.key ? { key: { index: hop.key.index, size: hop.key.size } } : {}),
+        });
+      }
+    }
+
+    /**
+     * #302 PARA-004/005 并行成功终态：合并（RRF，rank=池内拖动序）→ 合并后截断（FB-002 统一面）；
+     * content = PARA-005 标注行（有失败/取消时）＋池内拖动序最前有正文渠道正文
+     * （渠道归属行 POOL key 位次由其自身现行文本承载，FB-002 #302 修订注）。
+     */
+    function buildParallelSuccess(withSources, pool, failedCount, cancelledCount, { maxResults }) {
+      const merged = mergeChannelResults(
+        withSources.map((ch) => ({ entryId: ch.entry.id, rank: ch.rank, sources: ch.sources })),
+      );
+      let outSources = merged.sources;
+      let truncated = false;
+      if (maxResults !== null && outSources.length > maxResults) {
+        outSources = outSources.slice(0, maxResults);
+        truncated = true;
+      }
+      // PARA-004：content 只取池内拖动序最靠前有正文渠道的正文（纯来源适配器不造正文；
+      // 空结果渠道的正文随串行「明确无结果」纪律一并丢弃——串行同口径）。
+      let bodyContent;
+      for (const ch of withSources) {
+        if (SOURCES_ONLY_TYPES.has(ch.entry.type)) continue;
+        const c = ch.value?.content;
+        if (typeof c !== "string" || c === "") continue;
+        bodyContent = c;
+        if (ch.outcome?.fromPool && ch.outcome?.switched && ch.outcome?.poolSize > 1) {
+          // 渠道归属行（POOL-006②）：正文渠道自身现行文本承载（finalizeSuccess 同式）。
+          bodyContent = `已使用第 ${ch.outcome.usedIndex}/${ch.outcome.poolSize} 个 key\n${bodyContent}`;
+        }
+        break;
+      }
+      // PARA-005 标注行：无异常不冠行；条件段顺序固定（失败在前、取消在后）。冻结串见 PARA-005。
+      let content;
+      if (failedCount > 0 || cancelledCount > 0) {
+        let line = `并行搜索：${withSources.length}/${pool.length} 个渠道返回结果`;
+        if (failedCount > 0) line += `，${failedCount} 个渠道失败`;
+        if (cancelledCount > 0) line += `，${cancelledCount} 个渠道已取消`;
+        content = bodyContent !== undefined ? `${line}\n${bodyContent}` : line;
+      } else {
+        content = bodyContent;
+      }
+      const result = { sources: outSources, truncated };
+      if (content !== undefined) result.content = content;
+      return result;
+    }
+
     // §7 合同合并（Refs #88 #86）：第 4 参 pool = #86 池明细（attemptOf 透传）；第 5 参 issueSummary = #88 升级失败要素（issues 通道）。
     // #197（Refs #195/#197）：第 6 参 billing = 在途超时计费归属注记——attempts 追加 billingNote 布尔键
     // （既有消费面对追加键容忍）+ warn 事件带注记文本；reason 本体由调用方拼接注记。
@@ -808,11 +1495,13 @@ export function createSearchChain(deps) {
      * open→search→close 生命周期；条目预算为全部 key 共享（分母不因池 >1 改变，POOL-005），
      * 逐次 race = min(名义预算, 本次尝试开始时剩余)；触发集外（POOL_ROTATION_CODES）不轮替；
      * 单 key / 单引用 / 下层兜底 = 单候选，行为与 v0.2.0 逐位一致。
-     * @returns {Promise<{kind:"success", value, switched, usedIndex, fromPool, poolSize}
-     *                  |{kind:"error", error, tried, fromPool, poolSize, triedList}
-     *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
-     *                  |{kind:"cancelled"}>}
-     */
+      * @returns {Promise<{kind:"success", value, switched, usedIndex, fromPool, poolSize}
+      *                  |{kind:"error", error, tried, fromPool, poolSize, triedList}
+      *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
+      *                  |{kind:"cancelled", outboundCount}>}
+      *   #302 WP-B：cancelled 附 outboundCount（加性字段——串行消费面只判 kind 即抛 abortError，零行为变化；
+      *   并行快停/宿主取消渠道的 hop `out` 事实承载需要，PARA-007）。
+      */
     async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation, allowUnsandboxedPac, handshakeTimeout }) {
       // §7（Refs #88 #86）：routeOpts 与 key 轮替正交——钉死 PROXY_ONLY 路由下每把 key 复用同一全局代理路由出站（缺省 undefined = 直连）。
       // sol 第三轮 R2（lead 裁决·升级不重放）：escalation = { resolveRoute(remainingMs) }——候选直连被网络族拒绝时，
@@ -905,7 +1594,7 @@ export function createSearchChain(deps) {
           if (isEscalation && attemptOut > 0) escAttempted = true;
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
-        if (outcome.kind === "cancelled") return { kind: "cancelled" };
+        if (outcome.kind === "cancelled") return { kind: "cancelled", outboundCount };
         // #197（Refs #195/#197）：latePhase 惰性转发——迟到标记拒绝可能在 race 收敛之后、主循环归因
         // 之前才落定（微任务序：转换先于迟到 reject 处理），归因时读取 getter 取当时最新证据；
         // 无证据恒 undefined（零注记）。受控时钟下主循环归因必在 reject 处理后（await 层数差），确定性可钉。
@@ -914,7 +1603,7 @@ export function createSearchChain(deps) {
         return { kind: "request-error", error: outcome.error };
       };
       for (let ci = 0; ci < candidates.length; ci++) {
-        if (state.cancelled) return { kind: "cancelled" };
+        if (state.cancelled) return { kind: "cancelled", outboundCount };
         const cand = candidates[ci];
         const remaining = budgetMs - (clock.now() - entryStartAt);
         if (remaining <= 0) {
@@ -923,7 +1612,7 @@ export function createSearchChain(deps) {
           return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
         }
         const res = await attemptCandidate(cand, routeOpts, budgetMs);
-        if (res.kind === "cancelled") return { kind: "cancelled" };
+        if (res.kind === "cancelled") return { kind: "cancelled", outboundCount };
         if (res.kind === "timeout") {
           // 预算到期取消在途：已出站者计为已尝试（POOL-005①b tried 口径），ENTRY_TIMEOUT 归因。
           // sol 收敛轮（lead 裁决）：escMeta 全路径（终局成功/失败/超时）传递，禁静默——
@@ -967,7 +1656,8 @@ export function createSearchChain(deps) {
             } catch {
               gp = { ok: false, kind: "unreadable" };
             }
-            if (externalSignal?.aborted || state.cancelled) return { kind: "cancelled" };
+            // #302 WP-B：取消收敛点同附 outboundCount（与 runEntryPool 其余取消面一致，加性字段零行为变化）。
+            if (externalSignal?.aborted || state.cancelled) return { kind: "cancelled", outboundCount };
             if (!gp.ok) {
               escMeta = { state: "unresolved", kind: gp.kind };
             } else {
@@ -977,7 +1667,7 @@ export function createSearchChain(deps) {
               } else {
                 log?.("debug", "search-chain 全局代理重试", { entryId: entry.id, type: entry.type, target: gp.target });
                 const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2, true);
-                if (res2.kind === "cancelled") return { kind: "cancelled" };
+                if (res2.kind === "cancelled") return { kind: "cancelled", outboundCount };
                 if (res2.kind === "success") {
                   // 改道成功 → 条目完成（空结果与否由主循环统一判定）；来源路径字样随 outcome 上抛
                   // （PX-007 首行「直连失败后/自有代理失败后」要素）。
@@ -1032,7 +1722,7 @@ export function createSearchChain(deps) {
         }
         return { kind: "error", error: res.error, ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
       }
-      return { kind: "cancelled" }; // 防御性：循环内所有路径均已收敛
+      return { kind: "cancelled", outboundCount }; // 防御性：循环内所有路径均已收敛
     }
     /**
      * 适配器结果与「条目超时」「宿主取消」竞速（只走受控时钟，FB-003 验收）。
@@ -1109,7 +1799,9 @@ export function createSearchChain(deps) {
           path: h.path,
           ...(h.key ? { key: { index: h.key.index, size: h.key.size } } : {}),
         }));
-        record = { ts: startAt, q, end, ms, hops: sanitizedHops };
+        // #302 PARA-007：par 为可选顶层字段（SRH-001 封闭字段集的 #302 修订扩展）——
+        // 仅并行路径实体化；串行/off 记录零 par 键、逐字节同形（反向锁定面）。
+        record = { ts: startAt, q, end, ms, hops: sanitizedHops, ...(parRecord ? { par: parRecord } : {}) };
       } catch (err) {
         warnSearchLogFailure(log, "sanitize", err);
         return;
@@ -1128,7 +1820,7 @@ export function createSearchChain(deps) {
 
     // 结算即摘除外部信号监听（成功、终态拒绝、取消均经此路径）。
     // SRH-001/006：在 .finally() 之前通过 .then(onResolve, onReject) 触发非阻塞留底。
-    return run()
+    const settled = run()
       .then(
         (value) => {
           const end = Array.isArray(value?.sources) && value.sources.length > 0 ? "OK" : "OK_EMPTY";
@@ -1149,6 +1841,11 @@ export function createSearchChain(deps) {
       .finally(() => {
         if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
       });
+    // #302 WP-B 拒绝面锚（no-op）：并行路径的终态拒绝可能落在受控时钟放门窗口内、调用方挂
+    // handler 之前（台架先 search 后放门再挂 runUntilSettled）——锚保证拒绝永不瞬时未处理
+    // （多 handler 并存，拒绝语义零变化，调用方照常收到拒绝；串行为既有同步挂载面，零感知）。
+    settled.catch(() => {});
+    return settled;
   }
 
   /** #88 第五批⑤（Refs #88）：全局引用 resolve 不得越过条目/总剩余预算，也不得逃脱宿主取消——
@@ -1414,6 +2111,58 @@ const entryMinBudget = (entry) => (Number.isSafeInteger(entry?.minBudgetMs) && e
 /** FB-003：总预算须为正整数毫秒，默认 25000（非法快照值防御性回退默认）。 */
 function normalizeBudget(raw) {
   return Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_MS;
+}
+
+/**
+ * #302 PARA-001：并行模式消费侧归一——非 "off"|"auto"|"always" 三值之一的盘上形态（旁路写入脏值）
+ * 视同 off（#197 消费侧脏值口径同族，绝不断链；WP-C 读写校验合入前消费侧防御独立成立）。
+ */
+function normalizeParallelMode(raw) {
+  return raw === "off" || raw === "auto" || raw === "always" ? raw : "off";
+}
+
+/**
+ * #302 PARA-001：parallelMaxProviders 消费侧归一——正整数 1–5；脏值/越界视同缺省（不封顶）。
+ * 读写双向校验（>5/≤0/非整数同拒）属 WP-C（para-config-gate-302），本面只做消费侧防御。
+ */
+function normalizeParallelMaxProviders(raw) {
+  return Number.isInteger(raw) && raw >= 1 && raw <= 5 ? raw : null;
+}
+
+/**
+ * #302 PARA-003：parallelMinResults 消费侧归一——正整数；脏值/非正视同缺省（关＝等全部渠道返回后合并）。
+ * 读写双向校验（≤0/非整数同拒）属 WP-C，本面只做消费侧防御。
+ */
+function normalizeParallelMinResults(raw) {
+  return Number.isInteger(raw) && raw >= 1 ? raw : null;
+}
+
+/**
+ * #302 PARA-004/002：有效来源过滤（并行面合并前置——与 buildSuccessResult 同口径：
+ * 可解析绝对 HTTP(S) URL ＋ SOURCE_FIELDS 字符串字段透传）。适配器返回全量映射来源，
+ * 过滤与截断由链统一执行（FB-002）。
+ */
+function validSourcesOf(value) {
+  const rawSources = Array.isArray(value?.sources) ? value.sources : [];
+  const sources = [];
+  for (const s of rawSources) {
+    if (!s || typeof s.url !== "string" || !isAbsoluteHttpUrl(s.url)) continue;
+    const out = { url: s.url };
+    for (const f of SOURCE_FIELDS) {
+      if (typeof s[f] === "string") out[f] = s[f];
+    }
+    sources.push(out);
+  }
+  return sources;
+}
+
+/** #302 PARA-003：快停条件①累计去重键——canonical 化（与合并层同口径）；不可解析 URL 原串兜底。 */
+function dedupSourceKey(url) {
+  try {
+    return canonicalizeUrl(url);
+  } catch {
+    return typeof url === "string" ? url : "";
+  }
 }
 
 /** 深拷贝配置快照（纯数据）：执行期与活配置对象隔离（CFG-004）。 */

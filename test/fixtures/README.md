@@ -14,6 +14,7 @@
 | `chain/` | CFG-004 已保存配置快照样本 | WP1/WP5/WP12 |
 | `fetch/` | 提取商响应样本（Tavily Extract 回显/failed_results 漂移形、Firecrawl Scrape 各结局；#246。#260 实机形翻正：页面码主位 `metadata.statusCode`、tavily 项实机形+恒含 `failed_results`，#249） | fetch 适配层（FT-005/008/009） |
 | `calllog-286.js` | #286 调用记录的 14 条 sanitized synthetic UI samples；独立 transport-generated proof 在 `test/calllog-transport-286.test.js` | #286 UI/transport matrix (Refs #286/#272/#273) |
+| `para-merge-302.js` | #302 PARA-004 合并层三渠道（两两重叠＋三路重叠＋独有）合成来源与渠道内重复样本；canonical 变体覆盖 scheme/www/尾斜杠/utm_*/gclid/fbclid/ref 维度；RRF 手算推导表在消费测试头部注释 | #302（PARA-004，`test/para-merge-302.test.js`） |
 
 ## 卫生规则（强制）
 
