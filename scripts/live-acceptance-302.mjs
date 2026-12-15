@@ -410,6 +410,7 @@ function triggerSource(opts) {
     "    }",
     "  };",
     "  const deadline = Date.now() + DEADLINE_MS;",
+    "  const wait = (ms) => new Promise((r) => setTimeout(r, ms));",
     "  let tickSeq = 0;",
     "  const timer = setInterval(async () => {",
     "    try {",
@@ -468,6 +469,25 @@ function triggerSource(opts) {
     "            error: { name: err?.name ?? null, code: err?.code ?? null, message: String(err?.message ?? err) },",
     "          }, null, 2));",
     "          state.errors.push(`search ${req.id}: ${String(err?.code ?? err?.name ?? err)}`);",
+    "        }",
+    "        // 记录持久化有异步滞后（store 队列→宿主 edit→写盘，实跑实证 ≤3s；run6 实跑教训：",
+    "        // 搜索解析后立即 dump 必抢跑——活配置只见预置记录）。等本记录在场再 dump（至多 15s）。",
+    "        {",
+    "          const tDump = Date.now();",
+    "          let recFound = false;",
+    "          while (Date.now() - tDump < 15_000) {",
+    "            try {",
+    "              const rows = ctx.configEditor.configuration();",
+    "              const row = rows.find((r) => String(r?.entry?.id ?? \"\").includes(\"search-chain\"));",
+    "              const cfg = row ? { ...(row.inherited ?? {}), ...(row.override ?? {}) } : null;",
+    "              if ((cfg?.searchLog ?? []).some((r) => r?.q === String(req.query ?? \"\"))) {",
+    "                recFound = true;",
+    "                break;",
+    "              }",
+    "            } catch {}",
+    "            await wait(300);",
+    "          }",
+    "          logLine({ ev: \"dump-wait\", id: req.id, recFound, ms: Date.now() - tDump });",
     "        }",
     "        try {",
     "          dumpLiveConfig(path.join(RESULTS_DIR, `${req.id}.live-config.json`));",
@@ -1412,6 +1432,20 @@ async function openSearchLogView(cdp) {
 const rowSelForQuery = (q) =>
   `[...document.querySelectorAll('[data-role="searchlog-view"] [data-role="searchlog-row"][data-log-kind="search"]')].find((r) => (r.textContent || "").includes(${JSON.stringify(q)}))?.getAttribute("data-record-id") ?? null`;
 
+// 记录落盘等待（run6 实跑教训：store 队列→宿主 edit→写盘有异步滞后 ≤3s；面板视图挂载读快照，
+// 抢跑打开必见旧态）。真判据＝patch 文件内该 q 记录在场，超时如实抛（区分「记录未持久化」与
+// 「视图快照旧」两类根因）。
+async function waitForPatchRecord(q, timeoutMs = 20_000) {
+  const t0 = Date.now();
+  let text = "";
+  while (Date.now() - t0 < timeoutMs) {
+    text = readPatchText();
+    if (text.includes(q)) return true;
+    await wait(400);
+  }
+  throw new Error(`记录 ${timeoutMs}ms 未落盘（q=${JSON.stringify(q.slice(0, 40))}…）；patch 文件 search-chain 段=${(searchChainBlock(text) ?? "缺席").slice(0, 300)}`);
+}
+
 async function openRowDetail(cdp, recordId) {
   await cdp.clickAndWait(
     `document.querySelector('[data-role="searchlog-view"] [data-role="searchlog-detail"][data-record-id="${recordId}"]')`,
@@ -1550,6 +1584,7 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       } catch {}
       // 面板双证①：r1 行＋详情。
       try {
+        await waitForPatchRecord(QUERY_1);
         await openSearchLogView(cdp);
         await cdp.waitFor(
           `(() => { const r = ${rowSelForQuery(QUERY_1)}; return !!r; })()`,
@@ -1577,6 +1612,15 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       }
       // 面板双证②：场景二整页（聚合卡「已取消」＋r2 行同屏）。
       try {
+        await waitForPatchRecord(QUERY_2);
+        // 视图为挂载快照（run6 实证：无活更新）——关视图重开＝新挂载读当前配置。
+        await cdp.clickAndWait(
+          `document.querySelector('[data-role="searchlog-back"]')`,
+          `!document.querySelector('[data-role="searchlog-view"]')`,
+          "调用记录视图关闭（返回设置视图）",
+          { settle: 400 },
+        );
+        await openSearchLogView(cdp);
         await cdp.waitFor(
           `(() => { const r = ${rowSelForQuery(QUERY_2)}; return !!r; })()`,
           "调用记录视图内场景二行在场",
@@ -1593,6 +1637,16 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       await runGate("G2", () => GATES.G2(ctx));
       await runGate("G3", () => GATES.G3(ctx));
       await runGate("G4", () => GATES.G4(ctx));
+      // 光程末文件态诊断（run6 dark G1 parallel 丢失排查）：patch 文件 search-chain 段——
+      // parallel 在场？记录条数与 q 列表。为「光程内文件丢 parallel」根因提供直接证据。
+      try {
+        const endBlock = searchChainBlock(readPatchText()) ?? "";
+        const endParallel = /(^|\n)\s*parallel:\s*(\S+)/.exec(endBlock);
+        const endRecs = [...endBlock.matchAll(/q:\s*(.+)/g)].map((m) => m[1].trim().slice(0, 34));
+        console.log(`[live-302] 光程末文件态：parallel=${endParallel?.[2] ?? "缺席"}；记录数=${endRecs.length}；q=${JSON.stringify(endRecs)}`);
+      } catch (e) {
+        console.error(`[live-302] 光程末诊断异常：${e?.message ?? e}`);
+      }
     }
   } finally {
     try {
@@ -1667,8 +1721,28 @@ try {
     }
     console.log(`[live-302][debug] node_modules=${readdirSync(path.join(PROFILE_DIR, "node_modules")).join(",")}`);
     console.log(`[live-302][debug] status.json=${st ? JSON.stringify(st) : "缺席（伴生插件未挂载或 apply 未达）"}`);
+    // 搜索复现段（记录持久化排错）：伴生插件就绪后真实搜索一次，dump 活配置 searchLog＋patch 文件。
+    if (st?.providers?.includes("search-chain")) {
+      try {
+        writeRequests([{ id: "dbg1", query: "debug 复现记录持久化查询", maxResults: 8 }]);
+        const res = await waitResult("dbg1", 60_000);
+        console.log(`[live-302][debug] 搜索 ok=${res.ok} ms=${res.ms} sources=${(res.sources ?? []).length} content=${JSON.stringify(res.content)}`);
+        const live = readLiveConfig("dbg1");
+        const recs = live.config?.searchLog ?? [];
+        console.log(`[live-302][debug] 活配置 searchLog 条数=${recs.length}；dbg1 记录在场=${recs.some((r) => r?.q === "debug 复现记录持久化查询")}`);
+        const block = searchChainBlock(readPatchText());
+        console.log(`[live-302][debug] patch 文件：searchLog 段在场=${block?.includes("searchLog") ?? false}；dbg1 q 在场=${block?.includes("debug 复现记录持久化查询") ?? false}`);
+      } catch (e) {
+        console.error(`[live-302][debug] 搜索复现失败：${e?.message ?? e}`);
+      }
+    }
     const dbgHits = scanHostLogsForEgress(hostLogFiles);
     console.log(`[live-302][debug] 宿主日志非回环 URL 命中=${dbgHits.length}${dbgHits.length ? `：${JSON.stringify(dbgHits.slice(0, 8))}` : ""}`);
+    let dbgLog = "";
+    try {
+      dbgLog = readFileSync(path.join(TRIGGER_DIR, "trigger.log"), "utf8");
+    } catch {}
+    console.log(`[live-302][debug] trigger.log 尾三行：${dbgLog.trim().split("\n").slice(-3).join(" | ")}`);
     await killProc(inst.proc, "debug-instance");
     await mock.close();
     console.log(`[live-302][debug] 日志目录=${LOG_DIR}`);
