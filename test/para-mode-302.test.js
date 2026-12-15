@@ -11,8 +11,9 @@
 // 六形态（省略/"off"/脏值 "yes"/1/null/"auto"）在 v-current 下与省略态**逐字节一致**（探针实测 JSON 全等）。
 // → 这些格**当前即绿**（如实登记非先红——反向锁定基线钉）；parallel 实现绿后仍须逐字节保持＝真锁定。
 // → 本文件唯一先红面＝③ PARA_CANCELLED 常量在场（红源：src/constants.js 未导出该常量）。
-// ⚠ auto 格按 v-current 现值域外＝脏值视同 off 钉死；PARA-002 auto 启发式接线后该格期望**由整合轮更新**
-//   （用例名已注）。
+// ⚠ auto 格整合轮更新（2026-12-15，WP-B 接线落地）：auto 入值域后本 fixture 查询（harness 缺省
+//   DEFAULT_QUERY）经 classifyAutoRoute 命中 default-serial → 走现行串行路径，与 off 态逐字节等值
+//   主张不变（断言零改动，仅语义标签更新）；auto 规则矩阵面归 para-route-302。
 //
 // 矩阵归属注（本文件不含、非缺位）：池构成/上限截断并发格＝para-mode 族 C2 段（deferred 并发门方案已探明：
 // backend seam 包 deferred promise，enter/settle 事件流证「两请求任一响应前都在场」，现行串行只 enter:e1
@@ -132,14 +133,14 @@ const MODE_FORMS = [
   { label: '脏值 "yes"', cfg: "yes" },
   { label: "脏值 1", cfg: 1 },
   { label: "脏值 null", cfg: null },
-  { label: '"auto"（v-current 值域外=脏值视同 off）', cfg: "auto", autoNote: true },
+  { label: '"auto"（本查询命中 default-serial=与 off 逐字节等值）', cfg: "auto", autoNote: true },
 ];
 
 for (const form of MODE_FORMS) {
   const extra = form.cfg === undefined ? undefined : { parallel: form.cfg };
   test(
     `#302 PARA-001 ①反向锁定·parallel=${form.label}·四链形与 v-current 串行基线逐字节等值` +
-      (form.autoNote ? "（auto 接线后由整合轮更新）" : "（基线来自 v-current）"),
+      (form.autoNote ? "（auto 已接线：default-serial 判定，整合轮更新语义标签）" : "（基线来自 v-current）"),
     async () => {
       const base = { extraConfig: extra, entries: baseEntries(), ids: ["e1", "e2"] };
 
@@ -377,8 +378,12 @@ test("#302 PARA-001 ②空池终态·always＋全停用＝FB-004 既有 CHAIN_NO
   assert.deepEqual(h.transport.openedEntryIds, []);
 });
 
-/** ③上限格共用五可用条目装置：q1..q5 全可用（q5 bing 免 key），门覆盖全部五类型。 */
-function fiveEntryPoolHarness(extraConfig) {
+/**
+ * ③上限格共用五可用条目装置：q1..q5 全可用（q5 bing 免 key），门覆盖全部五类型。
+ * planOverride 第二参（缺省 {}）＝格级 plan 覆盖（lead 裁决 2026-12-15）：仅「③上限·池全败→尾巴」
+ * 格传 q1→fail 使池全败可达尾巴段；断言零改动。
+ */
+function fiveEntryPoolHarness(extraConfig, planOverride = {}) {
   const gate = createGate();
   const plan = {
     q1: { kind: "ok", sources: makeSources(1, "https://pool-q1.invalid/a") },
@@ -386,6 +391,7 @@ function fiveEntryPoolHarness(extraConfig) {
     q3: { kind: "fail", code: ENTRY_CODES.NETWORK },
     q4: { kind: "ok", sources: makeSources(1, "https://tail-q4.invalid/d") },
     q5: { kind: "ok", sources: makeSources(1, "https://tail-q5.invalid/e") },
+    ...planOverride,
   };
   const h = gateHarness({
     entries: [
@@ -421,7 +427,10 @@ test("#302 PARA-001 ③上限·N=2（5 可用）：前 2 并发在场＋池任�
 });
 
 test("#302 PARA-001 ③上限·N=2 池全败→尾巴按拖动序串行且首个有结果即停（q5 永不触达；红源=无并行路径）", async () => {
-  const { h, gate } = fiveEntryPoolHarness(alwaysCfg({ parallelMaxProviders: 2 }));
+  // fixture 修正（lead 裁决 2026-12-15）：池全败格 plan q1→fail（断言零改动）。
+  const { h, gate } = fiveEntryPoolHarness(alwaysCfg({ parallelMaxProviders: 2 }), {
+    q1: { kind: "fail", code: ENTRY_CODES.NETWORK },
+  });
   const p = h.search();
   await flush(10);
   assert.ok(gate.entered("q1") && gate.entered("q2"), "池前 2 并发在场（任何响应前）");
@@ -439,4 +448,3 @@ test("#302 PARA-001 ③上限·N=2 池全败→尾巴按拖动序串行且首个
   assert.deepEqual([...h.transport.openedEntryIds].sort(), ["q1", "q2", "q3", "q4"], "open 集=池 2＋尾巴前 2，q5 零 open（集面钉，池内并发 open 序非契约面）");
   assert.deepEqual(settled.value.sources.map((s) => s.url), ["https://tail-q4.invalid/d?n=1"]);
 });
-
