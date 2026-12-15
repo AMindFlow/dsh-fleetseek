@@ -193,3 +193,250 @@ test("#302 PARA-005 常量值面·PARA_CANCELLED 不入 ENTRY_CODES 亦不入 CH
   assert.ok(!Object.values(ENTRY_CODES).includes(value), "FB-005 八类封闭集不动——不入条目级失败分类码集");
   assert.ok(!Object.values(CHAIN_CODES).includes(value), "非链级终态码——不入 CHAIN_CODES");
 });
+
+// ─── ②并行路径格（C2 段；全部预期红，红源=src/search.js 无并行路径）────────────────────────
+// 并发在场性纪律（任务书钉）：deferred promise 门证「两请求在任一响应前都已发出」——backend seam
+//   每渠道进场即挂起，**不以完成顺序断言并发**；现行串行只会 enter 首渠道即挂起 → 断言干净落红、
+//   不挂死（受控时钟下无 pending timers，runUntilSettled 之外测试自然结束）。
+// 如实登记（非先红的语义重合格×2）：
+//   · 池 1 条目直通格——v-current 即绿属直通语义重合（PARA-001「池只有 1 条目直接走现行单条目执行
+//     流程，不建并行层」＝现行行为本身），并行接线后仍须绿；
+//   · 空池终态格——PARA-004/FB-004 并行注「终态判定逻辑零改动」，v-current 串行同走 CHAIN_NOT_CONFIGURED，
+//     接线后仍须逐字等值。
+// 不在本段（归属注）：尾巴段 FB-003 分配式细化＝para-budget-302；标注行全串矩阵＝para-terminal-302；
+//   SKIPPED_NO_KEY attempts 全串已由①族 D 格钉死，本段格只钉「零出站」可观察面。
+import { flush } from "./helpers/clock.js";
+// stepSuccess 已在文件头 import（勿重复声明）。
+
+/** deferred 并发门：每渠道 search 进场后挂起，直到测试显式释放——并发在场性=enter 集，非完成序。 */
+function createGate() {
+  const deferred = new Map();
+  const gate = {
+    events: [],
+    entered(id) {
+      return gate.events.includes(`enter:${id}`);
+    },
+    wait(id) {
+      return new Promise((resolve) => {
+        deferred.set(id, resolve);
+      });
+    },
+    release(id) {
+      const resolve = deferred.get(id);
+      deferred.delete(id);
+      if (resolve) resolve();
+    },
+    releaseAll() {
+      for (const id of [...deferred.keys()]) gate.release(id);
+    },
+  };
+  return gate;
+}
+
+/** 门后端：search=记 enter→挂起→（释放后）记 settle→按 plan 成败返回。plan 未覆盖条目被调用即抛（防假通过）。 */
+function createGateBackend(type, plan, gate) {
+  return {
+    type,
+    async search(ctx) {
+      const id = ctx.entry.id;
+      gate.events.push(`enter:${id}`);
+      await gate.wait(id);
+      gate.events.push(`settle:${id}`);
+      const p = plan[id];
+      if (!p) throw new TypeError(`#302 门格：条目 ${id} 不在 plan（不应被调用）`);
+      if (p.kind === "fail") {
+        const err = new Error("合成网关失败（#302 并发门）");
+        err.code = p.code ?? ENTRY_CODES.NETWORK;
+        throw err;
+      }
+      return { sources: p.sources ?? [] };
+    },
+  };
+}
+
+function gateHarness({ entries, refIds, plan, gate, extraConfig }) {
+  const h = createChainHarness(createSearchChain, {
+    entries,
+    timeoutMs: 9000,
+    steps: {},
+    credentialRefs: refsFor(...refIds),
+    ...(extraConfig ? { extraConfig } : {}),
+  });
+  // backends 为运行时 get(type) 查询（search.js:822），建链后整体替换合法（探针已验证）。
+  for (const type of new Set(entries.map((e) => e.type))) {
+    h.deps.backends.set(type, createGateBackend(type, plan, gate));
+  }
+  return h;
+}
+
+const alwaysCfg = (extra = {}) => ({ parallel: "always", ...extra });
+
+test("#302 PARA-001 ②池构成·always＋缺 key 条目：SKIPPED_NO_KEY 零出站＋他渠道成功终态（红源=无并行路径）", async () => {
+  const gate = createGate();
+  const plan = {
+    p2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+    p3: { kind: "ok", sources: makeSources(2, "https://merged-host.invalid/doc") },
+  };
+  const h = gateHarness({
+    entries: [
+      makeEntry({ id: "k1", type: "tavily", name: "缺一", credentialRef: refOf("k1-missing-302") }),
+      makeEntry({ id: "p2", type: "openai", name: "渠道二", credentialRef: refOf("p2") }),
+      makeEntry({ id: "p3", type: "bing", name: "渠道三" }),
+    ],
+    refIds: ["p2"],
+    plan,
+    gate,
+    extraConfig: alwaysCfg(),
+  });
+  const p = h.search();
+  await flush(10);
+  // 池＝{p2,p3} 并发在场：两渠道须在任何 settle 前都已进场（现行串行只 enter:p2 → 红）。
+  assert.ok(gate.entered("p2") && gate.entered("p3"), "并行池两可用渠道必须在任一响应前同时在场");
+  assert.ok(!gate.events.some((e) => e.startsWith("settle:")), "门未释放，任何渠道都不得已收敛");
+  gate.releaseAll();
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "任一渠道有有效来源即成功终态（PARA-005 部分成功默认）");
+  assert.ok(!h.transport.openedEntryIds.includes("k1"), "缺凭据条目零出站（FB-001 判定面沿用）");
+  assert.ok(!gate.entered("k1"), "缺凭据条目零调用");
+  assert.deepEqual(settled.value.sources.map((s) => s.url), [
+    "https://merged-host.invalid/doc?n=1",
+    "https://merged-host.invalid/doc?n=2",
+  ]);
+  assert.equal(settled.value.truncated, false);
+  // 池内有失败渠道（p2）→ content 首行 PARA-005 冻结串前缀（模式格只钉前缀，全串族归 para-terminal）。
+  assert.match(String(settled.value.content).split("\n")[0], /^并行搜索：1\/2 个渠道返回结果/, "有失败渠道时并行标注行前缀必须在场（替代 FB-002 条目提示行）");
+});
+
+test("#302 PARA-001 ②池构成·always＋停用条目：停用零记录＋池 2 渠道并发（红源=无并行路径）", async () => {
+  const gate = createGate();
+  const plan = {
+    p2: { kind: "ok", sources: makeSources(1, "https://drag-a.invalid/x") },
+    p3: { kind: "ok", sources: makeSources(1, "https://drag-b.invalid/y") },
+  };
+  const h = gateHarness({
+    entries: [
+      makeEntry({ id: "dis", type: "tavily", name: "停用", credentialRef: refOf("dis"), enabled: false }),
+      makeEntry({ id: "p2", type: "openai", name: "渠道二", credentialRef: refOf("p2") }),
+      makeEntry({ id: "p3", type: "bing", name: "渠道三" }),
+    ],
+    refIds: ["p2"],
+    plan,
+    gate,
+    extraConfig: alwaysCfg(),
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(gate.entered("p2") && gate.entered("p3"), "池两渠道必须同时在场（现行串行 p2 成功即停、p3 永不进场 → 红）");
+  assert.ok(!gate.entered("dis") && !h.transport.openedEntryIds.includes("dis"), "停用条目零记录零出站");
+  gate.releaseAll();
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  // 全渠道无失败 → merged 序=RRF（拖 1 权重 2 全压拖 2）：drag-a 在前。
+  assert.deepEqual(settled.value.sources.map((s) => s.url), [
+    "https://drag-a.invalid/x?n=1",
+    "https://drag-b.invalid/y?n=1",
+  ]);
+});
+
+test("#302 PARA-001 ②池构成·池 1 条目直通＝现行串行单条目返回等值（v-current 即绿属直通语义重合，并行接线后仍须绿）", async () => {
+  const run = (parallel) => {
+    const h = createChainHarness(createSearchChain, {
+      entries: [
+        makeEntry({ id: "u1", type: "tavily", name: "单条", credentialRef: refOf("u1") }),
+        makeEntry({ id: "dis", type: "openai", name: "停用", credentialRef: refOf("dis"), enabled: false }),
+      ],
+      timeoutMs: 9000,
+      steps: { u1: [stepSuccess({ sources: makeSources(2, "https://single-host.invalid/doc"), content: "直通正文一" })] },
+      credentialRefs: refsFor("u1", "dis"),
+      ...(parallel ? { extraConfig: alwaysCfg() } : {}),
+    });
+    return h.runUntilSettled(h.search());
+  };
+  const serial = await run(false);
+  const always = await run(true);
+  assert.equal(serial.ok, true);
+  assert.equal(always.ok, true);
+  assert.deepEqual(always.value, serial.value, "池 1 条目返回必须与现行串行单条目执行流程等值（不建并行层、零新增返回键）");
+  assert.ok(!String(always.value.content).includes("并行搜索："), "单渠道直通不得冠并行标注行（PARA-001「不建并行层」＋PARA-005 无失败不冠行）");
+});
+
+test("#302 PARA-001 ②空池终态·always＋全停用＝FB-004 既有 CHAIN_NOT_CONFIGURED 形（v-current 同形，接线后仍须逐字等值）", async () => {
+  const gate = createGate();
+  const h = gateHarness({
+    entries: [makeEntry({ id: "d1", type: "tavily", name: "停用一", credentialRef: refOf("d1"), enabled: false })],
+    refIds: ["d1"],
+    plan: {},
+    gate,
+    extraConfig: alwaysCfg(),
+  });
+  const settled = await h.runUntilSettled(h.search());
+  assert.equal(settled.ok, false);
+  assert.equal(settled.error?.name, "WebError");
+  assert.equal(settled.error?.code, CHAIN_CODES.NOT_CONFIGURED, "池为空走 FB-004 既有终态（PARA-004 并行注：终态判定零改动）");
+  assert.deepEqual(settled.error?.details?.attempts, []);
+  assert.deepEqual(h.transport.openedEntryIds, []);
+});
+
+/** ③上限格共用五可用条目装置：q1..q5 全可用（q5 bing 免 key），门覆盖全部五类型。 */
+function fiveEntryPoolHarness(extraConfig) {
+  const gate = createGate();
+  const plan = {
+    q1: { kind: "ok", sources: makeSources(1, "https://pool-q1.invalid/a") },
+    q2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+    q3: { kind: "fail", code: ENTRY_CODES.NETWORK },
+    q4: { kind: "ok", sources: makeSources(1, "https://tail-q4.invalid/d") },
+    q5: { kind: "ok", sources: makeSources(1, "https://tail-q5.invalid/e") },
+  };
+  const h = gateHarness({
+    entries: [
+      makeEntry({ id: "q1", type: "tavily", name: "池一", credentialRef: refOf("q1") }),
+      makeEntry({ id: "q2", type: "openai", name: "池二", credentialRef: refOf("q2") }),
+      makeEntry({ id: "q3", type: "exa", name: "尾三", credentialRef: refOf("q3") }),
+      makeEntry({ id: "q4", type: "brave", name: "尾四", credentialRef: refOf("q4") }),
+      makeEntry({ id: "q5", type: "bing", name: "尾五" }),
+    ],
+    refIds: ["q1", "q2", "q3", "q4"],
+    plan,
+    gate,
+    extraConfig,
+  });
+  return { h, gate };
+}
+
+test("#302 PARA-001 ③上限·N=2（5 可用）：前 2 并发在场＋池任一渠道成功→尾巴 3 条零出站（红源=串行只开一条）", async () => {
+  const { h, gate } = fiveEntryPoolHarness(alwaysCfg({ parallelMaxProviders: 2 }));
+  const p = h.search();
+  await flush(10);
+  // 在场性（deferred 门，非完成序）：q1、q2 都在任一 settle 前 enter；尾巴一条都不许提前进场。
+  assert.ok(gate.entered("q1") && gate.entered("q2"), "池前 2 渠道必须在任一响应前同时在场（现行串行只 enter:q1 → 红）");
+  assert.ok(!gate.events.some((e) => e.startsWith("settle:")), "门未释放，池不得有渠道收敛");
+  assert.ok(!["q3", "q4", "q5"].some((id) => gate.entered(id)), "池未全败/全空前尾巴零出站（PARA-001）");
+  gate.releaseAll(); // q1 成功、q2 失败 → 成功终态，尾巴永不触达
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  assert.ok(!["q3", "q4", "q5"].some((id) => gate.entered(id)), "池任一渠道成功 → 尾巴三条全程零出站");
+  assert.ok(!["q3", "q4", "q5"].some((id) => h.transport.openedEntryIds.includes(id)), "尾巴零 open");
+  assert.deepEqual(settled.value.sources.map((s) => s.url), ["https://pool-q1.invalid/a?n=1"]);
+  assert.match(String(settled.value.content).split("\n")[0], /^并行搜索：1\/2 个渠道返回结果/, "池有失败渠道→标注行前缀在场");
+});
+
+test("#302 PARA-001 ③上限·N=2 池全败→尾巴按拖动序串行且首个有结果即停（q5 永不触达；红源=无并行路径）", async () => {
+  const { h, gate } = fiveEntryPoolHarness(alwaysCfg({ parallelMaxProviders: 2 }));
+  const p = h.search();
+  await flush(10);
+  assert.ok(gate.entered("q1") && gate.entered("q2"), "池前 2 并发在场（任何响应前）");
+  gate.release("q2"); // 反向释放：完成时序≠拖动序，尾巴判定等全池收敛
+  gate.release("q1");
+  await flush(10);
+  assert.ok(gate.entered("q3") && !gate.entered("q4"), "尾巴只在池全败后按拖动序串行出现：q3 在途时 q4 不得进场");
+  gate.release("q3"); // q3 失败 → 轮到 q4
+  await flush(10);
+  assert.ok(gate.entered("q4") && !gate.entered("q5"), "q4 在途时 q5 不得进场");
+  gate.release("q4"); // q4 成功 → 首个有结果即停
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  assert.ok(!gate.entered("q5"), "首个有结果即停：q5 全程零触达、不产 hop 不计失败");
+  assert.deepEqual([...h.transport.openedEntryIds].sort(), ["q1", "q2", "q3", "q4"], "open 集=池 2＋尾巴前 2，q5 零 open（集面钉，池内并发 open 序非契约面）");
+  assert.deepEqual(settled.value.sources.map((s) => s.url), ["https://tail-q4.invalid/d?n=1"]);
+});
+
