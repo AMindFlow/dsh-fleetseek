@@ -55,7 +55,7 @@
 
 这是可见性缺陷，生产修复 PR 应添加来源标识为 #286 的回归锁定测试：在相同混合夹具上先构造旧呈现，使“fetch 类型缺少独立可见提示”的断言为红；实施后断言全部 fetch 状态格存在可见类型提示且搜索格不误标。若测试用假 DOM 无法证明真实视觉/辅助可感知性，仍须保留 Light/Dark 截图人工补证；不可把 `data-log-kind` 属性存在、单元测试全绿或草图截图冒充人工目视通过。未执行的人工作业格必须明确标记 SKIP 和原因。
 
-## 6. 状态记录（2026-12-12 实施中）
+## 6. 状态记录（2026-12-12 实施中；2026-12-15 验收条件全部满足，见本节末收尾记录）
 
 - 用户选择：方案 B（左条＋类型标签＋All/Search/Fetch），选择与文案确认见 §3。
 - Transport 矩阵：`node --test test/calllog-transport-286.test.js`：2 pass、0 fail、0 SKIP；本地 fake extractor/official provider 为 12 条 fetch UI 记录各自生成 provider 输出并核验记录字段、终态、获取方式与 attempt 顺序；六个格均可达。两条 extractor-only 失败的 `fetchOfficialFallback:false` 来源说明位于夹具外部，不进入 fetchLog schema。
@@ -66,7 +66,12 @@
 - UI caption test 已按批准将两项可见 caption 检查切换到 `leafLabel`，双池 ARIA/title 与可见范围断言保留；fake hook-React 不证明原生视觉、焦点或辅助技术。
 - Reviewer task-10 在测试树 commit `81e8ae2886f78a0bc701f0e90c12f9af1a9f251e` 补了 P2 guard：构造所有记录相同 `ts` 并逐页验证 Search 原序先于 Fetch 原序、各池保留输入顺序；所有实际筛选切换前后 mutate 计数相等；从 Fetch 第 2 页执行成功 clear 并验证双池为空、返回 All。清空后空列表不渲染分页器，fake UI 因而不能观察“clear 后第 1 页”；同路径 refresh 已从 Fetch 第 2 页可观察地返回 All/第 1 页。没有检查或注入模型缓存，未发真实请求。
 - 该精确测试树的定向 TAP：`103 tests / 95 pass / 0 fail / 8 skipped`；全量：`1808 tests / 1782 pass / 0 fail / 26 skipped`。具体命令、完整输出路径与 syntax/diff 验证见 [HANDOFF-20261212-286.md](../../project/HANDOFF-20261212-286.md)。结果记录提交仅改 `docs/`，不改变测试树；CI 仍需验证最终整棵 HEAD。
-- Light/Dark 双语原生 Desktop 人工目视与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。
-- 未覆盖格 / 风险：真实原生布局、键盘焦点、辅助技术仍待实机验收；不得将 fake renderer/transport 自动化测试冒报成 UI/native 实测。
+- Light/Dark 双语原生 Desktop 人工目视与真实辅助技术格：尚未执行，显式 `SKIP`；按本文件末尾测试环境脚注，仅能用独立 DSH Desktop Electron 实例及独立 test profile 验证。（2026-12-15 更新：明暗人工查看部分已由本节末收尾记录的两步实跑补足，该 `SKIP` 作废；真实辅助技术仍未单独执行。）
+- 未覆盖格 / 风险：真实原生布局、键盘焦点、辅助技术仍待实机验收；不得将 fake renderer/transport 自动化测试冒报成 UI/native 实测。（2026-12-15 更新：真实原生布局与键盘焦点两项已由本节末截图测试台实跑补足，其余见收尾记录。）
 
 > **测试环境脚注（2026-12-12 用户直令同步，仅限定运行环境、不改动上述已批行为条款）**：用户实机使用 DSH Desktop，后续所有 H 档实验与宿主实机验收必须使用**独立 DSH Desktop Electron 原生实例＋自有独立 test profile** 执行（不触碰正式 desktop profile，不得以 Safari 或 Web host 替代）；独立实例启动隔离契约以 Luna-desktop 核对结果为准。若验收时该隔离实例不可得，对应 H 档格须显式标记 `SKIP` 并注明原因。
+
+> **收尾状态记录（2026-12-15，Refs [#286](https://github.com/AMindFlow/dsh-fleetseek/issues/286) / [#317](https://github.com/AMindFlow/dsh-fleetseek/issues/317)）**：
+> 1. **已发布形态与人工查看**：#286 调用记录 fetch 行辨识度（All/Search/Fetch 筛选＋「网页获取」类型 badge＋行左业务蓝条）已随 v0.4.2 发布（PR #290）；v0.4.3 又把 fetch 行改为与搜索行同构的单行五列（[#295](https://github.com/AMindFlow/dsh-fleetseek/issues/295)，PR #296）。真实浏览器人工查看 2026-12-13 01:30 整体通过（用户本人以真实记录人工目视放行，逐条记录见 [v0.4.2 发布记录](../../project/releases/v0.4.2.md)）。
+> 2. **验收条件最后欠账「明暗主题截图测试台随动」已补**：`scripts/visual-searchlog-286.mjs`（PR #317），承袭 `scripts/visual-searchlog-231.mjs` 家族全套纪律——自拥有测试 profile `286eyeball`（幂等重建）、真实插件实例启动（npm pack 解包注入、零 install）、宿主 serve＋headless Chrome、明暗双主题、素材全部使用 `.invalid` 保留域名（零真实供应商出口）、绝不点「清空」按钮（只验证披露文案在场）。实跑七项检查 B1–B7 全绿：All 视图双型混排倒序、筛选链 All→Search→Fetch→All、「网页获取」badge 与业务蓝左条 computed 色值（light `rgb(65, 118, 230)`／dark `rgb(122, 170, 255)`）、五列行高一致与时刻 132px／供应商 110px／终态 78px 三定宽列零漂移、fetch 详情 Esc 收起后焦点回归触发按钮、明暗合计 6 张截图、清空披露文案在场只验不点。截图经 lead 人工查看通过。
+> 3. **状态**：上述 2026-12-12 记录中待验收的「明暗原生人工查看」「真实原生布局」「键盘焦点」已按第 1、2 项补足；真实辅助技术仍未单独执行。除此之外，#286 验收条件至此全部满足，随本记录关闭。
