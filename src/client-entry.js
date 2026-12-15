@@ -363,6 +363,9 @@ const SEARCH_LOG_BUCKET_ORDER = Object.freeze([
   "内容策略拒绝",
   "配置异常",
   "跳过（无凭据/预算下限）",
+  // #302（Refs #302/#218，SRH-004 #302 修订注「新增行」追加表尾）：十失败桶在前、非失败家族压尾
+  //（#218 桶序语义）——「已取消」与「跳过」同为非失败桶，紧随其后居末位；既有 11 桶前缀零漂移。
+  "已取消",
 ]);
 const SEARCH_LOG_BUCKET_MAP = Object.freeze({
   ENTRY_TIMEOUT: "超时",
@@ -385,9 +388,8 @@ const SEARCH_LOG_BUCKET_MAP = Object.freeze({
   SKIPPED_NO_KEY: "跳过（无凭据/预算下限）",
   SKIPPED_MIN_BUDGET: "跳过（无凭据/预算下限）",
   // #302 PARA-007（Refs #302）：快停取消渠道 → 「已取消」桶（与「跳过」同为非失败桶；取消≠失败，
-  // 不进任何失败桶）。桶列账：SEARCH_LOG_BUCKET_ORDER 未同步扩列——#218 十一桶钉是实现者账
-  //（本包测试文件冻结，扩列与徽标列落账待 #218 钉改写批次）；聚合面已带防 NaN 卫兵，见
-  // aggregateSearchLog 内注释。
+  // 不进任何失败桶）。桶列账已落：SEARCH_LOG_BUCKET_ORDER 同步扩列至十二桶（「已取消」紧随「跳过」
+  // 之后居末位，#302 修订注新增行追加表尾），徽标列与聚合形随动，见 test/para-bucket-order-302。
   PARA_CANCELLED: "已取消",
 });
 const SEARCH_LOG_END_LABELS = Object.freeze({
@@ -1326,7 +1328,7 @@ globalThis.window?.__ModuleLoader__?.load({
         conflicts,
       };
     }
-    /** SRH-004（Refs #218）：条目级码 → 11 个规范失败桶映射（非失败桶码返回 null）。 */
+    /** SRH-004（Refs #218/#302）：条目级码 → 12 个规范展示桶映射（十失败桶＋跳过/已取消非失败桶；非桶码返回 null）。 */
     function searchLogBucketOf(code) {
       return Object.prototype.hasOwnProperty.call(SEARCH_LOG_BUCKET_MAP, code) ? SEARCH_LOG_BUCKET_MAP[code] : null;
     }
@@ -1362,9 +1364,8 @@ globalThis.window?.__ModuleLoader__?.load({
             g.keyDist[k] = (g.keyDist[k] || 0) + 1;
           }
           const bucket = searchLogBucketOf(hop.code);
-          // #302 PARA-007：?? 0 缺键卫兵——PARA_CANCELLED→「已取消」桶暂不在 SEARCH_LOG_BUCKET_ORDER
-          //（#218 十一桶钉账，见 SEARCH_LOG_BUCKET_MAP 注释），直 += 会产 NaN；既有 19 码零漂移
-          //（初值 0 在场，计数逐位不变）。
+          // #302 PARA-007：?? 0 缺键卫兵保留——桶列已同步扩至十二桶（「已取消」在场，见
+          // SEARCH_LOG_BUCKET_ORDER 注），卫兵防未来码表/桶列漂移再产 NaN；既有 19 码计数零漂移。
           if (bucket !== null) g.buckets[bucket] = (g.buckets[bucket] ?? 0) + 1;
         }
       }
