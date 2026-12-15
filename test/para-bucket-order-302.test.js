@@ -13,10 +13,10 @@
 // 「跳过」行之后），同族非失败桶入尾部家族 →「已取消」追加于「跳过（无凭据/预算下限）」之后、徽标列末位。
 // 既有 11 桶前缀零漂移（与 WP-C「既有 19 码零漂移」纪律同源）。
 //
-// 注：PARA_CANCELLED 常量本体（src/constants.js 导出）属 WP-B 包（#302 Refs #312，独立分支未入 main）；
-// 本文件沿用字符串字面 "PARA_CANCELLED"——与 src/client-entry.js SEARCH_LOG_BUCKET_MAP 键、
-// para-panel-302.test.js ⑧a 同形，字面即冻结面。PARA_CANCELLED 跳的真实链产生面（快停/宿主取消）属
-// para-record-302/para-terminal-302 测试族（WP 并行包），本包以合成记录钉呈现面（见尾注 SKIP 格）。
+// 注：PARA_CANCELLED 常量本体在 src/constants.js（WP-B #320 已入 main）；本文件沿用字符串字面
+// "PARA_CANCELLED"——与 src/client-entry.js SEARCH_LOG_BUCKET_MAP 键、para-panel-302.test.js ⑧a 及
+// WP-B 测试族（para-record-302 等）同形，字面即冻结面。PARA_CANCELLED 跳的真实链产生面（快停/宿主取消）
+// 由 para-record-302/para-terminal-302 测试族承载，本包以合成记录钉呈现面（见尾注 SKIP 格）。
 // 红线：fake hook-React + withEnv 桩，零真实网络；测试值全合成。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -204,10 +204,11 @@ test("O-SRH-004-#302 ②：含 PARA_CANCELLED 跳的链记录聚合——计数�
   assert.equal(aggB[0].attempts, 3);
   assert.equal(aggB[0].outbound, 2, "出站估算=Σout=1+0+1=2（跳过跳 out=0、取消跳出站事实如实）");
 
-  // ②c 非取消记录（SKIPPED_NO_KEY 单跳）：「已取消」列在场且为 0（扩列后聚合形恒 12 键）
+  // ②c 非取消记录（SKIPPED_NO_KEY 单跳）：「已取消」列在场且为 0——跳过计数不泄漏进取消桶
+  //（扩列后聚合形恒 12 键；今日 11 键缺位=预期红）
   const aggC = aggregateSearchLog([makeSingleHopRecord(SKIPPED_NO_KEY, 0)]);
-  assert.deepEqual(aggC[0].buckets, zeroBuckets(),
-    "非取消记录：12 桶全 0——「已取消」列必须在场（今日 11 键缺位=预期红）");
+  assert.deepEqual(aggC[0].buckets, { ...zeroBuckets(), [SKIP_BUCKET]: 1 },
+    "非取消记录：「跳过」=1、「已取消」=0 且列在场——取消桶不得吸收跳过计数（今日 11 键缺位=预期红）");
 });
 
 // ─── ③ 既有 19 码桶映射全量回归格（#218 账不受 #302 影响）──────────────────────────────────
@@ -259,5 +260,5 @@ test("O-SRH-004-#302 ③：既有 19 码桶映射全量回归——映射逐字�
 // ─── SKIP 格（呈现面之外的真实链产生面属并行 WP 包——#176 显式记账）────────────────────────
 
 test("O-SRH-004-#302 [SKIP]：PARA_CANCELLED 跳真实链产生面（快停/宿主取消）——属 para-record-302/para-terminal-302 测试族，本包钉呈现面", (t) => {
-  t.skip("PARA_CANCELLED 由并行调度器产生（#302 并行 WP 包，独立分支未入 main）；本包锁 SRH-004 呈现面（桶映射/聚合计数/徽标列序），真实链格随并行包测试族验收");
+  t.skip("PARA_CANCELLED 由并行调度器产生（WP-B #320 已入 main）；本包锁 SRH-004 呈现面（桶映射/聚合计数/徽标列序），真实链格随 para-record-302/para-terminal-302 测试族验收");
 });

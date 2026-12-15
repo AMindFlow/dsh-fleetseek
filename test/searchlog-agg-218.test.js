@@ -55,6 +55,8 @@ const ALL_BUCKETS = Object.freeze([
   "内容策略拒绝",
   "配置异常",
   "跳过（无凭据/预算下限）",
+  // #302 计数随动（Refs #302/#218）：SRH-004 #302 修订注新增行「已取消」入列（非失败桶，紧随「跳过」）
+  "已取消",
 ]);
 
 const CODE_TO_BUCKET_19 = Object.freeze([
@@ -246,7 +248,8 @@ test("O-SRH-004 闭集守卫：19 码全集与 constants.js 逐项对齐且无�
   assert.equal(testedCodes.length, 19, "矩阵测试覆盖码数必须恰为 19");
   assert.equal(new Set(testedCodes).size, 19, "矩阵测试覆盖码不得重复");
   assert.deepEqual([...testedCodes].sort(), [...expectedUniverse].sort(), "测试矩阵必须 100% 覆盖 constants.js 全码宇宙");
-  assert.equal(ALL_BUCKETS.length, 11, "规范展示桶共 11 个");
+  // #302 计数随动：十一桶→十二桶（「已取消」入列；断言逻辑零改动，仅数值随动，Refs #302/#218）
+  assert.equal(ALL_BUCKETS.length, 12, "规范展示桶共 12 个");
 });
 
 for (const { id, code, bucket } of CODE_TO_BUCKET_19.slice(0, 11)) {
