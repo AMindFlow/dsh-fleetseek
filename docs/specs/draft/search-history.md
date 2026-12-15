@@ -139,3 +139,10 @@ ai` 形＝视觉返工面，lead 人工目视裁决 2026-12-04）；表总宽超
 - 新测试台（`test/` 内，命名含来源 issue 号供反查，#176 口径）：`searchlog-chain-218.test.js`（SRH-001/002/006，chain-harness＋logCapture＋redact 矩阵）、`searchlog-panel-218.test.js`（SRH-003/005/007，openPanel＋fetchStub＋DOM 序断言＋全保存路径矩阵）、`searchlog-agg-218.test.js`（SRH-004 全码映射矩阵）。
 - 既有断言复跑零 diff：FB-002/PX-007/POOL-006 家族、logger-wiring-114、fetchStub 保存保护族。
 - 文档联动：`docs/specs/AGENTS.md` 草案索引行、`docs/user/` 面板说明、`docs/user/upgrade.md` 版本节（随发布）、README 功能句（如列）。
+
+## #302 修订注（SRH-001/SRH-002/SRH-004 并行增量；行为主体见 [parallel-search.md](parallel-search.md) PARA-007；裁决日期 2026-12-15，Refs [#302](https://github.com/AMindFlow/dsh-fleetseek/issues/302)）
+
+- **SRH-001 字段封闭集扩展（条件在场）**：并行执行（池 ≥ 2 渠道实际并发）的记录新增可选顶层字段 `par`（形制逐字见 [PARA-007](parallel-search.md#para-007-留底与记录披露)：`{ mode, pool, tail?, budgetMs, earlyStop, fusion: "rrf" }`）；串行（含 `auto` 判为简单查询）与 `parallel` 省略/`off` 态记录**零 `par` 键、逐字节与修订前同形**——「新增即违例」条款以本注为唯一扩展依据，反向等值断言入 `test/para-record-302.test.js`。`par` 受既有留底容量与写域纪律约束（≤200 条滚动、`searchLogEnabled` 开关、零外发）；`par.pool`/`par.tail` 存条目 `entryId`（呈现与分组按修订注②脱敏）。
+- **SRH-001 并行 hops 纪律**：并行模式 `hops` **按拖动顺序**排列（并发完成时序不进入记录——确定性纪律；「按尝试顺序」在并行下的解释即此）；每发出渠道恰一跳，被取消渠道 code = 新诊断标记 `PARA_CANCELLED`（非失败分类，`SKIPPED_*` 同族形态，见 PARA-005/PARA-007）；`out`/`ms`/`key`/路径词字段语义逐字不变。
+- **SRH-004 全码展示矩阵新增行**：`PARA_CANCELLED` → 展示桶「已取消」/ `Canceled`（与「跳过（无凭据/预算下限）」同为非失败桶；`out` 仍入出站请求数估算）。既有全码反扫（每个可能出现在 `hops[].code` 的码都有行、无桶反向断言）随 `PARA_CANCELLED` 入列扩充——`PARA_CANCELLED` 不出现在 `attempts`，`attempts` 域矩阵不动。
+- **SRH-002 合规确认**：`par` 各字段为标识符与事实计数（entryId/布尔/整数/常量串），无凭据面、无 URL 面；`mode`/`fusion` 为枚举常量非用户数据。隐私双层判定不变。

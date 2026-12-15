@@ -37,3 +37,4 @@
 | 0.4.0 fetch 独立验收 Oracle（#221） | [fetch-v040-oracle.md](draft/fetch-v040-oracle.md) |
 | 中文显示名与文案翻新（品牌落地） | [naming-copy.md](draft/naming-copy.md) |
 | 搜索记录留底与面板 | [search-history.md](draft/search-history.md) |
+| 多渠道并行搜索（#302，PARA 族） | [parallel-search.md](draft/parallel-search.md) |
