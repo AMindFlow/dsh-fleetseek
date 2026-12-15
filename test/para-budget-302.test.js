@@ -324,3 +324,207 @@ test("#302 PARA-003 快停矩阵④省略 parallelMinResults=关——等全部�
   assert.ok(!h.jsonContains(h.records, PARA_CANCELLED), "关态零取消：留底零 PARA_CANCELLED");
   assert.equal(h.records[0].hops.length, 3, "等全部返回：三跳齐");
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ①预算族＋③取消族（PARA-003：timeoutMs＝整次搜索墙钟上限；每渠道预算＝发出时刻剩余墙钟；
+//   墙钟对齐式 = max(timeoutMs, 池内条目 minBudgetMs 最大值)；minBudgetMs 并行语义＝保底等待窗口）
+// ═══════════════════════════════════════════════════════════════════════════════
+
+test("#302 PARA-003 预算·墙钟对齐式抬升格——池内 minBudgetMs 最大值 12000＞timeoutMs 9000：各渠道预算=12000＋起点 info 事件无查询词（红源=无并行路径）", async () => {
+  const entries = pool3();
+  entries[0].minBudgetMs = 12000; // 池内保底最大值 → 有效墙钟 12000
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "always" },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(1, "https://r1-302.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(1, "https://r2-302.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://r3-302.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  // 对齐式抬升：每渠道预算＝发出时刻剩余墙钟＝12000（起点同发 → 三者同为 12000）。
+  for (const c of h.gate.calls) {
+    assert.equal(c.budgetMs, 12000, `渠道 ${c.entryId} 预算须=有效墙钟 12000（对齐式抬升）`);
+  }
+  assert.equal(h.gate.calls.length, 3, "三渠道都已发出才有逐渠道预算账面");
+  // 抬升时链起点一条 info 事件（要素同 FB-003 #233 修订注②），且零查询词零凭据。
+  const infos = h.logCapture.entries.filter((e) => e.level === "info");
+  assert.ok(infos.length >= 1, "墙钟对齐式抬升须有一条起点 info 事件");
+  assert.ok(
+    !infos.some((e) => JSON.stringify([e.message, e.rest]).includes(QUERY)),
+    "info 事件零查询词（与 FB-003 起点对齐事件同纪律）",
+  );
+  h.gate.releaseAll();
+  await h.runUntilSettled(p);
+});
+
+test("#302 PARA-003 预算·墙钟对齐式不抬升格——minBudgetMs 2000＜timeoutMs 9000：各渠道预算=9000（红源=无并行路径）", async () => {
+  const entries = pool3();
+  entries[0].minBudgetMs = 2000; // 小于 timeoutMs → 不抬升
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "always" },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(1, "https://s1-302.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(1, "https://s2-302.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://s3-302.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  for (const c of h.gate.calls) {
+    assert.equal(c.budgetMs, 9000, `渠道 ${c.entryId} 预算须=timeoutMs 9000（不抬升）`);
+  }
+  assert.equal(h.gate.calls.length, 3);
+  h.gate.releaseAll();
+  await h.runUntilSettled(p);
+});
+
+test("#302 PARA-003 预算·保底窗口不被快停取消格——双条件成立但 e3 保底 5000ms 窗口未走完：不得取消（红源=无并行路径）", async () => {
+  const entries = pool3();
+  entries[2].minBudgetMs = 5000; // e3 保底等待窗口 5000ms
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "always", parallelMinResults: 3 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(5, "https://g1-302.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(4, "https://g2-302.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://g3-302.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  assert.ok(h.gate.calls.every((c) => c.budgetMs >= 5000), "墙钟对齐式保证 e3 保底窗口可达");
+  h.gate.release("e1");
+  await flush(5);
+  h.clock.advance(50); // 墙钟仅走 50ms——远小于 e3 的 5000ms 保底窗口
+  h.gate.release("e2");
+  await flush(10);
+  // 此刻双条件成立（去重≥3、已返回=2），但 e3 保底窗口未走完 → 不得取消。
+  assert.ok(!h.gate.aborted("e3"), "保底等待窗口未走完的渠道不得被快停取消（PARA-003）");
+  assert.ok(!h.gate.settled("e3"), "e3 必须仍在途");
+  h.gate.release("e3");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  assert.ok(!h.jsonContains(h.records, PARA_CANCELLED), "保底窗口保护生效：零取消零 PARA_CANCELLED");
+});
+
+test("#302 PARA-003 取消·宿主 abort 出站计数冻结格——abort 瞬间全部在途渠道收敛且出站不再增加（deferred 门；红源=无并行路径）", async () => {
+  const h = makePara({
+    entries: pool3(),
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "always" },
+    plan: {
+      e1: { kind: "ok", sources: [] },
+      e2: { kind: "ok", sources: [] },
+      e3: { kind: "ok", sources: [] },
+    },
+  });
+  const ac = new AbortController();
+  const p = h.search(ac.signal);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "abort 前三渠道必须同时在场（外部信号广播前提）",
+  );
+  assert.equal(h.transport.openedEntryIds.length, 3, "abort 前三渠道都已出站开链");
+  ac.abort();
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, false, "宿主取消终态拒绝（现行形不变）");
+  assert.equal(settled.error?.name, "AbortError", "取消终态=AbortError 现行形");
+  assert.equal(h.records[0]?.end, "CANCELLED", "留底终态 CANCELLED 现行形不变");
+  // FB-003 取消纪律：取消后出站请求数不再增加（冻结计数）。
+  const frozen = h.transport.openedEntryIds.length;
+  await flush(20);
+  h.clock.advance(3000);
+  await flush(20);
+  assert.equal(h.transport.openedEntryIds.length, frozen, "取消后出站计数必须冻结");
+});
+
+test("#302 PARA-003 取消·墙钟耗尽格——在途渠道按 ENTRY_TIMEOUT 收敛不记 PARA_CANCELLED（红源=无并行路径）", async () => {
+  const h = makePara({
+    entries: pool3(),
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "always" },
+    plan: {
+      e1: { kind: "ok", sources: [] },
+      e2: { kind: "ok", sources: [] },
+      e3: { kind: "ok", sources: [] },
+    },
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  // 不发门，拨墙钟到耗尽：各渠道预算＝发出时刻剩余墙钟 9000。
+  for (const c of h.gate.calls) {
+    assert.equal(c.budgetMs, 9000, `渠道 ${c.entryId} 预算=剩余墙钟 9000`);
+  }
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, false, "全渠道超时→全败终态");
+  assert.equal(settled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码不变");
+  const codes = (settled.error?.details?.attempts ?? []).map((a) => `${a.entryId}:${a.code}`);
+  assert.deepEqual(
+    codes,
+    ["e1:ENTRY_TIMEOUT", "e2:ENTRY_TIMEOUT", "e3:ENTRY_TIMEOUT"],
+    "墙钟耗尽=真实超时归因 ENTRY_TIMEOUT×3（拖动序），不得记 PARA_CANCELLED",
+  );
+  assert.ok(!h.jsonContains(settled.error?.details?.attempts, PARA_CANCELLED), "墙钟超时零 PARA_CANCELLED");
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ④交叉矩阵（PARA-003 验收④，#176 全矩阵纪律）：并行 × key 池轮替 × 全局代理改道。
+// 最小格＝并行 × 单 key 池（无轮替触发）× directOnly 无改道：墙钟共时用留底 ms 证并发。
+// 其余交叉格显式 SKIP（见 t.skip 注）。
+// ═══════════════════════════════════════════════════════════════════════════════
+
+test("#302 PARA-003 交叉矩阵最小格·并行×单key池×directOnly——两渠道墙钟共用，留底 ms=1000 非串行 2000（红源=无并行路径）", async () => {
+  const entries = [
+    makeEntry({ id: "x1", type: "tavily", name: "交叉一", credentialRef: refOf("x1"), proxyPin: "directOnly" }),
+    makeEntry({ id: "x2", type: "bing", name: "交叉二" }),
+  ];
+  const h = makePara({
+    entries,
+    refIds: ["x1"],
+    extraConfig: { parallel: "always" },
+    plan: {
+      x1: { kind: "ok", sources: makeSources(1, "https://m1-302.invalid/doc") },
+      x2: { kind: "ok", sources: makeSources(1, "https://m2-302.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("x1") && h.gate.entered("x2"), "两渠道必须同时在场（并发非串行）");
+  h.clock.advance(1000); // 两渠道同时在途 1000ms
+  h.gate.releaseAll();
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  assert.equal(h.records[0].ms, 1000, "墙钟共用：总耗时=1000ms（串行形态会是 2000ms）");
+});
+
+test("SKIP #302 PARA-003 交叉矩阵·并行×key池轮替（渠道内轮替 pool 明细与现行逐字段等值）", (t) => {
+  t.skip("待整合轮全矩阵：轮替发生在 ctx.fetch 层，deferred 门台架不产多把出站；整合轮以 scripted fetch 台并入（#176）");
+});
+
+test("SKIP #302 PARA-003 交叉矩阵·并行×全局代理改道（渠道内 escMeta 呈现与现行逐字段等值）", (t) => {
+  t.skip("待整合轮全矩阵：改道同样在 ctx.fetch 层触发，与 deferred 门台架正交面留整合轮（#176）");
+});
