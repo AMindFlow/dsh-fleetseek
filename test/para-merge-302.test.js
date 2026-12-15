@@ -47,3 +47,130 @@
 //       PARA-004 冻结串只说「path 去尾部斜杠」，未裁 root path 例外——v1 矩阵不钉，留待规格迭代；
 //   S-2 maxResults 截断与 truncated：属链层统一截断面（FB-002/PARA-004「合并后由链截断」），
 //       mergeChannelResults 的冻结入参面无 maxResults——纯函数不可达（链形由 para-mode/terminal 族钉）。
+//
+// 红态实现方式（半程 A 段修订）：src/parallel-merge.js 缺席时不用静态 import（整文件 parse 期即挂，
+//  SKIP 格都跑不到）——每格测试体内 `await import("../src/parallel-merge.js")` 动态导入，
+//  缺模块 = 每执行格合法红（ERR_MODULE_NOT_FOUND），SKIP 格保持登记在场；实现绿后全部转绿。
+import test from "node:test";
+import assert from "node:assert/strict";
+// fixture 静态在场（已按卫生规则 6 登记）；被测模块动态导入见上。
+// eslint-disable-next-line no-unused-vars -- merge 体测试段（半程 B）消费
+import { PARA_MERGE_CHANNELS, PARA_MERGE_DUP_CHANNELS } from "./fixtures/para-merge-302.js";
+
+/** 被测纯函数取用面：canonicalizeUrl（缺模块时本行即每格红源）。 */
+async function canonicalFns() {
+  const mod = await import("../src/parallel-merge.js");
+  return mod.canonicalizeUrl;
+}
+
+// ─── ① canonicalizeUrl 格阵（PARA-004「canonical URL 跨渠道去重」冻结串逐维度；#302）──────────
+
+test("#302 PARA-004 canonical·scheme 归 https（path 大小写保留）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(
+    canonicalizeUrl("http://scheme-host.test/Docs/Page"),
+    "https://scheme-host.test/Docs/Page",
+    "http 必须归一为 https；path 段大小写不在剥除面、须原样保留",
+  );
+});
+
+test("#302 PARA-004 canonical·host 小写（含大写 WWW 归一后剥 www.）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://MiXeD.Invalid/Path/Keep"), "https://mixed.invalid/Path/Keep");
+  assert.equal(
+    canonicalizeUrl("https://WWW.Beta.Invalid/b"),
+    "https://beta.invalid/b",
+    "host 先小写再剥 www. 前缀（大写 WWW 等价）",
+  );
+});
+
+test("#302 PARA-004 canonical·www. 前缀剥除，www 相似前缀不误剥", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://www.alpha.invalid/a"), "https://alpha.invalid/a");
+  assert.equal(
+    canonicalizeUrl("https://www2.alpha.invalid/a"),
+    "https://www2.alpha.invalid/a",
+    "只剥字面 `www.` 段；www2 等子域是独立 host，不得误剥",
+  );
+});
+
+test("#302 PARA-004 canonical·path 去尾斜杠（query 在场同剥）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://t.invalid/docs/page/"), "https://t.invalid/docs/page");
+  assert.equal(canonicalizeUrl("https://t.invalid/docs/page/?q=1"), "https://t.invalid/docs/page?q=1");
+});
+
+test("#302 PARA-004 canonical·utm_* 跟踪参数剥除，其余保留", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(
+    canonicalizeUrl("https://u.invalid/p?utm_source=s&utm_medium=m&keep=1"),
+    "https://u.invalid/p?keep=1",
+  );
+});
+
+test("#302 PARA-004 canonical·gclid 剥除", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://g.invalid/p?gclid=x&keep=2"), "https://g.invalid/p?keep=2");
+});
+
+test("#302 PARA-004 canonical·fbclid 剥除", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://f.invalid/p?fbclid=y&keep=3"), "https://f.invalid/p?keep=3");
+});
+
+test("#302 PARA-004 canonical·ref 作 query 参数键剥除", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://r.invalid/p?ref=news&keep=4"), "https://r.invalid/p?keep=4");
+});
+
+test("#302 PARA-004 canonical·ref 在 fragment 文本中不误剥（只剥 query 键）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(
+    canonicalizeUrl("https://f.invalid/p?ref=x#ref-frag-keep"),
+    "https://f.invalid/p#ref-frag-keep",
+    "ref 只剥 query 参数键；fragment 内的 `ref` 文本是语义内容，原样保留",
+  );
+});
+
+test("#302 PARA-004 canonical·fragment 保留（文档锚点有语义）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(canonicalizeUrl("https://a.invalid/doc?q=1#sec-2"), "https://a.invalid/doc?q=1#sec-2");
+});
+
+test("#302 PARA-004 canonical·其余 query 保留且参数序稳定（不排序、幂等）", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  const once = canonicalizeUrl("https://q.invalid/p?b=2&utm_source=x&a=1&gclid=g&c=3");
+  assert.equal(once, "https://q.invalid/p?b=2&a=1&c=3", "剩余参数按输入原序保留，不得排序");
+  assert.equal(canonicalizeUrl(once), once, "canonical 化幂等（纯函数，序稳定）");
+});
+
+test("#302 PARA-004 canonical·跟踪参数全剥后不留裸 `?`", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.equal(
+    canonicalizeUrl("https://z.invalid/p?utm_source=x&gclid=y&ref=z&fbclid=w"),
+    "https://z.invalid/p",
+  );
+});
+
+test("#302 PARA-004 canonical·非字符串输入抛 TypeError", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.throws(() => canonicalizeUrl(undefined), TypeError);
+  assert.throws(() => canonicalizeUrl(42), TypeError);
+  assert.throws(() => canonicalizeUrl(null), TypeError);
+});
+
+test("#302 PARA-004 canonical·不可解析输入抛 TypeError", async () => {
+  const canonicalizeUrl = await canonicalFns();
+  assert.throws(() => canonicalizeUrl("not a url"), TypeError);
+  assert.throws(() => canonicalizeUrl("https://"), TypeError);
+});
+
+// ─── 矩阵不可达格显式 SKIP（#176 登记，见文件头 S-1/S-2 注）───────────────────────────────
+
+test("SKIP #302 PARA-004 canonical·root path 尾斜杠形态（S-1：规格未裁，v1 不钉）", (t) => {
+  t.skip("PARA-004 冻结串只裁「path 去尾部斜杠」，未裁 root path（`/` 是否收成空）——v1 矩阵不可达，留待规格迭代（文件头 S-1）");
+});
+
+test("SKIP #302 PARA-004·maxResults 截断与 truncated（S-2：纯函数不可达）", (t) => {
+  t.skip("截断属链层统一执行面（FB-002 现行语义，PARA-004 冻结入参面无 maxResults）——mergeChannelResults 矩阵不可达，链形归 para-mode/terminal 族（文件头 S-2）");
+});
