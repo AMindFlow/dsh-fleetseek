@@ -52,7 +52,7 @@
 // 环境事实（承 286 头注）：本机无系统 Chrome——内核四环解析链（CHROME_BIN→系统 Chrome→
 // puppeteer 缓存→npx 自动拉取 chrome-headless-shell@stable）；--lang=zh-CN 钉中文界面。
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import http from "node:http";
 import tls from "node:tls";
 import net from "node:net";
@@ -83,6 +83,7 @@ const OUT_DIR = outDirArg ? path.resolve(outDirArg) : path.resolve(REPO_ROOT, "a
 const PROFILE = "302live";
 const PROFILE_DIR = path.join(os.homedir(), ".dsh", "profiles", PROFILE);
 const DSH_CLI = "@deepseek-ai/dsh@0.2.2-rc.5";
+const DSH_CLI_VERSION = DSH_CLI.slice("@deepseek-ai/dsh@".length);
 const KEEP_PROFILE = process.env.KEEP_PROFILE === "1";
 const LOG_DIR = mkdtempSync(path.join(os.tmpdir(), "live-302-logs-"));
 
@@ -328,8 +329,12 @@ async function startMock(certs) {
   await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
   const port = proxy.address().port;
   const close = async () => {
-    proxy.close();
-    app.close();
+    // 幂等防御：重复 close（process.exit finally 路径）不得抛 ERR_SERVER_NOT_RUNNING；
+    // 3s 有界（残留隧道 socket 兜底强关，close 不致挂死收尾）。
+    if (proxy.listening) {
+      await Promise.race([new Promise((r) => proxy.close(r)), wait(3000).then(() => proxy.destroy())]);
+    }
+    if (app.listening) await Promise.race([new Promise((r) => app.close(r)), wait(1000)]);
     // 残留隧道 socket 由进程退出兜底（脚本生命周期内唯一监听者）。
   };
   console.log(`[live-302] mock 供应商就绪：http://127.0.0.1:${port}（CONNECT 隧道＋TLS MITM；宿主 ${MOCK_HOSTS.join("、")}）`);
@@ -621,6 +626,70 @@ function patchYaml({ theme, mockPort }) {
   return yamlOf(doc) + "\n";
 }
 
+// ─── 插件依赖解析修复（首轮实跑实证）──────────────────────────────────────────────────────
+// cordis-plugin-loader 的 ESM resolver 锚在 **profile 包作用域**（loader lib「native ESM resolver
+// anchored in the config project's package scope」）——被测插件的裸导入（undici、
+// @deepseek-ai/schemastery、official.js 四包、fetch/official-leg 的 dsh-web-fetch-http）在 profile
+// node_modules 不可解析＝装载即 ERR_MODULE_NOT_FOUND（宿主静默吞＝provider 零注册，首轮实跑实证）。
+// 修复＝从 npx 缓存的 dsh 树 symlink 七包入 profile node_modules（零 install——纯文件系统链接；
+// symlink 目标 realpath 在 npx 缓存树内，其传递依赖自该树解析，与宿主同实例同 realpath）。
+const PLUGIN_DEPS = Object.freeze([
+  "undici",
+  "@deepseek-ai/schemastery",
+  "@deepseek-ai/dsh-credentials",
+  "@deepseek-ai/dsh-launch-environment",
+  "@deepseek-ai/dsh-llm-deepseek",
+  "@deepseek-ai/dsh-web-search-deepseek",
+  "@deepseek-ai/dsh-web-fetch-http",
+]);
+function findDshNodeModules() {
+  let cacheRoot = "";
+  try {
+    cacheRoot = path.join(execFileSync("npm", ["config", "get", "cache"]).toString().trim(), "_npx");
+  } catch {
+    return null;
+  }
+  let entries;
+  try {
+    entries = readdirSync(cacheRoot);
+  } catch {
+    return null;
+  }
+  for (const h of entries) {
+    const pkgJson = path.join(cacheRoot, h, "node_modules", "@deepseek-ai", "dsh", "package.json");
+    try {
+      const v = JSON.parse(readFileSync(pkgJson, "utf8")).version;
+      if (v === DSH_CLI_VERSION) return path.join(cacheRoot, h, "node_modules");
+    } catch {}
+  }
+  return null;
+}
+function ensureNpxCacheAndDeps() {
+  // npx 缓存预热（--version 快命令；缓存缺席时 npx 拉取——与蓝本内核四环④同纪律，零 repo 触碰）。
+  try {
+    execFileSync("npx", ["-y", DSH_CLI, "--version"], { stdio: "ignore", timeout: 300_000 });
+  } catch (e) {
+    throw new Error(`npx 预热 dsh CLI 失败：${e.message}`);
+  }
+  const dshModules = findDshNodeModules();
+  if (!dshModules) {
+    throw new Error(`npx 缓存内未找到 @deepseek-ai/dsh@${DSH_CLI_VERSION} 树（依赖 symlink 源不可得）`);
+  }
+  return dshModules;
+}
+function linkPluginDeps(profileNodeModules, dshModules) {
+  for (const dep of PLUGIN_DEPS) {
+    const src = path.join(dshModules, dep);
+    if (!existsSync(src)) throw new Error(`插件依赖 symlink 源缺失：${src}`);
+    const dest = path.join(profileNodeModules, dep);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    if (!existsSync(dest)) {
+      symlinkSync(src, dest, "dir");
+      console.log(`[live-302] 依赖 symlink：${dep} → ${src}`);
+    }
+  }
+}
+
 async function prepareProfile(mock) {
   rmSync(PROFILE_DIR, { recursive: true, force: true });
   mkdirSync(path.join(PROFILE_DIR, "node_modules"), { recursive: true });
@@ -665,6 +734,8 @@ async function prepareProfile(mock) {
   const triggerDest = path.join(PROFILE_DIR, "node_modules", TRIGGER_PKG);
   mkdirSync(triggerDest, { recursive: true });
   execFileSync("tar", ["-xzf", triggerTgz, "-C", triggerDest, "--strip-components=1"]);
+  // 裸依赖 symlink（loader profile 作用域解析修复；见上注）。
+  linkPluginDeps(path.join(PROFILE_DIR, "node_modules"), ensureNpxCacheAndDeps());
   writeRequests([]);
   console.log(`[live-302] profile 就绪：${PROFILE_DIR}（插件树＝${tgz}；触发插件＝${path.basename(triggerTgz)}）`);
 }
@@ -696,6 +767,25 @@ function patchParallelValue(text) {
 }
 
 // ─── 实例编排（承 286 L276-298：--port 0 OS 选口；stdout 捕 web URL；90s 有界；env 注入）────
+// 环境纪律（G6 判据源）：最小环境白名单——绝不透传宿主 shell 的 *API_KEY/*TOKEN 类变量
+//（首轮实跑实证：透传 DEEPSEEK_API_KEY 时宿主启动即向 api.deepseek.com 拉模型列表＝真实出站；
+// 白名单外一律剥离，仅保留三 mock 凭据与本地 CA）。
+const SPAWN_ENV_BASE_KEYS = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "TERM", "XPC_SERVICE_NAME", "SSH_AUTH_SOCK"];
+function spawnEnv(certs) {
+  const env = {};
+  for (const k of SPAWN_ENV_BASE_KEYS) {
+    if (typeof process.env[k] === "string") env[k] = process.env[k];
+  }
+  return {
+    ...env,
+    // 宿主进程信任本地 mock CA（undici/ProxyAgent 经 Node 默认 CA 库合并）。
+    NODE_EXTRA_CA_CERTS: certs.caCrt,
+    // 三 mock 条目凭据（环境层兜底解析；mock 忽略其值——零真实凭据）。
+    TAVILY_API_KEY: "sk-302live-mock-a",
+    EXA_API_KEY: "sk-302live-mock-b",
+    BRAVE_API_KEY: "sk-302live-mock-c",
+  };
+}
 async function bootInstance(certs, logName) {
   const outLog = path.join(LOG_DIR, logName);
   const errLog = path.join(LOG_DIR, `${logName}.stderr`);
@@ -706,15 +796,7 @@ async function bootInstance(certs, logName) {
       cwd: os.tmpdir(),
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        // 宿主进程信任本地 mock CA（undici/ProxyAgent 经 Node 默认 CA 库合并）。
-        NODE_EXTRA_CA_CERTS: certs.caCrt,
-        // 三 mock 条目凭据（环境层兜底解析；mock 忽略其值——零真实凭据）。
-        TAVILY_API_KEY: "sk-302live-mock-a",
-        EXA_API_KEY: "sk-302live-mock-b",
-        BRAVE_API_KEY: "sk-302live-mock-c",
-      },
+      env: spawnEnv(certs),
     }),
   );
   let stdoutBuf = "";
@@ -1036,7 +1118,8 @@ const GATES = {
     // ② 三「?」气泡：真实 hover 路径点开→冻结文案在场→移开收起（helpTip 家族：hover/focus 开，
     // 零 click 语义——client-entry.js L1988-2007）。
     for (const { role, must } of HELP_SUBSTRINGS) {
-      const btnSel = `[data-role="${role.replace(/-disclosure$/, "-help")}"]`;
+      // 气泡角色→钮角色：parallel-help-disclosure → parallel-help（buttonRole 单一来源家族）。
+      const btnSel = `[data-role="${role.replace(/-disclosure$/, "")}"]`;
       await cdp.ev(`(() => { const el = document.querySelector(${JSON.stringify(btnSel)}); if (!el) return false; el.scrollIntoView({ block: "center" }); return true; })()`);
       const pt = await cdp.rectOf(`document.querySelector(${JSON.stringify(btnSel)})`);
       if (!pt) throw new Error(`G1：「?」钮缺失：${btnSel}`);
@@ -1421,6 +1504,12 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
     } catch {}
     await killProc(chrome, `chrome-${theme}`);
     await killProc(inst.proc, `instance-${theme}`);
+    // 硬清扫（手工实跑教训：npx 包装被杀时 node 子实例可能瞬态存活并污染下一主题轮）：
+    // 按唯一 profile 名 pkill 兜底，确保主题轮间零残留实例。
+    try {
+      execFileSync("pkill", ["-f", `--profile ${PROFILE}`], { stdio: "ignore" });
+    } catch {}
+    await wait(500);
   }
 }
 
@@ -1467,6 +1556,28 @@ try {
   // light 轮：初始 patch（无 parallel 键）由 prepareProfile 已写？——prepareProfile 未写 patch
   //（mockPort 依赖）；此处补写。
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml({ theme: "light", mockPort: mock.port }));
+  // DEBUG 分支（LIVE302_DEBUG=1）：只验伴生插件挂载与最小环境出站纪律，如实 dump 后退出。
+  if (process.env.LIVE302_DEBUG === "1") {
+    const inst = await bootInstance(certs, "host-debug.log");
+    hostLogFiles.push(path.join(LOG_DIR, "host-debug.log"), path.join(LOG_DIR, "host-debug.log.stderr"));
+    const t0 = Date.now();
+    let st = null;
+    while (Date.now() - t0 < 45_000) {
+      try {
+        st = JSON.parse(readFileSync(STATUS_FILE, "utf8"));
+        if (st.providers?.includes("search-chain")) break;
+      } catch {}
+      await wait(500);
+    }
+    console.log(`[live-302][debug] node_modules=${readdirSync(path.join(PROFILE_DIR, "node_modules")).join(",")}`);
+    console.log(`[live-302][debug] status.json=${st ? JSON.stringify(st) : "缺席（伴生插件未挂载或 apply 未达）"}`);
+    const dbgHits = scanHostLogsForEgress(hostLogFiles);
+    console.log(`[live-302][debug] 宿主日志非回环 URL 命中=${dbgHits.length}${dbgHits.length ? `：${JSON.stringify(dbgHits.slice(0, 8))}` : ""}`);
+    await killProc(inst.proc, "debug-instance");
+    await mock.close();
+    console.log(`[live-302][debug] 日志目录=${LOG_DIR}`);
+    process.exit(st?.providers?.includes("search-chain") && dbgHits.length === 0 ? 0 : 1);
+  }
   console.log("[live-302] 主题 light：起实例→G1（切换）→G2/G3/G4 采证");
   await runThemePass({ theme: "light", mock, certs, bag, kernel, switchMode: true, logTag: "host-light.log" });
   hostLogFiles.push(path.join(LOG_DIR, "host-light.log"), path.join(LOG_DIR, "host-light.log.stderr"));
