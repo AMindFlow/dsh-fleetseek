@@ -529,7 +529,7 @@ function writeRequests(list) {
   mkdirSync(TRIGGER_DIR, { recursive: true });
   writeFileSync(REQUESTS_FILE, JSON.stringify(list, null, 2));
 }
-async function waitTriggerReady(timeoutMs = 90_000) {
+async function waitTriggerReady(timeoutMs = 90_000, diag = {}) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
     try {
@@ -541,7 +541,22 @@ async function waitTriggerReady(timeoutMs = 90_000) {
     }
     await wait(300);
   }
-  throw new Error(`伴生插件 ${timeoutMs}ms 未就绪（status=${STATUS_FILE}）`);
+  // 超时诊断如实 dump：status 原文＋profile node_modules＋宿主日志尾——可操作排错。
+  let statusRaw = "缺席";
+  try {
+    statusRaw = readFileSync(STATUS_FILE, "utf8");
+  } catch {}
+  let nm = "?";
+  try {
+    nm = readdirSync(path.join(PROFILE_DIR, "node_modules")).join(",");
+  } catch {}
+  const logTails = [];
+  for (const f of diag.logFiles ?? []) {
+    try {
+      logTails.push(`${path.basename(f)}尾=${readFileSync(f, "utf8").slice(-600)}`);
+    } catch {}
+  }
+  throw new Error(`伴生插件 ${timeoutMs}ms 未就绪；status=${statusRaw}；node_modules=${nm}${logTails.length ? `；${logTails.join("；")}` : ""}`);
 }
 async function waitResult(id, timeoutMs = 120_000) {
   const file = path.join(RESULTS_DIR, `${id}.json`);
@@ -582,6 +597,10 @@ function patchYaml({ theme, mockPort }) {
   const doc = [
     // 主题（ui-theme 命名空间 preference：light|dark|system——宿主主题持久层同形）。
     { id: "ui-theme", name: "@deepseek-ai/dsh-client-ui-theme", config: { preference: theme } },
+    // 宿主启动期模型列表拉取两行停用（实跑实证：~/.dsh/.credentials.yaml 托管凭据使宿主绕过
+    // 环境白名单向 api.deepseek.com 拉模型列表＝G6 违例面；测试 profile 无模型会话需求，停用）。
+    { id: "llm-deepseek", name: "@deepseek-ai/dsh-llm-deepseek-api-key", disabled: true },
+    { id: "llm-deepseek-account", name: "@deepseek-ai/dsh-llm-deepseek-account", disabled: true },
     // 宿主 web seam：searchProvider 钉死 search-chain（伴生插件触发面的选择确定性；CFG 同形行）。
     { id: "web", name: "@deepseek-ai/dsh-web", config: { searchProvider: "search-chain" } },
     // 插件设置持久层（search-chain 行）：三 mock 条目（条目自有 proxy→本地 mock）＋并行上限 2
@@ -780,6 +799,8 @@ function spawnEnv(certs) {
     ...env,
     // 宿主进程信任本地 mock CA（undici/ProxyAgent 经 Node 默认 CA 库合并）。
     NODE_EXTRA_CA_CERTS: certs.caCrt,
+    // 宿主产品遥测停用（G6 出站纪律：零宿主遥测出口）。
+    DSH_TELEMETRY_DISABLED: "1",
     // 三 mock 条目凭据（环境层兜底解析；mock 忽略其值——零真实凭据）。
     TAVILY_API_KEY: "sk-302live-mock-a",
     EXA_API_KEY: "sk-302live-mock-b",
@@ -1171,16 +1192,21 @@ const GATES = {
       } else {
         switchVia = "domChange（如实登记：headless 原生 select 选项面 CDP 合成事件不可达——四序列＋滚轮实验实证；React onChange 消费冒泡 change，落盘链路全真实）";
         console.log(`[live-302] G1[${theme}] 注：真实键盘路径不可达（ArrowDown 零反应），兜底 ${switchVia}`);
-        const domSet = await cdp.ev(`(() => {
-          const sel = document.querySelector("#sc-parallel-select");
-          if (!sel) return "no-sel";
-          sel.value = "always";
-          sel.dispatchEvent(new Event("change", { bubbles: true }));
-          return sel.value;
-        })()`);
-        if (domSet !== "always") throw new Error(`G1：DOM 置值失败（返回 ${JSON.stringify(domSet)}）`);
-        const reachedAlways = await pollValue(cdp, "always", 8000);
-        if (!reachedAlways) throw new Error("G1：DOM change 后 select 未收敛 always（React onChange 未消费？）");
+        // 置值＋冒泡 change；**不**做同步读回断言——React 受控 select 在事件派发尾同步重渲
+        // （模型尚未乐观更新＝旧值）会把 DOM 值打回，同步读回必得旧值（实跑实证）。真判据＝
+        // 异步提交收敛（commitParallel 乐观位）＋落盘断言。至多 3 轮（onChange 未消费重试）。
+        let converged = false;
+        for (let attempt = 1; attempt <= 3 && !converged; attempt++) {
+          await cdp.ev(`(() => {
+            const sel = document.querySelector("#sc-parallel-select");
+            if (!sel) return;
+            sel.value = "always";
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+          })()`);
+          converged = await pollValue(cdp, "always", 6000);
+          if (!converged) console.log(`[live-302] G1[${theme}] DOM change 第 ${attempt} 轮未收敛（重试）`);
+        }
+        if (!converged) throw new Error("G1：DOM change 后 select 三轮未收敛 always（React onChange 未消费？）");
       }
       console.log(`[live-302] G1[${theme}] 切换完成：${before}→always；路径=${switchVia}`);
       bag.switchVia = switchVia;
@@ -1451,7 +1477,24 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
     await runGate("G1", () => GATES.G1(ctx));
     if (theme === "light") {
       // ── G2/G3 采证流（无论闸面选中与否均执行：伴生插件真实搜索两次＋面板双证）──────────
-      await waitTriggerReady();
+      // 早探（非致命）：挂载状态如实早暴露——失败不阻断（waitTriggerReady 终判＋全量诊断）。
+      {
+        const t0 = Date.now();
+        let last = "缺席";
+        while (Date.now() - t0 < 20_000) {
+          try {
+            last = readFileSync(STATUS_FILE, "utf8");
+            if (JSON.parse(last).providers?.includes("search-chain")) {
+              console.log(`[live-302] 伴生插件早探就绪：${last.slice(0, 140)}`);
+              last = null;
+              break;
+            }
+          } catch {}
+          await wait(400);
+        }
+        if (last !== null) console.error(`[live-302] 早探 20s 未就绪：status=${last}`);
+      }
+      await waitTriggerReady(90_000, { logFiles: [inst.outLog, inst.errLog] });
       const st0 = await mockState(mock);
       bag.exaBefore = st0.requests.filter((q) => q.host === HOST_EXA).length;
       // 场景一：双渠道成功。
