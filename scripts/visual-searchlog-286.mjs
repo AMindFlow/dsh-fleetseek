@@ -411,17 +411,111 @@ async function connectCdp(cdpPort) {
 // 契约：async (ctx) => void；断言失败 throw（runTheme 记 FAIL 并继续其余闸面，如实汇总）。
 // ctx＝{ cdp, theme, shoot(sectionName), rowSel 等 runTheme 注入的采证助手 }。
 const GATES = {
+  // B1 All 混排倒序在场：All 视图行 data-ts 严格递减 ∧ data-log-kind 双型齐备
+  // （混合样本 ts 交错递减——All 首页必含双型；合并时间线语义 client-entry.js L3917/L3930-3933）。
   B1: async (ctx) => {
-    throw new Error("闸 B1 未实现（All 混排倒序在场）");
+    const data = JSON.parse(
+      await ctx.cdp.ev(
+        `JSON.stringify([...document.querySelectorAll('${ctx.scopedRows}')].map((r) => ({ ts: Number(r.getAttribute("data-ts")), kind: r.getAttribute("data-log-kind") })))`,
+      ),
+    );
+    if (data.length === 0) throw new Error("B1：All 视图无可见行");
+    const kinds = new Set(data.map((d) => d.kind));
+    if (!kinds.has("search") || !kinds.has("fetch")) {
+      throw new Error(`B1：All 视图双型混排不在场（实得 ${JSON.stringify([...kinds])}）`);
+    }
+    for (let i = 1; i < data.length; i++) {
+      if (!(data[i - 1].ts > data[i].ts)) {
+        throw new Error(`B1：data-ts 非严格递减（行${i - 1}=${data[i - 1].ts} 行${i}=${data[i].ts}；倒序排列破坏）`);
+      }
+    }
+    const nSearch = data.filter((d) => d.kind === "search").length;
+    console.log(`[visual-286] B1[${ctx.theme}] 实测：${data.length} 行双型混排（search=${nSearch}/fetch=${data.length - nSearch}）ts 严格递减`);
   },
+  // B2 筛选链 All→Search→Fetch→All：fetch 行仅 Fetch/All 在场（kind 筛选 L3930-3933）；
+  // 每步行构成＋aria-pressed 同步断言（L4162-4185）；Fetch 步内含 02-fetch 节出图。
   B2: async (ctx) => {
-    throw new Error("闸 B2 未实现（筛选链 All→Search→Fetch→All）");
+    const { cdp, scopedRows, shoot } = ctx;
+    const rowsState = `(() => { const rows = [...document.querySelectorAll('${scopedRows}')]; const o = { total: rows.length, search: 0, fetch: 0 }; for (const r of rows) { const k = r.getAttribute("data-log-kind"); if (k === "search") o.search++; else if (k === "fetch") o.fetch++; } return o; })()`;
+    const pressed = (role) => `document.querySelector('[data-role="${role}"]').getAttribute("aria-pressed") === "true"`;
+    // Search 筛：仅 search 行在场、fetch 行归零、钮 aria-pressed=true
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-filter-search"]')`,
+      `(() => { const s = ${rowsState}; return s.total > 0 && s.fetch === 0; })()`,
+      "B2：Search 筛选生效",
+      { settle: 300 },
+    );
+    let s = JSON.parse(await cdp.ev(`JSON.stringify(${rowsState})`));
+    if (s.search !== 6) throw new Error(`B2：Search 筛行数必须=6（实得 ${s.search}）`);
+    if (!(await cdp.ev(pressed("searchlog-filter-search")))) throw new Error("B2：Search 筛选钮 aria-pressed=true 未置位");
+    // Fetch 筛：仅 fetch 行在场、search 行归零；02-fetch 节出图
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-filter-fetch"]')`,
+      `(() => { const s = ${rowsState}; return s.total > 0 && s.search === 0; })()`,
+      "B2：Fetch 筛选生效",
+      { settle: 300 },
+    );
+    s = JSON.parse(await cdp.ev(`JSON.stringify(${rowsState})`));
+    if (s.fetch !== 8) throw new Error(`B2：Fetch 筛行数必须=8（实得 ${s.fetch}）`);
+    if (!(await cdp.ev(pressed("searchlog-filter-fetch")))) throw new Error("B2：Fetch 筛选钮 aria-pressed=true 未置位");
+    await shoot(`286-fetch-${ctx.theme}.png`, "02-fetch", "section");
+    // 回 All：双型复现，首页 10 行（素材 14 行／SEARCH_LOG_PAGE_SIZE=10，L137）
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-filter-all"]')`,
+      `(() => { const s = ${rowsState}; return s.search > 0 && s.fetch > 0; })()`,
+      "B2：回 All",
+      { settle: 300 },
+    );
+    s = JSON.parse(await cdp.ev(`JSON.stringify(${rowsState})`));
+    if (s.total !== 10) throw new Error(`B2：All 视图首页必须 10 行（实得 ${s.total}）`);
+    console.log(`[visual-286] B2[${ctx.theme}] 实测：All(10 双型)→Search(6)→Fetch(8)→All(10 双型)；aria-pressed 同步`);
   },
+  // B3 「网页获取」badge 在场＋业务蓝左条 computed 色：badge 文本逐字（L4266-4271）＋
+  // fetch 行 boxShadow＝inset 3px 0 0 业务蓝（L148-152 方案 B）∧ badge 字色/描边色＝同解析值
+  // （L158-163）。色解析：探针元素 color:var(...) → computed color＝rgb() 形态（与 boxShadow
+  // 序列化同形态比较；hex/字符串形态不参与比较）。
   B3: async (ctx) => {
-    throw new Error("闸 B3 未实现（网页获取 badge＋业务蓝左条）");
+    const { cdp, scopedRows } = ctx;
+    const probe = JSON.parse(
+      await cdp.ev(
+        `JSON.stringify((() => {
+          const p = document.createElement("span");
+          p.style.color = "var(--dsw-alias-state-business-primary)";
+          document.body.appendChild(p);
+          const resolved = getComputedStyle(p).color;
+          p.remove();
+          const badge = document.querySelector('${scopedRows} [data-role="searchlog-kind-badge"][data-log-kind="fetch"]');
+          const row = document.querySelector('${scopedRows} [data-log-kind="fetch"]');
+          return {
+            resolved,
+            badge: badge ? { text: (badge.textContent || "").trim(), color: getComputedStyle(badge).color, borderColor: getComputedStyle(badge).borderTopColor } : null,
+            boxShadow: row ? getComputedStyle(row).boxShadow.replace(/\\s+/g, " ") : null,
+          };
+        })())`,
+      ),
+    );
+    if (!probe.badge) throw new Error("B3：fetch 行「网页获取」badge（searchlog-kind-badge[data-log-kind=fetch]）缺失");
+    if (probe.badge.text !== "网页获取") throw new Error(`B3：badge 文本必须逐字「网页获取」（实得 ${JSON.stringify(probe.badge.text)}）`);
+    if (probe.badge.color !== probe.resolved) throw new Error(`B3：badge 字色必须为业务蓝（实得 ${JSON.stringify(probe.badge.color)} ≠ 解析值 ${JSON.stringify(probe.resolved)}）`);
+    if (probe.boxShadow === null) throw new Error("B3：fetch 行不可测");
+    if (!probe.boxShadow.includes("inset")) throw new Error(`B3：左条必须 inset（实得 boxShadow=${JSON.stringify(probe.boxShadow)}）`);
+    if (!probe.boxShadow.includes("3px 0px")) throw new Error(`B3：左条几何必须水平 3px／垂直 0（实得 boxShadow=${JSON.stringify(probe.boxShadow)}）`);
+    if (!probe.boxShadow.includes(probe.resolved)) throw new Error(`B3：左条色必须为业务蓝（实得 boxShadow=${JSON.stringify(probe.boxShadow)}；解析值=${JSON.stringify(probe.resolved)}）`);
+    console.log(`[visual-286] B3[${ctx.theme}] 实测：badge「网页获取」在场；字色/描边色与左条 inset 3px 均＝${probe.resolved}`);
   },
+  // B4 五列行高一致＋132/110/78px computed 零漂移：全可见行原始 rect 高度极差=0
+  // （五列制——#295 fetch 行单行五列，L4252）∧ 三定宽列（时刻 132／供应商 110／终态 78，
+  // L197-227）全行 computed 宽与列 rect 零漂移（makeGate 改造：SPAN 子 computed 宽定位）。
   B4: async (ctx) => {
-    throw new Error("闸 B4 未实现（五列行高一致＋132/110/78 零漂移）");
+    const { cdp, scopedRows } = ctx;
+    const rowCount = await cdp.ev(`document.querySelectorAll('${scopedRows}').length`);
+    const heights = JSON.parse(
+      await cdp.ev(`JSON.stringify([...document.querySelectorAll('${scopedRows}')].map((r) => r.getBoundingClientRect().height))`),
+    );
+    const hSpread = Math.max(...heights) - Math.min(...heights);
+    console.log(`[visual-286] B4[${ctx.theme}] 行高度极差（零容差）：${hSpread}（${heights.length} 行，首行 ${heights[0]}px）`);
+    if (hSpread !== 0) throw new Error(`B4：行高不一致（极差=${hSpread}px，原始零容差）：${JSON.stringify(heights)}`);
+    await makeGate(cdp, scopedRows)(`B4[${ctx.theme}]`, rowCount);
   },
   B5: async (ctx) => {
     throw new Error("闸 B5 未实现（fetch 详情 Esc 焦点回归）");
