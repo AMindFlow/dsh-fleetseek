@@ -630,6 +630,8 @@ const GLOBAL_PROXY_URL = "http://syn-user:syn-pass@syn-proxy.invalid:8080"; // �
 /** src 镜像串（同族判据；来源 src/search.js 串行钉死路径与 runPinnedAware 钉死段）。 */
 const PX_PINNED_UNAVAILABLE = "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站";
 const PX_VIA_GLOBAL_PATH = "经全局代理";
+/** GLOBAL_PROXY_URL 的脱敏目标面（resolveGlobalProxy target＝protocol//host，认证信息不落文案）。 */
+const PX_GLOBAL_TARGET = "http://syn-proxy.invalid:8080";
 
 function pinnedEntries() {
   return [
@@ -721,4 +723,148 @@ test("#302 PARA-003 交叉矩阵·并行×全局代理改道·不可达面——
   );
   assert.equal(h.transport.openCount(), 0, "未达代理＝零出站（绝不直连，PX-006）");
   assert.ok(!h.gate.entered("y1") && !h.gate.entered("y2"), "不可用判定零后端调用");
+});
+
+// ─── #302 先红（记录面缺陷，#176）：钉死腿经全局代理事实在收敛面丢失 ──────────────────────
+// 缺陷①矩阵面（可达面格已钉池面成功跳）：尾巴段与池面共用 runPinnedAware 结构实现
+// （PARA-001 parallelMaxProviders 截断后钉死条目可落尾巴），按矩阵纪律一并纳入测试台。
+// 疑点②（lead 裁决一并查修）：钉死渠道上游失败腿经 renderChannelFailure 丢
+// 「条目钉死仅代理：全局代理失败（target…）」要素——断言照串行钉死失败支文案族逐字
+// （src/search.js 钉死 error 支/timeout 支），红确认后随修复一并转绿。
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·上游失败面——钉死腿上游失败：归因文案＝串行钉死失败腿同族逐字＋hop path「经全局代理」（#302 先红）", async () => {
+  const expectReason = `条目钉死仅代理：全局代理失败（${PX_GLOBAL_TARGET}，失败阶段：${ENTRY_CODES.NETWORK}）`;
+  const mk = (extraConfig) =>
+    makePara({
+      entries: pinnedEntries(),
+      plan: {
+        y1: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        y2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+      },
+      refIds: ["y1", "y2"],
+      extraConfig,
+    });
+  // 串行现行面（同装配仅 parallel 省略）：钉死失败腿 continue（FB-003），y1/y2 各自归因后全败终态。
+  const ser = mk({ proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(ser);
+  const sp = ser.search();
+  await flush(10);
+  ser.gate.release("y1"); // 串行逐条推进：y1 失败记录后续 y2 进场。
+  await flush(10);
+  ser.gate.release("y2");
+  const serSettled = await ser.runUntilSettled(sp);
+  assert.equal(serSettled.ok, false, "串行钉死池全败＝全败终态（FB-004）");
+  assert.equal(serSettled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码现行形不变");
+  // 串行钉死失败腿现行为参照（src/search.js 钉死 error 支）：钉死要素＋脱敏 target 文案族逐字。
+  const serAttempts = serSettled.error?.details?.attempts ?? [];
+  assert.deepEqual(
+    serAttempts.map((a) => [a.entryId, a.code, a.reason]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, expectReason],
+      ["y2", ENTRY_CODES.NETWORK, expectReason],
+    ],
+    `串行钉死失败腿＝「条目钉死仅代理：全局代理失败（target，失败阶段：code）」族：${JSON.stringify(serAttempts.map((a) => a.reason))}`,
+  );
+  // 并行面：同装配×parallel always。
+  const h = mk({ parallel: "always", proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(h);
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("y1") && h.gate.entered("y2"), "钉死池两渠道并行进场（经全局代理解析后进场）");
+  h.gate.release("y1");
+  h.gate.release("y2");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, false, "钉死池全渠道上游失败＝全败终态");
+  assert.equal(settled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码现行形不变");
+  const attempts = settled.error?.details?.attempts ?? [];
+  assert.deepEqual(
+    attempts.map((a) => [a.entryId, a.code, a.reason]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, expectReason],
+      ["y2", ENTRY_CODES.NETWORK, expectReason],
+    ],
+    "并行钉死失败腿 reason/code 与串行钉死失败腿逐字等值（记录面镜像——PARA-003 渠道内行为不变；缺陷：renderChannelFailure 通用表丢钉死要素）",
+  );
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, PX_VIA_GLOBAL_PATH],
+      ["y2", ENTRY_CODES.NETWORK, PX_VIA_GLOBAL_PATH],
+    ],
+    "并行钉死失败跳 path＝「经全局代理」（串行钉死失败支同词源；hops 面与 attempts 面同族）",
+  );
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    ser.records[0].hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    "并行钉死失败跳可观察面与串行全等（全败面无 FB-001 成功即停差异）",
+  );
+  assert.equal(h.transport.openCount(), 2, "两渠道各经全局代理 open 一次（绝不直连，PX-006）");
+  assert.ok(h.transport.handles.every((x) => x.opts?.viaGlobal === true), "上游失败面句柄全部 viaGlobal 事实");
+});
+
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·尾巴面——池全败后钉死尾巴条目经 viaGlobal 命中，成功跳 path＝「经全局代理」（#302 先红）", async () => {
+  const mk = (extraConfig) =>
+    makePara({
+      entries: [
+        makeEntry({ id: "e1", type: "tavily", name: "渠道一", credentialRef: refOf("e1") }),
+        makeEntry({ id: "e2", type: "openai", name: "渠道二", credentialRef: refOf("e2") }),
+        makeEntry({ id: "y3", type: "tavily", name: "钉死尾巴", credentialRef: refOf("y3"), proxyPin: "proxyOnly" }),
+      ],
+      plan: {
+        e1: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        e2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        y3: { kind: "ok", sources: makeSources(1, "https://m5-302.invalid/tail") },
+      },
+      refIds: ["e1", "e2", "y3"],
+      extraConfig,
+    });
+  // proxyEscalation 显式关：e1/e2 普通腿零升级（钉死腿与升级开关正交，PX-006 注），
+  // 串行/并行对照面只留钉死记录面差异。
+  const base = { parallelMaxProviders: 2, proxyEscalation: false, globalProxy: GLOBAL_PROXY_REF };
+  // 串行现行面：e1/e2 依次失败 → y3 钉死经全局代理命中（FB-001 首个成功即停）。
+  const ser = mk(base);
+  seedGlobalProxy(ser);
+  const sp = ser.search();
+  await flush(10);
+  ser.gate.release("e1");
+  await flush(10);
+  ser.gate.release("e2");
+  await flush(10);
+  assert.ok(ser.gate.entered("y3"), "串行钉死尾巴条目经全局代理派发");
+  ser.gate.release("y3");
+  const serSettled = await ser.runUntilSettled(sp);
+  assert.equal(serSettled.ok, true, "串行钉死尾巴命中（现行面在场）");
+  // 并行面：池 [e1,e2] 全败 → 尾巴 [y3] 钉死经 viaGlobal 命中。
+  const h = mk({ ...base, parallel: "always" });
+  seedGlobalProxy(h);
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("e1") && h.gate.entered("e2"), "池两渠道并行进场");
+  h.gate.release("e1");
+  h.gate.release("e2");
+  await flush(10);
+  assert.ok(h.gate.entered("y3"), "池全败 → 钉死尾巴条目派发（尾巴段与池面共用 runPinnedAware 结构实现）");
+  h.gate.release("y3");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "PARA-001 尾巴命中：池全败但钉死尾巴返回结果");
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [
+      ["e1", ENTRY_CODES.NETWORK, "直连"],
+      ["e2", ENTRY_CODES.NETWORK, "直连"],
+      ["y3", "OK", PX_VIA_GLOBAL_PATH],
+    ],
+    "钉死尾巴成功跳 path＝「经全局代理」（串行钉死成功支同词源；缺陷①尾巴面：runTail 成功跳误记「直连」）",
+  );
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    ser.records[0].hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    "并行尾巴面跳可观察面与串行全等（PARA-003 渠道内行为不变）",
+  );
+  assert.ok(
+    JSON.stringify(settled.value.sources).includes("m5-302.invalid/tail"),
+    "尾巴面钉死命中来源在场",
+  );
+  assert.equal(h.transport.openCount(), 3, "e1/e2 直连＋y3 经全局代理各一次出站（PX-006 绝不直连）");
 });
