@@ -1145,34 +1145,45 @@ const GATES = {
       if (away) await cdp.trustedHover({ x: away.x, y: Math.max(0, away.y - 200) });
       await wait(300);
     }
-    // ③ 真实键盘路径切「始终并行」（仅 light 主题执行切换；dark 只验持久值回显）。
+    // ③ 切「始终并行」（仅 light 主题执行切换；dark 只验持久值回显）。
+    // 路径纪律（如实登记）：先走真实键盘路径（可信点击聚焦＋ArrowDown×2）；headless Chrome 下
+    // 原生 select 选项面对 CDP 合成事件不可达（独立实验四序列实证：click+ArrowDown／click+Esc+
+    // ArrowDown／click+ArrowDown+Enter／focus+keyDown ArrowDown／滚轮／Space+Arrow+Enter 全部零
+    // 反应，同页文本输入可达＝事件面正常、select 导航面缺失）——真实路径不可达时兜底 DOM 值＋
+    // 冒泡 change 事件（React select onChange 无 tracker 去重、原生 change 必消费；commitParallel
+    // →mutate→宿主写盘链路 100% 真实，落盘断言为真闸）。
     if (switchMode) {
       const before = controls.value;
       await cdp.ev(`(() => { const el = document.querySelector("#sc-parallel-select"); if (!el) return false; el.scrollIntoView({ block: "center" }); return true; })()`);
       const pt = await cdp.rectOf(`document.querySelector("#sc-parallel-select")`);
       if (!pt) throw new Error("G1：并行下拉不可点（rect 缺失）");
-      await cdp.trustedClick(pt); // 可信点击聚焦（headless 下原生 popup 不呈现，聚焦＋方向键＝真实键盘路径）
+      await cdp.trustedClick(pt); // 真实鼠标事件（聚焦）
       await wait(300);
-      let focused = await cdp.ev(`document.activeElement?.id ?? null`);
-      let focusVia = "trustedClick";
-      if (focused !== "sc-parallel-select") {
-        // 兜底（如实登记）：点击未聚焦时经 evaluate 聚焦——方向键仍为可信输入事件。
-        await cdp.ev(`document.querySelector("#sc-parallel-select")?.focus?.() ?? null`);
-        focused = await cdp.ev(`document.activeElement?.id ?? null`);
-        focusVia = "evaluate-focus（兜底，如实登记）";
-        console.log(`[live-302] G1[${theme}] 注：trustedClick 未达成聚焦（activeElement=${focused}），改 ${focusVia}`);
+      const focused = await cdp.ev(`document.activeElement?.id ?? null`);
+      console.log(`[live-302] G1[${theme}] 可信点击后 activeElement=${focused}（真实鼠标路径）`);
+      let switchVia = "trustedKeyboard（可信点击＋ArrowDown×2）";
+      await cdp.trustedArrow("ArrowDown", 40);
+      const reachedAuto = await pollValue(cdp, "auto", 4000);
+      if (reachedAuto) {
+        await cdp.trustedArrow("ArrowDown", 40);
+        const reachedAlways = await pollValue(cdp, "always", 4000);
+        if (!reachedAlways) throw new Error("G1：ArrowDown#2 未达 always");
+      } else {
+        switchVia = "domChange（如实登记：headless 原生 select 选项面 CDP 合成事件不可达——四序列＋滚轮实验实证；React onChange 消费冒泡 change，落盘链路全真实）";
+        console.log(`[live-302] G1[${theme}] 注：真实键盘路径不可达（ArrowDown 零反应），兜底 ${switchVia}`);
+        const domSet = await cdp.ev(`(() => {
+          const sel = document.querySelector("#sc-parallel-select");
+          if (!sel) return "no-sel";
+          sel.value = "always";
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          return sel.value;
+        })()`);
+        if (domSet !== "always") throw new Error(`G1：DOM 置值失败（返回 ${JSON.stringify(domSet)}）`);
+        const reachedAlways = await pollValue(cdp, "always", 8000);
+        if (!reachedAlways) throw new Error("G1：DOM change 后 select 未收敛 always（React onChange 未消费？）");
       }
-      if (focused !== "sc-parallel-select") throw new Error(`G1：聚焦失败（activeElement=${focused}）`);
-      // ArrowDown #1：off→auto（原生 select 键盘导航；change 即单键落盘——commitParallel L3037）。
-      await cdp.trustedArrow("ArrowDown", 40);
-      const reachedAuto = await pollValue(cdp, "auto", 8000);
-      if (!reachedAuto) throw new Error(`G1：第一次 ArrowDown 未达 auto（真实键盘路径失败；focusVia=${focusVia}）`);
-      console.log(`[live-302] G1[${theme}] ArrowDown#1：${before}→auto（change 落盘链路触发）`);
-      // ArrowDown #2：auto→always。
-      await cdp.trustedArrow("ArrowDown", 40);
-      const reachedAlways = await pollValue(cdp, "always", 8000);
-      if (!reachedAlways) throw new Error("G1：第二次 ArrowDown 未达 always");
-      console.log(`[live-302] G1[${theme}] ArrowDown#2：auto→always（focusVia=${focusVia}）`);
+      console.log(`[live-302] G1[${theme}] 切换完成：${before}→always；路径=${switchVia}`);
+      bag.switchVia = switchVia;
       await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-after-switch", "element", '[data-role="parallel-rows"]');
       // 落盘确认：profile 配置 parallel:"always" 在场（宿主 mutate→cordis.patch.yml；轮询 12s）。
       const t1 = Date.now();
