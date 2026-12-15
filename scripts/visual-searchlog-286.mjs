@@ -485,7 +485,9 @@ const GATES = {
           const resolved = getComputedStyle(p).color;
           p.remove();
           const badge = document.querySelector('${scopedRows} [data-role="searchlog-kind-badge"][data-log-kind="fetch"]');
-          const row = document.querySelector('${scopedRows} [data-log-kind="fetch"]');
+          // 行探针必须复合属性钉行自身（M5 首跑教训：后代组合器会命中行内 badge——badge 同携
+          // data-log-kind="fetch"，致 boxShadow 读到 badge 的 none）。
+          const row = document.querySelector('${scopedRows}[data-log-kind="fetch"]');
           return {
             resolved,
             badge: badge ? { text: (badge.textContent || "").trim(), color: getComputedStyle(badge).color, borderColor: getComputedStyle(badge).borderTopColor } : null,
