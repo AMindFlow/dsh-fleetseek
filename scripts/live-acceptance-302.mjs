@@ -366,6 +366,7 @@ function triggerSource(opts) {
     "// dsh-live302-trigger（#302 WP-E 实机验收伴生插件；脚本生成物，不入库）。",
     "// 真实搜索触发通道：宿主 web seam ctx.web.search → 被测插件 search-chain 真实代码路径。",
     "import { existsSync, mkdirSync, readFileSync, writeFileSync } from \"node:fs\";",
+    "import { appendFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     "",
     "export const inject = [\"web\", \"configEditor\"];",
@@ -377,12 +378,15 @@ function triggerSource(opts) {
     "",
     "export function apply(ctx) {",
     "  mkdirSync(RESULTS_DIR, { recursive: true });",
+    "  const LOG_FILE = path.join(path.dirname(RESULTS_DIR), \"trigger.log\");",
+    "  const logLine = (obj) => { try { appendFileSync(LOG_FILE, JSON.stringify({ ts: Date.now(), ...obj }) + \"\\n\"); } catch {} }",
     "  const processed = new Set();",
     "  const state = { phase: \"waiting-provider\", providers: [], searches: 0, errors: [] };",
     "  const writeStatus = () => {",
     "    try { writeFileSync(STATUS_FILE, JSON.stringify({ ts: Date.now(), pid: process.pid, ...state })); } catch {}",
     "  };",
     "  writeStatus();",
+    "  logLine({ ev: \"apply\" });",
     "  const dumpLiveConfig = (toFile) => {",
     "    try {",
     "      const rows = ctx.configEditor.configuration();",
@@ -406,8 +410,11 @@ function triggerSource(opts) {
     "    }",
     "  };",
     "  const deadline = Date.now() + DEADLINE_MS;",
+    "  let tickSeq = 0;",
     "  const timer = setInterval(async () => {",
     "    try {",
+    "      tickSeq += 1;",
+    "      const tickT0 = Date.now();",
     "      if (Date.now() > deadline) {",
     "        state.phase = \"deadline\";",
     "        state.errors.push(\"trigger deadline reached\");",
@@ -422,6 +429,7 @@ function triggerSource(opts) {
     "        state.errors.push(`listProviders: ${String(e?.message ?? e)}`);",
     "      }",
     "      state.providers = ids;",
+    "      logLine({ ev: \"tick\", n: tickSeq, ms: Date.now() - tickT0, providers: ids });",
     "      if (!ids.includes(\"search-chain\")) {",
     "        state.phase = \"waiting-provider\";",
     "        writeStatus();",
@@ -474,7 +482,7 @@ function triggerSource(opts) {
     "      writeStatus();",
     "    }",
     "  }, 250);",
-    "  return () => { clearInterval(timer); writeStatus(); };",
+    "  return () => { logLine({ ev: \"dispose\" }); clearInterval(timer); writeStatus(); };",
     "}",
     "",
   ];
@@ -1182,48 +1190,80 @@ const GATES = {
       await wait(300);
       const focused = await cdp.ev(`document.activeElement?.id ?? null`);
       console.log(`[live-302] G1[${theme}] 可信点击后 activeElement=${focused}（真实鼠标路径）`);
+      // 真判据（统一）：profile 配置 parallel:"always" 落盘（commit→mutate→宿主写盘链路 100% 真实）；
+      // select 值收敛仅辅助观察（DOM 层置值会被 React 受控重渲打回——实跑实证，不作判据）。
+      const pollPersisted = async (ms) => {
+        const t1 = Date.now();
+        let persisted = { blockFound: false, keyFound: false, value: null };
+        while (Date.now() - t1 < ms) {
+          persisted = patchParallelValue(readPatchText());
+          if (persisted.keyFound && persisted.value === "always") return persisted;
+          await wait(400);
+        }
+        return persisted;
+      };
+      const uiDump = async () => {
+        try {
+          return await cdp.ev(
+            `JSON.stringify((() => {
+              const sel = document.querySelector("#sc-parallel-select");
+              const err = document.querySelector('[data-role="save-error"]');
+              const ok = document.querySelector('[data-role="save-status"][data-state="saved"]');
+              return {
+                selectValue: sel?.value ?? null,
+                saveError: err ? (err.textContent || "").trim().slice(0, 200) : null,
+                savedNotice: ok ? (ok.textContent || "").trim() : null,
+              };
+            })())`,
+          );
+        } catch (e) {
+          return `dump-failed: ${e?.message ?? e}`;
+        }
+      };
+      const isPersisted = (p) => p.keyFound && p.value === "always";
+      // Tier 1：真实键盘路径（可信点击聚焦＋ArrowDown×2——落盘即真）。
       let switchVia = "trustedKeyboard（可信点击＋ArrowDown×2）";
       await cdp.trustedArrow("ArrowDown", 40);
-      const reachedAuto = await pollValue(cdp, "auto", 4000);
-      if (reachedAuto) {
-        await cdp.trustedArrow("ArrowDown", 40);
-        const reachedAlways = await pollValue(cdp, "always", 4000);
-        if (!reachedAlways) throw new Error("G1：ArrowDown#2 未达 always");
-      } else {
+      let persisted = await pollPersisted(6000);
+      if (!isPersisted(persisted)) {
+        // Tier 2：DOM 置值＋冒泡 change 事件（React onChange 消费；commit→写盘链路全真实；
+        // headless 原生 select 选项面 CDP 合成事件不可达——四序列＋滚轮实验实证，如实登记）。
         switchVia = "domChange（如实登记：headless 原生 select 选项面 CDP 合成事件不可达——四序列＋滚轮实验实证；React onChange 消费冒泡 change，落盘链路全真实）";
-        console.log(`[live-302] G1[${theme}] 注：真实键盘路径不可达（ArrowDown 零反应），兜底 ${switchVia}`);
-        // 置值＋冒泡 change；**不**做同步读回断言——React 受控 select 在事件派发尾同步重渲
-        // （模型尚未乐观更新＝旧值）会把 DOM 值打回，同步读回必得旧值（实跑实证）。真判据＝
-        // 异步提交收敛（commitParallel 乐观位）＋落盘断言。至多 3 轮（onChange 未消费重试）。
-        let converged = false;
-        for (let attempt = 1; attempt <= 3 && !converged; attempt++) {
+        console.log(`[live-302] G1[${theme}] 注：Tier1 落盘未达，转 Tier2 ${switchVia}`);
+        for (let attempt = 1; attempt <= 3; attempt++) {
           await cdp.ev(`(() => {
             const sel = document.querySelector("#sc-parallel-select");
             if (!sel) return;
             sel.value = "always";
             sel.dispatchEvent(new Event("change", { bubbles: true }));
           })()`);
-          converged = await pollValue(cdp, "always", 6000);
-          if (!converged) console.log(`[live-302] G1[${theme}] DOM change 第 ${attempt} 轮未收敛（重试）`);
+          persisted = await pollPersisted(6000);
+          if (isPersisted(persisted)) break;
+          console.log(`[live-302] G1[${theme}] Tier2 第 ${attempt} 轮落盘未达；UI=${await uiDump()}`);
         }
-        if (!converged) throw new Error("G1：DOM change 后 select 三轮未收敛 always（React onChange 未消费？）");
       }
-      console.log(`[live-302] G1[${theme}] 切换完成：${before}→always；路径=${switchVia}`);
-      bag.switchVia = switchVia;
-      await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-after-switch", "element", '[data-role="parallel-rows"]');
-      // 落盘确认：profile 配置 parallel:"always" 在场（宿主 mutate→cordis.patch.yml；轮询 12s）。
-      const t1 = Date.now();
-      let persisted = { blockFound: false, keyFound: false, value: null };
-      while (Date.now() - t1 < 12_000) {
-        persisted = patchParallelValue(readPatchText());
-        if (persisted.keyFound && persisted.value === "always") break;
-        await wait(400);
+      if (!isPersisted(persisted)) {
+        // Tier 3：CDP DOM.setValue（Chrome 原生置值＋原生 change 派发——仍非用户输入面，如实登记）。
+        switchVia += "＋cdpDomSetValue（Tier3：Chrome 原生置值＋change 派发）";
+        console.log(`[live-302] G1[${theme}] 注：Tier2 未达，转 Tier3 DOM.setValue`);
+        try {
+          await cdp.send("DOM.enable");
+          const doc = await cdp.send("DOM.getDocument");
+          const q = await cdp.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#sc-parallel-select" });
+          await cdp.send("DOM.setValue", { nodeId: q.nodeId, value: "always" });
+          persisted = await pollPersisted(8000);
+        } catch (e) {
+          console.error(`[live-302] G1[${theme}] Tier3 DOM.setValue 异常：${e?.message ?? e}`);
+        }
       }
       if (!persisted.blockFound) throw new Error("G1：cordis.patch.yml 无 search-chain 行块");
-      if (!persisted.keyFound || persisted.value !== "always") {
-        throw new Error(`G1：落盘确认失败——parallel 键实得 ${JSON.stringify(persisted)}（期望 value="always"）`);
+      if (!isPersisted(persisted)) {
+        throw new Error(`G1：落盘确认失败——parallel 键实得 ${JSON.stringify(persisted)}（期望 value="always"）；路径=${switchVia}；UI=${await uiDump()}`);
       }
-      console.log(`[live-302] G1[${theme}] 落盘确认：cordis.patch.yml search-chain.parallel="always" 在场（真实键盘路径全程）`);
+      console.log(`[live-302] G1[${theme}] 切换完成：${before}→always；路径=${switchVia}；落盘确认通过`);
+      bag.switchVia = switchVia;
+      await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-after-switch", "element", '[data-role="parallel-rows"]');
+      console.log(`[live-302] G1[${theme}] 落盘确认：cordis.patch.yml search-chain.parallel="always" 在场`);
       bag.parallelPersisted = true;
     } else {
       // dark：持久值回显（跨主题重启后 select 仍为 always＝落盘持久的 UI 面证据）。
