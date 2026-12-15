@@ -15,11 +15,11 @@
 // 终态标注全串＝para-terminal-302；`par` 逐字段留底＝para-record-302；读写双向校验＝para-config-gate-302。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSearchChain } from "../src/search.js";
+import { createSearchChain, classifyUpstreamFailure } from "../src/search.js";
 import { makeEntry, makeSavedConfig, makeSources, ENTRY_CODES } from "./helpers/contract.js";
 import { refOf, refsFor } from "./helpers/search-oracle.js";
 import { createControlledClock, flush } from "./helpers/clock.js";
-import { createFakeFetch } from "./helpers/fake-fetch.js";
+import { createFakeFetch, SYNTHETIC_KEY } from "./helpers/fake-fetch.js";
 import { createFakeTransportFactory } from "./helpers/fake-transport.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
 import { createLogCapture } from "./helpers/redact.js";
@@ -170,6 +170,9 @@ function makePara({ entries, plan, refIds = [], extraConfig, timeoutMs = 9000 })
     chain,
     clock,
     transport,
+    fetchFn,
+    backends,
+    credentials,
     logCapture,
     records,
     gate,
@@ -521,8 +524,97 @@ test("#302 PARA-003 交叉矩阵最小格·并行×单key池×directOnly——�
   assert.equal(h.records[0].ms, 1000, "墙钟共用：总耗时=1000ms（串行形态会是 2000ms）");
 });
 
-test("SKIP #302 PARA-003 交叉矩阵·并行×key池轮替（渠道内轮替 pool 明细与现行逐字段等值）", (t) => {
-  t.skip("待整合轮全矩阵：轮替发生在 ctx.fetch 层，deferred 门台架不产多把出站；整合轮以 scripted fetch 台并入（#176）");
+// ─── 整合轮翻正（#302，#176）：并行×key池轮替交叉格 ──────────────────────────────────────
+// 原 SKIP 注（WP-B）：「deferred 门台架不产多把出站；整合轮以 scripted fetch 台并入」——
+// 本格即该 scripted fetch 台：轮替触发在 fetch 层状态码（第一把 key 出站 401 →
+// classifyUpstreamFailure → ENTRY_CREDENTIALS ∈ 轮替触发集 POOL-004 → 换第二把再出站）。
+// key 位次标注行文案照 src 文案（NAM-008「把」退役，src/search.js buildParallelSuccess/
+// finalizeSuccess 面 = 「已使用第 N/M 个 key」，pool-oracle-exhaust 同款正则族）。
+// 「与现行逐字段等值」＝同一条目同脚本串行单跑（池≤1 直通现行流程）的 hop.key 与并行渠道
+// hop.key 逐字段等值（SRH-001 key 字段语义沿用，PARA-003 渠道内行为不变）。
+const ROT_URL = (key) => `https://rot-302.invalid/search?k=${encodeURIComponent(key ?? "")}`;
+const rotMatch = (owner) => ((u) => String(u).includes(encodeURIComponent(SYNTHETIC_KEY(owner))));
+
+/** scripted 轮替后端：每次 backend.search（=每把候选 key 一次生命周期）恰好一次 ctx.fetch 出站。 */
+function createRotationBackend(type) {
+  return {
+    type,
+    async search(ctx) {
+      const res = await ctx.fetch(ROT_URL(ctx.key), { method: "GET", signal: ctx.signal });
+      if (!res.ok) {
+        const e = new Error(`synthetic upstream ${res.status}`);
+        e.code = classifyUpstreamFailure({ phase: "response", status: res.status });
+        throw e;
+      }
+      const body = await res.json().catch(() => null);
+      return { sources: Array.isArray(body?.sources) ? body.sources : [], content: `轮替正文 ${ctx.entry.id}` };
+    },
+  };
+}
+
+function rotationEntries() {
+  return [
+    makeEntry({ id: "x1", type: "openai", name: "轮替一", credentialRefs: [refOf("px1a"), refOf("px1b")] }),
+    makeEntry({ id: "x2", type: "tavily", name: "轮替二", credentialRefs: [refOf("px2a"), refOf("px2b")] }),
+  ];
+}
+const ROT_REFS = ["px1a", "px1b", "px2a", "px2b"];
+
+/** 两渠道第一把 key 出站 401（轮替触发集）、第二把成功各 1 来源。 */
+function scriptRotationFetches(h) {
+  for (const owner of ["px1a", "px2a"]) {
+    h.fetchFn.when(rotMatch(owner)).responds({ status: 401, body: { error: { message: "synthetic" } } });
+  }
+  h.fetchFn.when(rotMatch("px1b")).responds({ status: 200, body: { sources: makeSources(1, "https://m1-302.invalid/rot") } });
+  h.fetchFn.when(rotMatch("px2b")).responds({ status: 200, body: { sources: makeSources(1, "https://m2-302.invalid/rot") } });
+}
+
+test("#302 PARA-003 交叉矩阵·并行×key池轮替——两渠道 fetch 层轮替，hops key 位次＋「已使用第 N/M 个 key」标注行在场＋来源合并，与现行串行逐字段等值（整合轮翻正（#302））", async () => {
+  const h = makePara({
+    entries: rotationEntries(),
+    plan: {}, // 门后端不参与：两类型均换 scripted 轮替后端
+    refIds: ROT_REFS,
+    extraConfig: { parallel: "always" },
+  });
+  h.backends.set("openai", createRotationBackend("openai"));
+  h.backends.set("tavily", createRotationBackend("tavily"));
+  scriptRotationFetches(h);
+  const settled = await h.runUntilSettled(h.search());
+  assert.equal(settled.ok, true);
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.key?.index, hop.key?.size, hop.out]),
+    [
+      ["x1", "OK", 2, 2, 2],
+      ["x2", "OK", 2, 2, 2],
+    ],
+    "两渠道各经 ctx.fetch 双出站（第一把 401→轮替→第二把成功）；hops 拖动序＋key 位次 {index:2,size:2} 各自在场",
+  );
+  assert.equal(h.transport.openCount(), 4, "每把 key 独立 open：2 渠道×2 把＝4 句柄（每把至多一次提交）");
+  const lines = String(settled.value.content ?? "").split("\n");
+  assert.equal(lines[0], "已使用第 2/2 个 key", `正文渠道 key 位次标注行冠首行（照 src 文案族）：${lines.join("｜")}`);
+  assert.ok(
+    JSON.stringify(settled.value.sources).includes("m1-302.invalid/rot") &&
+      JSON.stringify(settled.value.sources).includes("m2-302.invalid/rot"),
+    "PARA-004 合并：两渠道来源并存在场",
+  );
+  // 与现行逐字段等值：同条目同脚本串行单跑（parallel 省略→池≤1 直通现行流程）hop.key 面全等。
+  const s = makePara({
+    entries: [rotationEntries()[0]],
+    plan: {},
+    refIds: ["px1a", "px1b"],
+    extraConfig: undefined,
+  });
+  s.backends.set("openai", createRotationBackend("openai"));
+  scriptRotationFetches(s);
+  const sSettled = await s.runUntilSettled(s.search());
+  assert.equal(sSettled.ok, true);
+  assert.deepEqual(s.records[0].hops[0].key, hops[0].key, "轮替成功 hop.key 与现行串行逐字段等值（SRH-001 沿用）");
+  assert.equal(
+    String(sSettled.value.content).split("\n")[0],
+    "已使用第 2/2 个 key",
+    "现行串行标注行首行位＝并行渠道正文承载同源（finalizeSuccess 同式）",
+  );
 });
 
 test("SKIP #302 PARA-003 交叉矩阵·并行×全局代理改道（渠道内 escMeta 呈现与现行逐字段等值）", (t) => {

@@ -256,8 +256,53 @@ test("#302 PARA-007 par格C·always＋tail 在场——parallelMaxProviders=2：
   assert.deepEqual(rec.hops.map((hop) => hop.entryId), ["e1", "e2"], "池任一成功：尾巴零出站零 hop（PARA-001）");
 });
 
-test("#302 PARA-007 par格D·auto 态 par.mode=auto", (t) => {
-  t.skip("待整合轮：par.mode=auto 依赖 PARA-002 路由接线（para-route-302 侧），本族只钉 always 面（#176）");
+// ─── 整合轮翻正（#302，#176）：par格D auto 态 ─────────────────────────────────────────────
+// 原 SKIP 注（WP-B）：「par.mode=auto 依赖 PARA-002 路由接线」——main 已含并行调度器与
+// PARA-002 路由接线，翻正为真断言双格。auto 决策 ruleId 语料由 para-route-302 钉，本族只钉
+// par 留底承载面（PARA-007）。查询经 classifyAutoRoute 实跑核过：串行面=default-serial 兜底、
+// 并行面=freshness 时效信号（任务例「A 对比 B 最新」同款要素）。
+const AUTO_SERIAL_Q = "开源 项目 贡献 指南"; // default-serial 兜底（无快路径命中、无多渠道信号）
+const AUTO_PARALLEL_Q = "A 对比 B 最新进展"; // freshness→parallel（对比＝breadth 要素同在场）
+
+test("#302 PARA-007 par格D·auto＋default-serial 查询——串行直通零 par，记录与 off 态同形（整合轮翻正（#302））", async () => {
+  const h = makePara({
+    entries: pool3(),
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "auto" },
+    autoRelease: true, // auto 判串行＝直通：门即时放行，e1 成功即停
+    plan: {
+      e1: { kind: "ok", sources: makeSources(1, "https://ra-302.invalid/a") },
+      e2: { kind: "ok", sources: makeSources(1, "https://ra-302.invalid/b") },
+      e3: { kind: "ok", sources: makeSources(1, "https://ra-302.invalid/c") },
+    },
+  });
+  const settled = await h.runUntilSettled(h.chain.search({ query: AUTO_SERIAL_Q }));
+  assert.equal(settled.ok, true);
+  const rec = h.records[0];
+  assert.deepEqual(
+    Object.keys(rec).sort(),
+    ["end", "hops", "ms", "q", "ts"],
+    "auto 判串行：SRH-001 封闭字段集零 par 键（PARA-001 直通面——判定串行不建并行层）",
+  );
+  assert.ok(!Object.hasOwn(rec, "par"), "auto＋default-serial 零 par（与省略/off 逐字节同形纪律一致）");
+  assert.deepEqual(rec.hops.map((hop) => hop.entryId), ["e1"], "串行 FB-001 首个成功即停（直通＝现行串行零改动）");
+  assert.ok(!h.gate.entered("e2"), "判串行：后续渠道零调用");
+});
+
+test("#302 PARA-007 par格D·auto＋并行判定查询——par.mode=auto＋pool 在场，除 mode 外与 always 面逐字段等值（整合轮翻正（#302））", async () => {
+  const h = makePara({
+    entries: pool3(),
+    refIds: POOL3_REFS,
+    extraConfig: { parallel: "auto" },
+    plan: { ...ALL_OK },
+  });
+  const settled = await settleAll(h, h.chain.search({ query: AUTO_PARALLEL_Q }));
+  assert.equal(settled.ok, true);
+  assert.deepEqual(
+    h.records[0].par,
+    { mode: "auto", pool: ["e1", "e2", "e3"], budgetMs: 9000, earlyStop: false, fusion: "rrf" },
+    "par.mode=auto（判定态原样留底）＋pool 拖动序在场；budgetMs/earlyStop/fusion 与 par格A 逐字段等值、tail 空省略",
+  );
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
