@@ -35,8 +35,13 @@ import {
   SEARCH_LOG_QUERY_MAX,
   supplierOfToolType,
   isPostConnectPhase,
+  PARA_CANCELLED,
 } from "./constants.js";
 import { sanitizeLogText, warnSearchLogFailure } from "./host-log.js";
+// #302 WP-B（Refs #302/#312）：并行调度（PARA-001/003/005/007）接线本文件；
+// auto 启发式路由（PARA-002）与合并层（PARA-004）为独立纯函数模块，单一来源不在本文件重写。
+import { classifyAutoRoute } from "./parallel-route.js";
+import { mergeChannelResults, canonicalizeUrl } from "./parallel-merge.js";
 
 const ENTRY_CODE_VALUES = new Set(Object.values(ENTRY_CODES));
 
@@ -246,6 +251,16 @@ export function createSearchChain(deps) {
     // 后继成功→issues（成功结果首行带出）；仅空成功终态（FB-004 固定返回形不加键）→专用 warn 日志事件。
     // attempts 码表对外契约，不塞自造值（ESCALATED_EMPTY 已撤）。
     const escalatedEmptyFacts = [];
+
+    // ─── #302 PARA-001：并行模式判定（消费侧防御，WP-C 读写校验未合入时独立成立）──────────────
+    // parallel 脏值（非 "off"|"auto"|"always" 三值之一的盘上形态）视同 off（#197 消费侧脏值口径同族，绝不断链）；
+    // "auto" 由 classifyAutoRoute（PARA-002 纯函数）判定串行/并行；off/serial 路径零改动逐字节同形。
+    const parallelMode = normalizeParallelMode(rawConfig.parallel);
+    const parallelMaxProviders = normalizeParallelMaxProviders(rawConfig.parallelMaxProviders);
+    const parallelMinResults = normalizeParallelMinResults(rawConfig.parallelMinResults);
+    const autoDecision = parallelMode === "auto" ? classifyAutoRoute(query) : null;
+    // auto/always 且池 ≥2 才真并行（runParallel 内判池规模：池 1 条目直通现行单条目流程、空池走现行 FB-004 终态）。
+    const parallelWanted = parallelMode === "always" || (parallelMode === "auto" && autoDecision?.route === "parallel");
 
     const run = async () => {
       if (minBudgetSum > configuredBudget) {
@@ -808,11 +823,13 @@ export function createSearchChain(deps) {
      * open→search→close 生命周期；条目预算为全部 key 共享（分母不因池 >1 改变，POOL-005），
      * 逐次 race = min(名义预算, 本次尝试开始时剩余)；触发集外（POOL_ROTATION_CODES）不轮替；
      * 单 key / 单引用 / 下层兜底 = 单候选，行为与 v0.2.0 逐位一致。
-     * @returns {Promise<{kind:"success", value, switched, usedIndex, fromPool, poolSize}
-     *                  |{kind:"error", error, tried, fromPool, poolSize, triedList}
-     *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
-     *                  |{kind:"cancelled"}>}
-     */
+      * @returns {Promise<{kind:"success", value, switched, usedIndex, fromPool, poolSize}
+      *                  |{kind:"error", error, tried, fromPool, poolSize, triedList}
+      *                  |{kind:"timeout", tried, fromPool, poolSize, triedList}
+      *                  |{kind:"cancelled", outboundCount}>}
+      *   #302 WP-B：cancelled 附 outboundCount（加性字段——串行消费面只判 kind 即抛 abortError，零行为变化；
+      *   并行快停/宿主取消渠道的 hop `out` 事实承载需要，PARA-007）。
+      */
     async function runEntryPool(entry, { query, maxResults, plan, budgetMs, externalSignal, state, routeOpts, escalation, allowUnsandboxedPac, handshakeTimeout }) {
       // §7（Refs #88 #86）：routeOpts 与 key 轮替正交——钉死 PROXY_ONLY 路由下每把 key 复用同一全局代理路由出站（缺省 undefined = 直连）。
       // sol 第三轮 R2（lead 裁决·升级不重放）：escalation = { resolveRoute(remainingMs) }——候选直连被网络族拒绝时，
@@ -905,7 +922,7 @@ export function createSearchChain(deps) {
           if (isEscalation && attemptOut > 0) escAttempted = true;
           handle.close(); // A6/CFG-004：每把 key 结束（成功/失败/超时/取消）后释放传输句柄
         }
-        if (outcome.kind === "cancelled") return { kind: "cancelled" };
+        if (outcome.kind === "cancelled") return { kind: "cancelled", outboundCount };
         // #197（Refs #195/#197）：latePhase 惰性转发——迟到标记拒绝可能在 race 收敛之后、主循环归因
         // 之前才落定（微任务序：转换先于迟到 reject 处理），归因时读取 getter 取当时最新证据；
         // 无证据恒 undefined（零注记）。受控时钟下主循环归因必在 reject 处理后（await 层数差），确定性可钉。
@@ -914,7 +931,7 @@ export function createSearchChain(deps) {
         return { kind: "request-error", error: outcome.error };
       };
       for (let ci = 0; ci < candidates.length; ci++) {
-        if (state.cancelled) return { kind: "cancelled" };
+        if (state.cancelled) return { kind: "cancelled", outboundCount };
         const cand = candidates[ci];
         const remaining = budgetMs - (clock.now() - entryStartAt);
         if (remaining <= 0) {
@@ -923,7 +940,7 @@ export function createSearchChain(deps) {
           return { kind: "timeout", ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
         }
         const res = await attemptCandidate(cand, routeOpts, budgetMs);
-        if (res.kind === "cancelled") return { kind: "cancelled" };
+        if (res.kind === "cancelled") return { kind: "cancelled", outboundCount };
         if (res.kind === "timeout") {
           // 预算到期取消在途：已出站者计为已尝试（POOL-005①b tried 口径），ENTRY_TIMEOUT 归因。
           // sol 收敛轮（lead 裁决）：escMeta 全路径（终局成功/失败/超时）传递，禁静默——
@@ -977,7 +994,7 @@ export function createSearchChain(deps) {
               } else {
                 log?.("debug", "search-chain 全局代理重试", { entryId: entry.id, type: entry.type, target: gp.target });
                 const res2 = await attemptCandidate(cand, { kind: gp.kind, proxyUrl: gp.url, viaGlobal: true }, rem2, true);
-                if (res2.kind === "cancelled") return { kind: "cancelled" };
+                if (res2.kind === "cancelled") return { kind: "cancelled", outboundCount };
                 if (res2.kind === "success") {
                   // 改道成功 → 条目完成（空结果与否由主循环统一判定）；来源路径字样随 outcome 上抛
                   // （PX-007 首行「直连失败后/自有代理失败后」要素）。
@@ -1032,7 +1049,7 @@ export function createSearchChain(deps) {
         }
         return { kind: "error", error: res.error, ...meta(), ...(escMeta ? { esc: escMeta } : {}) };
       }
-      return { kind: "cancelled" }; // 防御性：循环内所有路径均已收敛
+      return { kind: "cancelled", outboundCount }; // 防御性：循环内所有路径均已收敛
     }
     /**
      * 适配器结果与「条目超时」「宿主取消」竞速（只走受控时钟，FB-003 验收）。
