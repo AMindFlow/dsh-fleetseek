@@ -174,3 +174,121 @@ test("SKIP #302 PARA-004 canonical·root path 尾斜杠形态（S-1：规格未�
 test("SKIP #302 PARA-004·maxResults 截断与 truncated（S-2：纯函数不可达）", (t) => {
   t.skip("截断属链层统一执行面（FB-002 现行语义，PARA-004 冻结入参面无 maxResults）——mergeChannelResults 矩阵不可达，链形归 para-mode/terminal 族（文件头 S-2）");
 });
+
+// ─── ② mergeChannelResults 格阵（手算推导表一/表二驱动，#176：期望值先于实现冻结）──────────
+
+/** 被测纯函数取用面：mergeChannelResults（缺模块时即每格红源，同 canonical 段策略）。 */
+async function mergeFn() {
+  const mod = await import("../src/parallel-merge.js");
+  return mod.mergeChannelResults;
+}
+
+const CH_A = PARA_MERGE_CHANNELS[0]; // rank 1（权重 3）
+const CH_B = PARA_MERGE_CHANNELS[1]; // rank 2（权重 2）
+const CH_C = PARA_MERGE_CHANNELS[2]; // rank 3（权重 1）
+const DUP_CH = PARA_MERGE_DUP_CHANNELS[0];
+
+/** 表一手算序（文件头〔表一〕）：引用映射 = 输入按拖动序 A,B,C 处理的首次所见对象。 */
+const EXPECT_TABLE1_REFS = [
+  CH_A.sources[3], // ABC 三路共识（A4+B4+C4，6/64=0.09375）
+  CH_A.sources[1], // AB（3/62+2/62=5/62）
+  CH_A.sources[2], // AC（3/63+1/62）
+  CH_A.sources[0], // A1（3/61）
+  CH_B.sources[2], // BC（2/63+1/63，首次所见=B——B 拖动序先于 C）
+  CH_A.sources[4], // A2（3/65）
+  CH_B.sources[0], // B1（2/61）
+  CH_C.sources[0], // C1（1/61）
+];
+/** 表一手算序的 url 面（首见变体原样——零改写反钉）。 */
+const EXPECT_TABLE1_URLS = [
+  "https://SHARED.invalid/overlap/abc/?ref=news",
+  "https://shared.invalid/overlap/ab",
+  "https://shared.invalid/overlap/ac",
+  "https://alpha.invalid/docs/a1",
+  "https://shared.invalid/overlap/bc?fbclid=fb-synthetic",
+  "https://alpha.invalid/docs/a2",
+  "https://beta.invalid/docs/b1",
+  "https://gamma.invalid/docs/c1",
+];
+/** 表二手算序（k=1，文件头〔表二〕）：A2=3/6 与 C1=1/2 恰同分 0.5，决胜=最早命中渠道拖动序 A(1)<C(3)。 */
+const EXPECT_TABLE2_URLS = [
+  "https://shared.invalid/overlap/ab",
+  "https://alpha.invalid/docs/a1",
+  "https://SHARED.invalid/overlap/abc/?ref=news",
+  "https://shared.invalid/overlap/ac",
+  "https://beta.invalid/docs/b1",
+  "https://shared.invalid/overlap/bc?fbclid=fb-synthetic",
+  "https://alpha.invalid/docs/a2", // 同分决胜格：拖 1 在前
+  "https://gamma.invalid/docs/c1", // 同分决胜格：拖 3 在后
+];
+
+const urlSeq = (sources) => sources.map((s) => s.url);
+
+test("#302 PARA-004 合并·返回形 {sources, backing}（backing 形制不断言，勘误注）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const res = mergeChannelResults(PARA_MERGE_CHANNELS);
+  assert.equal(typeof res, "object");
+  assert.ok(Array.isArray(res.sources), "sources 必须为数组");
+  assert.ok("backing" in res, "返回面对象须含 backing 键（内部事实在场即可，形制不断言——PARA-004 勘误 2026-12-15）");
+});
+
+test("#302 PARA-004 合并·表一 k=60 手算期望序（三路共识 ABC 压两路 AB）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const { sources } = mergeChannelResults(PARA_MERGE_CHANNELS);
+  assert.equal(sources.length, 8, "canonical 跨渠道去重后 8 条（13 输入 −5 重复）");
+  assert.deepEqual(urlSeq(sources), EXPECT_TABLE1_URLS, "RRF 降序必须逐格等值文件头〔表一〕（权重 n−r+1、k=60）");
+});
+
+test("#302 PARA-004 合并·表二 k=1 手算期望序（A2/C1 恰同分，拖动序决胜）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const { sources } = mergeChannelResults(PARA_MERGE_CHANNELS, { k: 1 });
+  assert.deepEqual(
+    urlSeq(sources),
+    EXPECT_TABLE2_URLS,
+    "k=1 时 A2(3/6) 与 C1(1/2) 同分 0.5——决胜第一层=最早命中渠道拖动序（A=1 < C=3），文件头〔表二〕",
+  );
+});
+
+test("#302 PARA-004 合并·跨渠道去重保留首次所见原对象引用（8 格映射）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const { sources } = mergeChannelResults(PARA_MERGE_CHANNELS);
+  assert.equal(sources.length, EXPECT_TABLE1_REFS.length);
+  for (let i = 0; i < EXPECT_TABLE1_REFS.length; i += 1) {
+    assert.strictEqual(sources[i], EXPECT_TABLE1_REFS[i], `merged[${i}] 必须 === 首次所见原对象（零拷贝、零重建）`);
+  }
+});
+
+test("#302 PARA-004 合并·渠道内去重保首位（字面重复让位）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const { sources } = mergeChannelResults(PARA_MERGE_DUP_CHANNELS);
+  assert.equal(sources.length, 3, "渠内名次 3 的字面重复不产生第三条");
+  assert.strictEqual(sources[0], DUP_CH.sources[0], "保首位=首次出现的对象引用");
+  assert.ok(!sources.includes(DUP_CH.sources[2]), "重复实例（第二次出现）必须被丢弃");
+  assert.deepEqual(urlSeq(sources), [
+    "https://dup.invalid/page-a",
+    "https://dup.invalid/page-b",
+    "https://dup.invalid/page-c",
+  ]);
+});
+
+test("#302 PARA-004 合并·channels 输入数组序打乱两次，输出 url 序逐字节等值", async () => {
+  const mergeChannelResults = await mergeFn();
+  const normal = mergeChannelResults(PARA_MERGE_CHANNELS).sources;
+  const shuffled1 = mergeChannelResults([CH_C, CH_B, CH_A]).sources; // rank 字段不变
+  const shuffled2 = mergeChannelResults([CH_B, CH_C, CH_A]).sources;
+  // 冻结面=序确定（同分决胜不依完成/输入时序）；首次所见引用随处理序属实现自由度，不断言。
+  assert.deepEqual(urlSeq(shuffled1), urlSeq(normal), "打乱输入数组序（C,B,A）不得改变输出序");
+  assert.deepEqual(urlSeq(shuffled2), urlSeq(normal), "打乱输入数组序（B,C,A）不得改变输出序");
+});
+
+test("#302 PARA-004 合并·零新增零删改（merged 元素键集合与输入源对象全等）", async () => {
+  const mergeChannelResults = await mergeFn();
+  const { sources } = mergeChannelResults(PARA_MERGE_CHANNELS);
+  for (const s of sources) {
+    const expectedKeys = s === CH_A.sources[3]
+      ? ["url", "title", "snippet", "publishedAt", "score"] // fixture 私有字段原样透传（首见对象整对象引用）
+      : ["url", "title", "snippet"];
+    assert.deepEqual(Object.keys(s), expectedKeys, "merged 元素键集合须与输入源对象全等——零新增字段（含 backing 不外挂）");
+    assert.ok(!("backing" in s), "背书事实不得回流到 source 对象面（PARA-004 勘误）");
+  }
+});
