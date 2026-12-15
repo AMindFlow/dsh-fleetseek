@@ -35,7 +35,7 @@
 // 环境事实（承 231 头注）：本机无系统 Chrome——内核四环解析链（CHROME_BIN→系统 Chrome→
 // puppeteer 缓存→npx 自动拉取 chrome-headless-shell@stable）；--lang=zh-CN 钉中文界面。
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -435,12 +435,305 @@ const GATES = {
   },
 };
 
-// ─── 内核解析与主题编排（M2 落位：resolveKernel 承 231 L101-201；runTheme 承 231 L648-780）──
-async function resolveKernel() {
-  throw new Error("resolveKernel 未实现（M2：承 231 L101-201 四环解析链）");
+// ─── 内核解析链（承 231 L101-199：四环顺序解析，失败信息逐环如实；见头注）─────────────────
+function versionOf(v) {
+  return (v.match(/\d+(?:\.\d+)*/g) ?? []).map(Number);
 }
+function compareVersionsDesc(a, b) {
+  const va = versionOf(a.version);
+  const vb = versionOf(b.version);
+  for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+    const d = (vb[i] ?? 0) - (va[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+/** ③ 环：扫 ~/.cache/puppeteer/chrome-headless-shell/ 已缓存内核（递归找可执行 chrome-headless-shell）。 */
+function scanCachedHeadlessShells() {
+  const out = [];
+  const visit = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) visit(p);
+      else if (e.isFile() && e.name === "chrome-headless-shell") {
+        const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+        out.push({ bin: p, version: m ? m[0] : "", kind: "headless-shell" });
+      }
+    }
+  };
+  visit(PUPPETEER_CACHE_ROOT);
+  return out.sort(compareVersionsDesc);
+}
+
+/** 四环解析链：①CHROME_BIN → ②系统 Chrome 标准路径 → ③puppeteer 缓存 → ④自动拉取。 */
+async function resolveKernel() {
+  // ① CHROME_BIN 环境变量（存在性校验；显式路径无效＝当环即错，不静默回退）
+  const envBin = process.env.CHROME_BIN;
+  if (envBin) {
+    if (existsSync(envBin)) {
+      return { bin: envBin, version: "", source: "①CHROME_BIN", kind: path.basename(envBin) === "chrome-headless-shell" ? "headless-shell" : "chrome" };
+    }
+    throw new Error(`内核解析链①失败：CHROME_BIN=${envBin} 不存在（显式路径无效，不回退他环）`);
+  }
+  // ② 系统 Chrome 标准路径
+  for (const cand of SYSTEM_CHROME_PATHS) {
+    if (existsSync(cand)) return { bin: cand, version: "", source: "②系统Chrome标准路径", kind: "chrome" };
+  }
+  // ③ puppeteer 缓存扫描（多版本取最高）
+  const cached = scanCachedHeadlessShells();
+  if (cached.length > 0) {
+    return { ...cached[0], source: `③puppeteer缓存（${cached.length} 版取最高）` };
+  }
+  // ④ 自动拉取 chrome-headless-shell@stable（npx 只进 npm 缓存，repo 零触碰；timeout 300s）。
+  let pullStdout = "";
+  let pullStderr = "";
+  try {
+    pullStdout = execFileSync(
+      "npx",
+      ["--yes", "@puppeteer/browsers", "install", "--path", PUPPETEER_CACHE_ROOT, "chrome-headless-shell@stable"],
+      { timeout: 300_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    throw new Error(
+      `内核解析链④失败：拉取 chrome-headless-shell@stable 未成功：${e.message}；stderr 摘要=${String(e.stderr ?? "").slice(0, 400)}`,
+    );
+  }
+  // 解析 stdout 拿路径；解析不出（CLI 输出形态差异）则回退缓存重扫兜底
+  const stdoutPaths = [...pullStdout.matchAll(/\/[^\s'"]*chrome-headless-shell[^\s'"]*/g)].map((m) => m[0]);
+  for (const p of stdoutPaths) {
+    if (!existsSync(p)) continue;
+    let isDir = false;
+    try {
+      isDir = statSync(p).isDirectory();
+    } catch {}
+    if (!isDir && path.basename(p) === "chrome-headless-shell") {
+      const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+      return { bin: p, version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+    }
+    if (isDir) {
+      try {
+        if (readdirSync(p).includes("chrome-headless-shell")) {
+          const m = /\d+\.\d+\.\d+\.\d+/.exec(p);
+          return { bin: path.join(p, "chrome-headless-shell"), version: m ? m[0] : "", source: "④拉取（stdout 路径）", kind: "headless-shell" };
+        }
+      } catch {}
+    }
+  }
+  const afterPull = scanCachedHeadlessShells();
+  if (afterPull.length > 0) {
+    return { ...afterPull[0], source: "④拉取（缓存重扫兜底）" };
+  }
+  throw new Error(
+    `内核解析链④失败：拉取命令未报错但缓存与 stdout 均无内核路径；stdout 摘要=${pullStdout.slice(0, 400)}；stderr 摘要=${pullStderr.slice(0, 400)}`,
+  );
+}
+
+// ─── 出图族（承 231 L582-612：section 裁剪图＋viewport 整页图；字体/布局沉降 700ms）────────
+async function shootSection(cdp, outPng) {
+  const rect = await cdp.ev(`(() => {
+    const el = document.querySelector('[data-role="searchlog-section"]');
+    if (!el) return null;
+    el.scrollIntoView({ block: "start" });
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight };
+  })()`);
+  if (!rect) throw new Error("searchlog-section 不可测（缺失）");
+  await wait(700); // 字体/布局沉降
+  const rect2 = await cdp.ev(`(() => { const r = document.querySelector('[data-role="searchlog-section"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, vh: window.innerHeight }; })()`);
+  const clip = {
+    x: Math.max(0, rect2.x - 8),
+    y: Math.max(0, rect2.y - 8),
+    width: Math.min(rect2.width + 16, 1920),
+    height: Math.min(rect2.height + 16, rect2.vh - Math.max(0, rect2.y - 8) - 8),
+    scale: 1,
+  };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
+  console.log(`[visual-286] 出图：${outPng}`);
+}
+
+// 浮层态出图：浮层为 viewport 居中 fixed 面（遮罩 inset:0）——section 裁剪会切掉浮层，
+// 故浮层态用整 viewport 截图（无 clip；承 231 L605-612）。
+async function shootViewport(cdp, outPng) {
+  await wait(700); // 字体/布局沉降
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(outPng, Buffer.from(data, "base64"));
+  console.log(`[visual-286] 出图：${outPng}`);
+}
+
+// ─── 三定宽列几何闸（承 231 L614-646 改造：原始 rect 零容差，不取整掩盖 sub-pixel 漂移）──
+// 偏差注：231 供应商列按 [data-final-provider] 属性探针——#286 fetch 行无该属性（client-entry.js
+// L4274-4281 供应商 span 包 fetchlog-leg），attr 探针会漏 fetch 行；改按行内 SPAN 子元素的
+// computed 宽定位（132/110/78），双型行统一覆盖。标题槽=DIV、详情钮=BUTTON 天然排除。
+function makeGate(cdp, scopedRows) {
+  const spreadOf = (xs) => Math.max(...xs) - Math.min(...xs);
+  const colProbe = (wantWidth) =>
+    `[...document.querySelectorAll('${scopedRows}')].map((row) => { const el = [...row.children].find((c) => c.tagName === "SPAN" && getComputedStyle(c).width === "${wantWidth}px"); if (!el) return null; const r = el.getBoundingClientRect(); return [r.x, r.right, r.width]; }).filter(Boolean)`;
+  return async (label, rowCount) => {
+    const cols = [
+      { probe: 132, colLabel: "时刻列" },
+      { probe: 110, colLabel: "供应商列" },
+      { probe: 78, colLabel: "终态列" },
+    ];
+    for (const { probe, colLabel } of cols) {
+      const pairs = JSON.parse(await cdp.ev(`JSON.stringify(${colProbe(probe)})`));
+      if (pairs.length !== rowCount) {
+        throw new Error(`${label}/${colLabel}定位命中 ${pairs.length} 行 ≠ 可见 ${rowCount} 行（列缺失或定位失败）`);
+      }
+      const wSpread = spreadOf(pairs.map((p) => p[2]));
+      const xSpread = spreadOf(pairs.map((p) => p[0]));
+      const rSpread = spreadOf(pairs.map((p) => p[1]));
+      console.log(
+        `[visual-286] ${label}/${colLabel}原始几何实测极差（零容差）：width=${wSpread} x=${xSpread} right=${rSpread}（${pairs.length} 行）`,
+      );
+      if (pairs.some((p) => p[2] !== probe)) {
+        throw new Error(`${label}/${colLabel}宽度未全行一致 ${probe}px（原始 rect）：${JSON.stringify(pairs)}`);
+      }
+      if (xSpread !== 0 || rSpread !== 0) {
+        throw new Error(`${label}/${colLabel}左右缘未全行一致（原始零容差）：x 极差=${xSpread} right 极差=${rSpread}`);
+      }
+    }
+  };
+}
+
+// ─── 主题编排（承 231 L648-780 改造：起实例→CDP→导航链→闸面采证；finally 逐主题清理）──────
 async function runTheme(theme, kernel, bag) {
-  throw new Error("runTheme 未实现（M2：承 231 L648-780）");
+  writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), patchYaml(theme));
+  const { proc: inst, url } = await bootInstance();
+  const cdpPort = await pickPort();
+  const chromeDir = mkdtempSync(path.join(os.tmpdir(), `visual-286-chrome-${theme}-`));
+  tmpDirs.push(chromeDir);
+  // 启动参数按内核类型分档（承 231 L654-671）：full Chrome 保留 --headless=new；headless-shell
+  // 自带 headless；--lang=zh-CN 钉中文界面（闸面中文逐字断言前提）；960×1400 非全屏真实档。
+  const chromeFlags = [
+    ...(kernel.kind === "headless-shell" ? [] : ["--headless=new"]),
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--no-sandbox",
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${chromeDir}`,
+    "--lang=zh-CN",
+    "--accept-lang=zh-CN,zh",
+    "--window-size=960,1400",
+    "--force-device-scale-factor=2",
+    "about:blank",
+  ];
+  const chrome = track(spawn(kernel.bin, chromeFlags, { detached: true, stdio: "ignore" }));
+  let cdp = null;
+  try {
+    cdp = await connectCdp(cdpPort);
+    await cdp.send("Page.enable");
+    await cdp.send("Page.navigate", { url });
+    await cdp.waitFor(`typeof window.__DSH_BOOT__ !== "undefined" && document.readyState === "complete"`, "GUI boot");
+    // 账号菜单→设置（可信输入；首启遮罩已由 profile 闸门行解除；承 231 L679-690）
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll("button")].find((x) => (x.getAttribute("aria-label") || "") === "账号菜单")`,
+      `!!document.querySelector('[role=menu]')`,
+      "账号菜单展开",
+      { settle: 500 },
+    );
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll("[role=menuitem], [role=menu] button, [role=menu] li, [role=option]")].find((e) => /^设置/.test((e.textContent || "").trim()))`,
+      `!!document.querySelector('[data-shortcut-modal="settings"]')`,
+      "设置对话框打开",
+      { settle: 400 },
+    );
+    await cdp.clickAndWait(
+      `[...document.querySelectorAll('[data-shortcut-modal="settings"] button, [data-shortcut-modal="settings"] [role=tab], [data-shortcut-modal="settings"] a')].find((e) => /千帆/.test(e.textContent || ""))`,
+      `!!document.querySelector('[data-role="searchlog-open"]')`,
+      "千帆区调用记录入口钮挂载",
+      { settle: 500 },
+    );
+    // 入口链（承 231 L716-730）：钮文案逐字→可信点击→视图整页替换设置视图→标题逐字→素材行在场
+    const entryLabel = await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.textContent?.trim() ?? null`);
+    if (entryLabel !== "调用记录") throw new Error(`入口文案必须为「调用记录」（实得 ${JSON.stringify(entryLabel)}）`);
+    await cdp.ev(`document.querySelector('[data-role="searchlog-open"]')?.scrollIntoView({ block: "center" })`);
+    await cdp.clickAndWait(
+      `document.querySelector('[data-role="searchlog-open"]')`,
+      `!!document.querySelector('[data-role="searchlog-view"]') && !!document.querySelector('[data-role="searchlog-section"]')`,
+      "调用记录视图打开（整页替换设置视图）",
+      { settle: 500 },
+    );
+    const viewTitle = await cdp.ev(`document.querySelector('[data-role="searchlog-title"]')?.textContent?.trim() ?? null`);
+    if (viewTitle !== "调用记录") throw new Error(`视图标题必须为「调用记录」（实得 ${JSON.stringify(viewTitle)}）`);
+    await cdp.waitFor(
+      `document.querySelectorAll('[data-role="searchlog-view"] [data-role="searchlog-row"]').length >= 6`,
+      "调用记录视图内流水行素材在场",
+    );
+    const scopedRows = '[data-role="searchlog-view"] [data-role="searchlog-row"]';
+    const shoot = async (name, section, mode) => {
+      const file = path.join(OUT_DIR, name);
+      if (mode === "viewport") await shootViewport(cdp, file);
+      else await shootSection(cdp, file);
+      bag.shots.push({ theme, section, file });
+    };
+    // 闸面执行位：选中才跑；断言失败记 FAIL 并继续其余闸面（矩阵如实汇总，不软化）
+    const runGate = async (id, fn) => {
+      if (!gateSelected(id)) return;
+      try {
+        await fn();
+        bag.matrix.push({ id, theme, status: "PASS", detail: "断言通过（实测值见 stdout）" });
+        console.log(`[visual-286] ${id}[${theme}] PASS`);
+      } catch (e) {
+        bag.matrix.push({ id, theme, status: "FAIL", detail: e?.message ?? String(e) });
+        console.error(`[visual-286] ${id}[${theme}] FAIL：${e?.message ?? e}`);
+      }
+    };
+    const ctx = { cdp, theme, scopedRows, shoot };
+    // ── 01-all 节（All 态整页）＋只读闸面 B1/B3/B4/B7 ──────────────────────────────────
+    await shoot(`286-all-${theme}.png`, "01-all", "section");
+    await runGate("B1", () => GATES.B1(ctx));
+    await runGate("B3", () => GATES.B3(ctx));
+    await runGate("B4", () => GATES.B4(ctx));
+    await runGate("B7", () => GATES.B7(ctx));
+    // ── B2 筛选链（内含 02-fetch 节出图）；未选中 B2 时仍采 fetch 节证据（不断言）────────
+    if (gateSelected("B2")) {
+      await runGate("B2", () => GATES.B2(ctx));
+    } else {
+      await cdp.clickAndWait(
+        `document.querySelector('[data-role="searchlog-filter-fetch"]')`,
+        `[...document.querySelectorAll('${scopedRows}')].every((r) => r.getAttribute("data-log-kind") === "fetch") && document.querySelectorAll('${scopedRows}').length > 0`,
+        "Fetch 筛选生效（采证）",
+        { settle: 300 },
+      );
+      await shoot(`286-fetch-${theme}.png`, "02-fetch", "section");
+      await cdp.clickAndWait(
+        `document.querySelector('[data-role="searchlog-filter-all"]')`,
+        `document.querySelectorAll('${scopedRows}').length >= 6`,
+        "回 All（采证）",
+        { settle: 300 },
+      );
+    }
+    // ── 03-detail 节：首个 fetch 行详情→viewport 出图→Esc 收起（B5 选中＝断言；否则仅流程收起）──
+    const detailSel = `${scopedRows}[data-log-kind="fetch"] [data-role="searchlog-detail"]`;
+    const targetId = await cdp.ev(`document.querySelector('${detailSel}')?.closest('[data-role="searchlog-row"]')?.getAttribute("data-record-id") ?? null`);
+    if (!targetId) throw new Error("视图内无 fetch 行详情钮（素材缺失？）");
+    await cdp.clickAndWait(
+      `document.querySelector('${detailSel}')`,
+      `!!document.querySelector('[data-role="searchlog-detail-panel"]') && !!document.querySelector('[data-role="searchlog-detail-backdrop"]')`,
+      "fetch 详情浮层＋遮罩在场",
+      { settle: 300 },
+    );
+    await shoot(`286-detail-${theme}.png`, "03-detail", "viewport");
+    if (gateSelected("B5")) {
+      await runGate("B5", () => GATES.B5({ ...ctx, targetId }));
+    } else {
+      await cdp.trustedEscape();
+      await cdp.waitFor(`!document.querySelector('[data-role="searchlog-detail-panel"]')`, "详情浮层收起（流程清理）");
+    }
+  } finally {
+    try {
+      cdp?.close();
+    } catch {}
+    await killProc(chrome, `chrome-${theme}`);
+    await killProc(inst, `instance-${theme}`);
+  }
 }
 
 function printMatrix(matrix) {
