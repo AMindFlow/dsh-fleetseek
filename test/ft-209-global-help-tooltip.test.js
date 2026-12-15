@@ -194,7 +194,7 @@ test("#209-L4 单一来源：「?」家族模板收敛唯一 helpTip（零模板
   assert.equal(count('className: "sc-tip-bubble"'), 1, "气泡模板仅 helpTip 一处");
   assert.equal(count('"aria-describedby": open ? bubbleId : undefined'), 1, "aria-describedby 条件挂接逻辑仅 helpTip 一处（行为零回退的单一判据源）");
   assert.equal(count("...helpBubbleLines(text)"), 1, "bubble 渲染调用（#185 分行+strong）仅 helpTip 一处");
-  assert.equal(count("helpTip({"), 12, "十二点位恒经 helpTip({…}) 调用——既有六处＋搜索记录三披露位点＋#233 第 10 位点（minbudget-help）＋#248 第 11 位点（use-fetch-help）＋#262 第 12 位点（takeover-help）"); // Refs #218, #233 新增第 10 位点（minbudget-help）, #248 新增第 11 位点（use-fetch-help）, #262 新增第 12 位点（takeover-help，卡面「接管网页获取」气泡，Refs #221）
+  assert.equal(count("helpTip({"), 15, "十五点位恒经 helpTip({…}) 调用——既有六处＋搜索记录三披露位点＋#233 第 10 位点（minbudget-help）＋#248 第 11 位点（use-fetch-help）＋#262 第 12 位点（takeover-help）＋#302 第 13/14/15 位点（parallel-help／parallel-max-help／parallel-min-help，并行搜索区块三「?」）"); // Refs #218, #233 新增第 10 位点（minbudget-help）, #248 新增第 11 位点（use-fetch-help）, #262 新增第 12 位点（takeover-help，卡面「接管网页获取」气泡，Refs #221）, #302 新增第 13/14/15 位点（并行区块三「?」，Refs #302）
   const registered = tooltipRegistryNames();
   for (const spec of FAMILY) {
     assert.ok(registered.includes(spec.constant), `${spec.constant} 未入 TOOLTIP_HELP_TEXTS 注册册（#185 防缺席矩阵）`);
@@ -254,7 +254,7 @@ test("#266-L5 分侧类面矩阵：右半两位点（直连握手超时/接管�
   }
 });
 
-test("#266-L5 静态源码格：align=right 恰授右半两位点（渲染期列位判据零测量）＋PANEL_CSS 右锚修饰在场＋位点计数 12 钉随动（Refs #262/#264）", () => {
+test("#266-L5 静态源码格：align=right 恰授右半两位点（渲染期列位判据零测量）＋PANEL_CSS 右锚修饰在场＋位点计数 15 钉随动（Refs #262/#264）", () => {
   const src = entrySource();
   const count = (needle) => src.split(needle).length - 1;
   assert.equal(count('align: "right"'), 2,
@@ -263,8 +263,8 @@ test("#266-L5 静态源码格：align=right 恰授右半两位点（渲染期列
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
   assert.match(cssMatch[1], /\.sc-tip-bubble-right\s*\{[^{}]*left:\s*auto;[^{}]*right:\s*0/,
     "PANEL_CSS 须含 .sc-tip-bubble-right { left: auto; right: 0 … }——右锚修饰单一来源随 .sc-tip-* 家族入册（#266）");
-  assert.equal(count("helpTip({"), 12,
-    "位点计数钉随动（与 L4 同判据）——#266 零新增 helpTip 位点，十二点位零变");
+  assert.equal(count("helpTip({"), 15,
+    "位点计数钉随动（与 L4 同判据）——#266 零新增 helpTip 位点；#302 新增三处（并行搜索区块三「?」），十五点位");
   assert.equal(count('className: "sc-tip-bubble"'), 1,
     "气泡模板仍单一来源——分侧修饰经 helpTip 内拼接，禁各点位私开模板（#176 反「各写各的」）");
   // 判据确定性旁注：分侧不走测量——helpTip 定义体（至 credentialRpc 定义前）零 getBoundingClientRect/
