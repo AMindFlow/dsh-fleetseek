@@ -15,11 +15,11 @@
 // 终态标注全串＝para-terminal-302；`par` 逐字段留底＝para-record-302；读写双向校验＝para-config-gate-302。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSearchChain } from "../src/search.js";
+import { createSearchChain, classifyUpstreamFailure } from "../src/search.js";
 import { makeEntry, makeSavedConfig, makeSources, ENTRY_CODES } from "./helpers/contract.js";
 import { refOf, refsFor } from "./helpers/search-oracle.js";
 import { createControlledClock, flush } from "./helpers/clock.js";
-import { createFakeFetch } from "./helpers/fake-fetch.js";
+import { createFakeFetch, SYNTHETIC_KEY } from "./helpers/fake-fetch.js";
 import { createFakeTransportFactory } from "./helpers/fake-transport.js";
 import { createFakeCredentials } from "./helpers/fake-credentials.js";
 import { createLogCapture } from "./helpers/redact.js";
@@ -170,6 +170,9 @@ function makePara({ entries, plan, refIds = [], extraConfig, timeoutMs = 9000 })
     chain,
     clock,
     transport,
+    fetchFn,
+    backends,
+    credentials,
     logCapture,
     records,
     gate,
@@ -521,10 +524,347 @@ test("#302 PARA-003 交叉矩阵最小格·并行×单key池×directOnly——�
   assert.equal(h.records[0].ms, 1000, "墙钟共用：总耗时=1000ms（串行形态会是 2000ms）");
 });
 
-test("SKIP #302 PARA-003 交叉矩阵·并行×key池轮替（渠道内轮替 pool 明细与现行逐字段等值）", (t) => {
-  t.skip("待整合轮全矩阵：轮替发生在 ctx.fetch 层，deferred 门台架不产多把出站；整合轮以 scripted fetch 台并入（#176）");
+// ─── 整合轮翻正（#302，#176）：并行×key池轮替交叉格 ──────────────────────────────────────
+// 原 SKIP 注（WP-B）：「deferred 门台架不产多把出站；整合轮以 scripted fetch 台并入」——
+// 本格即该 scripted fetch 台：轮替触发在 fetch 层状态码（第一把 key 出站 401 →
+// classifyUpstreamFailure → ENTRY_CREDENTIALS ∈ 轮替触发集 POOL-004 → 换第二把再出站）。
+// key 位次标注行文案照 src 文案（NAM-008「把」退役，src/search.js buildParallelSuccess/
+// finalizeSuccess 面 = 「已使用第 N/M 个 key」，pool-oracle-exhaust 同款正则族）。
+// 「与现行逐字段等值」＝同一条目同脚本串行单跑（池≤1 直通现行流程）的 hop.key 与并行渠道
+// hop.key 逐字段等值（SRH-001 key 字段语义沿用，PARA-003 渠道内行为不变）。
+const ROT_URL = (key) => `https://rot-302.invalid/search?k=${encodeURIComponent(key ?? "")}`;
+const rotMatch = (owner) => ((u) => String(u).includes(encodeURIComponent(SYNTHETIC_KEY(owner))));
+
+/** scripted 轮替后端：每次 backend.search（=每把候选 key 一次生命周期）恰好一次 ctx.fetch 出站。 */
+function createRotationBackend(type) {
+  return {
+    type,
+    async search(ctx) {
+      const res = await ctx.fetch(ROT_URL(ctx.key), { method: "GET", signal: ctx.signal });
+      if (!res.ok) {
+        const e = new Error(`synthetic upstream ${res.status}`);
+        e.code = classifyUpstreamFailure({ phase: "response", status: res.status });
+        throw e;
+      }
+      const body = await res.json().catch(() => null);
+      return { sources: Array.isArray(body?.sources) ? body.sources : [], content: `轮替正文 ${ctx.entry.id}` };
+    },
+  };
+}
+
+function rotationEntries() {
+  return [
+    makeEntry({ id: "x1", type: "openai", name: "轮替一", credentialRefs: [refOf("px1a"), refOf("px1b")] }),
+    makeEntry({ id: "x2", type: "tavily", name: "轮替二", credentialRefs: [refOf("px2a"), refOf("px2b")] }),
+  ];
+}
+const ROT_REFS = ["px1a", "px1b", "px2a", "px2b"];
+
+/** 两渠道第一把 key 出站 401（轮替触发集）、第二把成功各 1 来源。 */
+function scriptRotationFetches(h) {
+  for (const owner of ["px1a", "px2a"]) {
+    h.fetchFn.when(rotMatch(owner)).responds({ status: 401, body: { error: { message: "synthetic" } } });
+  }
+  h.fetchFn.when(rotMatch("px1b")).responds({ status: 200, body: { sources: makeSources(1, "https://m1-302.invalid/rot") } });
+  h.fetchFn.when(rotMatch("px2b")).responds({ status: 200, body: { sources: makeSources(1, "https://m2-302.invalid/rot") } });
+}
+
+test("#302 PARA-003 交叉矩阵·并行×key池轮替——两渠道 fetch 层轮替，hops key 位次＋「已使用第 N/M 个 key」标注行在场＋来源合并，与现行串行逐字段等值（整合轮翻正（#302））", async () => {
+  const h = makePara({
+    entries: rotationEntries(),
+    plan: {}, // 门后端不参与：两类型均换 scripted 轮替后端
+    refIds: ROT_REFS,
+    extraConfig: { parallel: "always" },
+  });
+  h.backends.set("openai", createRotationBackend("openai"));
+  h.backends.set("tavily", createRotationBackend("tavily"));
+  scriptRotationFetches(h);
+  const settled = await h.runUntilSettled(h.search());
+  assert.equal(settled.ok, true);
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.key?.index, hop.key?.size, hop.out]),
+    [
+      ["x1", "OK", 2, 2, 2],
+      ["x2", "OK", 2, 2, 2],
+    ],
+    "两渠道各经 ctx.fetch 双出站（第一把 401→轮替→第二把成功）；hops 拖动序＋key 位次 {index:2,size:2} 各自在场",
+  );
+  assert.equal(h.transport.openCount(), 4, "每把 key 独立 open：2 渠道×2 把＝4 句柄（每把至多一次提交）");
+  const lines = String(settled.value.content ?? "").split("\n");
+  assert.equal(lines[0], "已使用第 2/2 个 key", `正文渠道 key 位次标注行冠首行（照 src 文案族）：${lines.join("｜")}`);
+  assert.ok(
+    JSON.stringify(settled.value.sources).includes("m1-302.invalid/rot") &&
+      JSON.stringify(settled.value.sources).includes("m2-302.invalid/rot"),
+    "PARA-004 合并：两渠道来源并存在场",
+  );
+  // 与现行逐字段等值：同条目同脚本串行单跑（parallel 省略→池≤1 直通现行流程）hop.key 面全等。
+  const s = makePara({
+    entries: [rotationEntries()[0]],
+    plan: {},
+    refIds: ["px1a", "px1b"],
+    extraConfig: undefined,
+  });
+  s.backends.set("openai", createRotationBackend("openai"));
+  scriptRotationFetches(s);
+  const sSettled = await s.runUntilSettled(s.search());
+  assert.equal(sSettled.ok, true);
+  assert.deepEqual(s.records[0].hops[0].key, hops[0].key, "轮替成功 hop.key 与现行串行逐字段等值（SRH-001 沿用）");
+  assert.equal(
+    String(sSettled.value.content).split("\n")[0],
+    "已使用第 2/2 个 key",
+    "现行串行标注行首行位＝并行渠道正文承载同源（finalizeSuccess 同式）",
+  );
 });
 
-test("SKIP #302 PARA-003 交叉矩阵·并行×全局代理改道（渠道内 escMeta 呈现与现行逐字段等值）", (t) => {
-  t.skip("待整合轮全矩阵：改道同样在 ctx.fetch 层触发，与 deferred 门台架正交面留整合轮（#176）");
+// ─── 整合轮翻正（#302，#176）：并行×全局代理改道交叉格 ──────────────────────────────────
+// 原 SKIP 注（WP-B）：「改道同样在 ctx.fetch 层触发，与 deferred 门台架正交面留整合轮」。
+// 本格＝proxyOnly 钉死渠道池×并行：每渠道先经全局代理解析再经 viaGlobal 出站（PX-006 绝不
+// 直连），改道面文案串从 src 镜像取（读 runPinnedAware 段与串行钉死路径 pushHop 面）：
+//   · 成功跳 path＝「经全局代理」（串行 pushHop 逐字，src/search.js 钉死成功支）；
+//   · 不可达判定＝「条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站」
+//     （串行钉死不可用支与并行 runPinnedAware 返回串同源）。
+// 「与串行同族/逐字段等值」＝并排跑同装配串行版（parallel 省略），hops 可观察面全等。
+const GLOBAL_PROXY_REF = "search_chain_global_proxy"; // POSIX 合法名（resolveGlobalProxy 语法门）
+const GLOBAL_PROXY_URL = "http://syn-user:syn-pass@syn-proxy.invalid:8080"; // 合成脱敏面
+/** src 镜像串（同族判据；来源 src/search.js 串行钉死路径与 runPinnedAware 钉死段）。 */
+const PX_PINNED_UNAVAILABLE = "条目钉死仅代理：全局代理不可用（未配置、不可读或地址无效），未直连出站";
+const PX_VIA_GLOBAL_PATH = "经全局代理";
+/** GLOBAL_PROXY_URL 的脱敏目标面（resolveGlobalProxy target＝protocol//host，认证信息不落文案）。 */
+const PX_GLOBAL_TARGET = "http://syn-proxy.invalid:8080";
+
+function pinnedEntries() {
+  return [
+    makeEntry({ id: "y1", type: "tavily", name: "钉死一", credentialRef: refOf("y1"), proxyPin: "proxyOnly" }),
+    makeEntry({ id: "y2", type: "openai", name: "钉死二", credentialRef: refOf("y2"), proxyPin: "proxyOnly" }),
+  ];
+}
+const PIN_PLAN = {
+  y1: { kind: "ok", sources: makeSources(1, "https://m3-302.invalid/pin1") },
+  y2: { kind: "ok", sources: makeSources(1, "https://m4-302.invalid/pin2") },
+};
+
+/** 全局代理引用注入（镜像 px-chain-resolve 的 resolve 挂钩写法，条目引用不受影响）。 */
+function seedGlobalProxy(h) {
+  const orig = h.credentials.resolve.bind(h.credentials);
+  h.credentials.resolve = (ref) =>
+    ref === GLOBAL_PROXY_REF ? Promise.resolve({ value: GLOBAL_PROXY_URL, source: "test-seed" }) : orig(ref);
+}
+
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·可达面——proxyOnly 钉死池经 viaGlobal 出站，hop path＝串行钉死同族「经全局代理」（整合轮翻正（#302））", async () => {
+  const mk = (extraConfig) =>
+    makePara({
+      entries: pinnedEntries(),
+      plan: PIN_PLAN,
+      refIds: ["y1", "y2"],
+      extraConfig,
+    });
+  // 串行现行面（同装配仅 parallel 省略——globalProxy 配置在场）——同族判据的现行为参照。
+  const ser = mk({ proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(ser);
+  const sp = ser.search();
+  await flush(10);
+  ser.gate.releaseAll();
+  const serSettled = await ser.runUntilSettled(sp);
+  assert.equal(serSettled.ok, true, "串行钉死经全局代理成功（现行面在场）");
+  const serHops = ser.records[0].hops;
+  assert.deepEqual(
+    serHops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [["y1", "OK", PX_VIA_GLOBAL_PATH]],
+    "现行串行钉死成功跳 path＝「经全局代理」且 FB-001 首个成功即停（PX 同族判据源；y2 零跳）",
+  );
+  // 并行面：同装配×parallel always。
+  const h = mk({ parallel: "always", proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(h);
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("y1") && h.gate.entered("y2"), "钉死池两渠道并行进场");
+  assert.ok(
+    h.transport.handles.length >= 2 && h.transport.handles.every((x) => x.opts?.viaGlobal === true),
+    "钉死渠道仅经全局代理出站（PX-006：绝不直连——全部句柄 viaGlobal 事实）",
+  );
+  h.gate.releaseAll();
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true);
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [
+      ["y1", "OK", PX_VIA_GLOBAL_PATH],
+      ["y2", "OK", PX_VIA_GLOBAL_PATH],
+    ],
+    "并行钉死渠道成功跳 path＝串行钉死成功跳同串「经全局代理」＋码＋拖动序（改道文案同族逐字段等值——PARA-003 渠道内行为不变；两渠道都发出故两跳，串行面见上行 FB-001 单跳）",
+  );
+  assert.ok(
+    JSON.stringify(settled.value.sources).includes("m3-302.invalid/pin1") &&
+      JSON.stringify(settled.value.sources).includes("m4-302.invalid/pin2"),
+    "来源合并正常（两钉死渠道来源并存在场）",
+  );
+});
+
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·不可达面——globalProxy 未配置：判定文案与串行逐字节等值＋零出站（整合轮翻正（#302））", async () => {
+  const h = makePara({
+    entries: pinnedEntries(),
+    plan: PIN_PLAN,
+    refIds: ["y1", "y2"],
+    extraConfig: { parallel: "always", proxyEscalation: true }, // globalProxy 缺省＝未配置
+  });
+  const settled = await h.runUntilSettled(h.search());
+  assert.equal(settled.ok, false, "钉死池全渠道不可用＝全败终态（FB-004）");
+  assert.equal(settled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码现行形不变");
+  const attempts = settled.error?.details?.attempts ?? [];
+  assert.deepEqual(
+    attempts.map((a) => [a.entryId, a.code, a.reason]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, PX_PINNED_UNAVAILABLE],
+      ["y2", ENTRY_CODES.NETWORK, PX_PINNED_UNAVAILABLE],
+    ],
+    "钉死不可用判定文案逐字节＝串行钉死路径同串（PX 同族），归因 NETWORK 现行形",
+  );
+  assert.equal(h.transport.openCount(), 0, "未达代理＝零出站（绝不直连，PX-006）");
+  assert.ok(!h.gate.entered("y1") && !h.gate.entered("y2"), "不可用判定零后端调用");
+});
+
+// ─── #302 先红（记录面缺陷，#176）：钉死腿经全局代理事实在收敛面丢失 ──────────────────────
+// 缺陷①矩阵面（可达面格已钉池面成功跳）：尾巴段与池面共用 runPinnedAware 结构实现
+// （PARA-001 parallelMaxProviders 截断后钉死条目可落尾巴），按矩阵纪律一并纳入测试台。
+// 疑点②（lead 裁决一并查修）：钉死渠道上游失败腿经 renderChannelFailure 丢
+// 「条目钉死仅代理：全局代理失败（target…）」要素——断言照串行钉死失败支文案族逐字
+// （src/search.js 钉死 error 支/timeout 支），红确认后随修复一并转绿。
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·上游失败面——钉死腿上游失败：归因文案＝串行钉死失败腿同族逐字＋hop path「经全局代理」（#302 先红）", async () => {
+  const expectReason = `条目钉死仅代理：全局代理失败（${PX_GLOBAL_TARGET}，失败阶段：${ENTRY_CODES.NETWORK}）`;
+  const mk = (extraConfig) =>
+    makePara({
+      entries: pinnedEntries(),
+      plan: {
+        y1: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        y2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+      },
+      refIds: ["y1", "y2"],
+      extraConfig,
+    });
+  // 串行现行面（同装配仅 parallel 省略）：钉死失败腿 continue（FB-003），y1/y2 各自归因后全败终态。
+  const ser = mk({ proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(ser);
+  const sp = ser.search();
+  await flush(10);
+  ser.gate.release("y1"); // 串行逐条推进：y1 失败记录后续 y2 进场。
+  await flush(10);
+  ser.gate.release("y2");
+  const serSettled = await ser.runUntilSettled(sp);
+  assert.equal(serSettled.ok, false, "串行钉死池全败＝全败终态（FB-004）");
+  assert.equal(serSettled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码现行形不变");
+  // 串行钉死失败腿现行为参照（src/search.js 钉死 error 支）：钉死要素＋脱敏 target 文案族逐字。
+  const serAttempts = serSettled.error?.details?.attempts ?? [];
+  assert.deepEqual(
+    serAttempts.map((a) => [a.entryId, a.code, a.reason]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, expectReason],
+      ["y2", ENTRY_CODES.NETWORK, expectReason],
+    ],
+    `串行钉死失败腿＝「条目钉死仅代理：全局代理失败（target，失败阶段：code）」族：${JSON.stringify(serAttempts.map((a) => a.reason))}`,
+  );
+  // 并行面：同装配×parallel always。
+  const h = mk({ parallel: "always", proxyEscalation: true, globalProxy: GLOBAL_PROXY_REF });
+  seedGlobalProxy(h);
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("y1") && h.gate.entered("y2"), "钉死池两渠道并行进场（经全局代理解析后进场）");
+  h.gate.release("y1");
+  h.gate.release("y2");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, false, "钉死池全渠道上游失败＝全败终态");
+  assert.equal(settled.error?.code, "CHAIN_UPSTREAM_FAILURES", "全败终态码现行形不变");
+  const attempts = settled.error?.details?.attempts ?? [];
+  assert.deepEqual(
+    attempts.map((a) => [a.entryId, a.code, a.reason]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, expectReason],
+      ["y2", ENTRY_CODES.NETWORK, expectReason],
+    ],
+    "并行钉死失败腿 reason/code 与串行钉死失败腿逐字等值（记录面镜像——PARA-003 渠道内行为不变；缺陷：renderChannelFailure 通用表丢钉死要素）",
+  );
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [
+      ["y1", ENTRY_CODES.NETWORK, PX_VIA_GLOBAL_PATH],
+      ["y2", ENTRY_CODES.NETWORK, PX_VIA_GLOBAL_PATH],
+    ],
+    "并行钉死失败跳 path＝「经全局代理」（串行钉死失败支同词源；hops 面与 attempts 面同族）",
+  );
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    ser.records[0].hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    "并行钉死失败跳可观察面与串行全等（全败面无 FB-001 成功即停差异）",
+  );
+  assert.equal(h.transport.openCount(), 2, "两渠道各经全局代理 open 一次（绝不直连，PX-006）");
+  assert.ok(h.transport.handles.every((x) => x.opts?.viaGlobal === true), "上游失败面句柄全部 viaGlobal 事实");
+});
+
+test("#302 PARA-003 交叉矩阵·并行×全局代理改道·尾巴面——池全败后钉死尾巴条目经 viaGlobal 命中，成功跳 path＝「经全局代理」（#302 先红）", async () => {
+  const mk = (extraConfig) =>
+    makePara({
+      entries: [
+        makeEntry({ id: "e1", type: "tavily", name: "渠道一", credentialRef: refOf("e1") }),
+        makeEntry({ id: "e2", type: "openai", name: "渠道二", credentialRef: refOf("e2") }),
+        makeEntry({ id: "y3", type: "tavily", name: "钉死尾巴", credentialRef: refOf("y3"), proxyPin: "proxyOnly" }),
+      ],
+      plan: {
+        e1: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        e2: { kind: "fail", code: ENTRY_CODES.NETWORK },
+        y3: { kind: "ok", sources: makeSources(1, "https://m5-302.invalid/tail") },
+      },
+      refIds: ["e1", "e2", "y3"],
+      extraConfig,
+    });
+  // proxyEscalation 显式关：e1/e2 普通腿零升级（钉死腿与升级开关正交，PX-006 注），
+  // 串行/并行对照面只留钉死记录面差异。
+  const base = { parallelMaxProviders: 2, proxyEscalation: false, globalProxy: GLOBAL_PROXY_REF };
+  // 串行现行面：e1/e2 依次失败 → y3 钉死经全局代理命中（FB-001 首个成功即停）。
+  const ser = mk(base);
+  seedGlobalProxy(ser);
+  const sp = ser.search();
+  await flush(10);
+  ser.gate.release("e1");
+  await flush(10);
+  ser.gate.release("e2");
+  await flush(10);
+  assert.ok(ser.gate.entered("y3"), "串行钉死尾巴条目经全局代理派发");
+  ser.gate.release("y3");
+  const serSettled = await ser.runUntilSettled(sp);
+  assert.equal(serSettled.ok, true, "串行钉死尾巴命中（现行面在场）");
+  // 并行面：池 [e1,e2] 全败 → 尾巴 [y3] 钉死经 viaGlobal 命中。
+  const h = mk({ ...base, parallel: "always" });
+  seedGlobalProxy(h);
+  const p = h.search();
+  await flush(10);
+  assert.ok(h.gate.entered("e1") && h.gate.entered("e2"), "池两渠道并行进场");
+  h.gate.release("e1");
+  h.gate.release("e2");
+  await flush(10);
+  assert.ok(h.gate.entered("y3"), "池全败 → 钉死尾巴条目派发（尾巴段与池面共用 runPinnedAware 结构实现）");
+  h.gate.release("y3");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "PARA-001 尾巴命中：池全败但钉死尾巴返回结果");
+  const hops = h.records[0].hops;
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    [
+      ["e1", ENTRY_CODES.NETWORK, "直连"],
+      ["e2", ENTRY_CODES.NETWORK, "直连"],
+      ["y3", "OK", PX_VIA_GLOBAL_PATH],
+    ],
+    "钉死尾巴成功跳 path＝「经全局代理」（串行钉死成功支同词源；缺陷①尾巴面：runTail 成功跳误记「直连」）",
+  );
+  assert.deepEqual(
+    hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    ser.records[0].hops.map((hop) => [hop.entryId, hop.code, hop.path]),
+    "并行尾巴面跳可观察面与串行全等（PARA-003 渠道内行为不变）",
+  );
+  assert.ok(
+    JSON.stringify(settled.value.sources).includes("m5-302.invalid/tail"),
+    "尾巴面钉死命中来源在场",
+  );
+  assert.equal(h.transport.openCount(), 3, "e1/e2 直连＋y3 经全局代理各一次出站（PX-006 绝不直连）");
 });

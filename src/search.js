@@ -972,7 +972,8 @@ export function createSearchChain(deps) {
               code: "OK",
               out: o.outboundCount,
               ms: Math.max(0, clock.now() - startedAt[i]),
-              path: hasEscOut ? "经全局代理" : routing.sourceWord,
+              // #302 记录面：钉死腿经全局代理事实（runPinnedAware 随 outcome 上抛）——path 词源同串行钉死成功支。
+              path: hasEscOut || o.pinnedViaGlobal ? "经全局代理" : routing.sourceWord,
               ...(hopKeyOf(o) ? { key: hopKeyOf(o) } : {}),
             });
             const valid = chanSources[i] ?? [];
@@ -1114,7 +1115,8 @@ export function createSearchChain(deps) {
           code: "OK",
           out: outcome.outboundCount,
           ms: Math.max(0, clock.now() - entryStartAt),
-          path: hasEscOut ? "经全局代理" : routing.sourceWord,
+          // #302 记录面：钉死腿经全局代理事实（同池面成功跳——尾巴段与池面共用 runPinnedAware）。
+          path: hasEscOut || outcome.pinnedViaGlobal ? "经全局代理" : routing.sourceWord,
           ...(hopKeyOf(outcome) ? { key: hopKeyOf(outcome) } : {}),
         });
         const valid = validSourcesOf(outcome.value);
@@ -1209,7 +1211,8 @@ export function createSearchChain(deps) {
       // PX-006（并行面）：钉死仅代理——仅经 globalProxy 解析出的代理出站，绝不直连；判定文案同串行钉死路径。
       const gpBudget = Math.min(budgetMs - (clock.now() - entryStartAt), parallelWallMs - (clock.now() - startAt));
       const gp = await resolveGlobalProxy(globalProxyRef, gpBudget, signal);
-      if (state.cancelled || externalSignal?.aborted || signal.aborted) {
+      // #302：尾巴段宿主信号可缺席（runTail 直传 externalSignal）——signal 面与 externalSignal 同可选守卫。
+      if (state.cancelled || externalSignal?.aborted || signal?.aborted) {
         return { kind: "cancelled", outboundCount: 0 }; // 宿主/快停取消：取消面承载 PARA_CANCELLED（未出站 out:0）。
       }
       if (!gp.ok) {
@@ -1219,7 +1222,7 @@ export function createSearchChain(deps) {
       if (pinBudget <= 0) {
         return { kind: "pinned-unavailable", reason: "条目钉死仅代理：剩余预算不足，未执行全局代理出站" };
       }
-      return runEntryPool(entry, {
+      const outcome = await runEntryPool(entry, {
         query,
         maxResults,
         plan,
@@ -1230,6 +1233,11 @@ export function createSearchChain(deps) {
         allowUnsandboxedPac,
         handshakeTimeout,
       });
+      // #302 记录面镜像（串行钉死路径 pushHop 面）：钉死腿经全局代理出站事实随 outcome 上抛——
+      // 收敛面（池/尾巴成功跳、失败归因）复用既有「经全局代理」词源，不新造词（PARA-007/SRH-001）。
+      // cancelled 面不附（PARA-005 非失败分类，收敛面另行承载）。
+      if (outcome && outcome.kind !== "cancelled") outcome.pinnedViaGlobal = { target: gp.target };
+      return outcome;
     }
 
     /**
@@ -1239,6 +1247,46 @@ export function createSearchChain(deps) {
      * PARA_CANCELLED 不经本函数（非失败分类，PARA-005）。
      */
     function renderChannelFailure(entry, outcome, { budgetMs, entryStartAt, sourceWord, hasOwnProxy, escalationArmed }) {
+      // #302 记录面镜像（串行钉死路径失败支逐字）：钉死腿上游失败——归因文案恒
+      // 「条目钉死仅代理：全局代理失败（脱敏 target，…）」族＋path「经全局代理」；
+      // 非钉死腿走下方通用判定表。钉死事实 pinnedViaGlobal 由 runPinnedAware 随 outcome 上抛。
+      const pinned = outcome.pinnedViaGlobal;
+      if (pinned) {
+        if (outcome.kind === "timeout") {
+          // 串行钉死 timeout 支同文（在途超时已取消要素；码恒 TIMEOUT）。
+          const reason = `条目钉死仅代理：全局代理失败（${pinned.target}，在途超时已取消）`;
+          recordFailure(entry, ENTRY_CODES.TIMEOUT, reason, poolOf(outcome));
+          hopByEntry.set(entry.id, {
+            code: ENTRY_CODES.TIMEOUT,
+            reason,
+            out: outcome.outboundCount ?? 0,
+            ms: Math.max(0, clock.now() - entryStartAt),
+            path: "经全局代理",
+            ...(hopKeyOf(outcome) ? { key: hopKeyOf(outcome) } : {}),
+          });
+          return;
+        }
+        // kind === "error"：码映射/池耗尽判据/文案逐字同串行钉死失败支（含 A5/FB-005 程序违约原样上抛）。
+        const rawCode = isEntryPhaseCode(outcome.error?.code) ? outcome.error.code : null;
+        if (rawCode === null) throw outcome.error;
+        const code = rawCode === ENTRY_CODES.PROXY ? ENTRY_CODES.NETWORK : rawCode;
+        const poolWorded = outcome.fromPool && outcome.tried >= 2 && code !== ENTRY_CODES.TIMEOUT;
+        const baseReason =
+          code === ENTRY_CODES.NETWORK
+            ? `条目钉死仅代理：全局代理失败（${pinned.target}，失败阶段：${rawCode}）`
+            : `条目钉死仅代理：全局代理失败（${pinned.target}，${FAILURE_REASON[code](entry)}）`;
+        const reason = poolWorded ? `全部 ${outcome.tried} 个 key 失败：${baseReason}` : baseReason;
+        recordFailure(entry, code, reason, poolOf(outcome));
+        hopByEntry.set(entry.id, {
+          code,
+          reason,
+          out: outcome.outboundCount ?? 0,
+          ms: Math.max(0, clock.now() - entryStartAt),
+          path: "经全局代理",
+          ...(hopKeyOf(outcome) ? { key: hopKeyOf(outcome) } : {}),
+        });
+        return;
+      }
       let code;
       let reason;
       let issueSummary;
