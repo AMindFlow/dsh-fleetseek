@@ -180,6 +180,23 @@ export const Config = z
     searchLogEnabled: z.boolean().volatile(),
     // SRH-008（#272, Refs #270）：独立 fetch 留底池，仅由既有 searchLogEnabled 控制。
     fetchLog: z.array(z.any()).default(undefined).volatile(),
+    // #302 PARA-006（Refs #302；WP-E 实机验收回归锁定 test/para-schema-volatile-302.test.js）：
+    // 并行三键 schema volatile 声明——宿主 dsh-settings.write 写面判据 isVolatilePath（dict[key].meta.
+    // volatile）；缺声明＝面板提交被拒「Config field "parallel" is not volatile」（实跑实证）。
+    // 三值枚举与上限判据同 PARA-006 冻结（读闸 config.js normalizeConfig 同形镜像）；缺省省略＝off
+    // 归消费面默认（#120 口径，此处不补值）。
+    parallel: z
+      .union(["off", "auto", "always"].map((m) => z.const(m)))
+      .volatile()
+      .description(
+        "多渠道并行搜索模式：关闭＝按保存顺序逐个尝试条目（现行行为）；智能判断＝简单查询走顺序尝试，复杂查询把所有可用条目同时发起；始终并行＝每次搜索把所有可用条目同时发起。并发请求会各自计入供应商用量，请留意配额。缺省关闭（键省略）。",
+      ),
+    parallelMaxProviders: z.number().step(1).min(1).max(5).volatile().description(
+      "一次搜索最多同时发起几个条目（1–5，其余条目排队：只有并行渠道全部失败或没有结果时才依次尝试）；留空＝不封顶。一次网页搜索工具会查多个问题，供应商请求数＝问题数×并行条目数。",
+    ),
+    parallelMinResults: z.number().step(1).min(1).volatile().description(
+      "快停来源数（可选）：部分渠道返回后，累计去重结果数达到该数量、且已有至少两个渠道返回（含失败或超时）时，取消其余渠道并合并已有结果。留空＝关闭＝等全部渠道返回后再合并。",
+    ),
   })
   .required();
 
@@ -210,6 +227,14 @@ const CONFIG_OWN_KEYS = [
   "searchLog",
   "searchLogEnabled",
   "fetchLog",
+  // #302 PARA-006（Refs #302；WP-E 实跑实证）：并行三键同受「缺键不进 value」约束——schemastery
+  // 对 volatile 字段缺键注入 undefined（validate({entries:[]}) 实证三键凭空在场），不入本表则
+  // 宿主 resolveConfig 的 value 携 undefined 键、破坏缺省省略口径。注意：本表为 index.js schema
+  // validate 卫生表；config.js OWN_CONFIG_KEYS（writeConfig 省略=沿用盘值保护集，规格冻结三键不入）
+  // 为另一单一来源，零触碰。
+  "parallel",
+  "parallelMaxProviders",
+  "parallelMinResults",
 ];
 const baseStandard = Config["~standard"];
 Object.defineProperty(Config, "~standard", {
