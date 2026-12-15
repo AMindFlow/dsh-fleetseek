@@ -1289,10 +1289,27 @@ const GATES = {
       bag.parallelPersisted = true;
     } else {
       // dark：持久值回显（跨主题重启后 select 仍为 always＝落盘持久的 UI 面证据）。
-      if (controls.value !== "always") {
-        throw new Error(`G1[${theme}]：并行下拉回显必须为 always（light 轮已切；实得 ${JSON.stringify(controls.value)}）`);
+      // 轮询至多 10s（排除面板异步 load 竞态——run7 实跑教训：读早了必得初值）；失败如实 dump。
+      let darkValue = controls.value;
+      const tD = Date.now();
+      while (darkValue !== "always" && Date.now() - tD < 10_000) {
+        await wait(500);
+        darkValue = await cdp.ev(`document.querySelector("#sc-parallel-select")?.value ?? null`);
       }
-      console.log(`[live-302] G1[${theme}] 持久值回显：select.value="always"（始终并行）`);
+      if (darkValue !== "always") {
+        const fileBlock = searchChainBlock(readPatchText()) ?? "缺席";
+        const fileParallel = /(^|\n)\s*parallel:\s*(\S+)/.exec(fileBlock)?.[2] ?? "缺席";
+        const banner = await cdp.ev(
+          `(() => {
+            const err = document.querySelector('[data-role="save-error"]');
+            const alert = document.querySelector('[role="alert"]');
+            return JSON.stringify({ saveError: err ? (err.textContent || "").trim().slice(0, 160) : null, alert: alert ? (alert.textContent || "").trim().slice(0, 160) : null });
+          })()`,
+        );
+        throw new Error(`G1[${theme}]：并行下拉回显必须为 always（light 轮已切；实得 ${JSON.stringify(darkValue)}）；dark 文件 parallel=${fileParallel}；面板=${banner}；search-chain 段=${fileBlock.slice(0, 200)}`);
+      }
+      controls.value = darkValue;
+      console.log(`[live-302] G1[${theme}] 持久值回显：select.value="always"（始终并行；轮询 ${Date.now() - tD}ms 内收敛）`);
       await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-persisted", "element", '[data-role="parallel-rows"]');
     }
   },
@@ -1432,6 +1449,16 @@ async function openSearchLogView(cdp) {
 const rowSelForQuery = (q) =>
   `[...document.querySelectorAll('[data-role="searchlog-view"] [data-role="searchlog-row"][data-log-kind="search"]')].find((r) => (r.textContent || "").includes(${JSON.stringify(q)}))?.getAttribute("data-record-id") ?? null`;
 
+// 调用记录视图刷新（真实用户路径：视图「刷新」钮＝refreshSearchLog＝load(true) 重读配置——
+// run6/run7 实证：视图为面板模型快照，配置落盘后不点刷新永不见新记录）。
+async function refreshSearchLogView(cdp) {
+  await cdp.ev(`document.querySelector('[data-role="searchlog-refresh"]')?.scrollIntoView({ block: "center" })`);
+  const pt = await cdp.rectOf(`document.querySelector('[data-role="searchlog-refresh"]')`);
+  if (!pt) throw new Error("调用记录「刷新」钮缺失（rect 缺失）");
+  await cdp.trustedClick(pt);
+  await wait(600);
+}
+
 // 记录落盘等待（run6 实跑教训：store 队列→宿主 edit→写盘有异步滞后 ≤3s；面板视图挂载读快照，
 // 抢跑打开必见旧态）。真判据＝patch 文件内该 q 记录在场，超时如实抛（区分「记录未持久化」与
 // 「视图快照旧」两类根因）。
@@ -1551,6 +1578,18 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       }
     };
     await runGate("G1", () => GATES.G1(ctx));
+    if (theme === "dark") {
+      // dark 采证③（G5 dark ≥3 第三张）：调用记录视图（dark 文件携带光程落盘的 3 条记录——
+      // 跨主题持久面证据）。采证失败不阻断（G5 计数如实）。
+      try {
+        await openSearchLogView(cdp);
+        await refreshSearchLogView(cdp);
+        await wait(800);
+        await ctx.shoot(`302-searchlog-${theme}.png`, "06-searchlog-view-dark", "viewport");
+      } catch (e) {
+        console.error(`[live-302] dark 调用记录采证失败（G5 计数如实）：${e?.message ?? e}`);
+      }
+    }
     if (theme === "light") {
       // ── G2/G3 采证流（无论闸面选中与否均执行：伴生插件真实搜索两次＋面板双证）──────────
       // 早探（非致命）：挂载状态如实早暴露——失败不阻断（waitTriggerReady 终判＋全量诊断）。
@@ -1586,6 +1625,7 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       try {
         await waitForPatchRecord(QUERY_1);
         await openSearchLogView(cdp);
+        await refreshSearchLogView(cdp);
         await cdp.waitFor(
           `(() => { const r = ${rowSelForQuery(QUERY_1)}; return !!r; })()`,
           "调用记录视图内场景一行在场",
@@ -1613,14 +1653,9 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       // 面板双证②：场景二整页（聚合卡「已取消」＋r2 行同屏）。
       try {
         await waitForPatchRecord(QUERY_2);
-        // 视图为挂载快照（run6 实证：无活更新）——关视图重开＝新挂载读当前配置。
-        await cdp.clickAndWait(
-          `document.querySelector('[data-role="searchlog-back"]')`,
-          `!document.querySelector('[data-role="searchlog-view"]')`,
-          "调用记录视图关闭（返回设置视图）",
-          { settle: 400 },
-        );
-        await openSearchLogView(cdp);
+        // 视图为面板模型快照（run7 实证：关视图重开也不重载模型）——点「刷新」钮（真实用户路径）
+        // 经 load(true) 重读配置。
+        await refreshSearchLogView(cdp);
         await cdp.waitFor(
           `(() => { const r = ${rowSelForQuery(QUERY_2)}; return !!r; })()`,
           "调用记录视图内场景二行在场",
@@ -1758,6 +1793,12 @@ try {
     throw new Error("dark 轮主题手术失败：宿主重发文件中未找到 ui-theme preference 行（不降级整文件重写——避免触碰落盘面）");
   }
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), darkText);
+  {
+    const dBlock = searchChainBlock(darkText) ?? "";
+    const dParallel = /(^|\n)\s*parallel:\s*(\S+)/.exec(dBlock)?.[2] ?? "缺席";
+    const dRecs = [...dBlock.matchAll(/q:\s*(.+)/g)].length;
+    console.log(`[live-302] dark 文件写盘：parallel=${dParallel}；记录数=${dRecs}（switchThemeInPatch 零触碰落盘面）`);
+  }
   console.log("[live-302] 主题 dark：起实例→G1 持久回显＋采证");
   await runThemePass({ theme: "dark", mock, certs, bag, kernel, switchMode: false, logTag: "host-dark.log" });
   hostLogFiles.push(path.join(LOG_DIR, "host-dark.log"), path.join(LOG_DIR, "host-dark.log.stderr"));
