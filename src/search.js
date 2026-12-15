@@ -17,6 +17,11 @@
 //   - 条目执行期带 ENTRY_*/CONFIG_*（含 PAC_*）码的适配器错误按条目级失败降级，原码进 attempts（PR#35 裁决补充）；
 //     TRANSPORT_RELEASED（停机释放）与全局 CONFIG_*（链级配置读取失败）仍裸上抛；
 //   - 输出脱敏：错误与日志只含链自产的条目级文本，不带上游原始报文（CFG-003）。
+//   - #302 并行形态（行为单一来源＝docs/specs/draft/parallel-search.md PARA 族；Refs #302/#312）：
+//     parallel=auto/always 且池 ≥2 → 墙钟=max(timeoutMs, 池内 minBudgetMs 最大值)、池同时发出
+//     （runEntryPool 渠道化复用，轮替/改道渠道内零重写）、快停双条件（parallelMinResults）、
+//     宿主取消 externalSignal 广播全渠道、PARA-004 RRF 合并＋PARA-005 标注行＋PARA-007 par 留底；
+//     池 ≤1/off/脏值 → 全量直通上方串行路径（逐字节同形，反向锁定面）。
 //
 // 运行时代码不 import test/；常量来自 ./constants.js（运行时共享常量唯一来源，与 test/helpers/contract.js 同值）。
 
