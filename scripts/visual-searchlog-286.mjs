@@ -517,15 +517,38 @@ const GATES = {
     if (hSpread !== 0) throw new Error(`B4：行高不一致（极差=${hSpread}px，原始零容差）：${JSON.stringify(heights)}`);
     await makeGate(cdp, scopedRows)(`B4[${ctx.theme}]`, rowCount);
   },
+  // B5 fetch 详情展开→Esc 收起→document.activeElement 回归触发元素（承 231 G6 先例：关闭后
+  // 焦点回该行 searchlog-detail 钮；触发 ref 于点击时置位，client-entry.js L4289-4291）。
+  // runTheme 注入 ctx.targetId＝触发行 data-record-id（逐字断言，防他行焦点误过）。
   B5: async (ctx) => {
-    throw new Error("闸 B5 未实现（fetch 详情 Esc 焦点回归）");
+    const { cdp, targetId } = ctx;
+    await cdp.trustedEscape();
+    await cdp.waitFor(`!document.querySelector('[data-role="searchlog-detail-panel"]')`, "B5：Esc 收起详情浮层");
+    await cdp.waitFor(`!document.querySelector('[data-role="searchlog-detail-backdrop"]')`, "B5：Esc 遮罩消失");
+    const focus = JSON.parse(
+      await cdp.ev(
+        `JSON.stringify((() => { const el = document.activeElement; return { role: el?.getAttribute?.("data-role") ?? null, recordId: el?.getAttribute?.("data-record-id") ?? null, tag: el?.tagName ?? null }; })())`,
+      ),
+    );
+    if (focus.role !== "searchlog-detail") throw new Error(`B5：焦点必须回「详情」钮（实得 role=${JSON.stringify(focus.role)} tag=${focus.tag}）`);
+    if (focus.recordId !== targetId) throw new Error(`B5：焦点回归目标必须为触发行（data-record-id 应=${targetId}，实得 ${JSON.stringify(focus.recordId)}）`);
+    console.log(`[visual-286] B5[${ctx.theme}] 实测：Esc 收起→activeElement 回详情钮（record=${targetId}）`);
   },
   // B6 为主循环汇总闸（PNG 计数），不占 GATES 执行位；此处仅注册以走统一选择/校验逻辑。
   B6: async (ctx) => {
     throw new Error("闸 B6 未实现（明暗合计 ≥6 PNG 汇总）");
   },
+  // B7 清空披露文案在场只验不点：searchlog-clear-scope 文本逐字「同时清空搜索与网页获取，
+  // 不受筛选限制」（L170/L4104-4105）。只读校验；全程绝不点「清空」钮（零破坏操作）。
   B7: async (ctx) => {
-    throw new Error("闸 B7 未实现（清空披露文案在场只验不点）");
+    const scope = JSON.parse(
+      await ctx.cdp.ev(
+        `JSON.stringify((() => { const el = document.querySelector('[data-role="searchlog-clear-scope"]'); return el ? { text: (el.textContent || "").trim() } : null; })())`,
+      ),
+    );
+    if (!scope) throw new Error("B7：searchlog-clear-scope 披露文案缺失");
+    if (scope.text !== "同时清空搜索与网页获取，不受筛选限制") throw new Error(`B7：披露文案必须逐字「同时清空搜索与网页获取，不受筛选限制」（实得 ${JSON.stringify(scope.text)}）`);
+    console.log(`[visual-286] B7[${ctx.theme}] 实测：清空披露文案在场（只验不点）`);
   },
 };
 
