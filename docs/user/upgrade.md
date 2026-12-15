@@ -138,7 +138,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 ## 0.4.4 → 0.5.0（并行搜索：多个条目同时开查）
 
-> 版本号 0.5.0 随 bump PR 落定（Refs [#302](https://github.com/AMindFlow/dsh-fleetseek/issues/302)）；本节即发版说明取材，发布日期以 GitHub Release 为准。
+> 版本号 0.5.0 已落定（发版备料 commit 将版本面值 bump 至 0.5.0，Refs [#302](https://github.com/AMindFlow/dsh-fleetseek/issues/302)）；本节即发版说明取材，发布日期以 GitHub Release 为准。
 
 0.5.0 落一件用户可见的新功能（Refs [#302](https://github.com/AMindFlow/dsh-fleetseek/issues/302)）：**多渠道并行搜索**。设置页全局区新增一行「多渠道并行搜索」三态下拉（位于「直连握手超时」与「全局代理」之间），选项「关闭 / 智能判断 / 始终并行」（顶层 `parallel`，取值 `off` / `auto` / `always`，默认「关闭」），随附「并行渠道上限（1–5）」「快停来源数（可选）」两行数字输入。打开并行后，可用条目同时发起，结果在插件内去重、合并、排序；所有渠道共用你配置的那一个总时限，整次搜索不会更久。完整用法见 [快速开始 §6](getting-started.md#6-搜索如何降级以及-timeoutms)；结果第一行的并行标注与调用记录里「已取消」的读法见[排错指南](troubleshooting.md)。
 
