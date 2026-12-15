@@ -93,16 +93,16 @@ test("E3 保存闸缺版本运行时格（#211 同族改写）：describe 无 re
   });
 });
 
-test("E4 黑话家族静态矩阵格（#211）：src 旧字面零残留，revision 族新串恰 5 处、:1558 串恰 1 处", () => {
-  // 五写路二道防线（全局代理/PAC 开关/握手开关/编辑器保存＋初始挂载读回）系守卫后竞速防线，
+test("E4 黑话家族静态矩阵格（#211）：src 旧字面零残留，revision 族新串恰 6 处、:1558 串恰 1 处", () => {
+  // 六写路二道防线（全局代理/PAC 开关/握手开关/并行开关（#302）/编辑器保存＋初始挂载读回）系守卫后竞速防线，
   // 替身内触发需精确 interleave 不可达——按其同一字面以静态格覆盖全矩阵（#176 矩阵姿态：
-  // 运行时格 E1/E3 证呈现面，静态格钉五格同字面全量到位＋旧串清零），非 SKIP：本格即是覆盖。
+  // 运行时格 E1/E3 证呈现面，静态格钉六格同字面全量到位＋旧串清零），非 SKIP：本格即是覆盖。
   const root = fileURLToPath(new URL("..", import.meta.url));
   const src = readFileSync(path.join(root, "src/client-entry.js"), "utf8");
   const count = (hay, needle) => hay.split(needle).length - 1;
   for (const old of ["宿主投影中缺少 search-chain 命名空间", "宿主投影缺少 revision，禁止保存（请重新打开设置）"]) {
     assert.equal(count(src, old), 0, `旧字面「${old}」零残留`);
   }
-  assert.equal(count(src, REV_MISSING_TEXT), 5, "revision 族新文案恰 5 处（:1629/:2087/:2165/:2212/:2517 同形全矩阵）");
+  assert.equal(count(src, REV_MISSING_TEXT), 6, "revision 族新文案恰 6 处（:2359/:2884/:2961/:3007/:3053/:3466 同形全矩阵，#302 并行写路第 6 处随动）");
   assert.equal(count(src, SECTION_MISSING_TEXT), 1, ":1558 文案恰 1 处（防误复制扩散）");
 });
