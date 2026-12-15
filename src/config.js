@@ -79,6 +79,16 @@ const HANDLED_ENTRY_FIELDS = new Set(["id", "type", "name", "enabled", "credenti
 const FETCH_ENTRY_HANDLED_FIELDS = new Set(["id", "type", "name", "enabled", "credentialRef", "proxy"]);
 const FETCH_ENTRY_SIBLING_FIELDS = new Set(["proxyPin", "credentialRefs"]);
 
+// #302 PARA-006：并行三键（parallel / parallelMaxProviders / parallelMinResults）读侧判据——
+// lead 裁决冻结（2026-12-15，test/para-config-gate-302.test.js 头注同源）：parallel 三态枚举、
+// maxProviders 正整数 1–CAP、minResults 正整数无上限；违规 = ConfigError(CONFIG_INVALID) 携
+// fieldFamily="parallel"（**单一族名覆盖三键**）。判据在顶层键存在性不在值内容（反例格：
+// 条目 id="parallel" 零触发，#88 反例同款）。面板孪生面 client-entry.js 为经典脚本零 import，
+// 须镜像同值同文案（FETCH_TOOL_TYPES 镜像纪律同族——改此处须同步另一处）。
+const PARALLEL_MODES = ["off", "auto", "always"];
+// 并行渠道数上限 = 5（PARA-001 Elasticsearch max_concurrent_shard_requests=5 并发取证，#302 §7 取证纪律）。
+const PARALLEL_MAX_PROVIDERS_CAP = 5;
+
 /**
  * POOL-001/003/010（#86）凭据池双闸读侧：credentialRefs 形态裁决（写闸镜像在 client-entry
  * contract.normalizeEntry，文案与检查序必须逐字一致——两闸双向全等由 pool-oracle-gates 钉）。
@@ -373,6 +383,10 @@ function normalizeLegacyFetchEntries(rawFetchEntries) {
  * proxyEscalation 省略（PX-001 #120：省略=默认开，输出不实体化）、globalProxy 省略；
  * #87：fetch 三键校验恒执行（非法即 CONFIG_INVALID，FT-007#1b），输出条件化——输入未携带的键
  * 不进输出（CFG-004 落盘=输出 ∩ FT-007#3 未触碰零新键）；缺键默认由消费面承担（FT-003#1）。
+ * #302：并行三键（parallel/parallelMaxProviders/parallelMinResults）条件实体化——缺省省略输出
+ * 省略（parallel 省略=off 归消费面默认，#120 默认值不落盘同款口径）；显式合法值原样实体化
+ * （显式 "off" 亦可审计）；非法（含 null）抛 fieldFamily="parallel"（PARA-006，handshakeTimeout
+ * 同族纪律）。三键不入 OWN_CONFIG_KEYS（#175 摘出裁决同族：省略≠删除、显式携带才覆写）。
  */
 export function normalizeConfig(raw) {
   if (raw === undefined || raw === null) raw = {};
@@ -477,6 +491,26 @@ export function normalizeConfig(raw) {
       throw invalid('handshakeTimeout 必须是 "off" | "relaxed" | "strict" 之一', "handshakeTimeout");
     }
   }
+  // #302 PARA-006：并行三键条件实体化（handshakeTimeout/proxyEscalation 同款纪律）——缺省=不
+  // 实体化（parallel 省略=off，消费面默认）；显式合法值原样保留（渠道意图可审计，显式 "off"
+  // 与缺省省略是两个不同状态）；枚举外/非正整数/超界（含 null）→ CONFIG_INVALID 携
+  // fieldFamily="parallel"（单一族名覆盖三键 → 面板 validate throw 分叉，#196 同族纪律）。
+  // 判据在顶层键存在性不在值内容：条目 id="parallel" 撞族名零触发（反例格 M1-e 钉）。
+  if (raw.parallel !== undefined) {
+    if (typeof raw.parallel !== "string" || !PARALLEL_MODES.includes(raw.parallel)) {
+      throw invalid('parallel 必须是 "off" | "auto" | "always" 之一（省略=off）', "parallel");
+    }
+  }
+  if (raw.parallelMaxProviders !== undefined) {
+    if (!Number.isInteger(raw.parallelMaxProviders) || raw.parallelMaxProviders < 1 || raw.parallelMaxProviders > PARALLEL_MAX_PROVIDERS_CAP) {
+      throw invalid(`parallelMaxProviders 必须是 1–${PARALLEL_MAX_PROVIDERS_CAP} 的正整数（并行渠道数上限）`, "parallel");
+    }
+  }
+  if (raw.parallelMinResults !== undefined) {
+    if (!Number.isInteger(raw.parallelMinResults) || raw.parallelMinResults < 1) {
+      throw invalid("parallelMinResults 必须是正整数（快停来源数，无上限）", "parallel");
+    }
+  }
   const out = {
     entries,
     useOfficialDeepSeekSearch: useOfficial,
@@ -489,6 +523,10 @@ export function normalizeConfig(raw) {
   if (Object.hasOwn(raw, "fetchOfficialFallback")) out.fetchOfficialFallback = fetchOfficialFallback;
   if (Object.hasOwn(raw, "allowUnsandboxedPac")) out.allowUnsandboxedPac = raw.allowUnsandboxedPac;
   if (Object.hasOwn(raw, "handshakeTimeout")) out.handshakeTimeout = raw.handshakeTimeout;
+  // #302 条件实体化输出：输入携带才进输出（缺省省略输出省略——M1-d 反向哨兵；显式 "off" 实体化可审计）。
+  if (Object.hasOwn(raw, "parallel")) out.parallel = raw.parallel;
+  if (Object.hasOwn(raw, "parallelMaxProviders")) out.parallelMaxProviders = raw.parallelMaxProviders;
+  if (Object.hasOwn(raw, "parallelMinResults")) out.parallelMinResults = raw.parallelMinResults;
   return out;
 }
 
@@ -613,6 +651,10 @@ export async function writeConfig(settings, next) {
       // 输入显式携带值 → 以规范化值覆写。键级删除不经 writeConfig（宿主 editor raw 层面）。
       // #175 条目1（Refs #175）：同款语义扩展到全局代理族——proxyEscalation/globalProxy 已摘出
       // OWN_CONFIG_KEYS，与本段 fetch 三键同机制（省略=沿用盘值、显式携带=覆写、#142 裁决③存活）。
+      // #302 PARA-006：并行三键（parallel/parallelMaxProviders/parallelMinResults）同款摘出——
+      // 不入 OWN_CONFIG_KEYS＋normalizeConfig 条件输出（未携带=不进输出）→ merged 盘值天然留存
+      // （省略≠删除、显式携带=覆写，机制自动成立零新增代码）；键级删除（面板「拨回关闭」=
+      // parallel 键省略）不经 writeConfig（宿主 editor raw 层面，同 #175 口径）。
       const finalDoc = { ...merged, ...structuredClone(normalizedForDisk) };
       const cleaned = stripSecretClosure(finalDoc);
       normalizeConfig(structuredClone(cleaned));

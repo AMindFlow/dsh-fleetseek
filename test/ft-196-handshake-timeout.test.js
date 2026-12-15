@@ -706,10 +706,11 @@ test(`${CLAUSES} M9-e：toOps unset 保护——他表单保存不得清 handsha
 // ─── M10 select 两件套样式钉固（Refs #219）────────────────────────────────────────────
 // #219：握手下拉 className 只挂 "sc-input"，漏挂既有类 "sc-select-input"（厂商下拉
 // L~2877 同款两件套，样式单一来源在 client-entry 样式块 .sc-select-input），落回原生
-// 箭头渲染。矩阵口径：全 src/client-entry.js 静态 grep `createElement("select"` 恰两处
-// ——厂商下拉（编辑器，仅 editorIsCreate 渲染）与握手下拉（全局区常驻）；两形态均可
-// 渲染覆盖 = 矩阵 2/2 全装架，零 SKIP。编辑态编辑器（editorIsCreate=false）厂商下拉
-// 不渲染、树内无该 select 节点，无格可钉——留痕即「未覆盖形态注因」口径（#176）。
+// 箭头渲染。矩阵口径：全 src/client-entry.js 静态 grep `createElement("select"` 恰三处
+// ——厂商下拉（编辑器，仅 editorIsCreate 渲染）、握手下拉（全局区常驻）与并行三态 select
+// （全局区常驻，#302 家族位随动）；两形态均可渲染覆盖 = 矩阵全装架，零 SKIP。编辑态
+// 编辑器（editorIsCreate=false）厂商下拉不渲染、树内无该 select 节点，无格可钉——留痕即
+// 「未覆盖形态注因」口径（#176）。
 
 /** 渲染树内全部 select 节点（与静态 createElement("select") 扫查同口径的渲染面枚举）。 */
 function selectNodes(tree) {
@@ -743,15 +744,15 @@ test(`${CLAUSES} M10-a：握手下拉 className 含 sc-select-input（两件套�
   });
 });
 
-test(`${CLAUSES} M10-b：矩阵同形格——全渲染 select 两件套（默认面板 1 格 + 新建编辑器 2 格，Refs #219）`, async (t) => {
+test(`${CLAUSES} M10-b：矩阵同形格——全渲染 select 两件套（默认面板 2 格 + 新建编辑器 3 格，Refs #219/#302）`, async (t) => {
   await withEnv(hsState(), async () => {
-    // 形态①：默认面板——握手下拉 ×1（全局区常驻，SET-006 家族位）。
+    // 形态①：默认面板——握手下拉 ×1（全局区常驻，SET-006 家族位）＋并行三态 select ×1（全局区常驻，#302 家族位）。
     const { view, tree } = await openPanel("ft196-p-10b");
-    assertSelectPair(tree, "默认面板", 1);
-    // 形态②：打开新建编辑器——厂商下拉 ×1（editorIsCreate）+ 握手下拉 ×1 = 2 节点全两件套。
+    assertSelectPair(tree, "默认面板", 2);
+    // 形态②：打开新建编辑器——厂商下拉 ×1（editorIsCreate）+ 握手下拉 ×1 + 并行 select ×1 = 3 节点全两件套。
     const next = await act(view, () => fire(one(tree, ROLE.add), "onClick"));
     assert.ok(one(next, ROLE.editor), "新建编辑器已打开（形态②前置）");
-    assertSelectPair(next, "新建编辑器打开", 2);
+    assertSelectPair(next, "新建编辑器打开", 3);
   });
 });
 
