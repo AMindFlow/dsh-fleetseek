@@ -98,6 +98,9 @@ export const SKIPPED_NO_KEY = "SKIPPED_NO_KEY";
  */
 export const SKIPPED_MIN_BUDGET = "SKIPPED_MIN_BUDGET";
 
+/** #302：并行取消渠道诊断标记，非失败分类，不入 ENTRY_CODES（SKIPPED_* 同族形态），Refs #302/#312。 */
+export const PARA_CANCELLED = "PARA_CANCELLED";
+
 /** FB-004 链级终态码。 */
 export const CHAIN_CODES = Object.freeze({
   NOT_CONFIGURED: "CHAIN_NOT_CONFIGURED",
