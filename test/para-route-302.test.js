@@ -86,3 +86,91 @@ const FALLBACK_MATRIX = [
   { q: true, desc: "兜底格：布尔非字符串不抛", expectRoute: "serial", expectRule: "default-serial" },
 ];
 checkMatrix(FALLBACK_MATRIX);
+
+// ——第二段：多渠道信号族四族正反例（命中即并行短路；反例＝近似但不触发，落到正确去向）——
+const SIGNAL_MATRIX = [
+  // freshness：最新/最近/今天/昨天/本周/新闻/release/changelog/价格/price/四位年份
+  { q: "最新 iPhone 评测", desc: "freshness 正例：最新", expectRoute: "parallel", expectRule: "freshness" },
+  { q: "2024 考研 时间 安排", desc: "freshness 正例：四位年份", expectRoute: "parallel", expectRule: "freshness" },
+  { q: "vite CHANGELOG 变更 内容", desc: "freshness 正例：changelog 大写命中（英文词表大小写不敏感）", expectRoute: "parallel", expectRule: "freshness" },
+  { q: "单价 计算 公式", desc: "freshness 反例：单价≠价格不触发→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  { q: "iPhone 15 参数 配置", desc: "freshness 反例：两位数字非四位年份→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  // breadth：vs/对比/推荐/排名/排行/综述/行业/有哪些/compare/best/top
+  { q: "Python 对比 Java 优劣", desc: "breadth 正例：对比", expectRoute: "parallel", expectRule: "breadth" },
+  { q: "best practices 微服务 落地", desc: "breadth 正例：best 大小写不敏感", expectRoute: "parallel", expectRule: "breadth" },
+  { q: "适合 小学生 的 课外书 有哪些", desc: "breadth 正例：有哪些", expectRoute: "parallel", expectRule: "breadth" },
+  { q: "React 与 Vue 的差异", desc: "breadth 反例：与≠vs 且无对比词→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  // compound：≥2 个问号，或逗号/分号分隔 ≥3 子句
+  { q: "北京 明天 限行 吗？上海 呢？", desc: "compound 正例：两枚全角问号", expectRoute: "parallel", expectRule: "compound" },
+  { q: "How to tune a query? serial or parallel?", desc: "compound 正例：两枚 ASCII 问号", expectRoute: "parallel", expectRule: "compound" },
+  { q: "限行 政策，外地 车牌，进京 证 办理", desc: "compound 正例：逗号分隔 3 子句", expectRoute: "parallel", expectRule: "compound" },
+  { q: "系统 重启；磁盘 扩容；网络 割接", desc: "compound 正例：分号分隔 3 子句", expectRoute: "parallel", expectRule: "compound" },
+  { q: "北京 天气，上海 气温", desc: "compound 反例：单逗号 2 子句不足→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  { q: "北京 今晚 下雪 吗？", desc: "compound 反例：单问号不足→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  // crosscheck：核实/求证/验证/多方/交叉/verify/confirm
+  { q: "求证 这条 传闻 真实性", desc: "crosscheck 正例：求证", expectRoute: "parallel", expectRule: "crosscheck" },
+  { q: "Verify this claim", desc: "crosscheck 正例：Verify 首字母大写命中（大小写不敏感）", expectRoute: "parallel", expectRule: "crosscheck" },
+  { q: "多方 信源 比对 该 消息", desc: "crosscheck 正例：多方（且比对≠对比不误入 breadth）", expectRoute: "parallel", expectRule: "crosscheck" },
+  { q: "检查 这个 数据 来源", desc: "crosscheck 反例：检查非词表成员→无信号兜底", expectRoute: "serial", expectRule: "default-serial" },
+  // 中英混合样本（按判定顺序规则断言：freshness 表序先于 breadth）
+  { q: "最新 release notes 对比", desc: "中英混合格：freshness 先命中短路，breadth 不再参与", expectRoute: "parallel", expectRule: "freshness" },
+];
+checkMatrix(SIGNAL_MATRIX);
+
+// ——第二段：优先级格（冻结判定顺序：快速路径族＞信号族；信号族内按表序 freshness→breadth→compound→crosscheck）——
+const PRIORITY_MATRIX = [
+  { q: "site:news.com 最新", desc: "优先级格：快速路径 simple-site 短路信号 freshness", expectRoute: "serial", expectRule: "simple-site" },
+  { q: "最新的 手机 对比 推荐", desc: "优先级格：双信号同现表序前者胜＝freshness 前于 breadth", expectRoute: "parallel", expectRule: "freshness" },
+  { q: "官网 最新 新闻 发布", desc: "优先级格：快速路径 simple-nav 短路信号 freshness", expectRoute: "serial", expectRule: "simple-nav" },
+  { q: "\"RAG\" 与 \"Agent\" 对比", desc: "优先级格：快速路径 simple-quoted 短路信号 breadth", expectRoute: "serial", expectRule: "simple-quoted" },
+  { q: "最新 政策 有哪些 调整，落地 细则，执行 口径？", desc: "优先级格：三信号同现表序首位 freshness 短路", expectRoute: "parallel", expectRule: "freshness" },
+  { q: "iPhone 对比 小米，性能 发热，系统 流畅", desc: "优先级格：breadth 表序前于 compound 短路", expectRoute: "parallel", expectRule: "breadth" },
+  { q: "核实 政策 口径，执行 细节，影响 范围", desc: "优先级格：compound 表序前于 crosscheck 短路", expectRoute: "parallel", expectRule: "compound" },
+];
+checkMatrix(PRIORITY_MATRIX);
+
+// ——第二段：hits 形制格（短路点命中 ruleId 的单元素数组，三去向各一格；逐字段等值另由矩阵循环全格覆盖）——
+test("#302 hits 形制：快速路径／信号／兜底三去向均为单元素 ruleId 数组", () => {
+  assert.deepEqual(classifyAutoRoute("微信支付 官网").hits, ["simple-nav"]);
+  assert.deepEqual(classifyAutoRoute("最新 iPhone 评测").hits, ["freshness"]);
+  assert.deepEqual(classifyAutoRoute("北京 故宫 开放时间").hits, ["default-serial"]);
+});
+
+// ——第二段：纯函数确定性格（同输入两次调用深度等值，deepStrictEqual 语义）——
+test("#302 纯函数确定性：同输入两次调用深度等值", () => {
+  for (const q of [
+    "北京天气",
+    "最新 release notes 对比",
+    "核实 政策 口径，执行 细节，影响 范围",
+    "https://example.com/blog/post",
+    "site:news.com 最新",
+    "",
+    null,
+  ]) {
+    assert.deepEqual(classifyAutoRoute(q), classifyAutoRoute(q));
+  }
+});
+
+// ——第二段：冻结性格格（返回对象与其嵌套 hits 数组均 Object.isFrozen，覆盖三去向）——
+test("#302 冻结形：返回对象含嵌套 hits 数组均 Object.isFrozen", () => {
+  for (const q of ["微信支付 官网", "最新 iPhone 评测", "北京 故宫 开放时间"]) {
+    const res = classifyAutoRoute(q);
+    assert.ok(Object.isFrozen(res), "返回对象必须冻结");
+    assert.ok(Array.isArray(res.hits) && Object.isFrozen(res.hits), "嵌套 hits 数组必须冻结");
+  }
+});
+
+// ——第二段：零查询改写通道的可观察面（返回值不含 query 字段，键集恰为 {route, ruleId, hits}）——
+test("#302 返回值零查询泄漏：无 query/q/input 字段且键集封闭", () => {
+  for (const q of ["最新 iPhone 评测", "site:zhihu.com 程序员 薪资 分享", null]) {
+    const res = classifyAutoRoute(q);
+    assert.ok(!("query" in res) && !("q" in res) && !("input" in res), "决策对象不得回带查询词");
+    assert.deepEqual(Object.keys(res).sort(), ["hits", "route", "ruleId"]);
+  }
+});
+
+// ——第二段：版本格（v1 冻结面值；词表可小版本迭代但版本号先行钉死）——
+test("#302 PARA_ROUTE_VERSION 冻结面值为 1", () => {
+  assert.equal(typeof PARA_ROUTE_VERSION, "number");
+  assert.equal(PARA_ROUTE_VERSION, 1);
+});
