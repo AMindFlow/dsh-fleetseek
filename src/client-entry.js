@@ -1415,6 +1415,25 @@ globalThis.window?.__ModuleLoader__?.load({
       return FALLBACK;
     }
 
+    /**
+     * #302（Refs #302，SRH-005 聚合行渠道列并行徽标追加注 2026-12-16）：`par` 在场判据——
+     * `Object.hasOwn` 判存在＋值域合法判脏（par 为对象且 mode ∈ {auto, always}）；值域外脏 par
+     * 视同无 par 照旧渲染（与 PARA-006 消费侧脏值口径同族，呈现层零新判定零第三形态）。判据逐字
+     * 引用 SRH-001 #302 修订扩展与 PARA-007，不引入第二判据（禁止按 hops 数、PARA_CANCELLED 码、
+     * 首行标注等旁证推断）。返回 zh 冻结规范字面（auto→「智能并行」/always→「并行」，无第二候选串）
+     * 或 null（无 par——含 auto 判串行直通、parallel 省略/off 态、历史旧记录——渠道名照旧渲染）。
+     * en 面：本轮不冻结——随 FB-002/para 族既有语言 seam 遗留登记（PARA-005 en 矩阵同款 SKIP 先例；
+     * en 语言面统一落地时两串 en 候选并入同一矩阵补格）。
+     */
+    function searchLogParBadgeOf(rec) {
+      if (!rec || typeof rec !== "object" || !Object.hasOwn(rec, "par")) return null;
+      const par = rec.par;
+      if (!par || typeof par !== "object") return null;
+      if (par.mode === "auto") return "智能并行";
+      if (par.mode === "always") return "并行";
+      return null;
+    }
+
     function fetchLegKindOf(leg) {
       if (!leg || typeof leg !== "object") return "none";
       if (leg.kind === "extractor") return "extractor";
@@ -4534,6 +4553,12 @@ globalThis.window?.__ModuleLoader__?.load({
                   const queryText = rec && typeof rec.q === "string" ? rec.q : "";
                   // #226：最终供应商=最后一个 code==="OK" 跳的条目名〔闸后值〕；无任何 OK 跳→「—」
                   const finalProvider = searchLogFinalProviderOf(rec);
+                  // #302（Refs #302，SRH-005 聚合行渠道列并行徽标追加注）：par 在场记录渠道列替换为徽标
+                  // （auto→「智能并行」/always→「并行」zh 冻结字面；徽标节点复用 .sc-type-badge 家族——与
+                  // searchlog-kind-badge 同款 className 声明面，零新选择器零新列）；徽标态此列不设
+                  // data-final-provider（裁决：渠道明细一律以详情浮层逐跳表为准，详情卡零改动）；
+                  // 无 par（含脏 par 视同无）渲染路径零改动。
+                  const parBadge = searchLogParBadgeOf(rec);
                   // #231（Refs #231，目检三驳）：填充圆角整体行（.sc-searchlog-row 承接填充/边框/圆角/内衬/hover）；
                   // 时刻/供应商/终态三列撤 sc-type-badge 描边盒改纯文本（12px/18px），双定宽列宽契约不动；
                   // #286（方案 B）：标题列前置中性 searchlog-kind-badge，零挤占三定宽列。
@@ -4558,7 +4583,11 @@ globalThis.window?.__ModuleLoader__?.load({
                       }, en ? "Search" : "搜索"),
                       React.createElement("span", { className: "sc-card-name", style: SEARCH_LOG_TITLE_STYLE }, queryText || (en ? "(Empty query)" : "（空查询）")),
                     ),
-                    React.createElement("span", { "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider),
+                    parBadge === null
+                      ? React.createElement("span", { "data-final-provider": finalProvider, style: SEARCH_LOG_PROVIDER_STYLE }, finalProvider)
+                      : React.createElement("span", { style: SEARCH_LOG_PROVIDER_STYLE },
+                          React.createElement("span", { className: "sc-type-badge" }, parBadge),
+                        ),
                     React.createElement("span", { "data-end": endCode, style: { ...SEARCH_LOG_END_STYLE, color: searchLogEndColorOf(endCode) } }, endLabel),
                     React.createElement("button", {
                       className: "sc-button sc-button-secondary",
