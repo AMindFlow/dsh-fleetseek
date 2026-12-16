@@ -5081,6 +5081,10 @@ globalThis.window?.__ModuleLoader__?.load({
               helpTip({
                 text: PARALLEL_MIN_HELP_TEXT,
                 buttonRole: "parallel-min-help", bubbleRole: "parallel-min-help-disclosure", bubbleId: "sc-parallel-min-help-disclosure",
+                // #313（Refs #302，SET#302 二改注④子注）：本位点=parallel-rows 第三列（右列位点，
+                // 渲染期列位静态已知）——气泡右锚，左锚展开越面板可视界被裁（维护者真机目检
+                // 2026-12-16；#266 右侧对齐家族同款，与 #262 handshake/#264 takeover 字面字节同）。
+                align: "right",
                 open: model.parallelMinHelpOpen,
                 setOpen: (v) => setModel((m) => ({ ...m, parallelMinHelpOpen: v })),
               }),
