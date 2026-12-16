@@ -421,6 +421,47 @@ test("SET-#302 ⑭（#302 二改）：并行上限选「2」→恰 [{set paralle
   });
 });
 
+// ─── ⑮ #302 真机出界修复（Refs #313，SET#302 二改注④子注）：气泡开向随锚点位 ─────────────
+// 缺陷：②合并同行后「快停门槛（可选）」锚点移至行右列，缺省左锚气泡（.sc-tip-bubble left:0
+// 起向右展开 max-width 340px）越面板可视界被裁（维护者真机目检实拍 2026-12-16）。修法=该位点
+// helpTip align="right"（右锚修饰 .sc-tip-bubble-right，#266 家族既有能力，与 #262 handshake/
+// #264 takeover 右侧先例字节同款）——装配面可观察判据=开泡后气泡类面；ft-209 L5 静态源码格
+// 另钉 align 字面计数随动。两位点（并行搜索/并行上限＝行左/中列）开向不变钉（左锚对照组）。
+test("SET-#302 ⑮（#302 气泡不出界子注，Refs #313）：快停门槛位点 helpTip align=right——开泡气泡携右锚修饰 sc-tip-bubble-right（与 #262/#264 右侧先例字面字节同款）；并行搜索/并行上限两位点开向不变=仅左锚 sc-tip-bubble（先红 #302）", async () => {
+  await withEnv(panelState(), async () => {
+    const view = await loadSection("para302-align");
+    const tree = await settle(view);
+    // 寻址纪律同 ⑦：aria-label=spec 逐字文案定位触发器，零命名假设。
+    const triggerOf = (copy) => {
+      const t = allNodes(tree).filter((n) => n?.props?.["aria-label"] === copy);
+      assert.equal(t.length, 1, `无障碍名=逐字文案的 helpTip 触发器须恰 1 枚（#302 区块三「?」）`);
+      return t[0];
+    };
+    const clsOf = (b) => String(b.props.className ?? "").split(/\s+/).filter(Boolean);
+    // 快停门槛＝parallel-rows 第三列（右列位点，渲染期列位静态已知）→ align=right → 右锚修饰。
+    const minTrig = triggerOf(HELP_COPY_MIN);
+    const minOpened = await act(view, () => fire(minTrig, "onMouseEnter"));
+    const minBubbles = tooltips(minOpened);
+    assert.equal(minBubbles.length, 1, "hover 后全树恰一枚 tooltip");
+    const minCls = clsOf(minBubbles[0]);
+    assert.ok(minCls.includes("sc-tip-bubble"), "气泡基底类 sc-tip-bubble 恒在场（家族形态零回退）");
+    assert.ok(minCls.includes("sc-tip-bubble-right"),
+      "快停门槛＝行右列位点——helpTip align=right，气泡须携右锚修饰 sc-tip-bubble-right"
+      + "（与 #262 handshake/#264 takeover 右侧先例字面字节同款；今日缺省左锚＝预期红，Refs #313 真机出界缺陷）");
+    await act(view, () => fire(minTrig, "onMouseLeave"));
+    // 并行搜索/并行上限（行左/中列）开向不变＝缺省左锚：类面逐字节仅 sc-tip-bubble，禁分侧修饰。
+    for (const [copy, name] of [[HELP_COPY_PARALLEL, "并行搜索"], [HELP_COPY_MAX, "并行上限"]]) {
+      const trig = triggerOf(copy);
+      const opened = await act(view, () => fire(trig, "onMouseEnter"));
+      const bs = tooltips(opened);
+      assert.equal(bs.length, 1, `${name}位点 hover 后全树恰一枚 tooltip`);
+      assert.deepEqual(clsOf(bs[0]), ["sc-tip-bubble"],
+        `${name}位点开向不变——仅左锚 sc-tip-bubble（#302 二改：该位点居行左/中列，左锚不越面板右界；禁任何分侧修饰）`);
+      await act(view, () => fire(trig, "onMouseLeave"));
+    }
+  });
+});
+
 // ─── SKIP 格（无头不可为，实机轮补——#176 显式记账）─────────────────────────────────────
 test("SET-#302 ⑨：并行区块实机几何（行宽/「?」气泡定位/焦点环）——无头不可为，实机轮补", (t) => {
   t.skip("fake hook-React 零 DOM/几何/样式面（仿 ft-233 尾注）；真实浏览器 focus 环与 tooltip 浮层几何属实机轮。"
