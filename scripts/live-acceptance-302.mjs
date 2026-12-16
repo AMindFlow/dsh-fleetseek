@@ -46,7 +46,9 @@
 //   G4 记录面板徽标列「已取消」渲染在场：预置一条含 PARA_CANCELLED 跳的记录注入后，聚合卡
 //      「已取消 N」badge 渲染断言＋截图（只验渲染，产生面已由单测锁定）。
 //   G5 明暗双主题各 ≥3 张 PNG 落盘（artifacts/302/visual/）。
-//   G6 全程 mock server 出站计数>0 且宿主日志零 127.0.0.1 以外出站（如实贴计数；lsof 采样辅助）。
+//   G6 全程 mock server 出站计数>0 且宿主日志零 127.0.0.1 以外出站（如实贴计数；lsof 采样辅助
+//      ——增量判据：触发前基线快照排除宿主启动期既有长连接，窗内新增非回环远端=0 才算过；
+//      run1 归因教训注记见 startLsofSampler）。
 //
 // CLI：
 //   [--only G1,G3]  只跑选中闸面的断言（采证流程仍全量；缺省＝全跑 G1–G6）。
@@ -1143,6 +1145,11 @@ const GATES = {
   // ——真实 DOM 几何断言补 fake DOM ⑨⑩ SKIP 面（test/para-panel-302.test.js L425-429 零几何口径）。
   G1: async (ctx) => {
     const { cdp, theme, mock, bag, switchMode } = ctx;
+    // run1 教训（失败隔离）：呈现面断言（标签/选项/回显/同行几何）失败不得阻断后续切换与采证
+    // 链——否则 parallel 不落盘，G2/G3/G5 级联假红（run1 实测：G1 在①段 throw→未切 always→
+    // 串行单跳早停→G2 缺 B 渠道、G3 无 par 字段、G5 dark=1）。此类失败收进 deferred，G1 末
+    // 统一如实 throw（红照红，只是让采证先走完——非软化：判据与数值一字不减）。
+    const deferred = [];
     // ① 三控件在场（模式 select 三态＋并行上限 select＋快停门槛数字输入；client-entry.js
     // L5020-5095 二改形制）。寻址纪律不变：data-field 键名寻址（parallelMaxProviders 落点由 input
     // 迁 select）。并行上限选项依赖配置异步 load（entries→N 池计数），沿用 dark 回显轮询纪律
@@ -1171,6 +1178,8 @@ const GATES = {
         minField: min.getAttribute("data-field"),
         maxDisabled: max.disabled,
         minDisabled: min.disabled,
+        wrapW: Math.round(rows.getBoundingClientRect().width * 100) / 100,
+        panelW: Math.round((rows.closest(".sc-panel") ?? rows).getBoundingClientRect().width * 100) / 100,
         tops: { sel: top(sel), max: top(max), min: top(min) },
         rowTops: ["parallel-row", "parallel-max-row", "parallel-min-row"].map((r) => {
           const el = rowEl(r);
@@ -1191,36 +1200,36 @@ const GATES = {
     }
     if (!controls.ok) throw new Error(`G1：并行区块三控件缺失（rows=${controls.rows} select=${controls.sel} max=${controls.max} min=${controls.min}）`);
     const optionValues = controls.options.map((o) => o.value).join(",");
-    if (optionValues !== "off,auto,always") throw new Error(`G1：并行下拉三态必须 off/auto/always（实得 ${optionValues}）`);
+    if (optionValues !== "off,auto,always") deferred.push(new Error(`G1：并行下拉三态必须 off/auto/always（实得 ${optionValues}）`));
     const optionTexts = controls.options.map((o) => o.text).join("/");
-    if (optionTexts !== "关闭/智能判断/始终并行") throw new Error(`G1：并行下拉文案必须 关闭/智能判断/始终并行（实得 ${optionTexts}）`);
+    if (optionTexts !== "关闭/智能判断/始终并行") deferred.push(new Error(`G1：并行下拉文案必须 关闭/智能判断/始终并行（实得 ${optionTexts}）`));
     // 二改注①：标签字面三改——新字面逐字恰一枚（scoped 并行区块）；旧字面（多渠道并行搜索/并行
     // 渠道上限/快停来源数）零残留（test/para-panel-302 ⑪ 同判据真机面）。
     const labelsJoined = controls.labels.join("、");
     if (labelsJoined !== "并行搜索、并行上限、快停门槛（可选）") {
-      throw new Error(`G1：并行区块标签字面漂移（实得 ${JSON.stringify(labelsJoined)}；期望「并行搜索、并行上限、快停门槛（可选）」）`);
+      deferred.push(new Error(`G1：并行区块标签字面漂移（实得 ${JSON.stringify(labelsJoined)}；期望「并行搜索、并行上限、快停门槛（可选）」）`));
     }
     // 二改注③：并行上限＝下拉 select（数字输入退役；data-field 寻址面不变）。
     if (controls.maxTag !== "SELECT") {
-      throw new Error(`G1：并行上限控件必须为 SELECT（#302 二改注③：数字输入退役；实得 <${controls.maxTag.toLowerCase()} data-field="${controls.maxField}">）`);
+      deferred.push(new Error(`G1：并行上限控件必须为 SELECT（#302 二改注③：数字输入退役；实得 <${controls.maxTag.toLowerCase()} data-field="${controls.maxField}">）`));
     }
     if (controls.maxField !== "parallelMaxProviders" || controls.minField !== "parallelMinResults") {
-      throw new Error(`G1：字段位漂移（max=${controls.maxField} min=${controls.minField}）`);
+      deferred.push(new Error(`G1：字段位漂移（max=${controls.maxField} min=${controls.minField}）`));
     }
     const maxOptLabels = controls.maxOptions.map((o) => o.text).join("/");
     const maxOptValues = controls.maxOptions.map((o) => o.value).join(",");
     if (maxOptLabels !== "不封顶/1/2/3" || maxOptValues !== ",1,2,3") {
-      throw new Error(`G1：并行上限选项集漂移（标签实得 ${JSON.stringify(maxOptLabels)}／值实得 ${JSON.stringify(maxOptValues)}；期望「不封顶/1/2/3」＋",1,2,3"——N=3 池计数同源（mock 装配 3 条目全可用：enabled＋credentialRef 卡面已就绪判据）＋「不封顶」值=空串=键省略等值面；min(5,N)=3）`);
+      deferred.push(new Error(`G1：并行上限选项集漂移（标签实得 ${JSON.stringify(maxOptLabels)}／值实得 ${JSON.stringify(maxOptValues)}；期望「不封顶/1/2/3」＋",1,2,3"——N=3 池计数同源（mock 装配 3 条目全可用：enabled＋credentialRef 卡面已就绪判据）＋「不封顶」值=空串=键省略等值面；min(5,N)=3）`));
     }
     // N 同源复核（面板侧真机面）：N 判据＝卡面「已就绪」点同源（entryStatusState==="ready"）——
     // mock 装配三条 ready 卡在场则 N=3（选项上界即证）；快停门槛仍数字输入（placeholder 逐字不变）。
     if (controls.minTag !== "INPUT" || controls.minPlaceholder !== "留空 = 关闭") {
-      throw new Error(`G1：快停门槛数字输入漂移（tag=${controls.minTag} placeholder=${JSON.stringify(controls.minPlaceholder)}；期望 INPUT＋「留空 = 关闭」逐字不变）`);
+      deferred.push(new Error(`G1：快停门槛数字输入漂移（tag=${controls.minTag} placeholder=${JSON.stringify(controls.minPlaceholder)}；期望 INPUT＋「留空 = 关闭」逐字不变）`));
     }
     // 已存值回显：盘上 parallelMaxProviders=2 ∈选项 → 选中「2」（渲染零写、不追加枚）。
     const maxSelected = controls.maxOptions.filter((o) => o.selected).map((o) => o.value).join(",");
     if (maxSelected !== "2") {
-      throw new Error(`G1：并行上限已存值回显失败（选中值实得 ${JSON.stringify(maxSelected)}；期望 "2"=装配盘上 parallelMaxProviders=2 回显选中）`);
+      deferred.push(new Error(`G1：并行上限已存值回显失败（选中值实得 ${JSON.stringify(maxSelected)}；期望 "2"=装配盘上 parallelMaxProviders=2 回显选中）`));
     }
     // 二改注②（新增）：三控件同一行几何断言——真实 DOM getBoundingClientRect().top 相等。
     // 这是 fake DOM 面⑨⑩ SKIP（test/para-panel-302.test.js L425-429「零 DOM/几何/样式面」口径）
@@ -1228,15 +1237,15 @@ const GATES = {
     // 同判据；实测数值全量入日志（汇报面）。
     const topsArr = [controls.tops.sel, controls.tops.max, controls.tops.min];
     const spread = Math.max(...topsArr) - Math.min(...topsArr);
+    console.log(`[live-302] G1[${theme}] 三控件在场：模式 select(${optionValues})＋并行上限 <${controls.maxTag}>(${maxOptLabels}，选中=${maxSelected || "无"})＋快停门槛 <${controls.minTag}>；标签=${labelsJoined}`);
+    console.log(`[live-302] G1[${theme}] 同行几何实测（⑨⑩ 真机补面）：控件 top sel=${controls.tops.sel}/max=${controls.tops.max}/min=${controls.tops.min}px（spread=${spread}px）；行容器 top=${controls.rowTops.join("/")}px`);
     if (!(topsArr.every((v) => Number.isFinite(v)) && spread < 0.5)) {
-      throw new Error(`G1：三控件不同行（#302 二改注②；控件 top sel=${controls.tops.sel} max=${controls.tops.max} min=${controls.tops.min}，行容器 top=${JSON.stringify(controls.rowTops)}；容差 0.5px）`);
+      deferred.push(new Error(`G1：三控件不同行（#302 二改注②；控件 top sel=${controls.tops.sel} max=${controls.tops.max} min=${controls.tops.min}，行容器 top=${JSON.stringify(controls.rowTops)}；容器宽=${controls.wrapW}px/面板宽=${controls.panelW}px，容差 0.5px——若三列最小需求宽（3×240px 控件＋2×12px gap=744px）＞容器宽即产品「宽度收窄」缺位，如实红`));
     }
     const rowSpread = Math.max(...controls.rowTops) - Math.min(...controls.rowTops);
     if (!(controls.rowTops.every((v) => Number.isFinite(v)) && rowSpread < 0.5)) {
-      throw new Error(`G1：并行区块三行容器不同行（行容器 top=${JSON.stringify(controls.rowTops)}；容差 0.5px）`);
+      deferred.push(new Error(`G1：并行区块三行容器不同行（行容器 top=${JSON.stringify(controls.rowTops)}；容差 0.5px）`));
     }
-    console.log(`[live-302] G1[${theme}] 三控件在场：模式 select(off/auto/always)＋并行上限 SELECT(不封顶/1/2/3，已存 2 回显选中)＋快停门槛 INPUT；标签=${labelsJoined}`);
-    console.log(`[live-302] G1[${theme}] 同行几何（⑨⑩ 真机补面翻正）：控件 top=${controls.tops.sel}/${controls.tops.max}/${controls.tops.min}px（spread=${spread}px<0.5）；行容器 top=${controls.rowTops.join("/")}px（spread=${rowSpread}px<0.5）`);
     await ctx.shoot(`302-parallel-block-${theme}.png`, "01-parallel-block", "element", '[data-role="parallel-rows"]');
     // 并行上限聚焦态截图（任务书「可加一张下拉展开截图」的如实替代面）：可信点击聚焦后 viewport
     // 出图。如实登记：headless 内核原生 select 弹出面对合成事件不可达（本闸 Tier1 四序列＋滚轮
@@ -1248,6 +1257,10 @@ const GATES = {
         await cdp.trustedClick(mpt);
         await wait(300);
         await ctx.shoot(`302-parallel-max-focus-${theme}.png`, "01b-parallel-max-focus", "viewport");
+        // blur 防护：若该内核（--headless=new 全量 Chrome）实际渲染了原生弹出面，程序化 blur 收起，
+        // 防浮层吞后续可信 hover（CDP evaluate 不受弹出阻塞）。
+        await cdp.ev(`(() => { if (document.activeElement?.matches?.("select")) document.activeElement.blur(); return document.activeElement?.tagName ?? null; })()`);
+        await wait(200);
       } else {
         console.log(`[live-302] G1[${theme}] 注：并行上限 rect 缺失，聚焦态截图跳过（G5 计数如实）`);
       }
@@ -1397,6 +1410,10 @@ const GATES = {
       controls.value = darkValue;
       console.log(`[live-302] G1[${theme}] 持久值回显：select.value="always"（始终并行；轮询 ${Date.now() - tD}ms 内收敛）`);
       await ctx.shoot(`302-parallel-after-switch-${theme}.png`, "03-parallel-persisted", "element", '[data-role="parallel-rows"]');
+    }
+    // deferred 统一如实 throw（run1 失败隔离纪律：先走完采证链再红，判据数值一字不减）。
+    if (deferred.length > 0) {
+      throw new Error(`G1：${deferred.length} 项呈现面未过——${deferred.map((e) => e.message).join("；")}`);
     }
   },
   // G2 真实并行一次（两场景；结果读自伴生插件 dump＋mock 计数；面板双证在编排层采图）。
@@ -1573,24 +1590,51 @@ async function closeRowDetail(cdp) {
 }
 
 // ─── lsof 出站采样（G6 辅助；宿主 node pid 取自伴生插件 status）────────────────────────────
+// run1 归因教训：本采样器在 r1 之后才起动、且把宿主启动期既有长连接（宿主自身账号/平台通道，
+// 如 platform.deepseek.com——反向 DNS 实证 60.204.2.5 落华为云 WAF 池＝宿主基础设施、非被测插件
+// 供应商出站面）误计为「光程中出站」＝错误归因 FAIL。改造（非软化）：①远端全址登记 ip:port
+// （归因面）；②触发搜索前快照基线，判据＝窗内**新增**非回环远端（插件供应商出站必须全走 mock，
+// 任何新增非回环即违例——增量语义不弱于全量：全量中既有连接不再冒名，新连接一个不漏）；基线层
+// 如实登记不吞。基线未采到时保守用全量判。
+function remoteHostOf(addr) {
+  if (addr.startsWith("[")) {
+    const j = addr.indexOf("]");
+    return j >= 0 ? addr.slice(0, j + 1) : addr;
+  }
+  const i = addr.lastIndexOf(":");
+  return i >= 0 ? addr.slice(0, i) : addr;
+}
 function startLsofSampler(pid) {
   const remotes = new Set();
+  let baseline = null;
   let available = true;
-  const timer = setInterval(() => {
+  const sampleOnce = () => {
     try {
       const out = execFileSync("lsof", ["-nP", "-i", "TCP", "-a", "-p", String(pid)], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
       for (const line of out.split("\n")) {
         const i = line.indexOf("->");
         if (i < 0) continue;
         const addr = line.slice(i + 2).trim().split(/\s+/)[0] ?? "";
-        const host = addr.split(":")[0];
-        if (host) remotes.add(host);
+        if (addr) remotes.add(addr);
       }
     } catch (e) {
       available = false; // lsof 缺席/失败：如实降级（G6 主判据＝mock 计数＋宿主日志扫描）
     }
-  }, 1500);
-  return { remotes, isAvailable: () => available, stop: () => clearInterval(timer) };
+  };
+  const timer = setInterval(sampleOnce, 1500);
+  return {
+    remotes,
+    // 基线快照：触发搜索前立即采一次（启动期既有长连接入此层）。
+    snapshotBaseline: () => {
+      sampleOnce();
+      baseline = new Set(remotes);
+    },
+    baselineList: () => (baseline ? [...baseline] : null),
+    // 窗内新增（基线排除）；无基线＝全量（保守严判）。
+    freshList: () => (baseline ? [...remotes].filter((r) => !baseline.has(r)) : [...remotes]),
+    isAvailable: () => available,
+    stop: () => clearInterval(timer),
+  };
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0", "*"]);
@@ -1698,15 +1742,20 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       await waitTriggerReady(90_000, { logFiles: [inst.outLog, inst.errLog] });
       const st0 = await mockState(mock);
       bag.exaBefore = st0.requests.filter((q) => q.host === HOST_EXA).length;
-      // 场景一：双渠道成功。
-      writeRequests([{ id: "r1", query: QUERY_1, maxResults: 8 }]);
-      bag.r1 = await waitResult("r1");
-      // 宿主 node pid（伴生插件 status）→ lsof 采样窗口覆盖两场景。
+      // 宿主 node pid（伴生插件 status）→ lsof 采样窗口覆盖两场景。run1 归因教训：起动提前到
+      // 触发前＋基线快照（启动期宿主既有长连接入基线层，不再冒名「光程出站」），G6 判据＝窗内
+      // 新增非回环远端（插件供应商出站必须全走 mock——增量语义不弱于全量：新连接一个不漏）。
       let sampler = null;
       try {
         const st = JSON.parse(readFileSync(STATUS_FILE, "utf8"));
-        if (typeof st.pid === "number") sampler = startLsofSampler(st.pid);
+        if (typeof st.pid === "number") {
+          sampler = startLsofSampler(st.pid);
+          sampler.snapshotBaseline();
+        }
       } catch {}
+      // 场景一：双渠道成功。
+      writeRequests([{ id: "r1", query: QUERY_1, maxResults: 8 }]);
+      bag.r1 = await waitResult("r1");
       // 面板双证①：r1 行＋详情。
       try {
         await waitForPatchRecord(QUERY_1);
@@ -1734,6 +1783,8 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       if (sampler) {
         sampler.stop();
         bag.lsofRemotes = [...sampler.remotes];
+        bag.lsofBaseline = sampler.baselineList();
+        bag.lsofFresh = sampler.freshList();
         bag.lsofAvailable = sampler.isAvailable();
       }
       // 面板双证②：场景二整页（聚合卡「已取消」＋r2 行同屏）。
@@ -1908,16 +1959,19 @@ try {
     const st = await mockState(mock);
     const outbound = st.connects.length + st.requests.length;
     const logHits = scanHostLogsForEgress(hostLogFiles);
-    const remotes = bag.lsofRemotes ?? [];
-    const nonLoopbackRemotes = remotes.filter((h) => !LOOPBACK_HOSTS.has(h));
+    const remotesAll = bag.lsofRemotes ?? [];
+    const baseline = bag.lsofBaseline;
+    const fresh = bag.lsofFresh ?? remotesAll; // 基线未采得＝如实全量严判（不豁免）。
+    const freshNonLoopback = fresh.filter((r) => !LOOPBACK_HOSTS.has(remoteHostOf(r)));
+    const baselineNonLoopback = (baseline ?? []).filter((r) => !LOOPBACK_HOSTS.has(remoteHostOf(r)));
     const details = [
       `mock 出站计数：CONNECT=${st.connects.length} 请求=${st.requests.length}（合计 ${outbound}；TLS 错误=${st.tlsErrors.length} 意外明文=${st.plainHits.length}）`,
       `宿主日志非回环 URL 命中=${logHits.length}${logHits.length ? `：${JSON.stringify(logHits.slice(0, 5))}` : ""}`,
       bag.lsofAvailable
-        ? `lsof 采样远端=${JSON.stringify(remotes)}（非回环=${nonLoopbackRemotes.length}）`
+        ? `lsof 采样（全址登记）：窗内新增远端=${JSON.stringify(fresh)}（非回环新增=${freshNonLoopback.length}）；触发前基线既有远端=${JSON.stringify(baseline ?? "未采得（全量严判）")}（其中非回环 ${baselineNonLoopback.length} 枚＝宿主启动期既有长连接面，如实登记不归因于光程）`
         : "lsof 采样不可得（如实降级；主判据＝mock 计数＋日志扫描）",
     ];
-    const pass = outbound > 0 && logHits.length === 0 && nonLoopbackRemotes.length === 0;
+    const pass = outbound > 0 && logHits.length === 0 && freshNonLoopback.length === 0;
     bag.matrix.push({ id: "G6", theme: "—", status: pass ? "PASS" : "FAIL", detail: details.join("；") });
     console.log(`[live-302] G6 计数如实：${details.join("；")}`);
   }
