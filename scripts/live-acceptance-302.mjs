@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #302 WP-E 实机验收台架——千帆 FleetSeek 多渠道并行搜索（parallel）真实例验收，零付费。
+// #302 WP-E 实机验收台架——千帆 FleetSeek 并行搜索（parallel）真实例验收，零付费。
 // 承袭 scripts/visual-searchlog-286.mjs 全套编排纪律（骨架逐函数注「承 286 LNNN」反查）：
 // 自拥有 profile `~/.dsh/profiles/302live`（幂等重建，KEEP_PROFILE=1 可留）／被测插件 npm pack
 // 注入（零 install）／宿主 serve＋headless Chrome CDP 可信输入／明暗双主题／SIGTERM→3s→SIGKILL
@@ -26,10 +26,13 @@
 // 仅供应商端点为本地 mock（零付费所必需）。触发时序经 profile 内 requests/results 文件轮询。
 //
 // ── 闸面清单（#302 WP-E G1–G6；全绿才算过，失败 exit 1 如实报）──────────────────────────────
-//   G1 面板并行区块：三控件在场（sc-parallel-select 三态＋parallelMaxProviders/parallelMinResults
-//      两数字输入）＋三「?」气泡点开冻结文案在场（hover 可信路径）；明暗双主题截图；并行下拉用
-//      真实键盘路径（可信点击聚焦＋ArrowDown×2）切「始终并行」并确认落盘（profile 配置
-//      parallel:"always" 在场）——补 panel SKIP⑨⑩ 两格。
+//   G1 面板并行区块（#302 二改随动，SET#302 二改注）：三控件在场（sc-parallel-select 三态＋并行上限
+//      ＝parallelMaxProviders 下拉 select（数字输入退役；选项＝「不封顶」＋1…min(5,N)，N＝启用且有
+//      凭据条目数与并行池判定同源——mock 装配 3 条目全可用→不封顶/1/2/3）＋快停门槛＝parallelMinResults
+//      数字输入）＋三「?」气泡点开冻结文案在场（hover 可信路径）＋三控件同一行几何断言（真实 DOM
+//      getBoundingClientRect().top 相等——fake DOM 面⑨⑩ SKIP 的真机补面，如实登记翻正）；明暗双主题
+//      截图；并行模式下拉用真实键盘路径（可信点击聚焦＋ArrowDown×2）切「始终并行」并确认落盘（profile
+//      配置 parallel:"always" 在场）——补 panel SKIP⑨⑩ 两格。
 //   G2 真实并行一次（两场景，结果读自伴生插件 dump＋面板截图＋profile 配置文件 grep 双证）：
 //      场景一 mock 两渠道成功；场景二 mock 一渠道 500→content 首行逐字
 //      「并行搜索：1/2 个渠道返回结果，1 个渠道失败」。
@@ -633,7 +636,11 @@ function patchYaml({ theme, mockPort }) {
     { id: "llm-deepseek-account", name: "@deepseek-ai/dsh-llm-deepseek-account", disabled: true },
     // 宿主 web seam：searchProvider 钉死 search-chain（伴生插件触发面的选择确定性；CFG 同形行）。
     { id: "web", name: "@deepseek-ai/dsh-web", config: { searchProvider: "search-chain" } },
-    // 插件设置持久层（search-chain 行）：三 mock 条目（条目自有 proxy→本地 mock）＋并行上限 2
+    // 插件设置持久层（search-chain 行）：三 mock 条目（条目自有 proxy→本地 mock；#302 二改随动：各带
+    // credentialRef——面板卡面「已就绪」判据 entryStatusState==="ready"（parallelPoolReadyCount 的 N
+    // 同源判据，卡状态点同判据复用）＝并行上限选项「不封顶/1/2/3」断言的装配前提；运行侧 CFG-002 逐层
+    // 链不变：条目引用→env 白名单——ref 未命中 resolve=undefined 合法落空→env 键兜底，搜索实际用键
+    // 仍恒为环境变量那把，零变）＋并行上限 2
     // （池=前两条目，第三条目=尾腿）＋searchLogEnabled＋G4 预置记录。**parallel 键初始省略
     // （=off）——G1 经面板真实键盘路径切「始终并行」后由宿主落盘**。
     {
@@ -641,9 +648,9 @@ function patchYaml({ theme, mockPort }) {
       name: "dsh-fleetseek",
       config: {
         entries: [
-          { id: ENTRY_A.id, type: ENTRY_A.type, name: ENTRY_A.name, enabled: true, proxy: proxyUrl },
-          { id: ENTRY_B.id, type: ENTRY_B.type, name: ENTRY_B.name, enabled: true, proxy: proxyUrl },
-          { id: ENTRY_C.id, type: ENTRY_C.type, name: ENTRY_C.name, enabled: true, proxy: proxyUrl },
+          { id: ENTRY_A.id, type: ENTRY_A.type, name: ENTRY_A.name, enabled: true, proxy: proxyUrl, credentialRef: "MOCK302_TAVILY" },
+          { id: ENTRY_B.id, type: ENTRY_B.type, name: ENTRY_B.name, enabled: true, proxy: proxyUrl, credentialRef: "MOCK302_EXA" },
+          { id: ENTRY_C.id, type: ENTRY_C.type, name: ENTRY_C.name, enabled: true, proxy: proxyUrl, credentialRef: "MOCK302_BRAVE" },
         ],
         timeoutMs: TIMEOUT_MS,
         searchLogEnabled: true,
@@ -1130,42 +1137,121 @@ async function resolveKernel() {
 const GATES = {
   // G1 面板并行区块：三控件在场＋三「?」气泡点开冻结文案在场（真实 hover 路径）＋真实键盘路径
   // 切「始终并行」并确认落盘（switch=true 时执行切换；dark 主题只验在场＋持久值回显）。
+  // #302 二改随动（SET#302 二改注，2026-12-16 维护者目检拍板）：并行上限＝下拉 select（数字输入
+  // 退役，data-field 寻址面不变；选项＝「不封顶」＋1…min(5,N)，N=启用且有凭据条目数与并行池判定
+  // 同源）；标签字面三改（并行搜索/并行上限/快停门槛（可选），旧字面零残留）；三控件合并同一行
+  // ——真实 DOM 几何断言补 fake DOM ⑨⑩ SKIP 面（test/para-panel-302.test.js L425-429 零几何口径）。
   G1: async (ctx) => {
     const { cdp, theme, mock, bag, switchMode } = ctx;
-    // ① 三控件在场（select 三态＋两数字输入；client-entry.js L4957-5029）。
-    const controls = JSON.parse(
-      await cdp.ev(
-        `JSON.stringify((() => {
-          const sel = document.querySelector("#sc-parallel-select");
-          const max = document.querySelector("#sc-parallel-max-input");
-          const min = document.querySelector("#sc-parallel-min-input");
-          const rows = document.querySelector('[data-role="parallel-rows"]');
-          if (!rows || !sel || !max || !min) return { ok: false, rows: !!rows, sel: !!sel, max: !!max, min: !!min };
-          const options = [...sel.querySelectorAll("option")].map((o) => ({ value: o.value, text: (o.textContent || "").trim() }));
-          const labels = [...rows.querySelectorAll("label.sc-timeout-label")].map((l) => (l.textContent || "").trim());
-          return {
-            ok: true,
-            value: sel.value,
-            options,
-            labels,
-            maxField: max.getAttribute("data-field"),
-            minField: min.getAttribute("data-field"),
-            maxDisabled: max.disabled,
-            minDisabled: min.disabled,
-          };
-        })())`,
-      ),
-    );
+    // ① 三控件在场（模式 select 三态＋并行上限 select＋快停门槛数字输入；client-entry.js
+    // L5020-5095 二改形制）。寻址纪律不变：data-field 键名寻址（parallelMaxProviders 落点由 input
+    // 迁 select）。并行上限选项依赖配置异步 load（entries→N 池计数），沿用 dark 回显轮询纪律
+    // ≤10s 有界轮询（run7 教训：读早了必得初值），超时以末轮实得如实报。
+    const READ_CONTROLS = `JSON.stringify((() => {
+      const sel = document.querySelector("#sc-parallel-select");
+      const max = document.querySelector('[data-field="parallelMaxProviders"]');
+      const min = document.querySelector('[data-field="parallelMinResults"]');
+      const rows = document.querySelector('[data-role="parallel-rows"]');
+      if (!rows || !sel || !max || !min) return { ok: false, rows: !!rows, sel: !!sel, max: !!max, min: !!min };
+      const options = [...sel.querySelectorAll("option")].map((o) => ({ value: o.value, text: (o.textContent || "").trim() }));
+      const maxOptions = [...max.querySelectorAll("option")].map((o) => ({ value: o.value, text: (o.textContent || "").trim(), selected: !!o.selected }));
+      const labels = [...rows.querySelectorAll("label.sc-timeout-label")].map((l) => (l.textContent || "").trim());
+      const top = (el) => Math.round(el.getBoundingClientRect().top * 100) / 100;
+      const rowEl = (r) => rows.querySelector('[data-role="' + r + '"]');
+      return {
+        ok: true,
+        value: sel.value,
+        options,
+        maxOptions,
+        labels,
+        maxTag: max.tagName,
+        minTag: min.tagName,
+        minPlaceholder: min.getAttribute("placeholder") ?? null,
+        maxField: max.getAttribute("data-field"),
+        minField: min.getAttribute("data-field"),
+        maxDisabled: max.disabled,
+        minDisabled: min.disabled,
+        tops: { sel: top(sel), max: top(max), min: top(min) },
+        rowTops: ["parallel-row", "parallel-max-row", "parallel-min-row"].map((r) => {
+          const el = rowEl(r);
+          return el ? top(el) : null;
+        }),
+      };
+    })())`;
+    let controls = null;
+    {
+      const t0 = Date.now();
+      for (;;) {
+        controls = JSON.parse(await cdp.ev(READ_CONTROLS));
+        // 收敛判据：配置 load 完成态＝并行上限选项达 N=3 满配（不封顶/1/2/3）——或超时如实末轮。
+        if (controls.ok && controls.maxOptions.map((o) => o.text).join("/") === "不封顶/1/2/3") break;
+        if (Date.now() - t0 >= 10_000) break;
+        await wait(400);
+      }
+    }
     if (!controls.ok) throw new Error(`G1：并行区块三控件缺失（rows=${controls.rows} select=${controls.sel} max=${controls.max} min=${controls.min}）`);
     const optionValues = controls.options.map((o) => o.value).join(",");
     if (optionValues !== "off,auto,always") throw new Error(`G1：并行下拉三态必须 off/auto/always（实得 ${optionValues}）`);
     const optionTexts = controls.options.map((o) => o.text).join("/");
     if (optionTexts !== "关闭/智能判断/始终并行") throw new Error(`G1：并行下拉文案必须 关闭/智能判断/始终并行（实得 ${optionTexts}）`);
-    if (controls.maxField !== "parallelMaxProviders" || controls.minField !== "parallelMinResults") {
-      throw new Error(`G1：数字输入字段位漂移（max=${controls.maxField} min=${controls.minField}）`);
+    // 二改注①：标签字面三改——新字面逐字恰一枚（scoped 并行区块）；旧字面（多渠道并行搜索/并行
+    // 渠道上限/快停来源数）零残留（test/para-panel-302 ⑪ 同判据真机面）。
+    const labelsJoined = controls.labels.join("、");
+    if (labelsJoined !== "并行搜索、并行上限、快停门槛（可选）") {
+      throw new Error(`G1：并行区块标签字面漂移（实得 ${JSON.stringify(labelsJoined)}；期望「并行搜索、并行上限、快停门槛（可选）」）`);
     }
-    console.log(`[live-302] G1[${theme}] 三控件在场：select(off/auto/always)＋parallelMaxProviders＋parallelMinResults；标签=${controls.labels.join("、")}`);
+    // 二改注③：并行上限＝下拉 select（数字输入退役；data-field 寻址面不变）。
+    if (controls.maxTag !== "SELECT") {
+      throw new Error(`G1：并行上限控件必须为 SELECT（#302 二改注③：数字输入退役；实得 <${controls.maxTag.toLowerCase()} data-field="${controls.maxField}">）`);
+    }
+    if (controls.maxField !== "parallelMaxProviders" || controls.minField !== "parallelMinResults") {
+      throw new Error(`G1：字段位漂移（max=${controls.maxField} min=${controls.minField}）`);
+    }
+    const maxOptLabels = controls.maxOptions.map((o) => o.text).join("/");
+    const maxOptValues = controls.maxOptions.map((o) => o.value).join(",");
+    if (maxOptLabels !== "不封顶/1/2/3" || maxOptValues !== ",1,2,3") {
+      throw new Error(`G1：并行上限选项集漂移（标签实得 ${JSON.stringify(maxOptLabels)}／值实得 ${JSON.stringify(maxOptValues)}；期望「不封顶/1/2/3」＋",1,2,3"——N=3 池计数同源（mock 装配 3 条目全可用：enabled＋credentialRef 卡面已就绪判据）＋「不封顶」值=空串=键省略等值面；min(5,N)=3）`);
+    }
+    // N 同源复核（面板侧真机面）：N 判据＝卡面「已就绪」点同源（entryStatusState==="ready"）——
+    // mock 装配三条 ready 卡在场则 N=3（选项上界即证）；快停门槛仍数字输入（placeholder 逐字不变）。
+    if (controls.minTag !== "INPUT" || controls.minPlaceholder !== "留空 = 关闭") {
+      throw new Error(`G1：快停门槛数字输入漂移（tag=${controls.minTag} placeholder=${JSON.stringify(controls.minPlaceholder)}；期望 INPUT＋「留空 = 关闭」逐字不变）`);
+    }
+    // 已存值回显：盘上 parallelMaxProviders=2 ∈选项 → 选中「2」（渲染零写、不追加枚）。
+    const maxSelected = controls.maxOptions.filter((o) => o.selected).map((o) => o.value).join(",");
+    if (maxSelected !== "2") {
+      throw new Error(`G1：并行上限已存值回显失败（选中值实得 ${JSON.stringify(maxSelected)}；期望 "2"=装配盘上 parallelMaxProviders=2 回显选中）`);
+    }
+    // 二改注②（新增）：三控件同一行几何断言——真实 DOM getBoundingClientRect().top 相等。
+    // 这是 fake DOM 面⑨⑩ SKIP（test/para-panel-302.test.js L425-429「零 DOM/几何/样式面」口径）
+    // 的真机补面，如实登记翻正。判据＝三控件 top 两两差 <0.5px（子像素取整容差）＋三行容器 top
+    // 同判据；实测数值全量入日志（汇报面）。
+    const topsArr = [controls.tops.sel, controls.tops.max, controls.tops.min];
+    const spread = Math.max(...topsArr) - Math.min(...topsArr);
+    if (!(topsArr.every((v) => Number.isFinite(v)) && spread < 0.5)) {
+      throw new Error(`G1：三控件不同行（#302 二改注②；控件 top sel=${controls.tops.sel} max=${controls.tops.max} min=${controls.tops.min}，行容器 top=${JSON.stringify(controls.rowTops)}；容差 0.5px）`);
+    }
+    const rowSpread = Math.max(...controls.rowTops) - Math.min(...controls.rowTops);
+    if (!(controls.rowTops.every((v) => Number.isFinite(v)) && rowSpread < 0.5)) {
+      throw new Error(`G1：并行区块三行容器不同行（行容器 top=${JSON.stringify(controls.rowTops)}；容差 0.5px）`);
+    }
+    console.log(`[live-302] G1[${theme}] 三控件在场：模式 select(off/auto/always)＋并行上限 SELECT(不封顶/1/2/3，已存 2 回显选中)＋快停门槛 INPUT；标签=${labelsJoined}`);
+    console.log(`[live-302] G1[${theme}] 同行几何（⑨⑩ 真机补面翻正）：控件 top=${controls.tops.sel}/${controls.tops.max}/${controls.tops.min}px（spread=${spread}px<0.5）；行容器 top=${controls.rowTops.join("/")}px（spread=${rowSpread}px<0.5）`);
     await ctx.shoot(`302-parallel-block-${theme}.png`, "01-parallel-block", "element", '[data-role="parallel-rows"]');
+    // 并行上限聚焦态截图（任务书「可加一张下拉展开截图」的如实替代面）：可信点击聚焦后 viewport
+    // 出图。如实登记：headless 内核原生 select 弹出面对合成事件不可达（本闸 Tier1 四序列＋滚轮
+    // 实验实证同源），展开浮层真机不可得——不造假展开图；展开态的选项面证据＝上方 DOM 选项集
+    // 断言（不封顶/1/2/3＋已存值回显，渲染零写）。
+    {
+      const mpt = await cdp.rectOf(`document.querySelector('[data-field="parallelMaxProviders"]')`);
+      if (mpt) {
+        await cdp.trustedClick(mpt);
+        await wait(300);
+        await ctx.shoot(`302-parallel-max-focus-${theme}.png`, "01b-parallel-max-focus", "viewport");
+      } else {
+        console.log(`[live-302] G1[${theme}] 注：并行上限 rect 缺失，聚焦态截图跳过（G5 计数如实）`);
+      }
+    }
     // ② 三「?」气泡：真实 hover 路径点开→冻结文案在场→移开收起（helpTip 家族：hover/focus 开，
     // 零 click 语义——client-entry.js L1988-2007）。
     for (const { role, must } of HELP_SUBSTRINGS) {
