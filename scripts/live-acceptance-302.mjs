@@ -31,9 +31,10 @@
 //      凭据条目数与并行池判定同源——mock 装配 3 条目全可用→不封顶/1/2/3）＋快停门槛＝parallelMinResults
 //      数字输入）＋三「?」气泡点开冻结文案在场（hover 可信路径）＋三控件同一行几何断言（真实 DOM
 //      getBoundingClientRect().top 相等——fake DOM 面⑨⑩ SKIP 的真机补面，如实登记翻正）
-//      ＋三「?」气泡矩形不出界锁（#313，Refs #302 二改注④子注：逐泡实测 getBoundingClientRect()，
-//      right ≤ 面板可视容器 .sc-panel 右边界且 left ≥ 左边界，明暗两轮；「快停门槛」气泡修好截图
-//      302-parallel-min-help-*）；明暗双主题
+//      ＋三「?」气泡矩形不出界锁（#313，Refs #302 二改注④子注，lead 裁决判据：逐泡实测
+//      getBoundingClientRect() ≤ 宿主设置对话框可视区（最近 overflow≠visible 祖先容器）∧
+//      ≤ 视窗；.sc-panel 盒界余量为参考面；明暗两轮，祖先链 overflow／padding 实测入日志；
+//      「快停门槛」气泡修好截图 302-parallel-min-help-*）；明暗双主题
 //      截图；并行模式下拉用真实键盘路径（可信点击聚焦＋ArrowDown×2）切「始终并行」并确认落盘（profile
 //      配置 parallel:"always" 在场）——补 panel SKIP⑨⑩ 两格。
 //   G2 真实并行一次（两场景，结果读自伴生插件 dump＋面板截图＋profile 配置文件 grep 双证）：
@@ -1146,9 +1147,12 @@ const GATES = {
   // 退役，data-field 寻址面不变；选项＝「不封顶」＋1…min(5,N)，N=启用且有凭据条目数与并行池判定
   // 同源）；标签字面三改（并行搜索/并行上限/快停门槛（可选），旧字面零残留）；三控件合并同一行
   // ——真实 DOM 几何断言补 fake DOM ⑨⑩ SKIP 面（test/para-panel-302.test.js L425-429 零几何口径）。
-  // #313 随动（Refs #302 二改注④子注）：三「?」气泡矩形不出界真机锁——逐泡实测
-  // getBoundingClientRect() right ≤ 面板 .sc-panel 右边界且 left ≥ 左边界（明暗两轮）；
-  // 「快停门槛」气泡修好截图（302-parallel-min-help-*，先例 302-parallel-help-* 命名家族）。
+  // #313 随动（Refs #302 二改注④子注，lead 裁决 2026-12-16）：三「?」气泡矩形不出界真机锁——
+  // 判据＝真实裁切边界：逐泡实测 getBoundingClientRect() ≤ 宿主设置对话框可视区（最近
+  // overflow≠visible 祖先容器）∧ ≤ 视窗（明暗两轮）；.sc-panel 盒界余量为参考面（并行上限
+  // 左锚越盒界 10.66px 探入 padding 不裁——已知轻微面，SET#302 子注④登记）；祖先链
+  // overflow／padding 实测入日志；「快停门槛」气泡修好截图（302-parallel-min-help-*，
+  // 先例 302-parallel-help-* 命名家族）。
   G1: async (ctx) => {
     const { cdp, theme, mock, bag, switchMode } = ctx;
     // run1 教训（失败隔离）：呈现面断言（标签/选项/回显/同行几何）失败不得阻断后续切换与采证
@@ -1293,30 +1297,53 @@ const GATES = {
         if (!text.includes(s)) throw new Error(`G1：气泡冻结文案缺失（${bubbleSel} 须含「${s}」；实得 ${JSON.stringify(text.slice(0, 120))}）`);
       }
       console.log(`[live-302] G1[${theme}] 气泡在场：${bubbleSel}（冻结文案 ${must.length} 段逐段子串命中）`);
-      // #313（Refs #302，SET#302 二改注④子注）气泡不出界真机锁：逐泡实测——气泡
-      // getBoundingClientRect() right ≤ 面板可视容器（.sc-panel）右边界且 left ≥ 左边界
-      // （容差 0.5px 承同行几何断言同判据；明暗两轮实测值全量入日志）。右列位点
-      // 「快停门槛」为二改同行移装出界缺陷修复焦点（align=right 右锚），余两位点为左锚
-      // 哨兵（rect 不出界＝家族全体不变量）。失败收 deferred（run1 失败隔离纪律：G1 末
-      // 统一 throw，采证链先走完）。
+      // #313（Refs #302，SET#302 二改注④子注，lead 裁决 2026-12-16）气泡不出界真机锁：
+      // 逐泡实测——判据＝真实裁切边界：气泡 rect ≤ 宿主设置对话框可视区（气泡最近
+      // overflow≠visible 祖先容器＝对话框内容滚动区）∧ ≤ 视窗（window.innerWidth）；
+      // .sc-panel 盒界余量降为参考面（日志入）。祖先链 overflow／对话框 padding 实测值
+      // 入日志（实证面：并行上限左锚越盒界 10.66px 探入 padding 不裁——padding 两侧 24px，
+      // 已知轻微面登记见 SET#302 子注④）。右列位点「快停门槛」为二改同行移装出界缺陷
+      // 修复焦点（align=right 右锚），余两位点为左锚哨兵（rect 不出界＝家族全体不变量）。
+      // 失败收 deferred（run1 失败隔离纪律：G1 末统一 throw，采证链先走完）。
       {
-        const rect = JSON.parse(await cdp.ev(`JSON.stringify((() => {
+        const geo = JSON.parse(await cdp.ev(`JSON.stringify((() => {
           const b = document.querySelector(${JSON.stringify(bubbleSel)});
           if (!b) return null;
-          const p = b.closest(".sc-panel");
-          if (!p) return null;
           const r2 = (v) => Math.round(v * 100) / 100;
-          const br = b.getBoundingClientRect();
-          const pr = p.getBoundingClientRect();
-          return { bLeft: r2(br.left), bRight: r2(br.right), pLeft: r2(pr.left), pRight: r2(pr.right) };
+          const rr = (el) => { const x = el.getBoundingClientRect(); return { l: r2(x.left), r: r2(x.right) }; };
+          const panel = b.closest(".sc-panel");
+          let clipEl = null;
+          for (let el = b.parentElement; el && el !== document.body; el = el.parentElement) {
+            const cs = getComputedStyle(el);
+            if (cs.overflowX !== "visible" || cs.overflowY !== "visible") { clipEl = el; break; }
+          }
+          const chain = [];
+          for (let el = b.parentElement; el && el !== document.body && chain.length < 12; el = el.parentElement) {
+            const cs = getComputedStyle(el);
+            chain.push({ t: el.tagName.toLowerCase(), dr: el.getAttribute("data-role"), sm: el.getAttribute("data-shortcut-modal"), ov: cs.overflowX + "|" + cs.overflowY, r: rr(el) });
+            if (el === clipEl) break;
+          }
+          const modal = document.querySelector('[data-shortcut-modal="settings"]');
+          return {
+            bubble: rr(b),
+            panel: panel ? rr(panel) : null,
+            clip: clipEl ? { ...rr(clipEl), ov: getComputedStyle(clipEl).overflowX + "|" + getComputedStyle(clipEl).overflowY } : null,
+            modal: modal ? rr(modal) : null,
+            vw: window.innerWidth,
+            chain,
+          };
         })())`));
-        if (!rect) throw new Error(`G1：气泡面板容器缺失：${bubbleSel}（.sc-panel）`);
+        if (!geo || !geo.clip) throw new Error(`G1：气泡裁切容器实证面缺失：${bubbleSel}（bubble/clip 不可得）`);
         const tol = 0.5;
-        const okRight = rect.bRight <= rect.pRight + tol;
-        const okLeft = rect.bLeft >= rect.pLeft - tol;
-        console.log(`[live-302] G1[${theme}] 气泡不出界实测：${bubbleSel} 左右=[${rect.bLeft},${rect.bRight}] 面板=[${rect.pLeft},${rect.pRight}]（右余量=${(rect.pRight - rect.bRight).toFixed(2)}px 左余量=${(rect.bLeft - rect.pLeft).toFixed(2)}px）${okRight && okLeft ? "＝界内" : "＝越界！"}`);
-        if (!okRight || !okLeft) {
-          deferred.push(new Error(`G1[${theme}]：气泡矩形越出面板可视界（${bubbleSel} 左右=[${rect.bLeft},${rect.bRight}]，面板=[${rect.pLeft},${rect.pRight}]，容差 ${tol}px——#313 真机出界缺陷：右列位点须右锚 align="right" 开向）`));
+        const okClip = geo.bubble.r <= geo.clip.r + tol && geo.bubble.l >= geo.clip.l - tol;
+        const okVw = geo.bubble.r <= geo.vw && geo.bubble.l >= 0;
+        const padL = geo.panel ? geo.clip.l - geo.panel.l : null;
+        const padR = geo.panel ? geo.panel.r - geo.clip.r : null;
+        const panelMarginR = geo.panel ? geo.panel.r - geo.bubble.r : null;
+        console.log(`[live-302] G1[${theme}] 气泡不出界实测：${bubbleSel} 左右=[${geo.bubble.l},${geo.bubble.r}] 裁切容器=[${geo.clip.l},${geo.clip.r}](${geo.clip.ov}) 视窗vw=${geo.vw} → ${okClip && okVw ? "＝界内" : "＝越界！"}；参考面：.sc-panel=[${geo.panel ? geo.panel.l : "?"},${geo.panel ? geo.panel.r : "?"}] 盒右余量=${panelMarginR === null ? "无" : panelMarginR.toFixed(2) + "px"}${panelMarginR !== null && panelMarginR < 0 ? "（越盒界探入 padding 不裁——已知轻微面，SET#302 子注④登记）" : ""}；对话框 padding 实测 左=${padL === null ? "?" : padL.toFixed(2)}px 右=${padR === null ? "?" : padR.toFixed(2)}px`);
+        console.log(`[live-302] G1[${theme}] 气泡祖先链实证：${bubbleSel} ${JSON.stringify(geo.chain)}`);
+        if (!okClip || !okVw) {
+          deferred.push(new Error(`G1[${theme}]：气泡矩形越出对话框可视区/视窗（${bubbleSel} 左右=[${geo.bubble.l},${geo.bubble.r}]，裁切容器=[${geo.clip.l},${geo.clip.r}]，vw=${geo.vw}，容差 ${tol}px——#313 真机出界缺陷：右列位点须右锚 align="right" 开向）`));
         }
       }
       if (role === "parallel-help-disclosure") {
