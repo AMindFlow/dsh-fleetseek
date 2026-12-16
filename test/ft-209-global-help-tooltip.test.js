@@ -17,6 +17,9 @@
 //     开泡后须携右锚修饰类 sc-tip-bubble-right（红→绿实证格）；左锚对照组（official/timeout/global-proxy/pac）
 //     类面逐字节零变化；align=right 判据＝渲染期已知列位（禁 getBoundingClientRect/ResizeObserver 测量面，
 //     #161 定版纪律），PANEL_CSS 右锚修饰在场与位点计数 12 钉随动为源码级静钉。
+//     （#313 扩展，Refs #302：「快停门槛（可选）」=parallel-rows 第三列同族右锚——align=right
+//     计数钉 2→3 随动、断言逻辑零改动；装配面开向钉见 test/para-panel-302.test.js ⑮；
+//     SET#302 二改注④子注。）
 //   跨文件漂移钉：client-entry OFFICIAL_HELP_TEXT 剥标记 === src/settings/catalog.js OFFICIAL_HINT（#209 lead 追加
 //     裁决：经典脚本零 import 无法单一来源，两处分列以字符级恒等钉防单侧改文案漂移）。
 //
@@ -254,11 +257,11 @@ test("#266-L5 分侧类面矩阵：右半两位点（直连握手超时/接管�
   }
 });
 
-test("#266-L5 静态源码格：align=right 恰授右半两位点（渲染期列位判据零测量）＋PANEL_CSS 右锚修饰在场＋位点计数 15 钉随动（Refs #262/#264）", () => {
+test("#266-L5 静态源码格：align=right 恰授右半三位点（渲染期列位判据零测量；#313 扩展含「快停门槛」）＋PANEL_CSS 右锚修饰在场＋位点计数 15 钉随动（Refs #262/#264）", () => {
   const src = entrySource();
   const count = (needle) => src.split(needle).length - 1;
-  assert.equal(count('align: "right"'), 2,
-    "align=right 恰两处=「接管网页获取」（official-takeover-rows 右半行）＋「直连握手超时」（network-timing-rows 第二列）——渲染期已知列位的确定性判据，其余位点零授权");
+  assert.equal(count('align: "right"'), 3,
+    "align=right 恰三处=「接管网页获取」（official-takeover-rows 右半行）＋「直连握手超时」（network-timing-rows 第二列）＋「快停门槛（可选）」（parallel-rows 第三列，#313 真机出界修复随动）——渲染期已知列位的确定性判据，其余位点零授权");
   const cssMatch = src.match(/const PANEL_CSS = `([\s\S]*?)`;/);
   assert.ok(cssMatch, "PANEL_CSS 必须存在");
   assert.match(cssMatch[1], /\.sc-tip-bubble-right\s*\{[^{}]*left:\s*auto;[^{}]*right:\s*0/,
