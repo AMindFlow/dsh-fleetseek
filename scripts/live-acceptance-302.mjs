@@ -864,12 +864,14 @@ function patchParallelValue(text) {
   return { blockFound: true, keyFound: true, value: m[1].replace(/^["']|["']$/g, "") };
 }
 // parallel=always 强制手术（#302 G7 失败隔离杠杆；lead 续单裁决 c）：仅换 search-chain 块内
-// `parallel:` 行值，文件其余零触碰（switchThemeInPatch 单行手术同族纪律）。键缺席＝深失败
-// （G1 首切保证键在场）——如实抛，不造键。light 宿主已终态时调用（无并发写盘面）。
+// `parallel:` 行值，文件其余零触碰（switchThemeInPatch 单行手术同族纪律）。light 宿主已终态时
+// 调用（无并发写盘面）。键缺席/块缺席＝G1 首切未落盘或宿主丢键——隔离杠杆不可强造键，如实
+// 降级返回（note 入日志；dark 段照实红，不级联杀整矩阵——run3 教训：此处 throw 会跳过 dark/
+// G5/G6 报告面）。
 function forceParallelAlwaysInPatchText(text) {
   const lines = text.split("\n");
   const start = lines.findIndex((l) => /^- id: ["']?search-chain["']?\s*$/.test(l));
-  if (start < 0) throw new Error("forceParallelAlways：cordis.patch.yml 无 search-chain 行块");
+  if (start < 0) return { text, changed: false, note: "search-chain 行块缺席——隔离杠杆不可用" };
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
     if (/^- id: /.test(lines[i])) {
@@ -881,11 +883,11 @@ function forceParallelAlwaysInPatchText(text) {
     const m = lines[i].match(/^(\s*parallel:\s*)(.*?)(\s*)$/);
     if (!m) continue;
     const current = m[2].replace(/^["']|["']$/g, "");
-    if (current === "always") return { text, changed: false };
+    if (current === "always") return { text, changed: false, note: null };
     lines[i] = `${m[1]}"always"${m[3]}`;
-    return { text: lines.join("\n"), changed: true };
+    return { text: lines.join("\n"), changed: true, note: null };
   }
-  throw new Error("forceParallelAlways：search-chain 块内 parallel 键缺席（G1 首切保证在场）——dark 写盘手术无法强制 always，如实报");
+  return { text, changed: false, note: "parallel 键缺席（G1 首切未落盘或宿主丢键）——隔离杠杆不可强造键，dark 段照实红" };
 }
 
 // ─── 实例编排（承 286 L276-298：--port 0 OS 选口；stdout 捕 web URL；90s 有界；env 注入）────
@@ -1956,10 +1958,15 @@ async function backToSettingsIfInView(cdp, label) {
 const UI_CENSUS_EXPR = `JSON.stringify((() => {
   const q = (s) => !!document.querySelector(s);
   const err = document.querySelector('[data-role="save-error"]');
+  const nav = performance.getEntriesByType?.("navigation")?.[0] ?? null;
   return {
     readyState: document.readyState,
     url: location.href.slice(0, 60),
+    navType: nav?.type ?? null,
+    navStartAgoMs: nav ? Math.round(performance.now()) : null,
+    bootMark: typeof window.__DSH_BOOT__ !== "undefined",
     settingsModal: q('[data-shortcut-modal="settings"]'),
+    modalCount: document.querySelectorAll("[data-shortcut-modal]").length,
     parallelRows: q('[data-role="parallel-rows"]'),
     parallelSelect: q("#sc-parallel-select"),
     parallelHelpBtn: q('[data-role="parallel-help"]'),
@@ -2111,8 +2118,16 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       } catch (e) {
         bag.matrix.push({ id, theme, status: "FAIL", detail: e?.message ?? String(e) });
         console.error(`[live-302] ${id}[${theme}] FAIL：${e?.message ?? e}`);
-        // 失败诊断面（#302 G7 随动）：UI 状态普查入日志（零断言语义——根因排查采证）。
+        // 失败诊断面（#302 G7 随动）：UI 状态普查＋现场截图入日志/盘（零断言语义——根因排查
+        // 采证；截图不入 bag.shots——G5 计数语义不变）。
         await dumpUiCensus(ctx.cdp, `${id}[${theme}]`);
+        try {
+          const failPng = path.join(OUT_DIR, `302-gate-fail-${id}-${theme}.png`);
+          await shootViewport(ctx.cdp, failPng);
+          console.error(`[live-302] ${id}[${theme}] 失败现场截图落盘：${failPng}`);
+        } catch (se) {
+          console.error(`[live-302] ${id}[${theme}] 失败截图不可得：${se?.message ?? se}`);
+        }
       }
     };
     await runGate("G1", () => GATES.G1(ctx));
@@ -2400,6 +2415,7 @@ try {
   // 矩阵如实红（红照红，判据一字不减）；dark 段不被 G7 红级联污染。
   const forced = forceParallelAlwaysInPatchText(darkText0);
   if (forced.changed) console.log("[live-302] dark 写盘隔离杠杆生效：parallel 值 UI 链未达——文件手术强制 always（仅 search-chain 块 parallel 行，落盘面其余零触碰）");
+  else if (forced.note) console.error(`[live-302] dark 写盘隔离杠杆未生效：${forced.note}（dark 段照实红，矩阵其余面照常报告）`);
   const darkText = forced.text;
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), darkText);
   {
