@@ -78,6 +78,11 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// #302 G7 随动：PARA-002 纯函数单源（src/parallel-route.js——宿主决策同款模块，零 IO 零网络；
+// 契约冻结面 test/para-route-302.test.js）。auto 路由判定 ruleId/hits 采证双源之二：宿主无
+// 文件日志面（实跑实证：npx stdout 仅 web URL 行；~/logs/startup-*.log 仅启动失败诊断写入），
+// info 事件不可得时以纯函数判定＋live 行为证据（par.mode="auto"＋双渠道 CONNECT）双源如实登记。
+import { classifyAutoRoute, PARA_ROUTE_VERSION } from "../src/parallel-route.js";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -633,6 +638,23 @@ function readLiveConfig(id) {
   if (!existsSync(file)) throw new Error(`活配置 dump 缺失：${file}`);
   return JSON.parse(readFileSync(file, "utf8"));
 }
+// 活配置 dump 轮询等待（#302 G7 随动）：伴生插件在搜索结果落盘（<id>.json）后才走 dump-wait
+// （至多 15s 等记录入活配置）再写 <id>.live-config.json——waitResult 返回时 dump 未必在场
+// （run 实跑实证：r3.live-config.json 竞态缺失）。有界轮询＝waitResult 同纪律（非软化：
+// 等工件在场，工件缺席如实超时）。
+async function waitLiveConfig(id, timeoutMs = 25_000) {
+  const file = path.join(RESULTS_DIR, `${id}.live-config.json`);
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (existsSync(file)) {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch {}
+    }
+    await wait(300);
+  }
+  throw new Error(`活配置 dump ${timeoutMs}ms 未落盘：${file}（伴生插件 dump-wait 链异常？trigger.log 尾＝${(() => { try { return readFileSync(path.join(TRIGGER_DIR, "trigger.log"), "utf8").trim().split("\n").slice(-2).join(" | "); } catch { return "读取失败"; } })()}）`);
+}
 
 // ─── profile 准备（承 286 L189-273 改造：mock 条目＋web 钉死＋trigger 注入；无 parallel 键）──
 function yamlOf(v, ind = 0) {
@@ -840,6 +862,30 @@ function patchParallelValue(text) {
   const m = block.match(/^\s*parallel:\s*(.*?)\s*$/m);
   if (!m) return { blockFound: true, keyFound: false, value: null };
   return { blockFound: true, keyFound: true, value: m[1].replace(/^["']|["']$/g, "") };
+}
+// parallel=always 强制手术（#302 G7 失败隔离杠杆；lead 续单裁决 c）：仅换 search-chain 块内
+// `parallel:` 行值，文件其余零触碰（switchThemeInPatch 单行手术同族纪律）。键缺席＝深失败
+// （G1 首切保证键在场）——如实抛，不造键。light 宿主已终态时调用（无并发写盘面）。
+function forceParallelAlwaysInPatchText(text) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => /^- id: ["']?search-chain["']?\s*$/.test(l));
+  if (start < 0) throw new Error("forceParallelAlways：cordis.patch.yml 无 search-chain 行块");
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^- id: /.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  for (let i = start + 1; i < end; i++) {
+    const m = lines[i].match(/^(\s*parallel:\s*)(.*?)(\s*)$/);
+    if (!m) continue;
+    const current = m[2].replace(/^["']|["']$/g, "");
+    if (current === "always") return { text, changed: false };
+    lines[i] = `${m[1]}"always"${m[3]}`;
+    return { text: lines.join("\n"), changed: true };
+  }
+  throw new Error("forceParallelAlways：search-chain 块内 parallel 键缺席（G1 首切保证在场）——dark 写盘手术无法强制 always，如实报");
 }
 
 // ─── 实例编排（承 286 L276-298：--port 0 OS 选口；stdout 捕 web URL；90s 有界；env 注入）────
@@ -1622,15 +1668,28 @@ const GATES = {
     if (!Array.isArray(par.pool) || par.pool.length < 2) throw new Error(`G7：par.pool 必须 ≥2 渠道（实得 ${JSON.stringify(par.pool)}）`);
     if (rec.end !== "OK") throw new Error(`G7：auto 场景记录终态须 OK（实得 ${JSON.stringify(rec.end)}）`);
     console.log(`[live-302] G7 auto 记录 par 原样 JSON：${JSON.stringify(par)}`);
-    // ── ② 路由判定事件（PARA-002 info：mode/ruleId/poolSize；hits=[ruleId] 单元素冻结数组——
-    //     parallel-route.js decision() 键集封闭，日志携 ruleId 即 hits 唯一元素）。──
-    const routeEv = bag.autoRouteEvent;
-    if (!routeEv?.found) throw new Error(`G7：宿主日志无「search-chain auto 路由判定」事件（${routeEv?.error ?? "抽取失败"}；line=${JSON.stringify(routeEv?.line ?? null)}）`);
-    if (routeEv.mode !== "parallel") {
-      throw new Error(`G7：auto 判定被路由判串行（ruleId=${JSON.stringify(routeEv.ruleId)} poolSize=${JSON.stringify(routeEv.poolSize)}；line=${JSON.stringify(routeEv.line)}）——任务书期望（时效词→parallel）不符，如实红着上报，不软化不硬凑词`);
+    // ── ② 路由判定（ruleId/hits 采证双源）：
+    //     源一＝PARA-002 纯函数单源——classifyAutoRoute(QUERY_AUTO)（src/parallel-route.js，
+    //     宿主决策同款模块；hits=[ruleId] 单元素冻结数组）。源二＝live 行为证据（par.mode=
+    //     "auto" 实体化＋双渠道 CONNECT——下方 ①③ 段；串行首成功即 return→exa 零 CONNECT）。
+    //     宿主日志 info 事件可得时交叉核对；不可得时如实登记（run 实跑实证：宿主无文件日志面
+    //     ——npx stdout 仅 web URL 行、~/logs/startup-*.log 仅启动失败诊断写入），不以纯函数
+    //     判定替代行为证据——行为证据缺席照样红。──
+    const expectedDecision = classifyAutoRoute(QUERY_AUTO);
+    console.log(`[live-302] G7 PARA-002 纯函数判定（规则表单源 v${PARA_ROUTE_VERSION}）：route=${expectedDecision.route} ruleId=${JSON.stringify(expectedDecision.ruleId)} hits=${JSON.stringify(expectedDecision.hits)}`);
+    if (expectedDecision.route !== "parallel") {
+      throw new Error(`G7：PARA-002 纯函数对 QUERY_AUTO 判 serial（ruleId=${JSON.stringify(expectedDecision.ruleId)}）——查询未命中信号词表，任务书期望不符；如实红着上报，不软化不硬凑词`);
     }
-    if (!(Number(routeEv.poolSize) >= 2)) throw new Error(`G7：路由判定 poolSize 须 ≥2（实得 ${JSON.stringify(routeEv.poolSize)}；line=${JSON.stringify(routeEv.line)}）`);
-    console.log(`[live-302] G7 路由判定事件：mode=${routeEv.mode} ruleId=${JSON.stringify(routeEv.ruleId)} poolSize=${routeEv.poolSize}（hits=[ruleId] 决策对象封闭键集）；原行=${routeEv.line}`);
+    const routeEv = bag.autoRouteEvent;
+    if (routeEv?.found) {
+      if (routeEv.mode !== expectedDecision.route || routeEv.ruleId !== expectedDecision.ruleId) {
+        throw new Error(`G7：宿主日志判定事件与 PARA-002 纯函数判定不一致（日志 mode=${JSON.stringify(routeEv.mode)} ruleId=${JSON.stringify(routeEv.ruleId)} vs 纯函数 route=${expectedDecision.route} ruleId=${expectedDecision.ruleId}；line=${JSON.stringify(routeEv.line)}）`);
+      }
+      if (!(Number(routeEv.poolSize) >= 2)) throw new Error(`G7：路由判定 poolSize 须 ≥2（实得 ${JSON.stringify(routeEv.poolSize)}；line=${JSON.stringify(routeEv.line)}）`);
+      console.log(`[live-302] G7 路由判定事件（宿主日志）：mode=${routeEv.mode} ruleId=${JSON.stringify(routeEv.ruleId)} poolSize=${routeEv.poolSize}——与纯函数判定一致；原行=${routeEv.line}`);
+    } else {
+      console.log(`[live-302] G7 注：宿主日志 info 事件面不可得（${routeEv?.error ?? "抽取失败"}）——判定证据＝PARA-002 纯函数单源＋live 行为证据（par.mode="auto"＋双渠道 CONNECT）双源如实登记`);
+    }
     // ── ③ 并发出站：mock 窗内双渠道 CONNECT＋时间戳差。并行＝同调度批次发出（search.js
     //     runParallelSearch）；串行首成功即 return built（search.js 串行环）→exa CONNECT 零——
     //     双渠道在场本身即并行判据；差值上界 2000ms＝事件循环/GC 容差（回环 CONNECT 常态差
@@ -1695,7 +1754,7 @@ const GATES = {
     if (!rid1 || !rid3) throw new Error(`G7：行 record-id 缺失（rid1=${JSON.stringify(rid1)} rid3=${JSON.stringify(rid3)}）`);
     await ctx.shoot(`302-para-badge-always-row-${ctx.theme}.png`, "08-para-badge-always-row", "element", `[data-role="searchlog-row"][data-record-id="${rid1}"]`);
     await ctx.shoot(`302-para-badge-auto-row-${ctx.theme}.png`, "09-para-badge-auto-row", "element", `[data-role="searchlog-row"][data-record-id="${rid3}"]`);
-    bag.g7Summary = `always 态列表行恰「并行」＋auto 真跑格 ruleId=${routeEv.ruleId}（hits=[${routeEv.ruleId}]）/poolSize=${routeEv.poolSize}/并发出站 CONNECT 差=${tsDelta}ms/列表行恰「智能并行」＋无 par 反向锁绿`;
+    bag.g7Summary = `always 态列表行恰「并行」＋auto 真跑格 ruleId=${expectedDecision.ruleId}（hits=${JSON.stringify(expectedDecision.hits)}；PARA-002 纯函数单源${routeEv?.found ? "＋宿主日志事件一致" : "；宿主日志面不可得如实登记"}）/pool=${par.pool.length}/并发出站 CONNECT 差=${tsDelta}ms/列表行恰「智能并行」＋无 par 反向锁绿`;
   },
 };
 
@@ -1875,6 +1934,50 @@ async function closeRowDetail(cdp) {
   await cdp.waitFor(`!document.querySelector('[data-role="searchlog-detail-panel"]')`, "详情浮层收起");
 }
 
+// ─── 返回设置视图（条件式；#302 G7 随动）——调用记录视图在场才点「← 返回」，缺席＝已在设置
+// 视图（采证链中途失败后的状态如实承接，不假设视图态）。
+async function backToSettingsIfInView(cdp, label) {
+  const inView = await cdp.ev(`!!document.querySelector('[data-role="searchlog-back"]')`);
+  if (!inView) {
+    console.log(`[live-302] ${label}：调用记录视图不在场（已在设置视图或别态），跳过返回点击`);
+    return false;
+  }
+  await cdp.clickAndWait(
+    `document.querySelector('[data-role="searchlog-back"]')`,
+    `!!document.querySelector('[data-role="parallel-rows"]')`,
+    `${label}（返回设置视图）`,
+    { settle: 400 },
+  );
+  return true;
+}
+
+// ─── UI 状态普查（诊断面；#302 G7 随动）——闸面失败时 DOM 状态快照（dark G1 帮助钮缺失/
+// searchlog-open null 根因排查面）。零断言语义，纯采证；失败入诊断日志不改判定。
+const UI_CENSUS_EXPR = `JSON.stringify((() => {
+  const q = (s) => !!document.querySelector(s);
+  const err = document.querySelector('[data-role="save-error"]');
+  return {
+    readyState: document.readyState,
+    url: location.href.slice(0, 60),
+    settingsModal: q('[data-shortcut-modal="settings"]'),
+    parallelRows: q('[data-role="parallel-rows"]'),
+    parallelSelect: q("#sc-parallel-select"),
+    parallelHelpBtn: q('[data-role="parallel-help"]'),
+    parallelMaxSelect: q('[data-field="parallelMaxProviders"]'),
+    searchlogOpen: q('[data-role="searchlog-open"]'),
+    searchlogView: q('[data-role="searchlog-view"]'),
+    saveError: err ? (err.textContent || "").trim().slice(0, 120) : null,
+    bodyChildren: document.body?.children?.length ?? 0,
+  };
+})())`;
+async function dumpUiCensus(cdp, label) {
+  try {
+    console.error(`[live-302] 诊断(${label}) UI 状态普查：${await cdp.ev(UI_CENSUS_EXPR)}`);
+  } catch (e) {
+    console.error(`[live-302] 诊断(${label}) UI 状态普查异常：${e?.message ?? e}`);
+  }
+}
+
 // ─── lsof 出站采样（G6 辅助；宿主 node pid 取自伴生插件 status）────────────────────────────
 // run1 归因教训：本采样器在 r1 之后才起动、且把宿主启动期既有长连接（宿主自身账号/平台通道，
 // 如 platform.deepseek.com——反向 DNS 实证 60.204.2.5 落华为云 WAF 池＝宿主基础设施、非被测插件
@@ -1993,6 +2096,8 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       } catch (e) {
         bag.matrix.push({ id, theme, status: "FAIL", detail: e?.message ?? String(e) });
         console.error(`[live-302] ${id}[${theme}] FAIL：${e?.message ?? e}`);
+        // 失败诊断面（#302 G7 随动）：UI 状态普查入日志（零断言语义——根因排查采证）。
+        await dumpUiCensus(ctx.cdp, `${id}[${theme}]`);
       }
     };
     await runGate("G1", () => GATES.G1(ctx));
@@ -2104,16 +2209,14 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
       await runGate("G3", () => GATES.G3(ctx));
       await runGate("G4", () => GATES.G4(ctx));
       // ── #302 徽标真跑格（G7 采证流）：auto 真跑格＋两态锁 ────────────────────────────────
-      // 时序纪律：G1 切 always→r1/r2 采证（always 态）→G7 auto 段：返回设置视图→切 auto
-      // （G1 ③段 Tier 纪律泛化 switchParallelViaUi）→r3 真实触发（宿主 ctx.web.search）→采证
-      // →切回 always（dark 轮 G1 持久回显判据零语义变化）。auto 判定不符预期如实红着上报（G7）。
+      // 时序纪律：G1 切 always→r1/r2 采证（always 态）→G7 auto 段：返回设置视图（条件式，
+      // 采证链中途失败后状态如实承接）→切 auto（G1 ③段 Tier 纪律泛化 switchParallelViaUi——
+      // domChange→真实写盘链路，select 点击不可达为 G1 实证老坑）→r3 真实触发（宿主
+      // ctx.web.search）→采证→切回 always。auto 判定不符预期如实红着上报（G7）。
+      // 失败隔离（lead 裁决续单 c）：本段无论怎么红不级联污染 dark——切回失败时主流程 dark
+      // 写盘侧文件手术强制 parallel=always（隔离杠杆，落盘面其余零触碰；G7-restore 红照红）。
       try {
-        await cdp.clickAndWait(
-          `document.querySelector('[data-role="searchlog-back"]')`,
-          `!!document.querySelector('[data-role="parallel-rows"]')`,
-          "返回设置视图（并行区块在场）",
-          { settle: 400 },
-        );
+        await backToSettingsIfInView(cdp, "G7 auto 段返回设置视图");
         const swAuto = await switchParallelViaUi(cdp, "auto");
         console.log(`[live-302] G7 auto 切换完成：always→auto；路径=${swAuto.via}；落盘确认通过`);
         // 场景二失败腿复位（exa 500→健康）：r3 auto 格双渠道成功形（与场景一同基线——mock
@@ -2123,8 +2226,10 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
         bag.autoScene = { windowStart: Date.now(), connectsBefore: stBefore.connects.length, connectsWindow: [] };
         writeRequests([{ id: "r3", query: QUERY_AUTO, maxResults: 8 }]);
         bag.r3 = await waitResult("r3");
+        // 活配置 dump 竞态修复（lead 续单 a）：伴生插件先写 <id>.json 再走 dump-wait（≤15s）
+        // 后写 <id>.live-config.json——有界轮询等工件在场（waitResult 同纪律）。
+        bag.r3Live = await waitLiveConfig("r3");
         await waitForPatchRecord(QUERY_AUTO);
-        bag.r3Live = readLiveConfig("r3");
         const stAfter = await mockState(mock);
         bag.autoScene.connectsWindow = stAfter.connects.slice(bag.autoScene.connectsBefore);
         bag.autoScene.windowEnd = Date.now();
@@ -2139,20 +2244,20 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
         );
       } catch (e) {
         bag.matrix.push({ id: "G7-scene", theme, status: "FAIL", detail: `auto 真跑采证失败：${e?.message ?? e}` });
+        console.error(`[live-302] G7-scene[${theme}] FAIL：auto 真跑采证失败：${e?.message ?? e}`);
+        await dumpUiCensus(cdp, "G7-scene");
       }
       await runGate("G7", () => GATES.G7(ctx), () => bag.g7Summary);
-      // 切回 always（dark 轮持久回显判据——零语义变化；失败如实报，dark 轮 G1 将自行级联红）。
+      // 切回 always（dark 轮持久回显判据——零语义变化）。失败隔离：UI 链失败如实红（G7-restore），
+      // 主流程 dark 写盘侧文件手术兜底强制 parallel=always——dark 段不被 G7 红级联污染。
       try {
-        await cdp.clickAndWait(
-          `document.querySelector('[data-role="searchlog-back"]')`,
-          `!!document.querySelector('[data-role="parallel-rows"]')`,
-          "返回设置视图（切回 always）",
-          { settle: 400 },
-        );
+        await backToSettingsIfInView(cdp, "G7 切回段返回设置视图");
         const swBack = await switchParallelViaUi(cdp, "always");
         console.log(`[live-302] G7 切回 always 完成：路径=${swBack.via}；落盘确认通过`);
       } catch (e) {
         bag.matrix.push({ id: "G7-restore", theme, status: "FAIL", detail: `切回 always 失败：${e?.message ?? e}` });
+        console.error(`[live-302] G7-restore[${theme}] FAIL：切回 always 失败：${e?.message ?? e}（隔离杠杆：主流程 dark 写盘侧将文件手术强制 parallel=always）`);
+        await dumpUiCensus(cdp, "G7-restore");
       }
       // 光程末文件态诊断（run6 dark G1 parallel 丢失排查）：patch 文件 search-chain 段——
       // parallel 在场？记录条数与 q 列表。为「光程内文件丢 parallel」根因提供直接证据。
@@ -2270,10 +2375,17 @@ try {
   hostLogFiles.push(path.join(LOG_DIR, "host-light.log"), path.join(LOG_DIR, "host-light.log.stderr"));
   // dark 轮：宿主重发后的 cordis.patch.yml 只换主题（parallel/searchLog 宿主落盘面零触碰）。
   const patched = readPatchText();
-  const darkText = switchThemeInPatch(patched, "dark");
-  if (darkText === null) {
+  const darkText0 = switchThemeInPatch(patched, "dark");
+  if (darkText0 === null) {
     throw new Error("dark 轮主题手术失败：宿主重发文件中未找到 ui-theme preference 行（不降级整文件重写——避免触碰落盘面）");
   }
+  // #302 G7 失败隔离杠杆（lead 续单裁决 c）：light 轮切回 always 的 UI 链失败（G7-restore 红）时，
+  // dark 写盘侧文件手术强制 parallel=always——仅 search-chain 块 parallel 值行，落盘面其余零触碰；
+  // light 宿主已终态（runThemePass finally 已杀实例＋pkill 兜底，无并发写盘面）。UI 链失败仍入
+  // 矩阵如实红（红照红，判据一字不减）；dark 段不被 G7 红级联污染。
+  const forced = forceParallelAlwaysInPatchText(darkText0);
+  if (forced.changed) console.log("[live-302] dark 写盘隔离杠杆生效：parallel 值 UI 链未达——文件手术强制 always（仅 search-chain 块 parallel 行，落盘面其余零触碰）");
+  const darkText = forced.text;
   writeFileSync(path.join(PROFILE_DIR, "cordis.patch.yml"), darkText);
   {
     const dBlock = searchChainBlock(darkText) ?? "";
