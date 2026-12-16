@@ -1,11 +1,17 @@
 // WP-C 并行搜索面板区块先红锁定测试（#176 先红纪律：本文件负责写到红，实现后转绿；Refs #302）。
 //
-// 契约来源：docs/specs/draft/settings-ui.md 末尾「#302 并行搜索设置区块修订注」——
-// 全局区新「并行搜索区块」三行：三态 select（data-field="parallel"，选项「关闭/智能判断/始终并行」
-// 取值 off/auto/always 逐字）、两数字输入 data-field="parallelMaxProviders"（placeholder「留空 = 不封顶」）/
-// data-field="parallelMinResults"（placeholder「留空 = 关闭」）；拨回「关闭」=键省略=单键 unset op；
-// 「?」helpTip 复用 #209 单源家族，三条披露文案字符级逐字（下方 COPY 常量从 spec 修订注机械剥括提取，
-// 非手打：node 提取 JSON.stringify 复核，全角＝/×/半角 " = " 混排形态原样）。
+// 契约来源：docs/specs/draft/settings-ui.md 末尾「#302 并行搜索设置区块修订注」＋其
+// 「二改注（2026-12-16 维护者目检拍板）」（#302 二改，本文件随动面）——
+// 全局区「并行搜索」区块三控件（二改：标签「并行搜索」「并行上限」「快停门槛（可选）」，
+// 三控件合并同一行，复用 #262 network-timing-rows 合并行同款家族；二改前=三行、标签
+// 「多渠道并行搜索」「并行渠道上限（1–5）」「快停来源数（可选）」，旧字面已随二改退役）：
+// 三态 select（data-field="parallel"，选项「关闭/智能判断/始终并行」取值 off/auto/always 逐字）、
+// 并行上限下拉 select（data-field="parallelMaxProviders"，二改：选项=「不封顶」＋1…min(5,N)，
+// N=启用且有凭据条目数与并行池判定同源；「不封顶」↔键省略；已存值 v∉选项列表且 1≤v≤5 追加列出）、
+// 快停门槛数字输入（data-field="parallelMinResults"，placeholder「留空 = 关闭」不变）；
+// 拨回「关闭」=键省略=单键 unset op；「?」helpTip 复用 #209 单源家族，三条披露文案字符级逐字不变
+// （下方 COPY 常量从 spec 修订注机械剥括提取，非手打：node 提取 JSON.stringify 复核，
+// 全角＝/×/半角 " = " 混排形态原样）。
 // 寻址纪律：控件面 = 冻结的 data-field 字面（allNodes 谓词，不假设 ROLE/data-role 命名）；
 // helpTip 面 = #185 无障碍名纪律（trigger aria-label=剥标记逐字文案），按 aria-label 逐字匹配定位，
 // 同样零触发器命名假设——气泡断言 hover 后全树恰一枚 tooltip 且 domText 逐字=同一 COPY（联想性同钉）。
@@ -31,10 +37,16 @@ const PARA_KEYS = ["parallel", "parallelMaxProviders", "parallelMinResults"];
 const HELP_COPY_PARALLEL = "关闭＝按保存顺序逐个尝试条目（现行行为）。智能判断＝简单查询走顺序尝试，复杂查询把所有可用条目同时发起。始终并行＝每次搜索把所有可用条目同时发起。并发请求会各自计入供应商用量，请留意配额。";
 const HELP_COPY_MAX = "一次搜索最多同时发起几个条目，其余条目排队：只有并行渠道全部失败或没有结果时才依次尝试。一次网页搜索工具会查多个问题，供应商请求数＝问题数×并行条目数，并行越多用量越大。";
 const HELP_COPY_MIN = "部分渠道返回后，累计去重结果数达到该数量、且已有至少两个渠道返回（含失败或超时）时，取消其余渠道并合并已有结果。留空 = 关闭 = 等全部渠道返回后再合并。";
-const PH_MAX = "留空 = 不封顶"; // placeholder 逐字（半角 = 带空格，spec 原样）
-const PH_MIN = "留空 = 关闭";
-const OPT_LABELS = ["关闭", "智能判断", "始终并行"]; // 选项标签逐字（NAM-002）
+const PH_MIN = "留空 = 关闭"; // placeholder 逐字（半角 = 带空格，spec 原样；#302 二改：快停门槛仍数字输入，placeholder 不变；
+                              // 并行上限原 placeholder「留空 = 不封顶」随下拉化退役，等值面由「不封顶」选项承接，见 ⑤）
+const OPT_LABELS = ["关闭", "智能判断", "始终并行"]; // 三态 select 选项标签逐字（NAM-002）
 const OPT_VALUES = ["off", "auto", "always"];
+
+// #302 二改（2026-12-16 维护者目检拍板）标签字面：新字面逐字在场＋旧字面零残留。
+// 新字面（spec 二改注①）；旧字面用词干扫描（旧全字面的稳定词干，覆盖任何残留形态）：
+const LABELS_NEW = ["并行搜索", "并行上限", "快停门槛（可选）"];
+const LABELS_OLD = ["多渠道并行搜索", "并行渠道上限", "快停来源数"];
+const NO_CAP_LABEL = "不封顶"; // 二改注③：下拉首项＝「不封顶」＝键省略等值面
 
 /** 面板 state：最小条目层 + 可注入 user/base（回显优先序格用 base 层，#211 R-2 通道）。 */
 function panelState(over = {}) {
@@ -46,6 +58,28 @@ function panelState(over = {}) {
     user: { ...base.user, ...(over.user ?? {}) },
     base: { ...(over.base ?? {}) },
   });
+}
+
+/**
+ * #302 二改注③ N fixture：N＝「启用且有凭据的搜索条目数」，判据与并行池同源
+ * （src/search.js prepareParallelPool 池计数面：启用 ∧ 免 key ∨ 凭据可读）。
+ * 本夹具恒带两枚干扰条目以钉死判据严格性：①停用但凭据已配置（不计）②启用但缺凭据（不计）；
+ * 计票条目全用需 key 类型（tavily）＋credentials 注册表 configured 形态，免 key 类型歧义零介入。
+ * savedMax：盘上已存 parallelMaxProviders（回显/追加枚格用）。
+ */
+function nState(n, { savedMax } = {}) {
+  const entries = [];
+  const credentials = {};
+  for (let i = 1; i <= n; i++) {
+    entries.push({ id: `tav-${i}`, type: "tavily", name: `Tavily ${i}`, enabled: true, credentialRef: `TAVILY_KEY_${i}` });
+    credentials[`TAVILY_KEY_${i}`] = { configured: true, writable: true, masked: "sk-****1111" };
+  }
+  entries.push({ id: "off-cfg", type: "exa", name: "停用已配置", enabled: false, credentialRef: "EXA_KEY_OFF" });
+  credentials.EXA_KEY_OFF = { configured: true, writable: true, masked: "sk-****2222" };
+  entries.push({ id: "nokey-on", type: "exa", name: "启用缺凭据", enabled: true });
+  const user = { entries, useOfficialDeepSeekSearch: true, timeoutMs: 25000 };
+  if (savedMax !== undefined) user.parallelMaxProviders = savedMax;
+  return makeSettingsState({ user, credentials });
 }
 
 /** 冻结寻址面：data-field 恰一枚（控件不存在=0 枚 → 红；命名零假设）。 */
@@ -69,13 +103,14 @@ test("SET-#302 ①：全局区并行区块三控件在场——data-field 字面
     const view = await loadSection("para302-present");
     const tree = await settle(view);
     for (const f of PARA_KEYS) fieldOf(tree, f);
-    // 区块归属：三行连续位于全局区（在 global-proxy-input 之前——spec「全局区新区块」家族位序锚点）。
+    // 区块归属：三控件连续位于全局区（在 global-proxy-input 之前——spec「全局区新区块」家族位序锚点）。
     const idx = (pred) => allNodes(tree).findIndex(pred);
     const iSel = idx((n) => n?.props?.["data-field"] === "parallel");
     const iMax = idx((n) => n?.props?.["data-field"] === "parallelMaxProviders");
     const iMin = idx((n) => n?.props?.["data-field"] === "parallelMinResults");
     const iProxy = idx((n) => n?.props?.["data-role"] === ROLE.globalProxyInput);
-    assert.ok(iSel >= 0 && iSel < iMax && iMax < iMin, `三行连续且序＝select→max→min（实得 ${iSel},${iMax},${iMin}）`);
+    // #302 二改注（断言逻辑零改动，message 随动）：三控件同行后文档面渲染序不变，仍 select→max→min。
+    assert.ok(iSel >= 0 && iSel < iMax && iMax < iMin, `三控件连续且序＝select→max→min（#302 二改：同一行内文档序不变；实得 ${iSel},${iMax},${iMin}）`);
     if (iProxy >= 0) assert.ok(iMin < iProxy, "并行区块位于全局代理区块之前（文档行序面；代理行缺席时跳过该锚点）");
   });
 });
@@ -126,21 +161,30 @@ test("SET-#302 ④：拨「始终并行」=单键 set；拨回「关闭」=恰 [
   });
 });
 
-// ─── ⑤ 两数字输入 placeholder 逐字 ─────────────────────────────────────────────────────
-test("SET-#302 ⑤：placeholder 逐字「留空 = 不封顶」「留空 = 关闭」（先红 #302）", async () => {
-  await withEnv(panelState(), async () => {
-    const view = await loadSection("para302-placeholder");
+// ─── ⑤ 缺省回显（#302 二改：原「留空」格改写为「不封顶」等值格）──────────────────────────
+test("SET-#302 ⑤（#302 二改改写格）：并行上限缺省回显=选中「不封顶」（与原「留空=不封顶」等值面）；快停门槛 placeholder 逐字「留空 = 关闭」（先红 #302）", async () => {
+  await withEnv(nState(3), async () => {
+    const view = await loadSection("para302-default-echo");
     const tree = await settle(view);
-    assert.equal(fieldOf(tree, "parallelMaxProviders").props.placeholder, PH_MAX);
-    assert.equal(fieldOf(tree, "parallelMinResults").props.placeholder, PH_MIN);
-    assert.equal(String(fieldOf(tree, "parallelMaxProviders").props.value), "", "缺省回显空=留空态（非 0 非占位值）");
-    assert.equal(String(fieldOf(tree, "parallelMinResults").props.value), "", "缺省回显空=关闭态");
+    const sel = fieldOf(tree, "parallelMaxProviders");
+    assert.equal(sel.type, "select", "并行上限＝下拉 select（#302 二改：数字输入退役；今日=input=预期红）");
+    const opts = optionsOf(sel);
+    assert.ok(opts.length >= 1, "选项列表非空且首项=「不封顶」（今日数字输入零 option=预期红）");
+    assert.equal(domText(opts[0]), NO_CAP_LABEL, "首项标签逐字「不封顶」（二改注③：留空等值面由该枚承接）");
+    assert.equal(String(sel.props.value), String(opts[0].props.value),
+      "无已存值→回显选中「不封顶」（=原「留空」缺省投影；「不封顶」↔键省略写路完全等价）");
+    const min = fieldOf(tree, "parallelMinResults");
+    assert.equal(min.type, "input", "快停门槛仍数字输入（#302 二改注③）");
+    assert.equal(min.props.placeholder, PH_MIN, "placeholder 逐字不变（spec 二改注：「留空 = 关闭」不变）");
+    assert.equal(String(min.props.value), "", "缺省回显空=关闭态");
   });
 });
 
 // ─── ⑥ 非法值实时拒 = 提交 issues 形态（「无法…」＋键名定位，零 mutate）────────────────
+// #302 二改注：本组原 max「6」自由输入格随数字输入退役改写——下拉选项集按判据生成（无自由输入面），
+// 非法输入在选项生成阶段即结构排除（见 ⑥b）；键面写闸（直写 >5/≤0/非整数拒）不随呈现面变，
+// 归 para-config-gate 两闸格零改动。min 格（数字输入仍在场）逐字保留。
 for (const [field, bad, note] of [
-  ["parallelMaxProviders", "6", "超上限 5（PARA-001 ES 并发取证）"],
   ["parallelMinResults", "0", "0=非正整数（留空才是关闭，0 非法）"],
 ]) {
   test(`SET-#302 ⑥：${field}="${bad}"（${note}）提交拒——零 mutate＋save-error 携键名「无法…」issues 形态（先红 #302）`, async () => {
@@ -159,6 +203,22 @@ for (const [field, bad, note] of [
     });
   });
 }
+
+// ─── ⑥b （#302 二改：原 max 非法值格改写）下拉选项集合法性反向哨兵 ──────────────────────
+test("SET-#302 ⑥b（#302 二改：原 max 非法输入格改写）：并行上限选项集全部合法＝「不封顶」∪ 1…min(5,N)——非法值无自由输入面（先红 #302）", async () => {
+  await withEnv(nState(2), async () => {
+    const view = await loadSection("para302-opt-legal");
+    const tree = await settle(view);
+    const opts = optionsOf(fieldOf(tree, "parallelMaxProviders"));
+    assert.ok(opts.length >= 1, "选项列表非空（今日数字输入零 option=预期红）");
+    const labels = opts.map((o) => domText(o));
+    assert.equal(labels[0], NO_CAP_LABEL, "首项=「不封顶」");
+    for (const l of labels.slice(1)) {
+      assert.match(l, /^[1-5]$/, `数值选项标签=1–5 纯数字逐字（选项按判据生成→>5/0/非整数结构不在场，自由输入面退役）：实得「${l}」`);
+      assert.ok(labels.filter((x) => x === l).length === 1, `选项标签零重复：「${l}」`);
+    }
+  });
+});
 
 // ─── ⑦ 「?」三条披露文案字符级逐字（#185 无障碍名＝气泡 DOM 文本＝spec 正字三同一）────
 for (const [name, copy] of [["parallel", HELP_COPY_PARALLEL], ["parallelMaxProviders", HELP_COPY_MAX], ["parallelMinResults", HELP_COPY_MIN]]) {
@@ -204,6 +264,161 @@ test("PARA-007 ⑧b：既有码全量回归——现 19 码映射表逐字不变
   for (const terminal of ["OK", "OK_EMPTY", "CANCELLED", "CHAIN_NOT_CONFIGURED", "CHAIN_UPSTREAM_FAILURES", "PARA_UNKNOWN_FUTURE_CODE"]) {
     assert.equal(searchLogBucketOf(terminal), null, `终态/链级/未知码「${terminal}」恒 null（不入桶的既有面）`);
   }
+});
+
+// ─── ⑪–⑭ #302 二改（2026-12-16 维护者目检拍板）先红格 ──────────────────────────────────
+
+/** fake React 树父指针表（allNodes 扁平面无父信息——同行结构不变量需最近公共祖先，零像素/零 DOM 假设）。 */
+function parentMap(tree) {
+  const map = new Map();
+  const visit = (n, parent) => {
+    if (n === null || n === undefined) return;
+    if (Array.isArray(n)) {
+      for (const c of n) visit(c, parent);
+      return;
+    }
+    if (typeof n !== "object") return;
+    map.set(n, parent);
+    visit(n.children, n);
+  };
+  visit(tree, null);
+  return map;
+}
+
+/** 祖先链（自身起、由深向根）。 */
+function ancestorsOf(node, map) {
+  const chain = [];
+  for (let cur = node; cur != null; cur = map.get(cur) ?? null) chain.push(cur);
+  return chain;
+}
+
+/** 最近公共祖先（链序深→根，交集首枚即最深公共节点）。 */
+function nearestCommonAncestor(nodes, map) {
+  let common = ancestorsOf(nodes[0], map);
+  for (const n of nodes.slice(1)) {
+    const set = new Set(ancestorsOf(n, map));
+    common = common.filter((x) => set.has(x));
+  }
+  return common[0];
+}
+
+// ─── ⑪ 三新标签字面在场＋旧标签字面零残留（#302 二改注①）───────────────────────────────
+test("SET-#302 ⑪（#302 二改）：标签「并行搜索」「并行上限」「快停门槛（可选）」各恰一枚 label；旧字面（多渠道并行搜索/并行渠道上限/快停来源数）零残留（先红 #302）", async () => {
+  await withEnv(panelState(), async () => {
+    const view = await loadSection("para302-labels");
+    const tree = await settle(view);
+    const labelTexts = allNodes(tree).filter((n) => n?.type === "label").map((l) => domText(l));
+    for (const l of LABELS_NEW) {
+      assert.equal(labelTexts.filter((t) => t === l).length, 1,
+        `新标签逐字「${l}」须恰 1 枚 label 元素命中（#302 二改注①；今日=旧字面在场=预期红）`);
+    }
+    // 零残留扫描面=渲染文本＋aria-label/title/placeholder（textOf 面）＋全部 props 字符串
+    //（aria-label＝可见标签字节同纪律：select aria-label 随标签随动，旧字节残留即红）。
+    const stale = [];
+    const fullText = textOf(tree);
+    for (const old of LABELS_OLD) {
+      if (fullText.includes(old)) stale.push(`可见文本/无障碍名面残留「${old}」`);
+      for (const n of allNodes(tree)) {
+        for (const [k, v] of Object.entries(n.props ?? {})) {
+          if (typeof v === "string" && v.includes(old)) stale.push(`props.${k} 残留「${old}」@${n.props["data-role"] ?? String(n.type)}`);
+        }
+      }
+    }
+    assert.deepEqual(stale, [], "旧标签字面零残留（#302 二改注①退役面全表面扫）");
+  });
+});
+
+// ─── ⑫ 三控件同行结构不变量（#302 二改注②；同行判据=同一行容器三子控件，禁像素硬编码）──
+test("SET-#302 ⑫（#302 二改）：三控件合并同一行——结构不变量：三控件最近公共祖先=行方向 flex 容器（#262 network-timing-rows 同款 inline-style 家族形）且三控件分支互异（先红 #302）", async () => {
+  await withEnv(panelState(), async () => {
+    const view = await loadSection("para302-one-row");
+    const tree = await settle(view);
+    const ctrls = PARA_KEYS.map((f) => fieldOf(tree, f));
+    const map = parentMap(tree);
+    // 同行判据装配面表达：本 fake DOM 零几何面（⑨⑩ SKIP 先例——无 getBoundingClientRect/样式计算），
+    // 像素/top 相等不可为→采结构不变量：三控件最近公共祖先即「同一行容器」；其行方向由该家族
+    // 最小 wrapper 的 inline-style 表达（复用先例 #262 network-timing-rows/#264 official-takeover-rows：
+    // display:flex＋gap＋flexWrap，窄容器换行；零新 CSS 规则）——零像素值、零具体类名假设。
+    const row = nearestCommonAncestor(ctrls, map);
+    assert.ok(row, "三控件公共祖先存在（同区块）");
+    const style = row.props?.style ?? {};
+    assert.equal(style.display, "flex",
+      "三控件同一行容器＝行方向 flex（#302 二改注②复用 #262 合并行 inline-style 家族；今日=parallel-rows column 纵排三行=预期红）");
+    assert.notEqual(style.flexDirection, "column",
+      "公共祖先不得是 column 纵排容器（今日现状=flexDirection:column 三行栈=预期红；同行后该行容器禁 column）");
+    // 同一行容器三子控件：各控件所在 row 直接子分支互异（三组标签+控件+「?」各成一支，禁合并坍缩）。
+    const branchOf = (n) => {
+      let cur = n;
+      while (cur != null && map.get(cur) !== row) cur = map.get(cur) ?? null;
+      return cur;
+    };
+    const branches = ctrls.map(branchOf);
+    assert.ok(branches.every((b) => b != null), "三控件均在公共祖先 row 之下");
+    assert.equal(new Set(branches).size, 3, "同一行容器三子控件（三控件各占独立直接子分支，标签/「?」随控件同支）");
+  });
+});
+
+// ─── ⑬ 并行上限下拉选项判据三格（#302 二改注③：N=3／存值 5＞N=2 追加／N=0）─────────────
+test("SET-#302 ⑬a（#302 二改）：N=3（启用且有凭据条目，与并行池判定同源）→选项=不封顶/1/2/3；停用已配置与启用缺凭据两枚干扰项不计入 N（先红 #302）", async () => {
+  await withEnv(nState(3), async () => {
+    const tree = await settle(await loadSection("para302-max-opts-n3"));
+    const sel = fieldOf(tree, "parallelMaxProviders");
+    assert.equal(sel.type, "select", "并行上限＝下拉 select（#302 二改；今日=input=预期红）");
+    assert.deepEqual(optionsOf(sel).map((o) => domText(o)), [NO_CAP_LABEL, "1", "2", "3"],
+      "选项=「不封顶」＋1…min(5,N)，N=3；升序；干扰条目（停用已配置/启用缺凭据）零计入（先红 #302）");
+  });
+});
+
+test("SET-#302 ⑬b（#302 二改）：盘上已存值 5∉选项列表且 5≤5、N=2→追加列出 5 并回显选中，渲染零写（不偷改配置）（先红 #302）", async () => {
+  await withEnv(nState(2, { savedMax: 5 }), async ({ fetchStub }) => {
+    const view = await loadSection("para302-max-opts-stale5");
+    const tree = await settle(view);
+    const sel = fieldOf(tree, "parallelMaxProviders");
+    assert.equal(sel.type, "select", "并行上限＝下拉 select（#302 二改；今日=input=预期红）");
+    const opts = optionsOf(sel);
+    assert.deepEqual(opts.map((o) => domText(o)), [NO_CAP_LABEL, "1", "2", "5"],
+      "选项=不封顶/1/2＋已存值追加枚 5（二改注③：v∉选项列表且 1≤v≤5 额外列出 v）");
+    const opt5 = opts.find((o) => domText(o) === "5");
+    assert.equal(String(sel.props.value), String(opt5.props.value), "已存值 5 回显选中追加枚（配置原样，不偷改）");
+    assert.equal(fetchStub.mutates().length, 0, "渲染面零写（不偷改配置：装载/沉降全程零 mutate）");
+  });
+});
+
+test("SET-#302 ⑬c（#302 二改）：N=0（无启用有凭据条目）→只列「不封顶」（先红 #302）", async () => {
+  await withEnv(nState(0), async () => {
+    const tree = await settle(await loadSection("para302-max-opts-n0"));
+    const sel = fieldOf(tree, "parallelMaxProviders");
+    assert.equal(sel.type, "select", "并行上限＝下拉 select（#302 二改；今日=input=预期红）");
+    assert.deepEqual(optionsOf(sel).map((o) => domText(o)), [NO_CAP_LABEL],
+      "N=0→仅「不封顶」一枚（二改注③边界；干扰条目不计 N）");
+  });
+});
+
+// ─── ⑭ 写路等值（#302 二改注③：「不封顶」↔键省略，与原「留空」写路完全等价）────────────
+test("SET-#302 ⑭（#302 二改）：并行上限选「2」→恰 [{set parallelMaxProviders=2 数值}]；选「不封顶」→恰 [{unset}] 另两键零 op（先红 #302）", async () => {
+  await withEnv(nState(3), async ({ fetchStub }) => {
+    const view = await loadSection("para302-max-write-equiv");
+    let tree = await settle(view);
+    const paraOps = (i) => fetchStub.mutates()[i].body.payload.args.ops.filter((o) => PARA_KEYS.includes(o.path[0]));
+    const pick = (t, label) => {
+      const opts = optionsOf(fieldOf(t, "parallelMaxProviders"));
+      const o = opts.find((x) => domText(x) === label);
+      assert.ok(o, `选项「${label}」须在列（今日数字输入零 option=预期红）`);
+      return o;
+    };
+    const opt2 = pick(tree, "2");
+    await act(view, () => fire(fieldOf(tree, "parallelMaxProviders"), "onChange", { target: { value: opt2.props.value } }));
+    tree = await settle(view);
+    assert.equal(fetchStub.mutates().length, 1, "下拉拨动即离散提交恰一次 mutate（select 语义：onChange 即提交，无需失焦）");
+    assert.deepEqual(paraOps(0), [{ op: "set", path: ["parallelMaxProviders"], value: 2 }],
+      "选「2」=单键 set 数值 2（数值化落盘 PARA-006——非字符串「2」）");
+    const optNo = pick(tree, NO_CAP_LABEL);
+    await act(view, () => fire(fieldOf(tree, "parallelMaxProviders"), "onChange", { target: { value: optNo.props.value } }));
+    tree = await settle(view);
+    assert.equal(fetchStub.mutates().length, 2, "选「不封顶」再恰一次 mutate");
+    assert.deepEqual(paraOps(1), [{ op: "unset", path: ["parallelMaxProviders"] }],
+      "「不封顶」=键省略=单键 unset op——与原「留空」提交等值（#302 二改注③写路等值），且不顺带 unset 另两键");
+  });
 });
 
 // ─── SKIP 格（无头不可为，实机轮补——#176 显式记账）─────────────────────────────────────
