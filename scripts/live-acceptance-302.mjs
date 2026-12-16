@@ -2076,7 +2076,22 @@ async function runThemePass({ theme, mock, certs, bag, kernel, switchMode, logTa
     await cdp.send("Page.enable");
     await cdp.send("Page.navigate", { url: inst.url });
     await cdp.waitFor(`typeof window.__DSH_BOOT__ !== "undefined" && document.readyState === "complete"`, "GUI boot");
-    await openQianfanSettings(cdp);
+    // #302 G7 随动（dark 段失败隔离诊断）：设置打开链失败→UI 状态普查＋现场截图入日志/盘
+    // （零断言语义），再如实重抛。
+    try {
+      await openQianfanSettings(cdp);
+    } catch (e) {
+      console.error(`[live-302] ${theme} 设置打开链失败：${e?.message ?? e}`);
+      await dumpUiCensus(cdp, `${theme}-settings-open`);
+      try {
+        const failPng = path.join(OUT_DIR, `302-settings-open-fail-${theme}.png`);
+        await shootViewport(cdp, failPng);
+        console.error(`[live-302] ${theme} 设置打开失败现场截图落盘：${failPng}`);
+      } catch (se) {
+        console.error(`[live-302] ${theme} 设置打开失败截图不可得：${se?.message ?? se}`);
+      }
+      throw e;
+    }
     const shoot = async (name, section, mode, selector) => {
       const file = path.join(OUT_DIR, name);
       if (mode === "viewport") await shootViewport(cdp, file);
