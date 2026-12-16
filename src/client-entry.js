@@ -5017,8 +5017,14 @@ globalThis.window?.__ModuleLoader__?.load({
         // （select=commitHandshake/commitParallel 同款骨架、数字输入=timeoutCommit 同款 onBlur 提交）；
         // 键契约与校验=PARA-006（src/config.js 读闸同形镜像，fieldFamily="parallel"）。数字键草稿
         // 文本不入 draftCache（SET-008 全局记录=timeoutText 单键——本包零触碰，活值经 parallelNumRef）。
+        // 真机几何修复（lead 裁决 2026-12-16，run1 实测 spread=74px 第三控件换行）：.sc-panel
+        // max-width:720px（实容器≈559px）＋.sc-timeout-row .sc-input 固定 240px ⇒ 三列最小需求宽
+        // 3×240+2×12=744px＞容器——二改注②「宽度收窄」缺位。修＝行内 inline-style 收窄（零新 CSS
+        // 规则，PANEL_CSS 白名单零触碰；只动并行区块，#262 家族本体零触碰）：三子项 flex:1 1 auto＋
+        // minWidth:0（破内容最小宽，flex 收缩至三列≈178px 可行）；控件本体 width:100%＋maxWidth:240
+        // （select 与 input 同款——行内样式压过 .sc-timeout-row .sc-input 的 240px 定宽）。
         React.createElement("div", { "data-role": "parallel-rows", style: { display: "flex", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" } },
-          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-row" },
+          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-row", style: { flex: "1 1 auto", minWidth: 0 } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
               React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-select" }, "并行搜索"),
               helpTip({
@@ -5034,6 +5040,7 @@ globalThis.window?.__ModuleLoader__?.load({
               "aria-label": "并行搜索",
               value: model.parallelMode,
               onChange: (ev) => { commitParallel(String(ev.target.value)); },
+              style: { width: "100%", maxWidth: 240 },
             },
               ...PARALLEL_MODES.map((mode) => React.createElement("option", {
                 key: mode, value: mode, "data-role": "parallel-option",
@@ -5044,7 +5051,7 @@ globalThis.window?.__ModuleLoader__?.load({
           // 派生（渲染零写）：N=池计数面同源判据（parallelPoolReadyCount，entryStatusState "ready" 同判据）；
           // 盘上已存值∉选项集且 1–5→追加枚回显选中（不偷改配置）；选中值取 model.parallelMaxSel
           // （load 投影/乐观位/失败回滚位——commitParallelMax 提交路）。
-          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-max-row" },
+          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-max-row", style: { flex: "1 1 auto", minWidth: 0 } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
               React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-max-select" }, "并行上限"),
               helpTip({
@@ -5059,6 +5066,7 @@ globalThis.window?.__ModuleLoader__?.load({
               "data-role": "field", "data-field": "parallelMaxProviders", disabled: locked,
               value: model.parallelMaxSel,
               onChange: (ev) => { commitParallelMax(String(ev.target.value ?? "")); },
+              style: { width: "100%", maxWidth: 240 },
             },
               ...parallelMaxOptionsOf(parallelPoolReadyCount(model), effParallelNumOf(model, "parallelMaxProviders")).options.map((v) =>
                 React.createElement("option", {
@@ -5067,7 +5075,7 @@ globalThis.window?.__ModuleLoader__?.load({
               ),
             ),
           ),
-          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-min-row" },
+          React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-min-row", style: { flex: "1 1 auto", minWidth: 0 } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
               React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-min-input" }, "快停门槛（可选）"),
               helpTip({
@@ -5082,6 +5090,7 @@ globalThis.window?.__ModuleLoader__?.load({
               "data-role": "field", "data-field": "parallelMinResults", disabled: locked,
               placeholder: "留空 = 关闭",
               value: model.parallelMinText,
+              style: { width: "100%", maxWidth: 240 },
               onChange: (ev) => {
                 if (lockRef.current) return;
                 const v = String(ev.target.value ?? "");

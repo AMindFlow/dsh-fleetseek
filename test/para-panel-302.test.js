@@ -423,8 +423,10 @@ test("SET-#302 ⑭（#302 二改）：并行上限选「2」→恰 [{set paralle
 
 // ─── SKIP 格（无头不可为，实机轮补——#176 显式记账）─────────────────────────────────────
 test("SET-#302 ⑨：并行区块实机几何（行宽/「?」气泡定位/焦点环）——无头不可为，实机轮补", (t) => {
-  t.skip("fake hook-React 零 DOM/几何/样式面（仿 ft-233 尾注）；真实浏览器 focus 环与 tooltip 浮层几何属实机轮");
+  t.skip("fake hook-React 零 DOM/几何/样式面（仿 ft-233 尾注）；真实浏览器 focus 环与 tooltip 浮层几何属实机轮。"
+    + "真机锁见 scripts/live-acceptance-302.mjs G1 同行断言（#302 二改）");
 });
 test("SET-#302 ⑩：真实浏览器原生输入路径（IME/粘贴触发 onChange＋原生 Enter 提交）——无头不可为，实机轮补", (t) => {
-  t.skip("harness 以回调直调模拟事件（B-017 家族口径）；原生事件序列表层无头不可为");
+  t.skip("harness 以回调直调模拟事件（B-017 家族口径）；原生事件序列表层无头不可为。"
+    + "真机锁见 scripts/live-acceptance-302.mjs G1 同行断言（#302 二改）");
 });
