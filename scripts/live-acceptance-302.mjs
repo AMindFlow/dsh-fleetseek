@@ -1337,8 +1337,8 @@ const GATES = {
         const tol = 0.5;
         const okClip = geo.bubble.r <= geo.clip.r + tol && geo.bubble.l >= geo.clip.l - tol;
         const okVw = geo.bubble.r <= geo.vw && geo.bubble.l >= 0;
-        const padL = geo.panel ? geo.clip.l - geo.panel.l : null;
-        const padR = geo.panel ? geo.panel.r - geo.clip.r : null;
+        const padL = geo.panel ? geo.panel.l - geo.clip.l : null; // 面板左余量（裁切容器左界→面板左界，正值＝padding）
+        const padR = geo.panel ? geo.clip.r - geo.panel.r : null; // 面板右余量（面板右界→裁切容器右界，正值＝padding）
         const panelMarginR = geo.panel ? geo.panel.r - geo.bubble.r : null;
         console.log(`[live-302] G1[${theme}] 气泡不出界实测：${bubbleSel} 左右=[${geo.bubble.l},${geo.bubble.r}] 裁切容器=[${geo.clip.l},${geo.clip.r}](${geo.clip.ov}) 视窗vw=${geo.vw} → ${okClip && okVw ? "＝界内" : "＝越界！"}；参考面：.sc-panel=[${geo.panel ? geo.panel.l : "?"},${geo.panel ? geo.panel.r : "?"}] 盒右余量=${panelMarginR === null ? "无" : panelMarginR.toFixed(2) + "px"}${panelMarginR !== null && panelMarginR < 0 ? "（越盒界探入 padding 不裁——已知轻微面，SET#302 子注④登记）" : ""}；对话框 padding 实测 左=${padL === null ? "?" : padL.toFixed(2)}px 右=${padR === null ? "?" : padR.toFixed(2)}px`);
         console.log(`[live-302] G1[${theme}] 气泡祖先链实证：${bubbleSel} ${JSON.stringify(geo.chain)}`);
