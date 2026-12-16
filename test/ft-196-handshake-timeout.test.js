@@ -744,15 +744,16 @@ test(`${CLAUSES} M10-a：握手下拉 className 含 sc-select-input（两件套�
   });
 });
 
-test(`${CLAUSES} M10-b：矩阵同形格——全渲染 select 两件套（默认面板 2 格 + 新建编辑器 3 格，Refs #219/#302）`, async (t) => {
+test(`${CLAUSES} M10-b：矩阵同形格——全渲染 select 两件套（默认面板 3 格 + 新建编辑器 4 格，Refs #219/#302）`, async (t) => {
   await withEnv(hsState(), async () => {
-    // 形态①：默认面板——握手下拉 ×1（全局区常驻，SET-006 家族位）＋并行三态 select ×1（全局区常驻，#302 家族位）。
+    // 形态①：默认面板——握手下拉 ×1（全局区常驻，SET-006 家族位）＋并行三态 select ×1＋并行上限下拉 ×1
+    // （全局区常驻，#302 家族位；#302 二改：并行上限数字输入退役→下拉，同区块同行——计数钉随动）。
     const { view, tree } = await openPanel("ft196-p-10b");
-    assertSelectPair(tree, "默认面板", 2);
-    // 形态②：打开新建编辑器——厂商下拉 ×1（editorIsCreate）+ 握手下拉 ×1 + 并行 select ×1 = 3 节点全两件套。
+    assertSelectPair(tree, "默认面板", 3);
+    // 形态②：打开新建编辑器——厂商下拉 ×1（editorIsCreate）+ 握手下拉 ×1 + 并行 select ×1＋并行上限下拉 ×1 = 4 节点全两件套。
     const next = await act(view, () => fire(one(tree, ROLE.add), "onClick"));
     assert.ok(one(next, ROLE.editor), "新建编辑器已打开（形态②前置）");
-    assertSelectPair(next, "新建编辑器打开", 3);
+    assertSelectPair(next, "新建编辑器打开", 4);
   });
 });
 

@@ -508,7 +508,7 @@ export function normalizeConfig(raw) {
   }
   if (raw.parallelMinResults !== undefined) {
     if (!Number.isInteger(raw.parallelMinResults) || raw.parallelMinResults < 1) {
-      throw invalid("parallelMinResults 必须是正整数（快停来源数，无上限）", "parallel");
+      throw invalid("parallelMinResults 必须是正整数（快停门槛，无上限）", "parallel");
     }
   }
   const out = {

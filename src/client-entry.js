@@ -466,6 +466,28 @@ const effParallelNumTextOf = (proj, key) => {
   const n = effParallelNumOf(proj, key);
   return n === undefined ? "" : String(n);
 };
+/** #302 二改（Refs #302，SET#302 二改注③，2026-12-16 维护者目检拍板）：并行上限下拉——
+ *  「不封顶」选项值=空串（键省略等值面：缺省回显选中「不封顶」，选回即单键 unset op，
+ *  与原「留空＝不实体化＝不封顶」写路完全等价）；数字选项值=纯数字 1–5（数值化落盘）。 */
+const PARALLEL_MAX_NO_CAP_VALUE = "";
+/** #302 二改注③：并行上限下拉选项集与选中值判据（纯函数，渲染零写）。
+ *  n＝启用且有凭据的条目数（组件面 entryStatusState==="ready" 与 prepareParallelPool 池计数面
+ *  同源：启用 ∩（免 key ∨ 凭据可读），调用方传入）；saved＝盘上已存有效值（effParallelNumOf
+ *  读面，undefined=无键）。选项＝「不封顶」＋1…min(5,n) 升序；已存值 v∉基础选项且 1≤v≤5 →
+ *  额外列出 v（不偷改配置：该枚入列并回显选中）；选中值＝saved 在列即用，否则「不封顶」
+ *  （缺省回显「不封顶」=原「留空」缺省投影；脏值兜不封顶——回显面不抛不空值）。 */
+const parallelMaxOptionsOf = (n, saved) => {
+  const count = Number.isInteger(n) && n > 0 ? Math.min(n, PARALLEL_MAX_PROVIDERS_CAP) : 0;
+  const vals = [];
+  for (let i = 1; i <= count; i++) vals.push(i);
+  const savedOk = Number.isInteger(saved) && saved >= 1 && saved <= PARALLEL_MAX_PROVIDERS_CAP;
+  if (savedOk && !vals.includes(saved)) vals.push(saved);
+  vals.sort((a, b) => a - b);
+  return {
+    options: [PARALLEL_MAX_NO_CAP_VALUE, ...vals.map((v) => String(v))],
+    value: savedOk ? String(saved) : PARALLEL_MAX_NO_CAP_VALUE,
+  };
+};
 /** #262（Refs #221，FT-003）「接管网页获取」有效值读面：判据逐字段照抄 effAllowUnsandboxedPac——
  *  user 显式键优先（懒持久语义）＞ base ＞ 缺省 false（缺省不补值，FT-003）。脏值（非布尔）经 === true
  *  投关（回显面不抛不空值，脏值由读闸纠正，面板零写脏值——与 pacUnlocked/handshakeMode 投影同款）。 */
@@ -503,7 +525,8 @@ const PAC_UNSANDBOXED_HELP_TEXT =
 const OFFICIAL_HELP_TEXT = "仅对 DeepSeek 官方 API 会话生效；关闭后相关会话改用下方搜索工具。**官方搜索不另按次收费**，**模型用量仍按 token 计费**。";
 const TIMEOUT_HELP_TEXT = "**单次搜索的共享总预算**；按剩余时间与剩余启用工具数均分给各次尝试，单条超时或失败后在剩余总预算内回退到下一个工具。";
 const HANDSHAKE_HELP_TEXT = "直连与 PAC 判定直连在建连阶段独立计时：超时按直连失败归因，配置了全局代理的条目**按各自开关自动经全局代理重试一次**；**响应阶段的正常慢响应不受影响**，代理条目不受本开关影响。";
-// #302（Refs #302，SET#302 修订注）：并行搜索区块三行「?」披露文案——spec 修订注正字逐字承
+// #302（Refs #302，SET#302 修订注＋二改注）：并行搜索区块三「?」披露文案（二改：三控件同一行，
+// 披露正文逐字不变）——spec 修订注正字逐字承
 // （settings-ui.md #302 修订注第 1/2/3 条；全角＝/×与半角 " = " 混排形态原样，para-panel-302 ⑦ 字符级钉）。
 // ** 加粗为 #185 家族纪律（tooltip-copy-185 ③-2 成对钉）：渲染层剥标记（aria-label）/转 strong（气泡
 // DOM 文本）后与 spec 正字逐字恒等（ft-209「剥标记恒等」同款比较口径）。
@@ -905,7 +928,7 @@ globalThis.window?.__ModuleLoader__?.load({
       }
       if (raw.parallelMinResults !== undefined) {
         if (!Number.isInteger(raw.parallelMinResults) || raw.parallelMinResults < 1) {
-          throw invalid("parallelMinResults 必须是正整数（快停来源数，无上限）", "parallel");
+          throw invalid("parallelMinResults 必须是正整数（快停门槛，无上限）", "parallel");
         }
       }
       // #87 条件输出（与 src/config.js 同形——两闸等价钉要求输出键集一致）：输入未携带的 fetch 键
@@ -2110,8 +2133,10 @@ globalThis.window?.__ModuleLoader__?.load({
         handshakeMode: "relaxed",
         // #302（Refs #302）：并行三键回显态（每次读回自 base∪user 重导出；parallel 缺省 off、
         // 数字键缺省空串=留空态——条件实体化的回显投影，para-panel-302 ③⑤ 钉）。
+        // #302 二改：parallelMaxProviders 数字输入退役→下拉——parallelMaxSel=选项集判据投影
+        // （「不封顶」↔键省略等值回显，缺省选中「不封顶」；已存值∉选项集且 1–5→追加枚回显选中）。
         parallelMode: "off",
-        parallelMaxText: "",
+        parallelMaxSel: "",
         parallelMinText: "",
         // V5-7（Issue #58）：代理输入明文缓冲（entryId → 文本），与 keys 同生命周期——
         // 仅用户触碰输入后建档（键存在=已触碰）；成功提交/显式取消清除。
@@ -2141,7 +2166,7 @@ globalThis.window?.__ModuleLoader__?.load({
         officialHelpOpen: false,
         timeoutHelpOpen: false,
         handshakeHelpOpen: false,
-        // #302（Refs #302）：并行搜索区块三行「?」披露独立悬浮态（officialHelpOpen 同款家族：
+        // #302（Refs #302）：并行搜索区块三「?」披露独立悬浮态（二改同行后仍各自独立；officialHelpOpen 同款家族：
         // hover/focus 呈现，零持久零配置键，随组件态销毁，互不串台）。
         parallelHelpOpen: false,
         parallelMaxHelpOpen: false,
@@ -2167,9 +2192,10 @@ globalThis.window?.__ModuleLoader__?.load({
       });
       const [searchLogMarquee, setSearchLogMarquee] = React.useState(null);
       const alive = React.useRef(true);
-      // #302（Refs #302）：并行数字输入活文本镜像（ref 跨渲染稳定——onBlur/Enter 陈旧闭包亦能取到
-      // 最新值，B-017 家族双通道纪律；model 字段只承载显示回显，提交读取以本镜像兜底）。
-      const parallelNumRef = React.useRef({ max: "", min: "" });
+      // #302（Refs #302）：并行快停门槛数字输入活文本镜像（ref 跨渲染稳定——onBlur/Enter 陈旧闭包
+      // 亦能取到最新值，B-017 家族双通道纪律；model 字段只承载显示回显，提交读取以本镜像兜底）。
+      // #302 二改：并行上限数字输入随下拉化退役——本镜像收敛为快停门槛单键。
+      const parallelNumRef = React.useRef({ min: "" });
       const restoreFocus = React.useRef(null);
       // V4-2：删除模态——触发移除按钮（关闭时焦点回归）与弹窗容器节点（打开时焦点入框）；
       // confirmRef 渲染期镜像模态开启态（编辑器 Escape 处理器据此让位顶层模态）。
@@ -2387,8 +2413,10 @@ globalThis.window?.__ModuleLoader__?.load({
               pacUnlocked: effAllowUnsandboxedPac(proj),
               handshakeMode: effHandshakeModeOf(proj),
               // #302（Refs #302）：并行三键回显投影（user 显式合法值＞base 合法值＞缺省；脏值兜缺省/留空）。
+              // #302 二改：parallelMaxProviders 下拉化——parallelMaxSel=选项集判据投影（N=池计数面
+              // 同源判据；「不封顶」↔键省略等值回显；已存值∉选项集且 1–5→追加枚回显选中，渲染零写）。
               parallelMode: effParallelModeOf(proj),
-              parallelMaxText: effParallelNumTextOf(proj, "parallelMaxProviders"),
+              parallelMaxSel: parallelMaxSelOf(proj),
               parallelMinText: effParallelNumTextOf(proj, "parallelMinResults"),
               searchLog: effectiveSearchLogOf(proj),
               fetchLog: effectiveFetchLogOf(proj),
@@ -3081,7 +3109,31 @@ globalThis.window?.__ModuleLoader__?.load({
           }
         });
       };
-      // #302：并行数字输入提交（timeoutCommit 家族纪律：onBlur/Enter 且 值变化才落盘；留空=键省略
+      // #302 二改（Refs #302，SET#302 二改注③）：并行上限下拉提交——select 语义=onChange 即提交
+      // （commitParallel 同款骨架边界；此处复用 commitDiscrete 同款单键离散路——与快停门槛数字输入
+      // 同骨架，失败呈现 sectionError 同槽位）。「不封顶」（值=空串）=键省略=单键 unset（与原「留空」
+      // 写路完全等价）；数字=单键 set 数值化落盘（PARA-006 数值化——非字符串）；选项集按判据结构化
+      // 生成（>5/≤0/非整数无自由输入面，⑥b 反向哨兵），下方闸为双保险镜像（写闸 validate 终态预检
+      // 仍统一拒绝，issues 形态携键名）。乐观位回显＋失败回滚（commitSearchLogEnabled 同款家族）。
+      const commitParallelMax = (raw) => {
+        if (lockRef.current) return;
+        const text = String(raw ?? "").trim();
+        const parsed = text === "" ? null : Number(text); // null=「不封顶」（键省略）；越界/非整数双保险拒
+        if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1 || parsed > PARALLEL_MAX_PROVIDERS_CAP)) return;
+        const prev = model.parallelMaxSel;
+        setModel((m) => ({ ...m, sectionError: null, parallelMaxSel: parsed === null ? PARALLEL_MAX_NO_CAP_VALUE : String(parsed) }));
+        commitDiscrete((snap) => {
+          const eff = effParallelNumOf(snap, "parallelMaxProviders");
+          if (parsed === null) return eff !== undefined ? [{ op: "unset", path: ["parallelMaxProviders"] }] : [];
+          if (eff === parsed) return []; // 同值零写
+          return [{ op: "set", path: ["parallelMaxProviders"], value: parsed }];
+        }, "已保存设置。").then((ok) => {
+          // 失败回滚：回到原选中（sectionError 已携可操作原因；成功读回经 load 重导出，无需手动对齐）。
+          if (!ok && alive.current) setModel((m) => ({ ...m, parallelMaxSel: prev }));
+        }, () => {});
+      };
+      // #302：并行快停门槛数字输入提交（#302 二改：并行上限下拉化退役，本路只剩快停门槛；
+      // timeoutCommit 家族纪律：onBlur/Enter 且 值变化才落盘；留空=键省略
       // =unset 意图（不封顶/关闭），正整数数值化落盘；非法值（超界/≤0/非整数/非数字）不设本地闸——
       // 写闸镜像 validate（fieldFamily="parallel"）终态预检统一拒绝，sectionError issues 形态携键名
       // 定位（para-panel-302 ⑥：零 mutate＋「无法保存」＋键名）。活值双通道：ev.currentTarget 优先
@@ -3622,6 +3674,14 @@ globalThis.window?.__ModuleLoader__?.load({
         return "已就绪";
       };
       const entryStatusState = (e) => (!e.enabled ? "disabled" : KEYED_TYPES.includes(e.type) && !e.credentialRef && credPoolSize(e) === 0 ? "missing" : "ready");
+      // #302 二改注③（Refs #302）：并行上限下拉 N＝启用且有凭据的条目数——与 prepareParallelPool
+      // 池计数面同源（启用 ∩（免 key ∨ 凭据可读））：组件面判据函数 entryStatusState==="ready"
+      // （卡面状态点同判据，#86 POOL-009 家族）复用零重写；条目取 effectiveEntriesOf（持久有效列表
+      // ——池在搜索时点由快照构建，未保存的草稿编辑不进池计数）。null/非对象脏条目不入池计数
+      // （prepareParallelPool entry?.enabled 守卫同款——CFG-W null 形态拦截矩阵 entries[null] 格随动）。
+      const parallelPoolReadyCount = (proj) => effectiveEntriesOf(proj).filter((e) => isPlainObject(e) && entryStatusState(e) === "ready").length;
+      /** #302 二改：parallelMaxSel 回显投影（选项集判据 .value——缺省「不封顶」=原「留空」缺省投影）。 */
+      const parallelMaxSelOf = (proj) => parallelMaxOptionsOf(parallelPoolReadyCount(proj), effParallelNumOf(proj, "parallelMaxProviders")).value;
       const dragList = (node) => node?.closest?.(".sc-card-list") ?? null;
       const clearDragMarks = (node) => {
         const list = dragList(node);
@@ -4949,15 +5009,18 @@ globalThis.window?.__ModuleLoader__?.load({
           ),
         ),
         ), // #262 network-timing-rows wrapper 收尾（两网络计时行同容器同行）
-        // #302（Refs #302，SET#302 修订注）：全局区「并行搜索区块」三行——家族位=全局超时行区
-        // （network-timing-rows）与全局代理区块（PX-011）之间，三行连续；行结构复用三段式行与离散
-        // 控件单键落盘纪律（select=commitHandshake 同款骨架、数字输入=timeoutCommit 同款 onBlur 提交）；
+        // #302（Refs #302，SET#302 修订注＋二改注）：全局区「并行搜索区块」三控件——家族位=全局超时
+        // 行区（network-timing-rows）与全局代理区块（PX-011）之间。二改（2026-12-16 维护者目检拍板）：
+        // 三控件合并同一行——复用 #262 network-timing-rows 合并行最小 wrapper 同款（inline-style flex＋
+        // gap 12px＋flexWrap 窄容器换行；零新 CSS 规则/选择器/token，PANEL_CSS 白名单红线零触碰）；
+        // 文档序不变（模式 select→并行上限→快停门槛）。行结构复用三段式行与离散控件单键落盘纪律
+        // （select=commitHandshake/commitParallel 同款骨架、数字输入=timeoutCommit 同款 onBlur 提交）；
         // 键契约与校验=PARA-006（src/config.js 读闸同形镜像，fieldFamily="parallel"）。数字键草稿
         // 文本不入 draftCache（SET-008 全局记录=timeoutText 单键——本包零触碰，活值经 parallelNumRef）。
-        React.createElement("div", { "data-role": "parallel-rows", style: { display: "flex", flexDirection: "column", gap: "8px" } },
+        React.createElement("div", { "data-role": "parallel-rows", style: { display: "flex", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" } },
           React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-row" },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
-              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-select" }, "多渠道并行搜索"),
+              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-select" }, "并行搜索"),
               helpTip({
                 text: PARALLEL_HELP_TEXT,
                 buttonRole: "parallel-help", bubbleRole: "parallel-help-disclosure", bubbleId: "sc-parallel-help-disclosure",
@@ -4968,7 +5031,7 @@ globalThis.window?.__ModuleLoader__?.load({
             React.createElement("select", {
               id: "sc-parallel-select", className: "sc-input sc-select-input",
               "data-role": "parallel", "data-field": "parallel", disabled: locked,
-              "aria-label": "多渠道并行搜索",
+              "aria-label": "并行搜索",
               value: model.parallelMode,
               onChange: (ev) => { commitParallel(String(ev.target.value)); },
             },
@@ -4977,9 +5040,13 @@ globalThis.window?.__ModuleLoader__?.load({
               }, mode === "off" ? "关闭" : mode === "auto" ? "智能判断" : "始终并行")),
             ),
           ),
+          // #302 二改注③：并行上限＝下拉 select（数字输入退役，data-field 寻址面不变）——选项集渲染期
+          // 派生（渲染零写）：N=池计数面同源判据（parallelPoolReadyCount，entryStatusState "ready" 同判据）；
+          // 盘上已存值∉选项集且 1–5→追加枚回显选中（不偷改配置）；选中值取 model.parallelMaxSel
+          // （load 投影/乐观位/失败回滚位——commitParallelMax 提交路）。
           React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-max-row" },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
-              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-max-input" }, "并行渠道上限（1–5）"),
+              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-max-select" }, "并行上限"),
               helpTip({
                 text: PARALLEL_MAX_HELP_TEXT,
                 buttonRole: "parallel-max-help", bubbleRole: "parallel-max-help-disclosure", bubbleId: "sc-parallel-max-help-disclosure",
@@ -4987,24 +5054,22 @@ globalThis.window?.__ModuleLoader__?.load({
                 setOpen: (v) => setModel((m) => ({ ...m, parallelMaxHelpOpen: v })),
               }),
             ),
-            React.createElement("input", {
-              id: "sc-parallel-max-input", className: "sc-input", type: "number", min: "1", max: "5", step: "1", inputMode: "numeric",
+            React.createElement("select", {
+              id: "sc-parallel-max-select", className: "sc-input sc-select-input",
               "data-role": "field", "data-field": "parallelMaxProviders", disabled: locked,
-              placeholder: "留空 = 不封顶",
-              value: model.parallelMaxText,
-              onChange: (ev) => {
-                if (lockRef.current) return;
-                const v = String(ev.target.value ?? "");
-                parallelNumRef.current.max = v;
-                setModel((m) => ({ ...m, sectionError: null, parallelMaxText: v }));
-              },
-              onBlur: (ev) => parallelNumCommit("parallelMaxProviders", "max", ev),
-              onKeyDown: (ev) => { if (ev.key === "Enter") { ev.preventDefault?.(); parallelNumCommit("parallelMaxProviders", "max", ev); } },
-            }),
+              value: model.parallelMaxSel,
+              onChange: (ev) => { commitParallelMax(String(ev.target.value ?? "")); },
+            },
+              ...parallelMaxOptionsOf(parallelPoolReadyCount(model), effParallelNumOf(model, "parallelMaxProviders")).options.map((v) =>
+                React.createElement("option", {
+                  key: v === PARALLEL_MAX_NO_CAP_VALUE ? "parallel-max-nocap" : v, value: v, "data-role": "parallel-max-option",
+                }, v === PARALLEL_MAX_NO_CAP_VALUE ? "不封顶" : v),
+              ),
+            ),
           ),
           React.createElement("div", { className: "sc-timeout-row", "data-role": "parallel-min-row" },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
-              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-min-input" }, "快停来源数（可选）"),
+              React.createElement("label", { className: "sc-timeout-label", htmlFor: "sc-parallel-min-input" }, "快停门槛（可选）"),
               helpTip({
                 text: PARALLEL_MIN_HELP_TEXT,
                 buttonRole: "parallel-min-help", bubbleRole: "parallel-min-help-disclosure", bubbleId: "sc-parallel-min-help-disclosure",
