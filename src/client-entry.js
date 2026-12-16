@@ -10,6 +10,11 @@
 //   - inject 恰 ["slots"]（[C3]：client 静态 ctx 无 host 服务；声明 host → 包不激活）。apply 与组件
 //     全程不读 ctx.host（读即抛 cannot get property "host" without inject）。
 //   - 经典脚本、零 import、零构建、无 JSX：自包含，仅经 globalThis 探测宿主。
+//   - 顶层零声明（Refs #336）：除装载链自注册语句所在闭包（整文件封入一个顶层 IIFE，本行以下
+//     全部声明与自注册都在闭包内）外，不得向全局词法环境/全局对象写入任何名字。原因＝经典脚本
+//     顶层绑定残留于页面，同页重复求值（升级页内同步、停用再启用、内容有变重装）必撞
+//     Identifier already declared 致注册缺席（宿主报 loaded without registering）；同步义务＝
+//     新增顶层名字即红（test/client-entry-reeval-336.test.js）。
 //   - 幂等：同一 ctx.slots 重复 apply 只挂载一次；卸载 cleanup 经 ctx.effect 登记并清空幂等键。
 //   - React 缺失（require 抛出或返回非 React 值）时组件安全降级为 null。
 //
@@ -23,6 +28,7 @@
 //
 // 本文件的常量为 src/constants.js 的本地镜像（TOOL_TYPES / 默认超时 / 凭据字段），变更须同步。
 
+(function () {
 const PROVIDER_ID = "search-chain";
 const SEARCH_NS = "search-chain"; // settings namespace（行 id 同值）
 const SECTION_SLOT = "settings.section";
@@ -5294,3 +5300,4 @@ globalThis.window?.__ModuleLoader__?.load({
     };
   },
 });
+})();
