@@ -42,7 +42,14 @@
 - **来源** [GitHub Issue #114](https://github.com/AMindFlow/dsh-fleetseek/issues/114)。此前生产通道为 NOOP 是 #87 交付记录的 sol-87 P1-2「宿主日志通道契约待 lead 另裁」项，本条为 lead 在 #114 的裁决落地。宿主形态依据 = cordis `LoggerService`（`ctx.logger(name)` 命名面与四级方法，签名 `(format, ...params)`）。
 - **验收** ① 真实 `apply` + 携带 logger 替身的宿主形态替身：池条目 401 全败触发换 key，替身记录出现「key 轮替」warn 事件且含条目 id、轮替前后池内序号与 FB-005 分类码；记录全文对参与池的合成 key 明文、`user:pass@` 形态与带查询 URL 正则零命中（POOL-006③ / CFG-003 检查面）。② `ctx.logger` 显式缺席（替身开关关闭）：装载、搜索与卸载全程零抛，终态错误与 ① 同码同形。③ fetch 兜底 c 格（提取商全失败 + 兜底开）经真实装配路径在替身记录出现兜底事件，且含插件侧失败原因要素（FT-006c）。④ 既有以 `testDeps.log` / `fetchDeps.log` 注入观测的测试全量零回退。
 
+## DSH-007 client 经典脚本同页重复求值安全
+
+- **要求** `src/client-entry.js` 是宿主以经典脚本（`<script src>`）求值的自注册产物，其顶层必须零声明：除装载链自注册语句所在闭包外，不得向页面全局词法环境或全局对象新增任何名字。同一页面内重复求值本包脚本（升级页内同步、停用再启用、内容有变的重装）时，每次求值必须各自完成恰一次自注册，任何一次求值不得因前次求值的残留失败。若顶层绑定残留导致声明撞名，`SyntaxError: Identifier '<X>' has already been declared` 在求值期抛出且自注册语句执行不到，宿主 loader 只等 `load` 事件（求值期异常走 `window.onerror`，不触发 script error 事件），只能报「loaded without registering `dsh-fleetseek`」——装载缺席且无异常通道，故本禁令是装载安全闸：新增顶层名字即视为破坏同页重复求值安全。
+- **来源** [GitHub Issue #336](https://github.com/AMindFlow/dsh-fleetseek/issues/336)。修复前实证 = Node vm 同一上下文双跑同一份产物：run1 注册成功、run2 抛 `SyntaxError: Identifier '<X>' has already been declared`，注册缺席。
+- **验收** `test/client-entry-reeval-336.test.js` 三格（node:vm 经典脚本语义求值源码文本，非 ESM import）：① 单跑格——给定 fresh 上下文（`globalThis === window`，`__ModuleLoader__` 替身记录 registrations，navigator/crypto 最小替身），求值一遍，观察 load 恰被调用 1 次且 `id === "dsh-fleetseek"`。② 双跑格——同一上下文对同一源码先后求值两遍（模拟宿主同页二次装载），观察两遍各注册一次（registrations 长度 2）且 run2 零抛；修复前此格 run2 必红（Identifier already declared）。③ 全局零污染负扫格——两次求值后，context 全局对象上因脚本新增的可枚举自有属性集必须为空集；顶层 const/let/class/function/var 的任何泄漏形态（自有属性显形或 run2 撞名）都该红。
+
 ## 设计决定
 
 - dsh `0.2.2-rc.5` 的 `WebRuntime` 支持 `registerSearchProvider`、`search(request, signal)` 和显式 provider 选择。显式选择后，复用宿主导出的 `DeepSeekSearchProvider` 和官方凭据/路由配置；不要从插件再调用会选回自身的 `ctx.web.search`。
 - 使用 bundle 的 `dsh.bundle.patch` 注册插件。手工修改 `web` 行时按宿主整行替换语义重述原 `fetchProvider`。WP0 实证设置扩展点和实际官方端点的识别方式，发布支持版本以安装验收为准。
+- DSH-007（#336）的实现选择：`src/client-entry.js` 整文件封入一个顶层 IIFE——头注释块之后开 `(function () {`，文件末尾闭合 `})();`，除开合两行外原有行零重排、零缩进改动（仓内大量静态孪生钉/字符级钉按源码文本抽取常量，如 `test/ft-oracle-unified-246.test.js`、`test/helpers/tooltip-copy-185.js`，不得连带扰动）。工厂体与自注册调用的可选链短路语义（无 window 环境整体短路）不变；ESM import 面（测试经 cache-bust import 装载）行为不变。
