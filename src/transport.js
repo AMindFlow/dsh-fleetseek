@@ -256,13 +256,59 @@ function defaultProbeSandbox({ sandboxExecPath, profile, execRealpath, workerPat
   }
 }
 
+/**
+ * 逐平台 PAC worker OS 沙箱探测构造表（#333 / #153，OSB-007）。
+ * 默认生产表仅含 darwin（OSB-001/002）；其他平台在对应实现落地前无适配器，
+ * 立即回落 direct 并进入 OSB-004 默认拒绝通道。
+ */
+const PAC_SANDBOX_PLATFORMS = Object.freeze({
+  darwin: Object.freeze({
+    build({ execPath, workerPath, sandboxExecPath, cwd }) {
+      const built = buildPacSandboxProfile({ execPath, workerPath, cwd });
+      if (!built) return null;
+      return {
+        command: sandboxExecPath,
+        args: ["-p", built.profile, built.execRealpath, `--max-old-space-size=${PAC_WORKER_HEAP_LIMIT_MB}`, workerPath],
+        probeData: {
+          sandboxExecPath,
+          profile: built.profile,
+          execRealpath: built.execRealpath,
+          workerPath,
+          workerRealpath: built.workerRealpath,
+        },
+      };
+    },
+    probe: defaultProbeSandbox,
+  }),
+});
+
+function resolveSandboxAdapter(platform, sandboxOpt) {
+  if (typeof platform !== "string" || platform.length === 0) return null;
+  const injectedPlatforms =
+    sandboxOpt?.platforms && typeof sandboxOpt.platforms === "object" && !Array.isArray(sandboxOpt.platforms)
+      ? sandboxOpt.platforms
+      : null;
+  if (injectedPlatforms && Object.hasOwn(injectedPlatforms, platform)) {
+    const injected = injectedPlatforms[platform];
+    if (!injected || typeof injected.build !== "function" || typeof injected.probe !== "function") {
+      return null;
+    }
+    return { build: injected.build, probe: injected.probe };
+  }
+  if (!Object.hasOwn(PAC_SANDBOX_PLATFORMS, platform)) return null;
+  const prod = PAC_SANDBOX_PLATFORMS[platform];
+  // 平铺 sandbox.probe 仅服务 darwin 默认适配器，不得被非 darwin 平台借用。
+  const probeFn = platform === "darwin" && typeof sandboxOpt?.probe === "function" ? sandboxOpt.probe : prod.probe;
+  return { build: prod.build, probe: probeFn };
+}
+
 function resolvePacWorkerSpawnSpec(sandboxOpt) {
   const platform = sandboxOpt?.platform ?? process.platform;
   const execPath = sandboxOpt?.execPath ?? process.execPath;
   const workerPath = sandboxOpt?.workerPath ?? PAC_WORKER_PATH;
   const sandboxExecPath = sandboxOpt?.sandboxExecPath ?? SANDBOX_EXEC_PATH;
+  const cwd = sandboxOpt?.cwd ?? safeCwd();
   const cache = sandboxOpt?.cache ?? pacSandboxProbeCache;
-  const probeFn = sandboxOpt?.probe ?? defaultProbeSandbox;
 
   const direct = {
     command: execPath,
@@ -270,28 +316,32 @@ function resolvePacWorkerSpawnSpec(sandboxOpt) {
     sandboxed: false,
   };
 
-  if (platform !== "darwin") return direct;
+  const adapter = resolveSandboxAdapter(platform, sandboxOpt);
+  if (!adapter) return direct;
 
-  const built = buildPacSandboxProfile({
-    execPath,
-    workerPath,
-    cwd: safeCwd(),
-  });
-  if (!built) return direct;
+  let built;
+  try {
+    built = adapter.build({
+      execPath,
+      workerPath,
+      sandboxExecPath,
+      cwd,
+    });
+  } catch {
+    return direct;
+  }
+  if (!built || typeof built.command !== "string" || !Array.isArray(built.args)) return direct;
 
-  const cacheKey = `${platform}\0${sandboxExecPath}\0${built.execRealpath}\0${built.workerRealpath}`;
+  const probeData = built.probeData && typeof built.probeData === "object" ? built.probeData : {};
+  const keySandboxExecPath = probeData.sandboxExecPath ?? sandboxExecPath;
+  const keyExecRealpath = probeData.execRealpath ?? execPath;
+  const keyWorkerRealpath = probeData.workerRealpath ?? workerPath;
+  const cacheKey = `${platform}\0${keySandboxExecPath}\0${keyExecRealpath}\0${keyWorkerRealpath}`;
+
   let supported = cache.get(cacheKey);
   if (supported === undefined) {
     try {
-      supported = Boolean(
-        probeFn({
-          sandboxExecPath,
-          profile: built.profile,
-          execRealpath: built.execRealpath,
-          workerPath,
-          workerRealpath: built.workerRealpath,
-        }),
-      );
+      supported = Boolean(adapter.probe(probeData));
     } catch {
       supported = false;
     }
@@ -301,8 +351,8 @@ function resolvePacWorkerSpawnSpec(sandboxOpt) {
   if (!supported) return direct;
 
   return {
-    command: sandboxExecPath,
-    args: ["-p", built.profile, built.execRealpath, `--max-old-space-size=${PAC_WORKER_HEAP_LIMIT_MB}`, workerPath],
+    command: built.command,
+    args: built.args,
     sandboxed: true,
   };
 }
