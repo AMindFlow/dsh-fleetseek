@@ -1,0 +1,17 @@
+1182  io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_cpu=0, sq_thread_idle=0}) = -1 EPERM (Operation not permitted)
+1182  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0xffff92a6f090, parent_tid=0xffff92a6f090, exit_signal=0, stack=0xffff92260000, stack_size=0x80e880, tls=0xffff92a6f700}, 88) = -1 ENOSYS (Function not implemented)
+1182  clone(child_stack=0xffff92a6e880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1183], tls=0xffff92a6f700, child_tidptr=0xffff92a6f090) = 1183
+1183  io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_cpu=0, sq_thread_idle=0}) = -1 EPERM (Operation not permitted)
+1182  clone(child_stack=0xffff9225e880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1184], tls=0xffff9225f700, child_tidptr=0xffff9225f090) = 1184
+1182  clone(child_stack=0xffff91a4e880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1185], tls=0xffff91a4f700, child_tidptr=0xffff91a4f090) = 1185
+1182  clone(child_stack=0xffff9123e880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1186], tls=0xffff9123f700, child_tidptr=0xffff9123f090) = 1186
+1182  clone(child_stack=0xffff90a2e880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1187], tls=0xffff90a2f700, child_tidptr=0xffff90a2f090) = 1187
+1182  io_uring_setup(256, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_cpu=0, sq_thread_idle=0}) = -1 EPERM (Operation not permitted)
+1182  clone(child_stack=0xffff9015b880, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[1188], tls=0xffff9015c700, child_tidptr=0xffff9015c090) = 1188
+1187  +++ exited with 0 +++
+1186  +++ exited with 0 +++
+1184  +++ exited with 0 +++
+1185  +++ exited with 0 +++
+1183  +++ exited with 0 +++
+1188  +++ exited with 0 +++
+1182  +++ exited with 0 +++
