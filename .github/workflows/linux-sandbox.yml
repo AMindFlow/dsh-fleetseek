@@ -95,8 +95,9 @@ jobs:
           rm -f /tmp/node.tar.xz
           node_bin="/opt/fleetseek-rt/node-v24.22.3-linux-${node_arch}/bin"
           echo "$node_bin" >> "$GITHUB_PATH"
-          "$node_bin/node" --version
-          "$node_bin/npm" --version
+          export PATH="$node_bin:$PATH"
+          node --version
+          npm --version
 
       - name: Verify release build reproducibility and npm tarball
         shell: bash
