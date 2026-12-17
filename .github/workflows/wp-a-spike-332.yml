@@ -36,13 +36,13 @@ jobs:
           set -eux
           apt-get update -qq
           if grep -q '^ID=ubuntu' /etc/os-release; then
-            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps strace \
               libglib2.0-0t64 libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
               libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
               libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libgtk-3-0t64 \
               libx11-6 libxcb1 libxext6 libexpat1
           else
-            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps strace \
               libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
               libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
               libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2 libgtk-3-0 \
@@ -70,6 +70,7 @@ jobs:
         shell: bash
         env:
           WP_A_NODE_HOME: /opt/wp332/node-v24.22.3-linux-x64
+          WP_A_RAW_STRACE: "1"
         run: |
           set -eux
           /opt/wp332/node-v24.22.3-linux-x64/bin/node scripts/spike/run-matrix.mjs --runtime node --out scripts/spike/results/node-x64-${{ matrix.tag }}.json --iters 15

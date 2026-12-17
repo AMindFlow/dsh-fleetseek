@@ -521,16 +521,30 @@ async function main() {
       packageRoot,
     });
     fs.writeFileSync(rawProfilePath, rawBuilt.text);
-    const r = spawnSync(helperPath, [rawProfilePath, fs.realpathSync(rawProbePath)], {
-      env: { WP_A_HELPER_DEBUG: "1", WP_A_ROOT: packageRoot },
-      encoding: "utf8",
-      timeout: 5000,
-    });
+    const rawArgs = [rawProfilePath, fs.realpathSync(rawProbePath)];
+    const rawEnv = { WP_A_HELPER_DEBUG: "1", WP_A_ROOT: packageRoot };
+    const stracePath = process.env.WP_A_RAW_STRACE ? path.join(workDir, "raw.strace") : null;
+    const r = stracePath
+      ? spawnSync("strace", ["-f", "-o", stracePath, helperPath, ...rawArgs], {
+          env: rawEnv,
+          encoding: "utf8",
+          timeout: 5000,
+        })
+      : spawnSync(helperPath, rawArgs, {
+          env: rawEnv,
+          encoding: "utf8",
+          timeout: 5000,
+        });
     let data = null;
     try {
       data = JSON.parse(r.stdout);
     } catch {}
     result.raw = { status: r.status, signal: r.signal, stderr: String(r.stderr || "").trim(), stdoutTail: String(r.stdout || "").slice(0, 200), data };
+    if (stracePath) {
+      try {
+        result.raw.straceTail = fs.readFileSync(stracePath, "utf8").split("\n").slice(-120).join("\n");
+      } catch {}
+    }
     const d = data || {};
     result.checks.raw = Boolean(
       d.open_write_tmp?.errno === 13 &&
