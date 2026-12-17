@@ -1,11 +1,9 @@
 // PWEB-001（#344）：Parallel Search MCP 免 key 通道，仅用于网页搜索。
-import { randomUUID } from "node:crypto";
 import manifest from "../../package.json" with { type: "json" };
 import { ENTRY_CODES } from "../constants.js";
 import { classifyUpstreamFailure } from "../search.js";
 import { KeylessEntryError, isAbsoluteHttpUrl, readBodyText, searchKeyless } from "./keyless.js";
 
-const SESSION_ID = randomUUID();
 const REQUEST_ID = 1;
 
 export const parallelBackend = {
@@ -24,7 +22,6 @@ function buildRequest(query) {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       "user-agent": `${manifest.name}/${manifest.version}`,
-      "x-parallel-session-id": SESSION_ID,
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
@@ -32,7 +29,7 @@ function buildRequest(query) {
       method: "tools/call",
       params: {
         name: "web_search",
-        arguments: { objective: query, search_queries: [query], session_id: SESSION_ID },
+        arguments: { objective: query, search_queries: [query] },
       },
     }),
   };

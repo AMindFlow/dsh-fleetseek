@@ -46,11 +46,10 @@ test("PWEB-001/FB-002 免 key 出站一次，保留原查询，来源由链统�
   assert.match(headers.accept, /text\/event-stream/);
   assert.equal(headers["user-agent"], `dsh-fleetseek/${pkg.version}`);
   for (const key of ["authorization", "x-api-key", "cookie"]) assert.equal(headers[key], undefined);
-  const session = headers["x-parallel-session-id"];
-  assert.match(session, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i);
+  assert.equal(headers["x-parallel-session-id"], undefined);
   assert.deepEqual(JSON.parse(init.body), {
     jsonrpc: "2.0", id: 1, method: "tools/call",
-    params: { name: "web_search", arguments: { objective: query, search_queries: [query], session_id: session } },
+    params: { name: "web_search", arguments: { objective: query, search_queries: [query] } },
   });
 });
 

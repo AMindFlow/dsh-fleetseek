@@ -26,6 +26,6 @@
 
 ## PWEB-001 Parallel 网页搜索
 
-- **要求** 选中 Parallel 时，通过条目的网络配置向 `https://search.parallel.ai/mcp` 发起一次 `tools/call`，调用 `web_search`。`objective` 为原查询，`search_queries` 数组只含该查询。使用进程内随机生成的会话标识和带插件版本的 User-Agent，不读取或发送凭据。按上游顺序返回有效的 HTTP(S) 链接、标题和首个非空摘录，截断由 FB-002 统一处理。
+- **要求** 选中 Parallel 时，通过条目的网络配置向 `https://search.parallel.ai/mcp` 发起一次 `tools/call`，调用 `web_search`。`objective` 为原查询，`search_queries` 数组只含该查询。宿主未提供对话边界，省略可选的会话标识，仅用 User-Agent 标明插件和版本，不读取或发送凭据。按上游顺序返回有效的 HTTP(S) 链接、标题和首个非空摘录，截断由 FB-002 统一处理。
 - **来源** [#344 支持免 key 的 Parallel 网页搜索](https://github.com/AMindFlow/dsh-fleetseek/issues/344)。
-- **验收** 用替身核对请求和凭据读取次数。JSON 与 SSE 样本应得到相同来源。空结果、限流、工具报错和异常响应按 FB-001 至 FB-005 降级，错误不回显查询或响应正文。关闭条目后不向 Parallel 发请求。
+- **验收** 用替身核对请求和凭据读取次数，确认请求头和请求体均不含会话标识。JSON 与 SSE 样本应得到相同来源。空结果、限流、工具报错和异常响应按 FB-001 至 FB-005 降级，错误不回显查询或响应正文。关闭条目后不向 Parallel 发请求。
