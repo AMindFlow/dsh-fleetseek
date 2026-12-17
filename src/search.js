@@ -865,6 +865,13 @@ export function createSearchChain(deps) {
         }
       };
       if (externalSignal) externalSignal.addEventListener("abort", onHostAbort, { once: true });
+      let earlyStopTimer = null;
+      const clearEarlyStopTimer = () => {
+        if (earlyStopTimer !== null) {
+          clock.clearTimeout(earlyStopTimer);
+          earlyStopTimer = null;
+        }
+      };
       try {
         const startedAt = [];
         const channelBudgets = [];
@@ -872,13 +879,14 @@ export function createSearchChain(deps) {
         const chanSources = []; // idx → 有效来源（快停条件①累计去重计数面）
         const convergedFlags = pool.map(() => false);
         let converged = 0;
-        let earlyStopTriggered = false;
 
-        // PARA-003 快停（双条件同时成立才取消，缺一不得取消）：
+        // PARA-003 快停（#340；双条件同时成立才取消，缺一不得取消）：
         // ①已有渠道返回且累计去重来源数 ≥ parallelMinResults；②已返回（含失败/超时）渠道数 ≥ 2。
-        // minBudgetMs 窗口未完的渠道不得被快停取消（墙钟对齐式保证窗口可达）。
+        // minBudgetMs 窗口未完的渠道不得被快停取消（墙钟对齐式保证窗口可达）；窗口到期且
+        // 无新响应时按各自到期点重新判断。`earlyStop=true` 只是发生过快停的事实，不是锁。
         const evaluateEarlyStop = () => {
-          if (parallelMinResults === null || earlyStopTriggered) return;
+          clearEarlyStopTimer();
+          if (parallelMinResults === null) return;
           if (converged < 2) return;
           const keys = new Set();
           for (const sources of chanSources) {
@@ -888,16 +896,25 @@ export function createSearchChain(deps) {
           if (keys.size < parallelMinResults) return;
           const now = clock.now();
           let abortedAny = false;
+          let nextDueAt = null;
           for (let i = 0; i < pool.length; i++) {
             if (convergedFlags[i] || chanAbs[i].signal.aborted) continue;
             const minW = entryMinBudget(pool[i].entry);
-            if (minW > 0 && now - startedAt[i] < minW) continue; // 保底等待窗口保护
+            const expiryAt = startedAt[i] + minW;
+            if (minW > 0 && now < expiryAt) {
+              // 保底等待窗口保护：记下最早到期点，取消其余已到期渠道后继续逐到期重判。
+              if (nextDueAt === null || expiryAt < nextDueAt) nextDueAt = expiryAt;
+              continue;
+            }
             chanAbs[i].abort(new Error("并行快停：parallelMinResults 已达"));
             abortedAny = true;
           }
-          if (abortedAny) {
-            earlyStopTriggered = true;
-            parRecord.earlyStop = true;
+          if (abortedAny) parRecord.earlyStop = true;
+          if (nextDueAt !== null) {
+            earlyStopTimer = clock.setTimeout(() => {
+              earlyStopTimer = null;
+              evaluateEarlyStop();
+            }, nextDueAt - now);
           }
         };
 
@@ -1046,6 +1063,7 @@ export function createSearchChain(deps) {
         assembleParallelHops();
         return terminalResult();
       } finally {
+        clearEarlyStopTimer();
         if (externalSignal) externalSignal.removeEventListener("abort", onHostAbort);
       }
     }
