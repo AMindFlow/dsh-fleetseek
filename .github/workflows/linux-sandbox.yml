@@ -14,8 +14,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # #351 (Refs #153) — Mandatory dual-arch release-build reproducibility & tarball gate.
+  # Uses the pinned multi-arch ubuntu:24.04 OCI index digest and exact pinned apt
+  # toolchain versions so both x64 and arm64 static helper builds are verified
+  # byte-for-byte against committed binaries, SHA256SUMS, and the packed npm tarball.
+  release-build:
+    name: linux-sandbox-release-build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    container:
+      # Multi-arch OCI index digest for ubuntu:24.04 (covers linux/amd64 and linux/arm64)
+      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned release toolchain and utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          # Pinned toolchain versions matching the committed release binaries in src/linux-sandbox/
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades \
+            gcc=4:13.2.0-7ubuntu1 \
+            gcc-13=13.3.0-6ubuntu2~24.04.2 \
+            libc6-dev=2.39-0ubuntu8.13 \
+            libc6=2.39-0ubuntu8.13 \
+            linux-libc-dev=6.8.0-155.155 \
+            curl \
+            ca-certificates \
+            xz-utils
+
+      - name: Verify exact pinned toolchain versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_pkg() {
+            local pkg="$1" expected="$2" actual
+            actual="$(dpkg-query -W -f='${Version}' "$pkg")"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "error: package $pkg version mismatch: expected '$expected', got '$actual'" >&2
+              exit 1
+            fi
+            echo "Verified $pkg=$actual"
+          }
+          check_pkg gcc "4:13.2.0-7ubuntu1"
+          check_pkg gcc-13 "13.3.0-6ubuntu2~24.04.2"
+          check_pkg libc6-dev "2.39-0ubuntu8.13"
+          check_pkg libc6 "2.39-0ubuntu8.13"
+          check_pkg linux-libc-dev "6.8.0-155.155"
+          gcc_ver="$(gcc --version | sed -n '1p')"
+          echo "gcc --version: $gcc_ver"
+          if [[ "$gcc_ver" != *"13.3.0-6ubuntu2~24.04.2"* ]]; then
+            echo "error: gcc --version does not contain expected '13.3.0-6ubuntu2~24.04.2'" >&2
+            exit 1
+          fi
+
+      - name: Download Node 24.22.3 runtime (${{ matrix.arch }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64 | amd64) node_arch="x64" ;;
+            aarch64 | arm64) node_arch="arm64" ;;
+            *)
+              echo "error: unsupported architecture '$(uname -m)'" >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p /opt/fleetseek-rt
+          curl -fsS -o /tmp/node.tar.xz "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-${node_arch}.tar.xz"
+          tar -xJf /tmp/node.tar.xz -C /opt/fleetseek-rt
+          rm -f /tmp/node.tar.xz
+          node_bin="/opt/fleetseek-rt/node-v24.22.3-linux-${node_arch}/bin"
+          echo "$node_bin" >> "$GITHUB_PATH"
+          export PATH="$node_bin:$PATH"
+          node --version
+          npm --version
+
+      - name: Verify release build reproducibility and npm tarball
+        shell: bash
+        run: bash scripts/verify-linux-sandbox-release-build.sh
+
+  # Cross-toolchain compatibility & runtime test matrix (4 cells: ubuntu2404/debian12 x64 x Node 24.22.3 / Electron 44.11.5 as-node).
+  # NOTE: This job checks cross-toolchain compatibility and does NOT require byte-for-byte hash
+  # equality with the committed release binary (Debian gcc 12 produces a different hash as a
+  # known fact; Ubuntu 24.04 apt currently happens to match, while strict release hash
+  # enforcement lives in the release-build job above).
   linux-sandbox:
-    name: linux-sandbox (${{ matrix.tag }})
+    name: linux-sandbox compat (${{ matrix.tag }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -71,10 +165,11 @@ jobs:
           export PATH="/opt/fleetseek-rt/node-v24.22.3-linux-x64/bin:$PATH"
           npm install --no-audit --no-fund
 
-      - name: Build static helper from source and record sha256
+      - name: Build static helper from source (toolchain compat check; hash not enforced)
         shell: bash
         run: |
           set -eux
+          # Cross-toolchain compat check only; byte-for-byte hash equality is enforced in release-build.
           echo "Runner kernel: $(uname -srm)"
           grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
           mkdir -p /tmp/linux-sandbox-ci-out
@@ -89,6 +184,8 @@ jobs:
 
       - name: Run full test suite (Node 24.22.3)
         shell: bash
+        env:
+          FLEETSEEK_LINUX_SANDBOX_REQUIRED: "1"
         run: |
           set -eux
           /opt/fleetseek-rt/node-v24.22.3-linux-x64/bin/node --test --test-timeout=30000 "test/*.test.js"
@@ -97,6 +194,7 @@ jobs:
         shell: bash
         env:
           ELECTRON_RUN_AS_NODE: "1"
+          FLEETSEEK_LINUX_SANDBOX_REQUIRED: "1"
         run: |
           set -eux
           /opt/fleetseek-rt/electron/electron --test --test-timeout=30000 "test/*.test.js"

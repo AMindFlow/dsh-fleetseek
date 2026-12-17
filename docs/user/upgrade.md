@@ -172,9 +172,9 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 ## 0.5.2 → 0.6.0（Linux 远程 PAC 求值进入 OS 级沙箱）
 
-0.6.0 落地 #153 的 Linux 硬隔离（Refs [#334](https://github.com/AMindFlow/dsh-fleetseek/issues/334) / WP-C，前置 #332 / #333）：在 **Linux x64/arm64** 上，随 npm 包分发的静态 helper 会用 Landlock＋seccomp 的 OS 级最小权限面包裹 PAC 求值 worker——文件只读放行必要路径（写只放行 `/dev/null`、`/dev/zero`），拒绝建网与创建子进程；PID、`ps -o rss=` 与 `SIGKILL` 语义不变。能力探测通过时才启用，**Linux 不再需要打开「信任所有 PAC」才能求值远程 PAC**；探测失败或不支持的 Linux 架构仍按 OSB-004 默认拒绝（不下载、不求值），与 0.5.2 一致。macOS 行为不变；Windows 仍无 OS 级隔离，继续沿用原来的两步放行。设置面板、配置键与条目数据零变化。
+0.6.0 落地 #153 的 Linux 硬隔离（Refs [#334](https://github.com/AMindFlow/dsh-fleetseek/issues/334) / WP-C，前置 #332 / #333）：在 **Linux x64/arm64** 上，随 npm 包分发的静态 helper 会用 Landlock＋seccomp 的 OS 级最小权限面包裹 PAC 求值 worker——文件只读放行必要路径（写只放行 `/dev/null`、`/dev/zero`），拒绝建网与创建子进程；PID、`ps -o rss=` 与 `SIGKILL` 语义不变。能力探测通过时才启用，**Linux 不再需要打开「信任所有 PAC」才能求值远程 PAC**；探测失败或不支持的 Linux 架构仍按 OSB-004 默认拒绝（不下载、不求值），与 0.5.2 一致。「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的 Linux 沙箱**；系统支持隔离时该开关不参与、远程 PAC 仍走沙箱。macOS 行为不变；Windows 仍无 OS 级隔离，继续沿用原来的两步放行。设置面板、配置键与条目数据零变化。
 
-**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 x64/arm64 两个静态 helper 与源码/校验文件（约 1.5 MB，包文件数 49→54）。规格见 [OSB-005/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-C-LINUX-SANDBOX.md](../project/WP-C-LINUX-SANDBOX.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.0` 标签。**回退**：装回 0.5.2 即可，配置与凭据无需迁移；若只想在 0.6.0 上绕开 Linux 沙箱，可显式开启「信任所有 PAC」（风险自担，原有开关与徽标不变）。
+**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 x64/arm64 两个静态 helper 与源码/校验文件（约 1.5 MB，包文件数 49→54）。规格见 [OSB-005/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-C-LINUX-SANDBOX.md](../project/WP-C-LINUX-SANDBOX.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.0` 标签。**回退**：装回 0.5.2 即可，配置与凭据无需迁移，或在 0.6.0 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的 Linux 沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
 
 ## 4. 回退
 

@@ -14,6 +14,7 @@ import {
   LINUX_COMMON_RO,
   LINUX_COMMON_RW,
   buildLinuxPacSandboxProfile,
+  defaultLinuxProbe,
   resolveLinuxSandboxHelperPath,
 } from "../src/linux-sandbox.js";
 import { createEntryTransport, TransportError } from "../src/transport.js";
@@ -24,6 +25,7 @@ const TARGET = "https://api.tavily.invalid/linux-pac-sandbox-334?q=synthetic";
 const HELPER_PATH = resolveLinuxSandboxHelperPath();
 const HELPER_READY = typeof HELPER_PATH === "string" && existsSync(HELPER_PATH);
 const IS_NO_LANDLOCK_ENV = process.env.FLEETSEEK_EXPECT_NO_LANDLOCK === "1";
+const LINUX_SANDBOX_REQUIRED = process.env.FLEETSEEK_LINUX_SANDBOX_REQUIRED === "1";
 
 function pacEntry(id = "e-linux-334") {
   return C.makeEntry({ id, type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
@@ -188,11 +190,41 @@ test("WP-C 4: Linux 负向闸（helper 缺失或不支持架构）→ PAC_ISOLAT
 const SKIP_REAL_LINUX =
   process.platform !== "linux"
     ? "Linux-only integration"
-    : !HELPER_READY
-      ? `Linux helper missing for arch ${process.arch}`
-      : IS_NO_LANDLOCK_ENV
-        ? "Running under Landlock-disabled negative check"
-        : false;
+    : LINUX_SANDBOX_REQUIRED
+      ? false
+      : !HELPER_READY
+        ? `Linux helper missing for arch ${process.arch}`
+        : IS_NO_LANDLOCK_ENV
+          ? "Running under Landlock-disabled negative check"
+          : false;
+
+// #351: 强制验证真实默认探针（buildLinuxPacSandboxProfile + defaultLinuxProbe）在 Linux 集成环境下可用
+test("WP-C 10 (Linux): 真实默认探针（buildLinuxPacSandboxProfile + defaultLinuxProbe）必须成功", { skip: SKIP_REAL_LINUX }, () => {
+  assert.equal(
+    IS_NO_LANDLOCK_ENV,
+    false,
+    "FLEETSEEK_LINUX_SANDBOX_REQUIRED=1 与 FLEETSEEK_EXPECT_NO_LANDLOCK=1 互斥，不能处于 Landlock 禁用环境",
+  );
+  assert.ok(
+    typeof HELPER_PATH === "string" && existsSync(HELPER_PATH),
+    `Linux helper missing for arch ${process.arch}: ${String(HELPER_PATH)}`,
+  );
+  const built = buildLinuxPacSandboxProfile({
+    execPath: process.execPath,
+    workerPath: PAC_WORKER_FILE,
+  });
+  assert.ok(built, "buildLinuxPacSandboxProfile 必须返回有效 profile");
+  assert.equal(
+    defaultLinuxProbe({
+      sandboxExecPath: HELPER_PATH,
+      profile: built.profile,
+      execRealpath: built.execRealpath,
+      workerPath: PAC_WORKER_FILE,
+    }),
+    true,
+    `defaultLinuxProbe failed for arch=${process.arch}, helper=${HELPER_PATH}`,
+  );
+});
 
 test("WP-C 5 (Linux): helper --abi 返回 ABI >= 1，畸形内联 profile 统一以 exit 3 拒绝", { skip: SKIP_REAL_LINUX }, () => {
   const abiRes = spawnSync(HELPER_PATH, ["--abi"], { encoding: "utf8", timeout: 2000 });

@@ -19,7 +19,11 @@ import { fileURLToPath } from "node:url";
 import * as C from "./helpers/contract.js";
 import { createFakeFetch, SYNTHETIC_PAC } from "./helpers/fake-fetch.js";
 import { buildPacSandboxProfile, createEntryTransport, TransportError } from "../src/transport.js";
-import { resolveLinuxSandboxHelperPath } from "../src/linux-sandbox.js";
+import {
+  buildLinuxPacSandboxProfile,
+  defaultLinuxProbe,
+  resolveLinuxSandboxHelperPath,
+} from "../src/linux-sandbox.js";
 
 const TARGET = "https://api.tavily.invalid/pac-dispatch-333?q=synthetic";
 const PAC_WORKER_FILE = fileURLToPath(new URL("../src/pac-eval-worker.js", import.meta.url));
@@ -921,10 +925,10 @@ for (const simulatedPlatform of ["win32"]) {
   });
 }
 
+// #351: Z5b 通过真实能力探针（defaultLinuxProbe）判定当前宿主/内核是否具备隔离能力，不以平台或环境变量静态假定。
 test("Z5b (linux): 不传 sandbox 时缺省读 process.platform 分派 linux 生产适配器", async () => {
   const origDesc = Object.getOwnPropertyDescriptor(process, "platform");
   assert.ok(origDesc, "process.platform descriptor 必须存在");
-  const realPlatform = process.platform;
   try {
     Object.defineProperty(process, "platform", {
       value: "linux",
@@ -948,16 +952,34 @@ test("Z5b (linux): 不传 sandbox 时缺省读 process.platform 分派 linux 生
       (err) => ({ ok: false, err }),
     );
     const expectedHelper = resolveLinuxSandboxHelperPath();
-    if (realPlatform === "linux" && expectedHelper && process.env.FLEETSEEK_EXPECT_NO_LANDLOCK !== "1") {
+    const built = expectedHelper
+      ? buildLinuxPacSandboxProfile({ execPath: process.execPath, workerPath: PAC_WORKER_FILE })
+      : null;
+    const capable = Boolean(
+      expectedHelper &&
+        built &&
+        defaultLinuxProbe({
+          sandboxExecPath: expectedHelper,
+          profile: built.profile,
+          execRealpath: built.execRealpath,
+          workerPath: PAC_WORKER_FILE,
+        }),
+    );
+    if (capable) {
       assert.equal(out.ok, true, `Linux 宿主缺省路径应通过真实探测并包裹 spawn：${out.err?.message}`);
+      assert.equal(out.res?.status, 200);
+      assert.equal(fetchFn.count(SYNTHETIC_PAC), 1);
       assert.equal(spawns.length, 1);
       assert.equal(spawns[0].cmd, expectedHelper);
+      assert.equal(spawns[0].args[0], built.profile);
       assert.equal(spawns[0].args[1], realpathSync(process.execPath));
       assert.equal(spawns[0].args[2], "--max-old-space-size=24");
       assert.equal(spawns[0].args[3], PAC_WORKER_FILE);
     } else {
       assert.equal(out.ok, false);
       assert.equal(out.err?.code, "PAC_ISOLATION_REQUIRED");
+      assert.equal(fetchFn.count(SYNTHETIC_PAC), 0);
+      assert.equal(fetchFn.count(TARGET), 0);
       assert.equal(spawns.length, 0);
     }
   } finally {
