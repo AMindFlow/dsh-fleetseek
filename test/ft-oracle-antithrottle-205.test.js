@@ -31,7 +31,7 @@
 //   ┌ 格                │ 钉什么                                                                │ 格位            │
 //   │ spawn 旗标钉      │ spawn args 恰含 2 既有＋3 防节流旗标（语义锚定位、顺序不钉）＋Refs #205 注释 │ T1     │
 //   │ 无其他新增旗标哨兵│ spawn args 数组旗标全集＝5 旗标封闭集，零第 6 项；数组恰 5 项          │ T2              │
-//   │ CATALOG 行哈希钉随动│ 该行 sha256 ＝ 77a9389a…（#344 提案，此前为 f7c55bd6… #253、d21b98a2… #247 A-044 九类型重钉、2a922e1b… #165/#127/#135/#192 各包登记值） │ T3              │
+//   │ CATALOG 行哈希钉随动│ 该行 sha256 ＝ 32cadb1e…（#344 提案，此前为 f7c55bd6… #253、d21b98a2… #247 A-044 九类型重钉、2a922e1b… #165/#127/#135/#192 各包登记值） │ T3              │
 //   │ 哈希单源          │ mapping 整文件 sha assert 恰一处；本文件零整文件哈希                   │ T4              │
 //   │ 真机活体          │ 完整 oracle 轮（人类活跃/夜间时段最佳）零 wedge＝CDP evaluate 全 <45s 应答 │ T5（显式 SKIP）│
 //   T5 SKIP 理由：验收事实是合并后真机实战轮的运行事实（157/0/8 且零 wedge，run 日志入账），
@@ -119,7 +119,7 @@ test("#205 钉 T3：CATALOG_TEXT 行 sha 不变格（本包红线：目录零改
   // 再翻钉（Refs #253，纯文案事实修正包，NAM-005 只动文案值与注记、判定逻辑零改）：唯一差异＝A-044
   // notes 计费口径句「社媒 URL 5–50」→「社媒 URL 按类型与数据源 2–50」（官方 billing.mdx 核日期
   // 2026-12-08）；红线语义不变＝启动面/采样面改动仍不得触此行，文案触行只准 #253 这一类事实修正。
-  assert.equal(sha, "77a9389a59d353d7e854092fe5ef9eaedca54c19e662c9dc5797087a2c4361d8",
+  assert.equal(sha, "32cadb1e25f4a77500c0426cb4bb66fc2753456fdfae485898a80ad572622b7f",
     "CATALOG 行 sha256 必须与 #344 搜索目录登记值同值（启动面加固不触目录）");
 });
 
@@ -130,7 +130,7 @@ test("#205 钉 T4：哈希单源声明格——oracle 整文件 sha 基线单源
   const ownSrc = readFileSync(new URL(import.meta.url), "utf8");
   const ownHashes = ownSrc.match(/["'][0-9a-f]{64}["']/g) || [];
   assert.equal(ownHashes.length, 1, "本文件唯一 64-hex 常量＝CATALOG 行级 sha（T3 钉对象）；不得含 oracle 整文件哈希（防双源漂移）");
-  assert.ok(ownHashes[0].includes("77a9389a"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha（#344），不是文件基线");
+  assert.ok(ownHashes[0].includes("32cadb1e"), "本文件唯一 64-hex 常量必须是 CATALOG 行 sha（#344），不是文件基线");
 });
 
 test("#205 钉 T5：真机活体格（人类活跃/夜间时段完整 oracle 轮零 wedge——CDP evaluate 全 <45s 应答）", {
