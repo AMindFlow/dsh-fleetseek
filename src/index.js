@@ -24,6 +24,7 @@ import { exaBackend } from "./backends/exa.js";
 import { firecrawlBackend } from "./backends/firecrawl.js"; // #247（Refs #221 DR-4）
 import { createGeminiBackend } from "./backends/gemini.js";
 import { openaiBackend } from "./backends/openai.js";
+import { parallelBackend } from "./backends/parallel.js";
 import { tavilyBackend } from "./backends/tavily.js";
 
 // schemastery 经 require 取构建（与契约 C2 探针同一副本）：Config 原型须 === 包内 resolve 副本的 Schema.prototype。
@@ -432,13 +433,14 @@ function hostCredentials(ctx) {
   };
 }
 
-/** CAT-001 九个类型的后端适配器（按 entry.type 索引；firecrawl=第九类型，#247 Refs #221 DR-4）。 */
+/** CAT-001 后端适配器（按 entry.type 索引）。 */
 function productionBackends() {
   const list = [
     bingBackend,
     braveBackend,
     exaBackend,
     openaiBackend,
+    parallelBackend,
     tavilyBackend,
     firecrawlBackend,
     createGeminiBackend(),

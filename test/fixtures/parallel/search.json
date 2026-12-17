@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "structuredContent": {
+      "results": [
+        { "url": "https://docs.test/one", "title": "合成文档", "excerpts": [" ", "首段", "次段"] },
+        { "url": "file:///invalid", "title": "非网页" },
+        { "url": "http://docs.test/two", "title": "合成示例", "excerpts": [] }
+      ]
+    }
+  }
+}

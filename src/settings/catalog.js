@@ -22,7 +22,7 @@ export const SECTION_SLOT = "settings.section";
 /** 设置区域标题（SET-001：DSH 设置中必须出现「千帆 FleetSeek」区域；显示名翻新见 naming-copy.md O-7 裁决，Refs #102）。 */
 export const SECTION_TITLE = "千帆 FleetSeek";
 
-/** CAT-001 九种首期类型（镜像 contract.js TOOL_TYPES，顺序即目录展示顺序；#247 尾部追加 firecrawl，Refs #221 DR-4）。 */
+/** CAT-001 类型（镜像 contract.js TOOL_TYPES，顺序即目录展示顺序）。 */
 export const TOOL_TYPES = Object.freeze([
   "openai",
   "tavily",
@@ -33,10 +33,11 @@ export const TOOL_TYPES = Object.freeze([
   "deepseek-search",
   "deepseek-agentic-search",
   "firecrawl",
+  "parallel",
 ]);
 
 /** CFG-002：无 key 类型（镜像 contract.js KEYLESS_TYPES）。 */
-export const KEYLESS_TYPES = Object.freeze(["bing"]);
+export const KEYLESS_TYPES = Object.freeze(["bing", "parallel"]);
 
 /** 按类型 id 归并到供应商（镜像 contract.js supplierOfToolType：DeepSeek 两模式共用 deepseek）。 */
 export function supplierOfToolType(type) {
@@ -144,6 +145,13 @@ export const CATALOG = Object.freeze([
     fields: ["credential", "network"],
     billingNote: "搜索按每 10 条结果 2 credits 计费，免费额度 1,000 credits/月；社媒 URL 按类型与数据源 2–50 credits 另计。",
   },
+  {
+    type: "parallel",
+    label: "Parallel",
+    supplier: "parallel",
+    fields: ["network"],
+    billingNote: "免 key，使用 Parallel 的匿名搜索额度，可能受限流影响。",
+  },
 ]);
 
 const CATALOG_BY_TYPE = new Map(CATALOG.map((row) => [row.type, row]));
@@ -176,7 +184,7 @@ export const ADD_ACTION_LABEL = "添加搜索工具";
 
 /**
  * 条目状态三态（T-4：只表示本地配置与启用情况，不读凭据、不出站）。
- * 已关闭 ≠ 缺凭据引用 ≠ 就绪；免 key 类型（Bing RSS）无凭据概念，启用即就绪
+ * 已关闭 ≠ 缺凭据引用 ≠ 就绪；免 key 类型无凭据概念，启用即就绪
  * （SET-002 验收：免 key 条目的就绪态与带凭据引用的就绪态一致）。
  */
 export function entryStatus(entry) {

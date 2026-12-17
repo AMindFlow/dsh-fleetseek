@@ -310,17 +310,19 @@ test("CFG-002/CAT-001：环境变量只读白名单名；免 key 类型零凭据
   assert.deepEqual(out, { key: SYNTHETIC_KEY("ds") }, "DeepSeek 两模式共用 DEEPSEEK_API_KEY（CAT-001）");
 
   const creds = createFakeCredentials();
-  const bingEnv = trackedEnv({});
-  const bingLegacy = trackedLegacy({});
-  const bing = await mod.resolveEntryApiKey(C.makeEntry({ id: "e3", type: "bing" }), {
-    env: bingEnv.env,
-    credentials: creds,
-    legacyYaml: bingLegacy.legacy,
-  });
-  assert.equal(bing, null, "免 key 类型：无凭据概念，返回 null（可用性由链按 KEYLESS_TYPES 判定）");
-  assert.equal(creds.totalReads(), 0, "bing 零凭据读取（CFG-002）");
-  assert.equal(bingEnv.reads.length, 0);
-  assert.deepEqual(bingLegacy.reads, [], "bing 无旧版层");
+  for (const type of C.KEYLESS_TYPES) {
+    const env = trackedEnv({});
+    const legacy = trackedLegacy({});
+    const result = await mod.resolveEntryApiKey(C.makeEntry({ id: "e3", type, credentialRef: "IGNORED" }), {
+      env: env.env,
+      credentials: creds,
+      legacyYaml: legacy.legacy,
+    });
+    assert.equal(result, null, `${type} 免 key，应返回 null`);
+    assert.equal(creds.totalReads(), 0, `${type} 零凭据读取（CFG-002）`);
+    assert.deepEqual(env.reads, []);
+    assert.deepEqual(legacy.reads, []);
+  }
 
   const exaLegacy = trackedLegacy({ exa: "sk-synthetic-exa-NOPE-DO-NOT-LOG" });
   assert.equal(

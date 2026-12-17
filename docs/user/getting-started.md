@@ -59,6 +59,10 @@
 
 编辑器动作行为「取消」与「保存」（提交途中显示「保存中…」）。校验不过时错误就地显示在编辑器内，草稿不丢。
 
+想试免 key 搜索，可以点「添加搜索工具」，在「厂商」里选 **Parallel**，填好名称后保存。启用后，轮到该条目时，千帆会把当前查询发到 `https://search.parallel.ai/mcp`。匿名额度有限，遇到限流时按已有设置回退。停用或移除所有 Parallel 条目后，千帆就不会再向它发送查询。
+
+条目里的 `"type": "parallel"` 只指定供应商，和顶层的「并行搜索」开关互不影响。Parallel 不参与网页提取。
+
 ### 3.2 配置形状
 
 ```json
@@ -79,7 +83,7 @@
 面板用三态区分条目状态（见 `src/settings/catalog.js` 的 `entryStatus`）：
 
 - **已关闭**：`enabled` 为 `false`。
-- **缺凭据引用**：启用的条目需要 key，但没有 `credentialRef`。Bing RSS 免 key，不算缺。
+- **缺凭据引用**：启用的条目需要 key，但没有 `credentialRef`。Bing RSS 和 Parallel 都免 key。
 - **就绪**：启用且配置完整。Key 是否有效要在一次真实搜索中验证；这三态都只反映本地配置，不验证 key 有效性。
 
 添加条目后到宿主配置页或 profile 的 `cordis.patch.yml` 里找同一条目时：`search-chain` 是本插件配置行的契约 ID（父级，永久值），**不是**条目的 ID，也不会随插件显示名「千帆 FleetSeek」变化；条目卡片不显示内部 ID，设置页列表顺序就是行内 `entries[]` 的数组顺序（拖拽排序即以新顺序落盘）。三级关系与映射示例见 [条目身份：配置行、设置页与 YAML 的对应关系](entry-identity.md)。
@@ -96,7 +100,8 @@
 | `brave` | `BRAVE_API_KEY` |
 | `gemini` | `GEMINI_API_KEY` |
 | `deepseek-search`、`deepseek-agentic-search` | `DEEPSEEK_API_KEY` |
-| `bing` | 无（免 key） |
+| `firecrawl` | `FIRECRAWL_API_KEY` |
+| `bing`、`parallel` | 无（免 key） |
 
 ### 4.2 四种来源与优先级
 
@@ -133,7 +138,7 @@
 - 只尝试启用的条目，按列表顺序逐个执行，串行、每个条目最多提交一次。
 - 第一个返回有效来源的条目结束搜索。返回空结果（明确没有结果）时继续下一个条目。
 - 条目失败、超时或缺 key 时记录原因并继续下一个条目。
-- 如果前面有条目被跳过或失败，成功结果的 `content` 第一行会写明实际使用的条目，例如 `已由「Exa」返回结果（此前「Tavily」…）`。Bing RSS 只返回来源，不返回供应商生成的正文。
+- 如果前面有条目被跳过或失败，成功结果的 `content` 第一行会写明实际使用的条目，例如 `已由「Exa」返回结果（此前「Tavily」…）`。Bing RSS 和 Parallel 只返回来源，不返回供应商生成的正文。
 
 **总预算**：`timeoutMs` 是一次搜索的总预算，默认 25000 毫秒。预算分配是**预留优先**：搜索起点先把每个启用条目配置的 `minBudgetMs` 全额预留，轮到某条目时，它先拿到自己预留的保底窗口，超出「该条目及其之后全部启用条目」保底之和的余额，再按这些条目均分（向下取整）。因此慢条目配了保底后不会被「稍微晚一点」挤掉；前面条目被跳过或提前出结果，省下的预算照旧流向后面的条目。还有一条自动对齐：各启用条目保底之和超过 `timeoutMs` 时，本轮实际总预算自动抬升到保底之和，搜索起点发一条脱敏 info 日志写明三个数（配置值、保底之和、实际生效值）。反过来这也意味着：给慢条目配大保底会挤占快条目的份额——保底只留给真正需要长时间尽力搜索的供应商。
 
@@ -175,7 +180,7 @@
   - PAC 会真实执行：首次出站前以**直连** GET 下载 PAC（查询参数原样保留，响应上限 2 MiB），在隔离 `vm` 中求值 `FindProxyForURL`，按顺序选第一个受支持指令（`DIRECT`、`PROXY host:port`、`HTTPS host:port`；`SOCKS` 等被跳过）。注意助手子集：vm 只注入 `isPlainHostName`、`dnsDomainIs`、`shExpMatch` 三个助手（`src/transport.js` 的 `evaluatePac`），脚本只能使用它们和标准 `url`/`host` 参数；引用 `isInNet`、`dnsResolve` 等其他常见助手会因未定义而求值失败，记 `PAC_EVAL_FAILED`。失败按条目级降级，原码进 `attempts`（`PAC_FETCH_FAILED` / `PAC_EVAL_FAILED` / `PAC_ROUTE_FAILED`；0.3.2 起另有前置校验 `PAC_ISOLATION_REQUIRED`——无 OS 级隔离时默认拒下载拒求值，见[升级指南](upgrade.md)）。
   - 但生产装配（`src/index.js` 的 `productionFetch`）零依赖、未接代理分发器：**凡最终需要经代理出站的路由（固定代理 URL，或 PAC 命中 `PROXY`/`HTTPS` 指令）都显式失败、零出站、绝不静默改走直连**；条目记 `ENTRY_PROXY` 并降级到下一条目。只有直连条目、以及 PAC 返回 `DIRECT` 的请求能正常出站。
   - 本节结论有本地 headless 复测支撑（只连回环地址，无真实供应商）：fixture [evidence/proxy-retest-v0.1.mjs](evidence/proxy-retest-v0.1.mjs)，输出 [evidence/proxy-retest-v0.1.log](evidence/proxy-retest-v0.1.log)。复测与上述描述一致，未发现额外缺陷；代理分发器接入前的版本，代理条目请停用或改直连。
-- **响应体上限 2 MiB**（`src/constants.js` 的 `MAX_RESPONSE_BYTES`，PAC 与七家供应商正文共用；bing 适配器的 `MAX_BODY_BYTES` 是该常量的别名，同值）：超限立即停止读取。供应商 2xx 正文超限按异常响应记 `ENTRY_BAD_RESPONSE`（原因含尺寸线索），PAC 超限记 `PAC_FETCH_FAILED`。
+- **响应体上限 2 MiB**（`src/constants.js` 的 `MAX_RESPONSE_BYTES`，PAC 与搜索供应商共用）：超限立即停止读取。供应商 2xx 正文超限按异常响应记 `ENTRY_BAD_RESPONSE`（原因含尺寸线索），PAC 超限记 `PAC_FETCH_FAILED`。
 - **设置页的「千帆 FleetSeek」区域**：由 client 产物自注册完整设置面板；操作只读/写入本插件配置和宿主凭据 Remote，不发起供应商请求。目标 DSH 版本的面板外观和 Remote 回包仍待隔离 profile 实机确认（见第 3.1 节）。
 - **v0.1 不自动导入旧版 YAML 凭据**（见第 4.2 节；TODO 见 [Issue #13](https://github.com/AMindFlow/dsh-fleetseek/issues/13)）。
 - **额度判定中的 `QUOTA_LIMITED` 待证认**。它在代码中作为额度证据码出现，但来源是第三方文档，尚未取得实机样本。Gemini 在 429 下按消息含 `quota` 判为额度的做法也是待复核的临时口径。详见 [排错指南](troubleshooting.md)。

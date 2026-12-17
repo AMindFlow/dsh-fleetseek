@@ -31,6 +31,7 @@ import {
   SKIPPED_NO_KEY,
   CHAIN_CODES,
   KEY_ENV_BY_TYPE,
+  KEYLESS_TYPES,
   LEGACY_YAML_SUPPLIERS,
   DEFAULT_TIMEOUT_MS,
   DEFAULT_HANDSHAKE_TIMEOUT,
@@ -85,11 +86,11 @@ const CONFIG_PHASE_DESC = {
 
 /**
  * FB-002 内容模式判定（oracle 假设③，裁决：规格沉默 → 链侧本地表）。
- * BING-001 只映射 link/title/description/pubDate，是纯来源适配器；
+ * BING-001 和 PWEB-001 均为纯来源适配器；
  * 其供应商生成的正文不得作为通用 content（FB-002 第 15 行）。
  * 其余类型按各适配规格返回的 content 透传。
  */
-const SOURCES_ONLY_TYPES = new Set(["bing"]);
+const SOURCES_ONLY_TYPES = new Set(["bing", "parallel"]);
 
 /** #88 第五批⑤（Refs #88）：全局引用 resolve 与预算截止竞速的耗尽哨兵（模块级——工厂体在 return 后全用提升函数声明，局部 const 不可达）。 */
 const RESOLVE_EXPIRED = Symbol("global-proxy-resolve-expired");
@@ -97,8 +98,13 @@ const RESOLVE_EXPIRED = Symbol("global-proxy-resolve-expired");
 /** 条目级失败 → 可核查的脱敏 reason（CFG-003：只写条目与配置项，不带上游原文）。 */
 const FAILURE_REASON = {
   [ENTRY_CODES.CREDENTIALS]: (entry) =>
-    `凭据或权限被上游拒绝：请检查条目「${entry.name}」的 key 是否有效、未过期且与该供应商匹配`,
-  [ENTRY_CODES.QUOTA]: (entry) => `额度不足（上游 402 或 insufficient_quota）：请检查条目「${entry.name}」对应服务的余额`,
+    KEYLESS_TYPES.includes(entry.type)
+      ? `条目「${entry.name}」访问受限，请检查网络和代理设置`
+      : `凭据或权限被上游拒绝：请检查条目「${entry.name}」的 key 是否有效、未过期且与该供应商匹配`,
+  [ENTRY_CODES.QUOTA]: (entry) =>
+    KEYLESS_TYPES.includes(entry.type)
+      ? `条目「${entry.name}」额度不足，请稍后重试或改用其他搜索工具`
+      : `额度不足（上游 402 或 insufficient_quota）：请检查条目「${entry.name}」对应服务的余额`,
   [ENTRY_CODES.RATE_LIMITED]: (entry) => `触发限流（上游 429）：请稍后重试或检查条目「${entry.name}」的限流策略`,
   [ENTRY_CODES.PROXY]: (entry) => `代理失败：请检查条目「${entry.name}」的 proxy 配置（该条目不会自动改走直连）`,
   [ENTRY_CODES.NETWORK]: (entry) => `直连网络失败：请检查条目「${entry.name}」所在网络的可达性`,
@@ -327,7 +333,7 @@ export function createSearchChain(deps) {
             ? entry.proxy.trim() !== ""
             : Boolean(entry.proxy && typeof entry.proxy === "object");
 
-        // CFG-002：只为实际准备尝试的启用条目解析 key；免 key 类型（bing）不读凭据。
+        // CFG-002：只为实际准备尝试的启用条目解析 key；免 key 类型不读凭据。
         // #86 POOL-004/007：credentialRefs 池形态 = 唯一轮替候选集；池全 absent → 下层兜底单 key。
         const envName = KEY_ENV_BY_TYPE[entry.type];
         const credStartAt = clock.now();
@@ -1978,7 +1984,7 @@ export function createSearchChain(deps) {
    *   - 池全 absent → 下层兜底恰好一个单 key（POOL-007①/②b），index 0、无池明细、非轮替候选；
    *   - legacy 形态（单 credentialRef）：v0.2.0 逐层解析链原样（条目引用 → env → 托管 → YAML，
    *     POOL-007④ 回归钉）；
-   *   - 免 key 类型（bing，envName undefined）：零凭据读取（POOL-007③/CFG-002），key null。
+   *   - 免 key 类型（envName undefined）：零凭据读取（POOL-007③/CFG-002），key null。
    * R-1 镜像：宿主对超语法引用抛 TypeError 时按本层未命中处理；合法名的其他凭据服务故障
    * 保留 hard-failure（上抛 → 条目凭据失败降级，CFG-002）。
    * @returns {Promise<{candidates: Array<{ref: string|null, key: string|null, index: number}>, poolSize: number, fromPool: boolean}|null>}
