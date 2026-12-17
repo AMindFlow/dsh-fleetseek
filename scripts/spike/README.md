@@ -103,6 +103,6 @@ strace -f -e trace=openat,open,openat2,execve,readlink,readlinkat,getdents64 \
 
 ## x64 GitHub Actions 补跑（2026-12-17）
 
-`.github/workflows/wp-a-spike-332.yml` 以 `ubuntu-24.04` runner 为宿主机，容器矩阵 `ubuntu:24.04`＋`debian:12`：安装 gcc/Electron 运行库、下载 Node 24.22.3 与 Electron 44.11.5 的 linux-x64 发放、`build-helper.sh` 构建、跑 `run-matrix.mjs --runtime node|electron --iters 15`，结果写 `results/*-x64-*.json` 并上传 artifact。成功 run：<https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49988929709>。该 workflow 可 `workflow_dispatch` 或向 spike 分支 push 触发；不属生产 `ci.yml`。
+`.github/workflows/wp-a-spike-332.yml` 以 `ubuntu-24.04` runner 为宿主机，容器矩阵 `ubuntu:24.04`＋`debian:12`：安装 gcc/Electron 运行库、下载 Node 24.22.3 与 Electron 44.11.5 的 linux-x64 发放、`build-helper.sh` 构建、跑 `run-matrix.mjs --runtime node|electron --iters 15`，结果写 `results/*-x64-*.json` 并上传 artifact。成功 run：<https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49989570421>。该 workflow 可 `workflow_dispatch` 或向 spike 分支 push 触发；不属生产 `ci.yml`。
 
 补跑前需注意两条已修 harness 事实：`run-matrix` 用真实 `packageRoot`（不再硬编码 `/work`，escape 探针经 `msg.workRoot`、raw-probe 经 `WP_A_ROOT` 环境变量取值；无该变量仍默认 `/work`）；`raw-probe.c` 必须 `#include <stdlib.h>`，否则 x64 上 `getenv` 的隐式声明会截断 64 位指针并在 main 起点 SIGSEGV。

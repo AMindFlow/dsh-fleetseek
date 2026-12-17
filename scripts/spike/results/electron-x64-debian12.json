@@ -1,13 +1,13 @@
 {
   "label": "electron-x64",
-  "startedAt": "2026-12-17T06:06:04.377Z",
+  "startedAt": "2026-12-17T06:10:28.748Z",
   "environment": {
     "runtime": "electron",
     "arch": "x64",
     "platform": "linux",
     "kernel": "7.0.0-1020-azure",
     "osRelease": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"",
-    "hostname": "599259b8ee75",
+    "hostname": "d6d25f209c04",
     "nodeHarness": "v24.22.3",
     "versions": {
       "node": "24.22.3",
@@ -93,8 +93,8 @@
   },
   "helper": {
     "path": "/__w/dsh-fleetseek/dsh-fleetseek/scripts/spike/bin/wp-a-helper-linux-x64",
-    "size": 794544,
-    "sha256": "2a737c31a6191ef165ef47d81f5f54bb09c20fcc57b155cc9f31b80315f37743",
+    "size": 776512,
+    "sha256": "15b3fd47985b8e8119d29f2da5db0965e9de91ebf317042525a7c42d022e9bbf",
     "abiProbe": {
       "status": 0,
       "stdout": "landlock_abi=8",
@@ -102,7 +102,7 @@
     }
   },
   "profile": {
-    "path": "/tmp/wp-a-matrix-dC4ZoW/worker.profile",
+    "path": "/tmp/wp-a-matrix-YbMSFB/worker.profile",
     "readPaths": [
       "/__w/dsh-fleetseek/dsh-fleetseek",
       "/__w/dsh-fleetseek/dsh-fleetseek/src",
@@ -156,26 +156,26 @@
       "total": 15,
       "stats": {
         "n": 15,
-        "min": 53.38,
-        "median": 59.25,
-        "max": 69.22,
-        "mean": 61.2,
+        "min": 44.61,
+        "median": 48.27,
+        "max": 55.46,
+        "mean": 48.42,
         "all": [
-          53.38,
-          55.13,
-          56.93,
-          57.68,
-          57.86,
-          58.16,
-          58.72,
-          59.25,
-          62.01,
-          63.76,
-          65.12,
-          66.17,
-          66.39,
-          68.21,
-          69.22
+          44.61,
+          45.09,
+          45.21,
+          45.58,
+          45.99,
+          46.02,
+          47.2,
+          48.27,
+          48.5,
+          49.15,
+          49.56,
+          49.6,
+          51.03,
+          54.99,
+          55.46
         ]
       },
       "failures": [],
@@ -186,16 +186,16 @@
       "total": 5,
       "stats": {
         "n": 5,
-        "min": 54.94,
-        "median": 61.52,
-        "max": 62.62,
-        "mean": 60.29,
+        "min": 44.14,
+        "median": 49.05,
+        "max": 56.5,
+        "mean": 49.72,
         "all": [
-          54.94,
-          59.98,
-          61.52,
-          62.4,
-          62.62
+          44.14,
+          44.71,
+          49.05,
+          54.2,
+          56.5
         ]
       }
     },
@@ -214,8 +214,8 @@
       {
         "name": "legal_direct",
         "expect": "SDIRECT",
-        "childPid": 6462,
-        "elapsedMs": 56.06,
+        "childPid": 6173,
+        "elapsedMs": 43.25,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "SDIRECT",
@@ -228,8 +228,8 @@
       {
         "name": "legal_helpers_proxy",
         "expect": "SPROXY 1.2.7.9:8080; DIRECT",
-        "childPid": 6476,
-        "elapsedMs": 59.45,
+        "childPid": 6187,
+        "elapsedMs": 47.79,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "SPROXY 1.2.7.9:8080; DIRECT",
@@ -242,8 +242,8 @@
       {
         "name": "missing_findproxy",
         "expect": "N",
-        "childPid": 6490,
-        "elapsedMs": 58.95,
+        "childPid": 6201,
+        "elapsedMs": 46.23,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "N",
@@ -256,8 +256,8 @@
       {
         "name": "syntax_error",
         "expect": "P",
-        "childPid": 6504,
-        "elapsedMs": 62.16,
+        "childPid": 6215,
+        "elapsedMs": 47.92,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "P",
@@ -270,8 +270,8 @@
       {
         "name": "returns_number",
         "expect": "T",
-        "childPid": 6515,
-        "elapsedMs": 52.92,
+        "childPid": 6226,
+        "elapsedMs": 44.29,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "T",
@@ -284,8 +284,8 @@
       {
         "name": "leak_object_constructor",
         "expect": "R (sealed)",
-        "childPid": 6529,
-        "elapsedMs": 59.53,
+        "childPid": 6240,
+        "elapsedMs": 48.89,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "R",
@@ -298,8 +298,8 @@
       {
         "name": "leak_global_constructor",
         "expect": "R (sealed)",
-        "childPid": 6543,
-        "elapsedMs": 61.8,
+        "childPid": 6254,
+        "elapsedMs": 45.35,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "R",
@@ -312,8 +312,8 @@
       {
         "name": "leak_helper_constructor",
         "expect": "R (sealed)",
-        "childPid": 6557,
-        "elapsedMs": 53.81,
+        "childPid": 6268,
+        "elapsedMs": 47.55,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "R",
@@ -326,8 +326,8 @@
       {
         "name": "leak_proto_constructor",
         "expect": "R (sealed)",
-        "childPid": 6571,
-        "elapsedMs": 50.88,
+        "childPid": 6282,
+        "elapsedMs": 46.72,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "R",
@@ -340,8 +340,8 @@
       {
         "name": "leak_direct_new_Function",
         "expect": "R (sealed)",
-        "childPid": 6585,
-        "elapsedMs": 54.39,
+        "childPid": 6296,
+        "elapsedMs": 47.83,
         "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
         "id": 1,
         "outcome": "R",
@@ -353,8 +353,8 @@
       }
     ],
     "disconnect": {
-      "childPid": 6599,
-      "elapsedMs": 605.39,
+      "childPid": 6310,
+      "elapsedMs": 604.16,
       "code": 0,
       "signal": null,
       "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n"
@@ -364,11 +364,11 @@
     "disconnectPassed": true
   },
   "escapes": {
-    "childPid": 6608,
+    "childPid": 6319,
     "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
     "id": 1,
     "result": {
-      "pid": 6608,
+      "pid": 6319,
       "execPath": "/opt/wp332/electron/electron",
       "status": [
         "NoNewPrivs:\t1",
@@ -379,7 +379,7 @@
         "code": "EACCES",
         "errno": -13,
         "name": "Error",
-        "message": "EACCES: permission denied, open '/tmp/wp-a-matrix-dC4ZoW/wp-a-escape-tmp.txt'"
+        "message": "EACCES: permission denied, open '/tmp/wp-a-matrix-YbMSFB/wp-a-escape-tmp.txt'"
       },
       "writeRepo": {
         "code": "EACCES",
@@ -392,7 +392,7 @@
         "code": "EPERM",
         "errno": -1,
         "name": "Error",
-        "message": "connect EPERM 127.0.0.1:45569 - Local (undefined:undefined)"
+        "message": "connect EPERM 127.0.0.1:41683 - Local (undefined:undefined)"
       },
       "listenTcp": {
         "code": "EPERM",
@@ -404,13 +404,13 @@
         "code": "EPERM",
         "errno": -1,
         "name": "Error",
-        "message": "connect EPERM /tmp/wp-a-matrix-dC4ZoW/existing.sock"
+        "message": "connect EPERM /tmp/wp-a-matrix-YbMSFB/existing.sock"
       },
       "listenUnix": {
         "code": "EPERM",
         "errno": -1,
         "name": "Error",
-        "message": "listen EPERM: operation not permitted /tmp/wp-a-matrix-dC4ZoW/new.sock"
+        "message": "listen EPERM: operation not permitted /tmp/wp-a-matrix-YbMSFB/new.sock"
       },
       "spawnSelf": {
         "error": {
@@ -466,7 +466,7 @@
     }
   },
   "a9": {
-    "childPid": 6617,
+    "childPid": 6328,
     "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
     "id": 1,
     "result": {
@@ -492,7 +492,7 @@
         {
           "wave": 0,
           "workers": 12,
-          "elapsedMs": 1365,
+          "elapsedMs": 1330,
           "completed": 12,
           "bad": [],
           "socketCodes": [
@@ -514,7 +514,7 @@
         {
           "wave": 1,
           "workers": 12,
-          "elapsedMs": 1338,
+          "elapsedMs": 1313,
           "completed": 12,
           "bad": [],
           "socketCodes": [
@@ -550,15 +550,15 @@
     }
   },
   "pid": {
-    "childPid": 6659,
+    "childPid": 6370,
     "pidMsg": {
       "id": 1,
-      "pid": 6659,
-      "ppid": 6237,
+      "pid": 6370,
+      "ppid": 5948,
       "node": "24.22.3",
       "electron": "44.11.5",
       "execPath": "/opt/wp332/electron/electron",
-      "rss": 105947136
+      "rss": 104636416
     },
     "closeInfo": {
       "code": null,
@@ -567,11 +567,11 @@
     "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\n",
     "ps": {
       "status": 0,
-      "stdout": "6659 electron        105512"
+      "stdout": "6370 electron        104192"
     },
     "rss": {
-      "raw": "105512",
-      "KiB": 105512
+      "raw": "104192",
+      "KiB": 104192
     },
     "killSignalSent": "SIGKILL",
     "verdict": {
@@ -701,9 +701,7 @@
         "no_new_privs": "NoNewPrivs: 1 "
       },
       "no_new_privs_get": 1
-    },
-    "straceTail": "6673  write(1, \"\\\"socket_AF_NETLINK\\\": {\\\"rc\\\": -1, \"..., 78) = 78\n6673  socket(AF_UNIX, SOCK_STREAM, 0)   = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"socket_AF_UNIX\\\": {\\\"rc\\\": -1, \\\"er\"..., 75) = 75\n6673  socketpair(AF_UNIX, SOCK_STREAM, 0, [3, 4]) = 0\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"socketpair_AF_UNIX\\\": {\\\"rc\\\": 0, \"..., 57) = 57\n6673  connect(3, {sa_family=AF_UNIX, sun_path=\"/tmp/wp-a-raw.sock\"}, 110) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"connect_on_socketpair_fd\\\": {\\\"rc\"..., 85) = 85\n6673  bind(3, {sa_family=AF_UNIX, sun_path=\"/tmp/wp-a-raw.sock\"}, 110) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"bind_on_socketpair_fd\\\": {\\\"rc\\\": \"..., 82) = 82\n6673  listen(3, 1)                      = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"listen_on_socketpair_fd\\\": {\\\"rc\\\"\"..., 84) = 84\n6673  sendto(3, \"hi\", 2, 0, NULL, 0)    = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"sendto_on_socketpair_fd\\\": {\\\"rc\\\"\"..., 84) = 84\n6673  sendmsg(3, {msg_name=NULL, msg_namelen=0, msg_iov=[{iov_base=\"hi\", iov_len=2}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"sendmsg_on_socketpair_fd\\\": {\\\"rc\"..., 85) = 85\n6673  write(3, \"hi\", 2)                 = 2\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"write_on_socketpair_fd\\\": {\\\"rc\\\":\"..., 61) = 61\n6673  read(4, \"hi\", 4096)               = 2\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"read_on_socketpair_fd\\\": {\\\"rc\\\": \"..., 60) = 60\n6673  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x29642690) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"fork\\\": {\\\"rc\\\": -1, \\\"errno\\\": 1, \\\"\"..., 65) = 65\n6673  clone(child_stack=NULL, flags=SIGCHLD) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"clone_without_CLONE_THREAD\\\": {\\\"\"..., 87) = 87\n6673  clone3(NULL, 0)                   = -1 ENOSYS (Function not implemented)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"clone3\\\": {\\\"rc\\\": -1, \\\"errno\\\": 38\"..., 69) = 69\n6673  rt_sigaction(SIGRT_1, {sa_handler=0x4672e0, sa_mask=[], sa_flags=SA_RESTORER|SA_ONSTACK|SA_RESTART|SA_SIGINFO, sa_restorer=0x4592c0}, NULL, 8) = 0\n6673  rt_sigprocmask(SIG_UNBLOCK, [RTMIN RT_1], NULL, 8) = 0\n6673  mmap(NULL, 16781312, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_STACK, -1, 0) = 0x7ffb47498000\n6673  mprotect(0x7ffb47499000, 16777216, PROT_READ|PROT_WRITE) = 0\n6673  rt_sigprocmask(SIG_BLOCK, ~[], [], 8) = 0\n6673  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7ffb48498990, parent_tid=0x7ffb48498990, exit_signal=0, stack=0x7ffb47498000, stack_size=0x1000300, tls=0x7ffb484986c0}, 88) = -1 ENOSYS (Function not implemented)\n6673  clone(child_stack=0x7ffb484982f0, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[6674], tls=0x7ffb484986c0, child_tidptr=0x7ffb48498990) = 6674\n6674  rseq(0x7ffb48498fe0, 0x20, 0, 0x53053053 <unfinished ...>\n6673  rt_sigprocmask(SIG_SETMASK, [],  <unfinished ...>\n6674  <... rseq resumed>)               = 0\n6673  <... rt_sigprocmask resumed>NULL, 8) = 0\n6674  set_robust_list(0x7ffb484989a0, 24 <unfinished ...>\n6673  futex(0x7ffb48498990, FUTEX_WAIT_BITSET|FUTEX_CLOCK_REALTIME, 6674, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>\n6674  <... set_robust_list resumed>)    = 0\n6674  rt_sigprocmask(SIG_SETMASK, [], NULL, 8) = 0\n6674  rt_sigprocmask(SIG_BLOCK, ~[RT_1], NULL, 8) = 0\n6674  madvise(0x7ffb47498000, 16760832, MADV_DONTNEED) = 0\n6674  exit(0)                           = ?\n6673  <... futex resumed>)              = 0\n6674  +++ exited with 0 +++\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"pthread_create\\\": {\\\"rc\\\": 0, \\\"err\"..., 53) = 53\n6673  io_uring_setup(0, NULL)           = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"io_uring_setup\\\": {\\\"rc\\\": -1, \\\"er\"..., 75) = 75\n6673  io_uring_enter(-1, 0, 0, 0, NULL, 0) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"io_uring_enter\\\": {\\\"rc\\\": -1, \\\"er\"..., 75) = 75\n6673  io_uring_register(-1, IORING_REGISTER_BUFFERS, NULL, 0) = -1 EPERM (Operation not permitted)\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"io_uring_register\\\": {\\\"rc\\\": -1, \"..., 78) = 78\n6673  openat(AT_FDCWD, \"/proc/self/status\", O_RDONLY|O_CLOEXEC) = 5\n6673  newfstatat(5, \"\", {st_mode=S_IFREG|0444, st_size=0, ...}, AT_EMPTY_PATH) = 0\n6673  read(5, \"Name:\\twp-a-raw-probe-\\nUmask:\\t002\"..., 1024) = 1024\n6673  read(5, \"wed_list:\\t0-3\\nMems_allowed:\\t0000\"..., 1024) = 447\n6673  read(5, \"\", 1024)                 = 0\n6673  close(5)                          = 0\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  write(1, \"\\\"status\\\": {\\\"seccomp\\\": \\\"Seccomp: \"..., 89) = 89\n6673  write(1, \",\", 1)                  = 1\n6673  write(1, \"\\n\", 1)                 = 1\n6673  write(1, \"  \", 2)                 = 2\n6673  prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) = 1\n6673  write(1, \"\\\"no_new_privs_get\\\": 1\", 21) = 21\n6673  write(1, \"\\n}\", 2)                = 2\n6673  write(1, \"\\n\", 1)                 = 1\n6673  exit_group(0)                     = ?\n6673  +++ exited with 0 +++\n",
-    "gdb": "process 6681 is executing new program: /__w/dsh-fleetseek/dsh-fleetseek/scripts/spike/bin/wp-a-raw-probe-linux-x64\n[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n{\n  \"open_allowed_read\": {\"rc\": 3, \"errno\": 0, \"name\": \"OK\"},\n  \"open_write_tmp\": {\"rc\": -1, \"errno\": 13, \"name\": \"Permission denied\"},\n  \"open_write_repo\": {\"rc\": -1, \"errno\": 13, \"name\": \"Permission denied\"},\n  \"socket_AF_INET\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"socket_AF_INET6\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"socket_AF_NETLINK\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"socket_AF_UNIX\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"socketpair_AF_UNIX\": {\"rc\": 0, \"errno\": 0, \"name\": \"OK\"},\n  \"connect_on_socketpair_fd\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"bind_on_socketpair_fd\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"listen_on_socketpair_fd\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"sendto_on_socketpair_fd\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"sendmsg_on_socketpair_fd\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"write_on_socketpair_fd\": {\"rc\": 2, \"errno\": 0, \"name\": \"OK\"},\n  \"read_on_socketpair_fd\": {\"rc\": 2, \"errno\": 0, \"name\": \"OK\"},\n  \"fork\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"clone_without_CLONE_THREAD\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"clone3\": {\"rc\": -1, \"errno\": 38, \"name\": \"Function not implemented\"},\n  \"pthread_create\": {\"rc\": 0, \"errno\": 0, \"name\": \"OK\"},\n  \"io_uring_setup\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},\n  \"io_uring_enter\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"},[New Thread 0x7f6dcb6f96c0 (LWP 6684)]\n\n  \"io_uring_register\": {\"rc\": -1, \"errno\": 1, \"name\": \"Operation not permitted\"}[Thread 0x7f6dcb6f96c0 (LWP 6684) exited]\n,\n  \"status\": {\"seccomp\": \"Seccomp: 2 Seccomp_filters: 2 \", \"no_new_privs\": \"NoNewPrivs: 1 \"},\n  \"no_new_privs_get\": 1\n}\n[Inferior 1 (process 6681) exited normally]\n\nwarning: Error disabling address space randomization: Operation not permitted\n[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=8 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=43\nNo stack.\nNo registers.\n"
+    }
   },
   "checks": {
     "a10": true,
@@ -732,5 +730,5 @@
     "pid": true,
     "raw": true
   },
-  "endedAt": "2026-12-17T06:06:12.987Z"
+  "endedAt": "2026-12-17T06:10:36.750Z"
 }

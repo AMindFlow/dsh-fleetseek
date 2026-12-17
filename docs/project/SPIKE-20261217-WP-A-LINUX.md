@@ -104,9 +104,9 @@
 ## 9. 跨架构 / 第二分布（arm64 本地 Docker + x64 GitHub Actions）
 
 - **arm64（本地 Docker/OrbStack，内核 7.2.12，ABI 10）**：Ubuntu 24.04（glibc 2.39）与 Debian 12（glibc 2.36）两个 userland，Node 24.22.3 与 Electron 44.11.5 两运行时全矩阵 `checks` 全 true；结果 `node-arm64-ubuntu2404.json`、`electron-arm64-ubuntu2404.json`、`node-arm64-debian12.json`、`electron-arm64-debian12.json`。
-- **x64（GitHub Actions `wp-a-spike-332`，run 49988929709，success）**：`ubuntu-24.04` runner 的 `ubuntu:24.04` 与 `debian:12` 容器跑同一 `run-matrix.mjs`——内核 7.0.0-1018-aws／7.0.0-1020-azure，`landlock_abi=8`，glibc 2.39／2.36，4 CPU。Node/Electron 两形态全部 `checks` true（A1、A9、逃逸五项、PID/RSS/SIGKILL、raw errno）。结果：`node-x64-ubuntu2404.json`、`electron-x64-ubuntu2404.json`、`node-x64-debian12.json`、`electron-x64-debian12.json`；各 JSON 含 helper x64 sha256（Ubuntu build `1349aec9…` / Debian build `2a737c31…`，大小 819,440 / 794,544 B）。
+- **x64（GitHub Actions `wp-a-spike-332`，run 49989570421，success）**：`ubuntu-24.04` runner 的 `ubuntu:24.04` 与 `debian:12` 容器跑同一 `run-matrix.mjs`——内核 7.0.0-1018-aws／7.0.0-1020-azure，`landlock_abi=8`，glibc 2.39／2.36，4 CPU。Node/Electron 两形态全部 `checks` true（A1、A9、逃逸五项、PID/RSS/SIGKILL、raw errno）。结果：`node-x64-ubuntu2404.json`、`electron-x64-ubuntu2404.json`、`node-x64-debian12.json`、`electron-x64-debian12.json`；各 JSON 含 helper x64 sha256（Ubuntu build `1349aec9…` / Debian build `2a737c31…`，大小 819,440 / 794,544 B）。
   - A10 15 次：Ubuntu Node median **20.33 ms** / max 23.84 ms、Electron **35.53** / 40.08 ms；Debian Node **27.92** / 33.91 ms、Electron **59.25** / 69.22 ms（均 ≪ 2000 ms）。
-  - 复现：`.github/workflows/wp-a-spike-332.yml`（Ubuntu/Debian 容器 matrix；`workflow_dispatch` 或该 spike 分支 push 触发），run URL: <https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49988929709>。补跑期间修掉 spike harness 的 `/work` 路径硬编码（改用 packageRoot）与 raw-probe 缺 `stdlib.h` 致 x64 `getenv` 指针截断 SIGSEGV（修复后 raw 全绿）。
+  - 复现：`.github/workflows/wp-a-spike-332.yml`（Ubuntu/Debian 容器 matrix；`workflow_dispatch` 或该 spike 分支 push 触发），run URL: <https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49989570421>。补跑期间修掉 spike harness 的 `/work` 路径硬编码（改用 packageRoot）与 raw-probe 缺 `stdlib.h` 致 x64 `getenv` 指针截断 SIGSEGV（修复后 raw 全绿）。
 - **未跑**：真正发行版内核（Ubuntu 24.04 默认 6.8、Debian 12 6.1）、Fedora、发行版内核对 Landlock 默认启用、`EOPNOTSUPP` 负向格、musl/Alpine、`src/transport.js` 集成与 `test/pac-sandbox.test.js` 全套（§10 第 10 条）。
 
 ## 10. 残留面修正建议（与规格修订一致）
