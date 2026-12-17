@@ -54,6 +54,7 @@ int main(void)
 	const char *root = getenv("WP_A_ROOT");
 	char read_path[4096], write_path[4096];
 
+	setvbuf(stdout, NULL, _IONBF, 0);
 	if (!root || !*root) root = "/work";
 	snprintf(read_path, sizeof(read_path), "%s/src/pac-eval-worker.js", root);
 	snprintf(write_path, sizeof(write_path), "%s/.wp-a-raw-escape.txt", root);
