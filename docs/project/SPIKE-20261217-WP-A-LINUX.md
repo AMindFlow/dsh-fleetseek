@@ -9,13 +9,13 @@
 
 | 假设 | 裁决 | 范围与依据 |
 | --- | --- | --- |
-| **A1** | **成立**（本格） | Ubuntu 24.04 arm64 与 Debian 12 arm64（同一 OrbStack 7.2.12 + Landlock ABI 10，glibc 2.39／2.36）：Node 24.22.3 官方发行与 Electron 44.11.5（`ELECTRON_RUN_AS_NODE=1`）两形态均完成启动、vm 密封/金丝雀语义、合法 `FindProxyForURL` 与一次完整 IPC 往返（含 `disconnect` 自救）。**两 arm64 userland 各一格，不等于全矩阵。** |
-| **A9** | **成立**（本格） | `SECCOMP_FILTER_FLAG_TSYNC` 安装后，运行期新建的 `worker_threads`（clone 带 `CLONE_THREAD`）内 socket 仍为 `EPERM`；两批 ×12 并发线程全完成、8 线程重 CPU 工作全完成，`pthread_create` 成功（Ubuntu 24.04 与 Debian 12 arm64 均同形通过）。TSYNC 对「施加时既有线程」的回收未实测（helper 施加时仅单线程）。 |
-| **A10** | **成立**（本格） | 与 `defaultProbeSandbox` 同形的受限启动探针（非完整 IPC）15 次：Ubuntu 24.04 格 Node median **19.72 ms** / max 22.72 ms、Electron **70.88 ms** / 95.27 ms；Debian 12 格 Node **14.62 ms** / 15.71 ms、Electron **37.68 ms** / 78.37 ms；预算 2000 ms，余量 ≥20×。 |
+| **A1** | **成立**（本格） | Ubuntu 24.04 arm64、Debian 12 arm64（本地 Docker：OrbStack 7.2.12、ABI 10、glibc 2.39／2.36）与 x64 Ubuntu 24.04＋Debian 12（GitHub Actions：内核 7.0.0、ABI 8，§9）四格：Node 24.22.3 官方发行与 Electron 44.11.5（`ELECTRON_RUN_AS_NODE=1`）两形态均完成启动、vm 密封/金丝雀语义、合法 `FindProxyForURL` 与一次完整 IPC 往返（含 `disconnect` 自救）。**四格（两架构×两 userland），不等于全矩阵。** |
+| **A9** | **成立**（本格） | `SECCOMP_FILTER_FLAG_TSYNC` 安装后，运行期新建的 `worker_threads`（clone 带 `CLONE_THREAD`）内 socket 仍为 `EPERM`；两批 ×12 并发线程全完成、8 线程重 CPU 工作全完成，`pthread_create` 成功（上述四个 arm64/x64 格均同形通过）。TSYNC 对「施加时既有线程」的回收未实测（helper 施加时仅单线程）。 |
+| **A10** | **成立**（本格） | 与 `defaultProbeSandbox` 同形的受限启动探针（非完整 IPC）15 次：arm64 Ubuntu Node median **19.72 ms** / max 22.72 ms、Electron **70.88** / 95.27 ms；arm64 Debian Node **14.62** / 15.71 ms、Electron **37.68** / 78.37 ms；x64 Ubuntu Node **20.33** / 23.84 ms、Electron **35.53** / 40.08 ms；x64 Debian Node **27.92** / 33.91 ms、Electron **59.25** / 69.22 ms；预算 2000 ms，余量 ≥20×。 |
 | **A3** | **部分成立**（本格 Landlock 启用） | 本容器共享 OrbStack 内核 7.2.12，`landlock_abi=10`、helper 施加成功；Debian 12 arm64 userland 也已通过（仍共享 OrbStack 7.2.12 内核）。**不是** Ubuntu 24.04 6.8 或 Debian 12 6.1 的发行版内核；Ubuntu 24.04 默认内核、Fedora、`EOPNOTSUPP` 负向格均未验证（见 §9、§10）。 |
 | A11 | 未验证 | musl/Alpine 未测。 |
 
-结论：**A1 成立**（本格，带上述范围限定）——A1/A9/A10 均成立，不构成 WP-C 搁置理由。本报告覆盖 Ubuntu 24.04 与 Debian 12 两个 arm64 用户态格（共享 OrbStack 7.2.12 内核），另见 §9 x64 GitHub Actions 补跑；仍不能当 OSB-008 全矩阵验收，未测格在 §9 与 §10 第 10 条逐项列出。
+结论：**A1 成立**（本格，带上述范围限定）——A1/A9/A10 均成立，不构成 WP-C 搁置理由。本报告覆盖 Ubuntu 24.04 与 Debian 12 两个 userland × arm64/x64 两架构共四格（arm64 共享 OrbStack 7.2.12 内核，x64 为 GitHub Actions 7.0.0 内核；§9）；仍不能当 OSB-008 全矩阵验收，未测格在 §9 与 §10 第 10 条逐项列出。
 
 ## 2. 环境与运行时（实测值）
 
