@@ -51,11 +51,17 @@ int main(void)
 	int e, fd, sv[2] = { -1, -1 };
 	long r;
 	char buf[4096];
+	const char *root = getenv("WP_A_ROOT");
+	char read_path[4096], write_path[4096];
+
+	if (!root || !*root) root = "/work";
+	snprintf(read_path, sizeof(read_path), "%s/src/pac-eval-worker.js", root);
+	snprintf(write_path, sizeof(write_path), "%s/.wp-a-raw-escape.txt", root);
 
 	printf("{\n");
 
 	/* allowed read (inside Landlock surface) */
-	fd = open("/work/src/pac-eval-worker.js", O_RDONLY);
+	fd = open(read_path, O_RDONLY);
 	if (fd >= 0) { emit_ok("open_allowed_read", fd); close(fd); }
 	else emit_err("open_allowed_read", fd, errno);
 
@@ -64,8 +70,8 @@ int main(void)
 	if (fd >= 0) { emit_ok("open_write_tmp_UNEXPECTED", fd); close(fd); unlink("/tmp/wp-a-raw-escape.txt"); }
 	else emit_err("open_write_tmp", fd, errno);
 
-	fd = open("/work/.wp-a-raw-escape.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-	if (fd >= 0) { emit_ok("open_write_repo_UNEXPECTED", fd); close(fd); unlink("/work/.wp-a-raw-escape.txt"); }
+	fd = open(write_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd >= 0) { emit_ok("open_write_repo_UNEXPECTED", fd); close(fd); unlink(write_path); }
 	else emit_err("open_write_repo", fd, errno);
 
 	/* socket() by domain: must be EPERM (seccomp). */

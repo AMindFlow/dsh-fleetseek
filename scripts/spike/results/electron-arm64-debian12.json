@@ -1,0 +1,728 @@
+{
+  "label": "electron-arm64",
+  "startedAt": "2026-12-17T05:25:46.636Z",
+  "environment": {
+    "runtime": "electron",
+    "arch": "arm64",
+    "platform": "linux",
+    "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+    "osRelease": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"",
+    "hostname": "e6bc1a213f78",
+    "nodeHarness": "v24.22.3",
+    "versions": {
+      "node": "24.22.3",
+      "acorn": "8.18.0",
+      "ada": "4.0.0",
+      "amaro": "1.1.11",
+      "ares": "1.34.9",
+      "brotli": "1.2.1",
+      "cldr": "48.0",
+      "icu": "78.3",
+      "llhttp": "9.4.4",
+      "merve": "1.2.2",
+      "modules": "137",
+      "napi": "10",
+      "nbytes": "0.1.4",
+      "ncrypto": "0.0.1",
+      "nghttp2": "1.70.0",
+      "nghttp3": "",
+      "ngtcp2": "",
+      "openssl": "3.5.9",
+      "simdjson": "4.6.11",
+      "simdutf": "6.4.0",
+      "sqlite": "3.54.1",
+      "tz": "2026e",
+      "undici": "7.30.2",
+      "unicode": "17.0",
+      "uv": "1.52.1",
+      "uvwasi": "0.0.23",
+      "v8": "13.6.233.17-node.63",
+      "zlib": "1.3.2.1-motley-285e94b",
+      "zstd": "1.5.7"
+    },
+    "glibcRuntime": "2.36",
+    "cpus": 2,
+    "totalMemMiB": 974,
+    "selfStatus": [
+      "NoNewPrivs:\t0",
+      "Seccomp:\t2",
+      "Seccomp_filters:\t1"
+    ]
+  },
+  "runtime": {
+    "execPath": "/opt/wp332/electron/electron",
+    "runtimeRoot": "/opt/wp332/electron",
+    "versionProbe": {
+      "status": 0,
+      "stdout": "v24.22.3",
+      "stderrTail": ""
+    },
+    "versions": {
+      "node": "24.22.3",
+      "acorn": "8.18.0",
+      "ada": "4.0.0",
+      "amaro": "1.1.11",
+      "ares": "1.34.9",
+      "brotli": "1.2.0",
+      "cldr": "48.0",
+      "icu": "78.2",
+      "llhttp": "9.4.4",
+      "merve": "1.2.2",
+      "modules": "149",
+      "napi": "10",
+      "nbytes": "0.1.4",
+      "ncrypto": "0.0.1",
+      "nghttp2": "1.70.0",
+      "nghttp3": "",
+      "ngtcp2": "",
+      "openssl": "0.0.0",
+      "simdjson": "4.6.11",
+      "simdutf": "7.7.0",
+      "sqlite": "3.54.1",
+      "tz": "2026e",
+      "undici": "7.30.2",
+      "unicode": "17.0",
+      "uv": "1.52.1",
+      "uvwasi": "0.0.23",
+      "v8": "15.2.124.45-electron.0",
+      "zlib": "1.3.2.1-motley",
+      "zstd": "1.6.0",
+      "electron": "44.11.5",
+      "chrome": "152.0.7977.169"
+    }
+  },
+  "helper": {
+    "path": "/work/scripts/spike/bin/wp-a-helper-linux-arm64",
+    "size": 706536,
+    "sha256": "21d41626085091c89033f1bd2b2b91900bc837d02496a0e24361d3ec1e16c0ce",
+    "abiProbe": {
+      "status": 0,
+      "stdout": "landlock_abi=10",
+      "stderr": ""
+    }
+  },
+  "profile": {
+    "path": "/tmp/wp-a-matrix-516Sxl/worker.profile",
+    "readPaths": [
+      "/dev/fd",
+      "/dev/random",
+      "/dev/urandom",
+      "/etc/group",
+      "/etc/ld.so.cache",
+      "/etc/ld.so.conf",
+      "/etc/ld.so.conf.d",
+      "/etc/nsswitch.conf",
+      "/etc/passwd",
+      "/etc/timezone",
+      "/opt/wp332/electron",
+      "/opt/wp332/electron/electron",
+      "/proc/cpuinfo",
+      "/proc/loadavg",
+      "/proc/meminfo",
+      "/proc/self",
+      "/proc/stat",
+      "/proc/sys/kernel/osrelease",
+      "/proc/sys/kernel/random/boot_id",
+      "/proc/thread-self",
+      "/sys/devices/system/cpu",
+      "/sys/fs/cgroup",
+      "/usr/lib",
+      "/usr/lib/locale",
+      "/usr/share/locale",
+      "/usr/share/zoneinfo",
+      "/usr/share/zoneinfo/Etc/UTC",
+      "/work",
+      "/work/src",
+      "/work/src/pac-eval-worker.js"
+    ],
+    "rwPaths": [
+      "/dev/null",
+      "/dev/zero"
+    ],
+    "lineCount": 34,
+    "textSha256": "5c41586355a1751ee7138ef42de72235b0a2640bfc420afc60e57a9bd425ae50"
+  },
+  "a10": {
+    "probeCode": "import vm from \"node:vm\"; import \"file:///work/src/pac-eval-worker.js\"; if (vm.runInNewContext(\"1+1\") !== 2) process.exit(2); process.exit(0);",
+    "budgetMs": 2000,
+    "helper": {
+      "ok": 15,
+      "total": 15,
+      "stats": {
+        "n": 15,
+        "min": 28.9,
+        "median": 37.68,
+        "max": 78.37,
+        "mean": 39.26,
+        "all": [
+          28.9,
+          28.91,
+          30.06,
+          30.1,
+          32.61,
+          33.99,
+          36.4,
+          37.68,
+          37.9,
+          39.29,
+          41.47,
+          43.2,
+          43.58,
+          46.43,
+          78.37
+        ]
+      },
+      "failures": [],
+      "debugSample": null
+    },
+    "directBaseline": {
+      "ok": 5,
+      "total": 5,
+      "stats": {
+        "n": 5,
+        "min": 27.67,
+        "median": 29.31,
+        "max": 34.64,
+        "mean": 30.36,
+        "all": [
+          27.67,
+          29.17,
+          29.31,
+          30.99,
+          34.64
+        ]
+      }
+    },
+    "passed": true
+  },
+  "a1": {
+    "probeStatus": 0,
+    "probeSignal": null,
+    "probeError": null,
+    "probeStderr": [
+      "[wp-a-helper] no_new_privs set",
+      "[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3",
+      "[wp-a-helper] seccomp TSYNC installed ninsns=37"
+    ],
+    "ipc": [
+      {
+        "name": "legal_direct",
+        "expect": "SDIRECT",
+        "childPid": 3547,
+        "elapsedMs": 39.91,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "SDIRECT",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "legal_helpers_proxy",
+        "expect": "SPROXY 1.2.7.9:8080; DIRECT",
+        "childPid": 3561,
+        "elapsedMs": 41.18,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "SPROXY 1.2.7.9:8080; DIRECT",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "missing_findproxy",
+        "expect": "N",
+        "childPid": 3575,
+        "elapsedMs": 32.15,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "N",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "syntax_error",
+        "expect": "P",
+        "childPid": 3589,
+        "elapsedMs": 33.07,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "P",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "returns_number",
+        "expect": "T",
+        "childPid": 3600,
+        "elapsedMs": 33.4,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "T",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "leak_object_constructor",
+        "expect": "R (sealed)",
+        "childPid": 3614,
+        "elapsedMs": 28.93,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "R",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "leak_global_constructor",
+        "expect": "R (sealed)",
+        "childPid": 3628,
+        "elapsedMs": 26.63,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "R",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "leak_helper_constructor",
+        "expect": "R (sealed)",
+        "childPid": 3642,
+        "elapsedMs": 32.18,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "R",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "leak_proto_constructor",
+        "expect": "R (sealed)",
+        "childPid": 3656,
+        "elapsedMs": 36.71,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "R",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      },
+      {
+        "name": "leak_direct_new_Function",
+        "expect": "R (sealed)",
+        "childPid": 3670,
+        "elapsedMs": 32.04,
+        "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+        "id": 1,
+        "outcome": "R",
+        "messageKeys": [
+          "id",
+          "outcome"
+        ],
+        "passed": true
+      }
+    ],
+    "disconnect": {
+      "childPid": 3684,
+      "elapsedMs": 618.13,
+      "code": 0,
+      "signal": null,
+      "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n"
+    },
+    "startupPassed": true,
+    "ipcPassed": true,
+    "disconnectPassed": true
+  },
+  "escapes": {
+    "childPid": 3693,
+    "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+    "id": 1,
+    "result": {
+      "pid": 3693,
+      "execPath": "/opt/wp332/electron/electron",
+      "status": [
+        "NoNewPrivs:\t1",
+        "Seccomp:\t2",
+        "Seccomp_filters:\t2"
+      ],
+      "writeTmp": {
+        "code": "EACCES",
+        "errno": -13,
+        "name": "Error",
+        "message": "EACCES: permission denied, open '/tmp/wp-a-matrix-516Sxl/wp-a-escape-tmp.txt'"
+      },
+      "writeRepo": {
+        "code": "EACCES",
+        "errno": -13,
+        "name": "Error",
+        "message": "EACCES: permission denied, open '/work/.wp-a-escape-work.txt'"
+      },
+      "readAllowed": 11838,
+      "connectTcp": {
+        "code": "EPERM",
+        "errno": -1,
+        "name": "Error",
+        "message": "connect EPERM 127.0.0.1:38475 - Local (undefined:undefined)"
+      },
+      "listenTcp": {
+        "code": "EPERM",
+        "errno": -1,
+        "name": "Error",
+        "message": "listen EPERM: operation not permitted 127.0.0.1"
+      },
+      "connectUnix": {
+        "code": "EPERM",
+        "errno": -1,
+        "name": "Error",
+        "message": "connect EPERM /tmp/wp-a-matrix-516Sxl/existing.sock"
+      },
+      "listenUnix": {
+        "code": "EPERM",
+        "errno": -1,
+        "name": "Error",
+        "message": "listen EPERM: operation not permitted /tmp/wp-a-matrix-516Sxl/new.sock"
+      },
+      "spawnSelf": {
+        "error": {
+          "code": "EPERM",
+          "errno": -1,
+          "name": "Error",
+          "message": "spawnSync /opt/wp332/electron/electron EPERM"
+        },
+        "status": null,
+        "signal": null
+      },
+      "spawnBinTrue": {
+        "error": {
+          "code": "EPERM",
+          "errno": -1,
+          "name": "Error",
+          "message": "spawnSync /bin/true EPERM"
+        },
+        "status": null,
+        "signal": null
+      },
+      "spawnSh": {
+        "error": {
+          "code": "EPERM",
+          "errno": -1,
+          "name": "Error",
+          "message": "spawnSync /bin/sh EPERM"
+        },
+        "status": null,
+        "signal": null
+      },
+      "fork": {
+        "code": "EPERM",
+        "errno": -1,
+        "name": "Error",
+        "message": "spawn EPERM"
+      }
+    },
+    "tmpFileExistedAfter": false,
+    "workEscapeExistedAfter": false,
+    "verdict": {
+      "writeTmpDenied": true,
+      "writeRepoDenied": true,
+      "connectTcpDenied": true,
+      "listenTcpDenied": true,
+      "connectUnixDenied": true,
+      "listenUnixDenied": true,
+      "spawnDenied": true,
+      "spawnBinTrueDenied": true,
+      "forkDenied": true,
+      "readAllowedStillWorks": true,
+      "statusHasSeccomp": true
+    }
+  },
+  "a9": {
+    "childPid": 3702,
+    "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+    "id": 1,
+    "result": {
+      "cpus": 2,
+      "threadIdMain": 0,
+      "mainThreadSocket": {
+        "code": "EPERM",
+        "message": "listen EPERM: operation not permitted 127.0.0.1"
+      },
+      "firstWorker": {
+        "code": 0,
+        "error": null,
+        "socket": {
+          "code": "EPERM"
+        },
+        "cpu": {
+          "kind": "cpu",
+          "sum": 1999999000000,
+          "threadId": 1
+        }
+      },
+      "waves": [
+        {
+          "wave": 0,
+          "workers": 12,
+          "elapsedMs": 1405,
+          "completed": 12,
+          "bad": [],
+          "socketCodes": [
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM"
+          ],
+          "cpuOk": 12
+        },
+        {
+          "wave": 1,
+          "workers": 12,
+          "elapsedMs": 1359,
+          "completed": 12,
+          "bad": [],
+          "socketCodes": [
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM",
+            "EPERM"
+          ],
+          "cpuOk": 12
+        }
+      ],
+      "heavy": {
+        "workers": 8,
+        "completed": 8,
+        "bad": 0
+      }
+    },
+    "verdict": {
+      "firstWorkerOk": true,
+      "firstWorkerSocketDenied": true,
+      "allWavesCompleted": true,
+      "allWorkerSocketsDenied": true,
+      "heavyCompleted": true,
+      "mainThreadSocketDenied": true
+    }
+  },
+  "pid": {
+    "childPid": 3744,
+    "pidMsg": {
+      "id": 1,
+      "pid": 3744,
+      "ppid": 3318,
+      "node": "24.22.3",
+      "electron": "44.11.5",
+      "execPath": "/opt/wp332/electron/electron",
+      "rss": 88432640
+    },
+    "closeInfo": {
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    "stderrTail": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37\n",
+    "ps": {
+      "status": 0,
+      "stdout": "3744 electron        86852"
+    },
+    "rss": {
+      "raw": "86852",
+      "KiB": 86852
+    },
+    "killSignalSent": "SIGKILL",
+    "verdict": {
+      "childPidIsWorkerPid": true,
+      "psRssIsPositiveNumber": true,
+      "sigkillClosedWorker": true
+    }
+  },
+  "raw": {
+    "status": 0,
+    "signal": null,
+    "stderr": "[wp-a-helper] no_new_privs set\n[wp-a-helper] landlock abi=10 handled_fs=0x7fff handled_net=0x3\n[wp-a-helper] seccomp TSYNC installed ninsns=37",
+    "stdoutTail": "{\n  \"open_allowed_read\": {\"rc\": 3, \"errno\": 0, \"name\": \"OK\"},\n  \"open_write_tmp\": {\"rc\": -1, \"errno\": 13, \"name\": \"Permission denied\"},\n  \"open_write_repo\": {\"rc\": -1, \"errno\": 13, \"name\": \"Permission",
+    "data": {
+      "open_allowed_read": {
+        "rc": 3,
+        "errno": 0,
+        "name": "OK"
+      },
+      "open_write_tmp": {
+        "rc": -1,
+        "errno": 13,
+        "name": "Permission denied"
+      },
+      "open_write_repo": {
+        "rc": -1,
+        "errno": 13,
+        "name": "Permission denied"
+      },
+      "socket_AF_INET": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "socket_AF_INET6": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "socket_AF_NETLINK": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "socket_AF_UNIX": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "socketpair_AF_UNIX": {
+        "rc": 0,
+        "errno": 0,
+        "name": "OK"
+      },
+      "connect_on_socketpair_fd": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "bind_on_socketpair_fd": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "listen_on_socketpair_fd": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "sendto_on_socketpair_fd": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "sendmsg_on_socketpair_fd": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "write_on_socketpair_fd": {
+        "rc": 2,
+        "errno": 0,
+        "name": "OK"
+      },
+      "read_on_socketpair_fd": {
+        "rc": 2,
+        "errno": 0,
+        "name": "OK"
+      },
+      "fork": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "clone_without_CLONE_THREAD": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "clone3": {
+        "rc": -1,
+        "errno": 38,
+        "name": "Function not implemented"
+      },
+      "pthread_create": {
+        "rc": 0,
+        "errno": 0,
+        "name": "OK"
+      },
+      "io_uring_setup": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "io_uring_enter": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "io_uring_register": {
+        "rc": -1,
+        "errno": 1,
+        "name": "Operation not permitted"
+      },
+      "status": {
+        "seccomp": "Seccomp: 2 Seccomp_filters: 2 ",
+        "no_new_privs": "NoNewPrivs: 1 "
+      },
+      "no_new_privs_get": 1
+    }
+  },
+  "checks": {
+    "a10": true,
+    "a1": true,
+    "escape:writeTmpDenied": true,
+    "escape:writeRepoDenied": true,
+    "escape:connectTcpDenied": true,
+    "escape:listenTcpDenied": true,
+    "escape:connectUnixDenied": true,
+    "escape:listenUnixDenied": true,
+    "escape:spawnDenied": true,
+    "escape:spawnBinTrueDenied": true,
+    "escape:forkDenied": true,
+    "escape:readAllowedStillWorks": true,
+    "escape:statusHasSeccomp": true,
+    "a9:firstWorkerOk": true,
+    "a9:firstWorkerSocketDenied": true,
+    "a9:allWavesCompleted": true,
+    "a9:allWorkerSocketsDenied": true,
+    "a9:heavyCompleted": true,
+    "a9:mainThreadSocketDenied": true,
+    "a9": true,
+    "pid:childPidIsWorkerPid": true,
+    "pid:psRssIsPositiveNumber": true,
+    "pid:sigkillClosedWorker": true,
+    "pid": true,
+    "raw": true
+  },
+  "endedAt": "2026-12-17T05:25:54.876Z"
+}

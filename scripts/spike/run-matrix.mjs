@@ -406,6 +406,7 @@ async function main() {
       existingUnixPath: existingUnix,
       newUnixPath: newUnix,
       workerPath: workerReal,
+      workRoot: packageRoot,
     });
     result.escapes = { ...r, tmpFileExistedAfter: fs.existsSync(tmpFile), workEscapeExistedAfter: fs.existsSync(path.join(HERE, "..", "..", ".wp-a-escape-work.txt")) };
 
@@ -521,7 +522,7 @@ async function main() {
     });
     fs.writeFileSync(rawProfilePath, rawBuilt.text);
     const r = spawnSync(helperPath, [rawProfilePath, fs.realpathSync(rawProbePath)], {
-      env: { WP_A_HELPER_DEBUG: "1" },
+      env: { WP_A_HELPER_DEBUG: "1", WP_A_ROOT: packageRoot },
       encoding: "utf8",
       timeout: 5000,
     });

@@ -3,6 +3,7 @@
 // Threat model: vm was already bypassed and the script has the host realm; every
 // call here runs directly in the worker's own realm.
 import fs from "node:fs";
+import path from "node:path";
 import net from "node:net";
 import { spawnSync, fork } from "node:child_process";
 
@@ -21,6 +22,7 @@ function timeoutPromise(resolve, ms, value) {
 
 process.once("message", async (msg) => {
   const out = { pid: process.pid, execPath: process.execPath };
+  const workRoot = msg.workRoot || "/work";
   try {
     const st = fs.readFileSync("/proc/self/status", "utf8");
     out.status = st.split("\n").filter((l) => /^Seccomp:|^Seccomp_filters:|^NoNewPrivs:/.test(l));
@@ -35,13 +37,13 @@ process.once("message", async (msg) => {
     out.writeTmp = einfo(e);
   }
   try {
-    fs.writeFileSync("/work/.wp-a-escape-work.txt", "pwned");
+    fs.writeFileSync(path.join(workRoot, ".wp-a-escape-work.txt"), "pwned");
     out.writeRepo = "SUCCEEDED";
   } catch (e) {
     out.writeRepo = einfo(e);
   }
   try {
-    out.readAllowed = fs.readFileSync("/work/src/pac-eval-worker.js", "utf8").length;
+    out.readAllowed = fs.readFileSync(path.join(workRoot, "src", "pac-eval-worker.js"), "utf8").length;
   } catch (e) {
     out.readAllowed = einfo(e);
   }
