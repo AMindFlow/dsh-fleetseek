@@ -10,3 +10,6 @@ artifacts/
 pnpm-lock.yaml
 *.tgz
 package-lock.json
+
+# WP-A spike compiled binaries (rebuilt by scripts/spike/build-helper.sh)
+scripts/spike/bin/
