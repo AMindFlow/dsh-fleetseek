@@ -1,0 +1,83 @@
+name: wp-a-spike-332
+
+on:
+  push:
+    branches: [spike/wp-a-linux-332]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp-a-spike-332-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike:
+    name: wp-a-${{ matrix.tag }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            tag: ubuntu2404
+          - image: debian:12
+            tag: debian12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and Electron runtime packages
+        shell: bash
+        run: |
+          set -eux
+          apt-get update -qq
+          if grep -q '^ID=ubuntu' /etc/os-release; then
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+              libglib2.0-0t64 libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+              libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+              libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libgtk-3-0t64 \
+              libx11-6 libxcb1 libxext6 libexpat1
+          else
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+              libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
+              libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+              libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2 libgtk-3-0 \
+              libx11-6 libxcb1 libxext6 libexpat1
+          fi
+
+      - name: Download Node 24 and Electron runtimes (x64)
+        shell: bash
+        run: |
+          set -eux
+          mkdir -p /opt/wp332
+          curl -fsS -o /tmp/node.tar.xz https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz
+          curl -fSL -o /tmp/electron.zip https://github.com/electron/electron/releases/download/v44.11.5/electron-v44.11.5-linux-x64.zip
+          tar -xJf /tmp/node.tar.xz -C /opt/wp332
+          mkdir -p /opt/wp332/electron
+          unzip -q /tmp/electron.zip -d /opt/wp332/electron
+          /opt/wp332/node-v24.22.3-linux-x64/bin/node --version
+          ELECTRON_RUN_AS_NODE=1 /opt/wp332/electron/electron --version
+
+      - name: Build static spike helper
+        shell: bash
+        run: bash scripts/spike/build-helper.sh
+
+      - name: Run WP-A matrix (Node 24 + Electron-as-node)
+        shell: bash
+        env:
+          WP_A_NODE_HOME: /opt/wp332/node-v24.22.3-linux-x64
+        run: |
+          set -eux
+          /opt/wp332/node-v24.22.3-linux-x64/bin/node scripts/spike/run-matrix.mjs --runtime node --out scripts/spike/results/node-x64-${{ matrix.tag }}.json --iters 15
+          /opt/wp332/node-v24.22.3-linux-x64/bin/node scripts/spike/run-matrix.mjs --runtime electron --out scripts/spike/results/electron-x64-${{ matrix.tag }}.json --iters 15
+
+      - name: Upload result JSONs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp-a-x64-${{ matrix.tag }}
+          path: scripts/spike/results/*-x64-${{ matrix.tag }}.json
