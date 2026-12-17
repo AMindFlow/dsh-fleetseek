@@ -14,7 +14,7 @@
 | `probes/pid.mjs` | PID 语义：回传 `process.pid` 并保持存活供父侧 `ps -o rss=` / `SIGKILL` 验证 |
 | `run-matrix.mjs` | 主矩阵：A1/A9/A10、逃逸、PID/RSS/SIGKILL、raw errno（在 Linux 容器内运行） |
 | `build-helper.sh` | 在 Linux 容器内编译两个静态二进制到 `bin/`（gitignore）；打印 sha256 |
-| `results/*.json` | 2026-12-17 Ubuntu 24.04 arm64 实测原始结果（Node 24.22.3 与 Electron 44.11.5） |
+| `results/*.json` | 2026-12-17 Ubuntu 24.04、Debian 12 arm64 与 x64（GitHub Actions）实测原始结果（Node 24.22.3 与 Electron 44.11.5） |
 | `results/trace-node24.22.3-*.log` | Node 24.22.3 启动探测的 `strace` 摘录（文件触达、网络/线程 syscall） |
 
 `bin/` 不入库；按下面命令构建。
@@ -91,7 +91,8 @@ strace -f -e trace=openat,open,openat2,execve,readlink,readlinkat,getdents64 \
 
 ## 未验证（如实列，不当作通过）
 
-- 仅 Ubuntu 24.04 **arm64** 一格实测通过。x64（GitHub Actions/OrbStack Rosetta）与第二分布 **未跑**：本机代理到 GitHub Actions 与 Docker Hub 返回 502/timeout；已下载到 Ubuntu 24.04 amd64 base 并在 Rosetta 下确认 `uname -m=x86_64`，也已在 Ubuntu 容器内 debootstrap 出 Debian 12 根（glibc 2.36），但两者均未执行节点/矩阵（proc 无法在容器内 bind mount，时间未继续）。这些格在交付报告中记**未验证**。
+- 已跑通：Ubuntu 24.04 arm64、Debian 12 arm64（本地 Docker，共享 OrbStack 7.2.12 内核）与 x64 Ubuntu 24.04＋Debian 12（GitHub Actions `ubuntu-24.04` runner，内核 7.0.0 系列）。结果见 `results/*-arm64-*.json` 与 `*-x64-*.json`。
+- 未跑：真正发行版内核（6.8/6.1）、Fedora、Landlock 禁用/EOPNOTSUPP 负向格、musl/Alpine、`src/transport.js` 集成与 `test/pac-sandbox.test.js` 全套（详见验证记录 §10 第 10 条）。
 - 真实发行版内核（非 OrbStack 7.2.12）、Landlock 未启用/ABI < 1 负向路径、`test/pac-sandbox.test.js` 全套与 `src/transport.js` 集成探测/缓存均未在本 spike 跑。
 - 未改任何 `src/`、`test/`、settings 代码。
 
@@ -99,3 +100,9 @@ strace -f -e trace=openat,open,openat2,execve,readlink,readlinkat,getdents64 \
 
 - 这是 spike，不是可发货实现：跟随 profile 的只读面包含整包根目录 `/work`；权限面描述与 helper 的构建/分发供应链在实现版本另裁。
 - 所有得到的 `EPERM`/`ENOSYS` 来自本 helper 的 seccomp/Landlock，**不是** macOS Seatbelt，也不是 Docker 基线（Docker 基线自身有 1 个 seccomp filter；容器内 `/proc/self/status` 实测 `Seccomp_filters: 1`，经 helper 后为 `2`）。
+
+## x64 GitHub Actions 补跑（2026-12-17）
+
+`.github/workflows/wp-a-spike-332.yml` 以 `ubuntu-24.04` runner 为宿主机，容器矩阵 `ubuntu:24.04`＋`debian:12`：安装 gcc/Electron 运行库、下载 Node 24.22.3 与 Electron 44.11.5 的 linux-x64 发放、`build-helper.sh` 构建、跑 `run-matrix.mjs --runtime node|electron --iters 15`，结果写 `results/*-x64-*.json` 并上传 artifact。成功 run：<https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49988929709>。该 workflow 可 `workflow_dispatch` 或向 spike 分支 push 触发；不属生产 `ci.yml`。
+
+补跑前需注意两条已修 harness 事实：`run-matrix` 用真实 `packageRoot`（不再硬编码 `/work`，escape 探针经 `msg.workRoot`、raw-probe 经 `WP_A_ROOT` 环境变量取值；无该变量仍默认 `/work`）；`raw-probe.c` 必须 `#include <stdlib.h>`，否则 x64 上 `getenv` 的隐式声明会截断 64 位指针并在 main 起点 SIGSEGV。

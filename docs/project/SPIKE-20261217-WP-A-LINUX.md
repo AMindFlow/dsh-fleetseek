@@ -1,21 +1,21 @@
 # WP-A Linux helper 可行性尖峰验证记录（#332 / #153）
 
-- 日期：2026-12-17
-- 分支：`spike/wp-a-linux-332`（从 `main` `a2e3ef8` 切出，worktree `dsh-fleetseek-wt-332`）
-- 范围：只做 #332 WP-A 可行性尖峰。新增只在 `scripts/spike/`、本报告与 `docs/specs/draft/pac-worker-os-sandbox.md` 的 OSB-005/F 表修订；**未改 `src/`、`test/`、settings**。规格草案仍是 draft；未 push、未开 PR。
-- 证据：`scripts/spike/results/node-arm64-ubuntu2404.json`、`electron-arm64-ubuntu2404.json`、`trace-node24.22.3-*.log`；复现见 [scripts/spike/README.md](../../scripts/spike/README.md)。
+- 日期：2026-12-17（初版 Ubuntu 24.04 arm64；同日补 Debian 12 arm64 与 x64 GitHub Actions 补跑，见 §9）
+- 分支：`spike/wp-a-linux-332`（从 `main` `a2e3ef8` 切出，后 rebase 至 `27b6027`；worktree `dsh-fleetseek-wt-332`）
+- 范围：只做 #332 WP-A 可行性尖峰。新增只在 `scripts/spike/`、本报告与 `docs/specs/draft/pac-worker-os-sandbox.md` 的 OSB-005/F 表修订；**未改 `src/`、`test/`、settings**。规格草案仍是 draft。
+- 证据：`scripts/spike/results/*-arm64-ubuntu2404.json`、`*-arm64-debian12.json`、x64 CI JSON、`trace-node24.22.3-*.log`；复现见 [scripts/spike/README.md](../../scripts/spike/README.md)。
 
 ## 1. 裁决一览
 
 | 假设 | 裁决 | 范围与依据 |
 | --- | --- | --- |
-| **A1** | **成立**（本格） | Ubuntu 24.04 arm64 + OrbStack 7.2.12 + Landlock ABI 10：Node 24.22.3 官方发行与 Electron 44.11.5（`ELECTRON_RUN_AS_NODE=1`）两形态均完成启动、vm 密封/金丝雀语义、合法 `FindProxyForURL` 与一次完整 IPC 往返（含 `disconnect` 自救）。**只此一格，不等于全矩阵。** |
-| **A9** | **成立**（本格） | `SECCOMP_FILTER_FLAG_TSYNC` 安装后，运行期新建的 `worker_threads`（clone 带 `CLONE_THREAD`）内 socket 仍为 `EPERM`；两批 ×12 并发线程全完成、8 线程重 CPU 工作全完成，`pthread_create` 成功。TSYNC 对「施加时既有线程」的回收未实测（helper 施加时仅单线程）。 |
-| **A10** | **成立**（本格） | 与 `defaultProbeSandbox` 同形的受限启动探针（非完整 IPC）：Node 15 次 median **19.72 ms** / max 22.72 ms；Electron 15 次 median **70.88 ms** / max 95.27 ms；预算 2000 ms，余量 ≥20×。 |
-| **A3** | **部分成立**（本格 Landlock 启用） | 本容器共享 OrbStack 内核 7.2.12，`landlock_abi=10`、helper 施加成功。**不是** Ubuntu 24.04 的 6.8 发行版内核；Debian 12/Fedora 默认启用、`EOPNOTSUPP` 负向格均未验证（见 §9、§10）。 |
+| **A1** | **成立**（本格） | Ubuntu 24.04 arm64 与 Debian 12 arm64（同一 OrbStack 7.2.12 + Landlock ABI 10，glibc 2.39／2.36）：Node 24.22.3 官方发行与 Electron 44.11.5（`ELECTRON_RUN_AS_NODE=1`）两形态均完成启动、vm 密封/金丝雀语义、合法 `FindProxyForURL` 与一次完整 IPC 往返（含 `disconnect` 自救）。**两 arm64 userland 各一格，不等于全矩阵。** |
+| **A9** | **成立**（本格） | `SECCOMP_FILTER_FLAG_TSYNC` 安装后，运行期新建的 `worker_threads`（clone 带 `CLONE_THREAD`）内 socket 仍为 `EPERM`；两批 ×12 并发线程全完成、8 线程重 CPU 工作全完成，`pthread_create` 成功（Ubuntu 24.04 与 Debian 12 arm64 均同形通过）。TSYNC 对「施加时既有线程」的回收未实测（helper 施加时仅单线程）。 |
+| **A10** | **成立**（本格） | 与 `defaultProbeSandbox` 同形的受限启动探针（非完整 IPC）15 次：Ubuntu 24.04 格 Node median **19.72 ms** / max 22.72 ms、Electron **70.88 ms** / 95.27 ms；Debian 12 格 Node **14.62 ms** / 15.71 ms、Electron **37.68 ms** / 78.37 ms；预算 2000 ms，余量 ≥20×。 |
+| **A3** | **部分成立**（本格 Landlock 启用） | 本容器共享 OrbStack 内核 7.2.12，`landlock_abi=10`、helper 施加成功；Debian 12 arm64 userland 也已通过（仍共享 OrbStack 7.2.12 内核）。**不是** Ubuntu 24.04 6.8 或 Debian 12 6.1 的发行版内核；Ubuntu 24.04 默认内核、Fedora、`EOPNOTSUPP` 负向格均未验证（见 §9、§10）。 |
 | A11 | 未验证 | musl/Alpine 未测。 |
 
-结论：**A1 成立**（本格，带上述范围限定）——A1/A9/A10 均成立，不构成 WP-C 搁置理由。但本报告只覆盖一个矩阵格，不能当 OSB-008 全矩阵验收；未测格在 §9 与 §10 第 10 条逐项列出。
+结论：**A1 成立**（本格，带上述范围限定）——A1/A9/A10 均成立，不构成 WP-C 搁置理由。本报告覆盖 Ubuntu 24.04 与 Debian 12 两个 arm64 用户态格（共享 OrbStack 7.2.12 内核），另见 §9 x64 GitHub Actions 补跑；仍不能当 OSB-008 全矩阵验收，未测格在 §9 与 §10 第 10 条逐项列出。
 
 ## 2. 环境与运行时（实测值）
 
@@ -31,7 +31,7 @@
 
 说明：Electron 是**官方 Linux Electron 发放**，不是 DSH Linux 安装包内的 Electron（未下载 DSH Linux）。两运行时都按 transport 现状只传 env `{ELECTRON_RUN_AS_NODE:"1"}`（helper 另加 `WP_A_HELPER_DEBUG` 仅打印诊断）；实测在该最小 env 下启动成功。
 
-网络旁注：本机经代理时 `gh issue view 332/153` 与 GitHub Actions 页面返回 `Bad Gateway`，Docker Hub 亦 502/timeout；nodejs.org 与 npmmirror 可达。因此 `gh` 的 332/153 issue 正文/评论本轮**未能读到**，依据是规格草案与 lead 的任务说明；未跑 GitHub Actions，无 run URL，也未提交任何临时 workflow。
+**2026-12-17 补测（同内核的第二个 userland＋x64 CI）**：Debian 12 arm64（glibc 2.36，OrbStack 7.2.12，ABI 10）用本地 Docker 重跑全部矩阵，Node/Electron 的 `checks` 全 true（结果 `node-arm64-debian12.json`、`electron-arm64-debian12.json`；helper 重建 706,536 B，sha256 `21d41626…`）。x64 见 §9。
 
 ## 3. helper 三链的实际构造
 
@@ -101,11 +101,13 @@
 - Electron 格：`child.pid` **5582** = worker `process.pid`；`ps` → `5582 electron        87280`；RSS **87,280 KiB**；SIGKILL → `signal:"SIGKILL"`。
 - 说明：只做了单次 `ps` 采样与 SIGKILL 命中；**没有**集成 25ms RSS 轮询/144MiB 看门狗/堆帽 OOM/2000ms 墙钟，也没有跑 `closeAll()`。PID 一致说明原地 exec 的语义成立（helper 先 exec 成目标运行时，父持有 pid 不变）。
 
-## 9. 跨架构 / 第二分布
+## 9. 跨架构 / 第二分布（arm64 本地 Docker + x64 GitHub Actions）
 
-- **已跑通**：Ubuntu 24.04 arm64 一格（两运行时，上面全部数据）。
-- **未跑**：Debian 12（已在 Ubuntu 容器内 debootstrap 成功，glibc 2.36 根；容器无法 bind mount /proc，未继续导入/运行）；x64（已下载 Ubuntu 24.04 amd64 base，`docker import --platform linux/amd64` 后 OrbStack Rosetta 下 `uname -m=x86_64` 确认可启动，但未装 gcc/Node、未跑矩阵）。x64 的 helper 需另行编译，本报告**不含** x64 结果。
-- GitHub Actions 未用：`api.github.com` Bad Gateway（git push 明确禁止）；无 workflow、无 run URL。若后续补跑，按 README 的同一脚本在对应架构容器中重跑即可。
+- **arm64（本地 Docker/OrbStack，内核 7.2.12，ABI 10）**：Ubuntu 24.04（glibc 2.39）与 Debian 12（glibc 2.36）两个 userland，Node 24.22.3 与 Electron 44.11.5 两运行时全矩阵 `checks` 全 true；结果 `node-arm64-ubuntu2404.json`、`electron-arm64-ubuntu2404.json`、`node-arm64-debian12.json`、`electron-arm64-debian12.json`。
+- **x64（GitHub Actions `wp-a-spike-332`，run 49988929709，success）**：`ubuntu-24.04` runner 的 `ubuntu:24.04` 与 `debian:12` 容器跑同一 `run-matrix.mjs`——内核 7.0.0-1018-aws／7.0.0-1020-azure，`landlock_abi=8`，glibc 2.39／2.36，4 CPU。Node/Electron 两形态全部 `checks` true（A1、A9、逃逸五项、PID/RSS/SIGKILL、raw errno）。结果：`node-x64-ubuntu2404.json`、`electron-x64-ubuntu2404.json`、`node-x64-debian12.json`、`electron-x64-debian12.json`；各 JSON 含 helper x64 sha256（Ubuntu build `1349aec9…` / Debian build `2a737c31…`，大小 819,440 / 794,544 B）。
+  - A10 15 次：Ubuntu Node median **20.33 ms** / max 23.84 ms、Electron **35.53** / 40.08 ms；Debian Node **27.92** / 33.91 ms、Electron **59.25** / 69.22 ms（均 ≪ 2000 ms）。
+  - 复现：`.github/workflows/wp-a-spike-332.yml`（Ubuntu/Debian 容器 matrix；`workflow_dispatch` 或该 spike 分支 push 触发），run URL: <https://github.com/AMindFlow/dsh-fleetseek/actions/runs/49988929709>。补跑期间修掉 spike harness 的 `/work` 路径硬编码（改用 packageRoot）与 raw-probe 缺 `stdlib.h` 致 x64 `getenv` 指针截断 SIGSEGV（修复后 raw 全绿）。
+- **未跑**：真正发行版内核（Ubuntu 24.04 默认 6.8、Debian 12 6.1）、Fedora、发行版内核对 Landlock 默认启用、`EOPNOTSUPP` 负向格、musl/Alpine、`src/transport.js` 集成与 `test/pac-sandbox.test.js` 全套（§10 第 10 条）。
 
 ## 10. 残留面修正建议（与规格修订一致）
 
@@ -118,12 +120,12 @@
 7. **`ps -o comm=` 是 `MainThread`**（Node Linux）：RSS 按 pid 不受影响；实现若以 comm 判断 worker 需注意。`child.pid` 与 worker PID 一致已验。
 8. **helper 的只读面含整包根**：`/work` 全可读；按 OSB-005 文本「所属包根」可接受，但实现版本可收窄为 worker 文件+必要目录。
 9. **`io_uring_setup` 基线就被 Docker 拒**：本格 EPERM 的归因同时有 Docker 基线与本 filter（Seccomp_filters 1→2 可区分 filter 数，不能单靠 errno 归因）。实现版的验收须在无 Docker seccomp 的宿主上补测。
-10. **未验证（不得伪装成通过）**：x64、Debian 12/Fedora/真实发行版内核、Ubuntu 24.04 默认内核 6.8 的 Landlock ABI、EOPNOTSUPP 负向探针；`test/pac-sandbox.test.js` 全套、`src/transport.js` 的 `resolvePacWorkerSpawnSpec`/探测缓存/OSB-001/OSB-004/OSB-007 集成；DSH Linux 自带的 Electron；musl/Alpine；25ms RSS 看门狗、144 MiB 硬闸、堆帽 OOM、墙钟、closeAll、watchdog 孤儿；ABI<4 的旧内核；真实 `--max-old-space-size=24` 下高并发；生产 helper 的构建/分发/供应链口径。`gh issue view 332/153` 也因 Bad Gateway 未读到（依据只有规格文本 + lead 任务消息）。
+10. **未验证（不得伪装成通过）**：Fedora/真实发行版内核（Ubuntu 24.04 6.8、Debian 12 6.1）、Ubuntu 24.04 默认内核 6.8 的 Landlock ABI、EOPNOTSUPP 负向探针；`test/pac-sandbox.test.js` 全套、`src/transport.js` 的 `resolvePacWorkerSpawnSpec`/探测缓存/OSB-001/OSB-004/OSB-007 集成；DSH Linux 自带的 Electron；musl/Alpine；25ms RSS 看门狗、144 MiB 硬闸、堆帽 OOM、墙钟、closeAll、watchdog 孤儿；ABI<4 的旧内核；真实 `--max-old-space-size=24` 下高并发；生产 helper 的构建/分发/供应链口径。`gh issue view 332/153` 初版时因 Bad Gateway 未读到（依据只有规格文本 + lead 任务消息）。
 
 ## 11. 复现与证据
 
 - 复现：`scripts/spike/README.md` 的 Docker 拉取/构建/运行命令；在本格直接重跑 `run-matrix.mjs --runtime node|electron`。
-- 结果 JSON（每个 runtime 一份，含环境、版本、profile 全文哈希、A1/A9/A10、逃逸、PID、raw errno）：[node-arm64-ubuntu2404.json](../../scripts/spike/results/node-arm64-ubuntu2404.json)、[electron-arm64-ubuntu2404.json](../../scripts/spike/results/electron-arm64-ubuntu2404.json)。
+- 结果 JSON（每个 runtime 一份，含环境、版本、profile 全文哈希、A1/A9/A10、逃逸、PID、raw errno）：[node-arm64-ubuntu2404.json](../../scripts/spike/results/node-arm64-ubuntu2404.json)、[electron-arm64-ubuntu2404.json](../../scripts/spike/results/electron-arm64-ubuntu2404.json)、[node-arm64-debian12.json](../../scripts/spike/results/node-arm64-debian12.json)、[electron-arm64-debian12.json](../../scripts/spike/results/electron-arm64-debian12.json)（x64 结果见 §9）。
 - 源码：`scripts/spike/linux-sandbox-helper.c`、`raw-probe.c`、`profile.mjs`、`probes/*.mjs`、`run-matrix.mjs`、`build-helper.sh`；编译产物 `scripts/spike/bin/` 不入库（已 `.gitignore`，build-helper.sh 重建并打印 sha256）。
 - strace 摘录：[trace-node24.22.3-file.log](../../scripts/spike/results/trace-node24.22.3-file.log)、[trace-node24.22.3-net.log](../../scripts/spike/results/trace-node24.22.3-net.log)。
 - 规格修订：`docs/specs/draft/pac-worker-os-sandbox.md` OSB-005 §3/§4/§5/§7 实测修订注、来源与验收澄清；F11–F14 新事实；A1/A9/A10 从假设表移出（原编号记入 F11–F13）。其它条款未改，草案仍为 draft。
