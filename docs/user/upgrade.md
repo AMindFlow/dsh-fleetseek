@@ -35,7 +35,9 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 0.3.1 及更早，在缺少 macOS 系统沙箱的平台（Linux/Windows 等）上，求值远程 PAC 脚本的 worker 以直接 spawn 形态运行——只有进程内防线（密封 vm、24 MiB 堆上限、2 秒超时），没有 OS 级硬边界。0.3.2 起（Refs #152，规格 OSB-004）：**拿不到 OS 级隔离时，远程 PAC 默认被拒**——脚本不下载、不求值，条目以 `PAC_ISOLATION_REQUIRED` 失败并给出路（改用直连/固定代理，或显式放行）。macOS 真机零影响：系统沙箱探测通过时求值照旧在沙箱包裹中运行，本段可跳过。
 
-**两步放行**（Linux/Windows 上确需远程 PAC 时）：① 打开「千帆 FleetSeek」设置 → 全局代理区块，开启「信任所有 PAC」——这是知情接受仅受进程内防线约束的开关，其「?」悬浮提示写明风险全文；开启后配置了远程 PAC 的条目卡片常显徽标「无 OS 隔离 · 经用户确认运行」。② 无需手改配置文件——开关拨动即单键落盘（`allowUnsandboxedPac`，缺省 = 关，存量配置形状不变）。放行态下 worker 仍受密封求值、内存与超时上限等全部进程内防线约束；环境日后具备系统沙箱（含未来 Linux/Windows 硬隔离实现）时自动回到沙箱求值、本开关不参与、徽标自动消失。该码为零尝试码，不会触发「自动全局代理」改道。语义与排障见[规格 OSB-004](../specs/draft/pac-worker-os-sandbox.md)与[故障排查](troubleshooting.md)。
+**两步放行**（无 OS 级隔离的 Linux/Windows 上确需远程 PAC 时）：① 打开「千帆 FleetSeek」设置 → 全局代理区块，开启「信任所有 PAC」——这是知情接受仅受进程内防线约束的开关，其「?」悬浮提示写明风险全文；开启后配置了远程 PAC 的条目卡片常显徽标「无 OS 隔离 · 经用户确认运行」。② 无需手改配置文件——开关拨动即单键落盘（`allowUnsandboxedPac`，缺省 = 关，存量配置形状不变）。放行态下 worker 仍受密封求值、内存与超时上限等全部进程内防线约束；环境日后具备系统沙箱（含未来 Linux/Windows 硬隔离实现）时自动回到沙箱求值、本开关不参与、徽标自动消失。该码为零尝试码，不会触发「自动全局代理」改道。语义与排障见[规格 OSB-004](../specs/draft/pac-worker-os-sandbox.md)与[故障排查](troubleshooting.md)。
+
+**Linux 更新（0.6.x 起，Refs #153 / #334 WP-C）**：Linux x64/arm64 现随 npm 包分发静态 helper，求值 worker 经能力探测通过后由 Landlock + seccomp 的 OS 级最小权限面包裹，远程 PAC 不再需要显式放行；探测失败或不支持的 Linux 架构仍按上文默认拒绝（Windows 暂无 OS 级隔离，仍沿用两步放行）。规格 OSB-005/OSB-007/OSB-008。
 
 ## 0.3.5 → 0.3.6（直连握手超时上限＋条目预算下限；面板呈现收缩）
 

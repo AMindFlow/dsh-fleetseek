@@ -1,8 +1,8 @@
 // OSB-004（Refs #152）验收——无 OS 级隔离时远程 PAC 默认拒 + 用户显式放行。
 // 覆盖规格 docs/specs/draft/pac-worker-os-sandbox.md OSB-004 验收 1/2/3/5 与 OSB-001 修订注：
-//   T1  默认拒（transport 层）：探测不可用（注入 linux）→ PAC_ISOLATION_REQUIRED，零下载零 spawn（验收 1）。
+//   T1  默认拒（transport 层）：探测不可用（WP-C 注入不存在 linux helper）→ PAC_ISOLATION_REQUIRED，零下载零 spawn（验收 1）。
 //   T2  探测通过透明：darwin probe 通过（注入 stub）→ 包裹 spawn、行为不变，无需放行旗标（验收 3）。
-//   T3  放行态直 spawn：linux + allowUnsandboxedPac:true → execPath 直 spawn（无 -p）求值成功（验收 2）。
+//   T3  放行态直 spawn：linux 探测不可用 + allowUnsandboxedPac:true → execPath 直 spawn（无 -p）求值成功（验收 2）。
 //   T4  darwin 探测失败 = 拒：probe:false → 同 T1；带放行 → 直 spawn 成功。
 //   T5  链层终态与 reason 两要素（验收 1）；放行态链层成功且后端照常执行。
 //   T6  配置键懒持久（验收 5）：缺省不落盘/显式布尔落盘/非布尔 CONFIG_INVALID。
@@ -35,8 +35,12 @@ import { domText, helpConstantText, DEV_MARKER_RE } from "./helpers/tooltip-copy
 
 const TARGET = "https://api.bing.invalid/rss?q=synthetic";
 
-/** 探测不可用形（非 darwin 即时回退，不触探测）。 */
-const LINUX_SANDBOX = () => ({ platform: "linux", cache: new Map() });
+/** 探测不可用形（WP-C：指向不存在的 helper 路径，使真实 linux 适配器探测在 Linux/macOS 均确定失败）。 */
+const LINUX_SANDBOX = () => ({
+  platform: "linux",
+  sandboxExecPath: "/nonexistent/fleetseek-linux-sandbox-helper",
+  cache: new Map(),
+});
 
 /** darwin 探测注入形（包裹命令零真实执行：spawn 由测试桩接管）。 */
 function darwinSandbox(probeResult) {
