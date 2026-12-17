@@ -75,6 +75,8 @@ jobs:
         shell: bash
         run: |
           set -eux
+          echo "Runner kernel: $(uname -srm)"
+          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
           mkdir -p /tmp/linux-sandbox-ci-out
           built_hash="$(bash scripts/build-linux-sandbox-helper.sh --out /tmp/linux-sandbox-ci-out)"
           echo "Built from source: $built_hash"
