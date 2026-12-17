@@ -545,6 +545,14 @@ async function main() {
         result.raw.straceTail = fs.readFileSync(stracePath, "utf8").split("\n").slice(-120).join("\n");
       } catch {}
     }
+    if (process.env.WP_A_RAW_GDB) {
+      const gdb = spawnSync("gdb", ["-batch", "-ex", "run", "-ex", "bt", "--args", helperPath, rawProfilePath, fs.realpathSync(rawProbePath)], {
+        env: { ...process.env, ...rawEnv },
+        encoding: "utf8",
+        timeout: 20000,
+      });
+      result.raw.gdb = `${gdb.stdout || ""}\n${gdb.stderr || ""}`.slice(-4000);
+    }
     const d = data || {};
     result.checks.raw = Boolean(
       d.open_write_tmp?.errno === 13 &&
