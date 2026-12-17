@@ -546,7 +546,7 @@ async function main() {
       } catch {}
     }
     if (process.env.WP_A_RAW_GDB) {
-      const gdb = spawnSync("gdb", ["-batch", "-ex", "run", "-ex", "bt", "--args", helperPath, rawProfilePath, fs.realpathSync(rawProbePath)], {
+      const gdb = spawnSync("gdb", ["-batch", "-ex", "run", "-ex", "bt full", "-ex", "x/16i $pc-32", "--args", helperPath, rawProfilePath, fs.realpathSync(rawProbePath)], {
         env: { ...process.env, ...rawEnv },
         encoding: "utf8",
         timeout: 20000,
