@@ -29,7 +29,7 @@
 - 维护者裁决：**A（预编译随包）**。此选引入原生构件口径；范围仅 x64/arm64 两个 static helper（无动态依赖；`ldd` → `not a dynamic executable`）。
 - 构建：在 Ubuntu 24.04 容器中按目标架构运行 `bash scripts/build-linux-sandbox-helper.sh` → 产物 sha 与 `SHA256SUMS` 完全一致（arm64 与 x64 都复建验证）。x64 在 OrbStack Rosetta 下 `landlock_create_ruleset` = `ENOSYS`，因此 **x64 运行态验收在 GitHub Actions x64 真内核**（见 §4）；arm64 运行态验收在本地 Ubuntu 24.04 / Debian 12 容器。
 - 打包：`npm pack --dry-run --json` → 54 文件（原 49 + 5 个新文件：`src/linux-sandbox.js`、C 源、两个 binary、SHA256SUMS）；`files` 白名单仍为 `src/` 等既有项，未改。总计增约 1.5 MB。
-- CI 从源码重建 x64 → sha 与提交 binary 一致（run 记录回填 §4）；CI 不构建 arm64（arm64 已在本地复建并核对 sha）。
+- CI（GitHub Actions run 50004896474，success）从源码重建 x64：Ubuntu 24.04.5 容器 job 得 sha `98ca82fd…0faa`，与提交 binary 一致；Debian 12 容器 job 因 gcc 工具链版本不同得 `2d09e3469e787d02a7262e77ec269b86ab011d4901482e270b83a7c53890644d`，日志如实记录两值（不强制跨工具链相等；测试运行用提交 binary）。CI 不构建 arm64（arm64 已在本地复建并核对 sha）。
 
 ## 3. 可观察行为变更（对旧 `linux → direct`）
 
@@ -54,13 +54,20 @@
 
 **负向格（WP-C 9 / CI 步骤）**：用仅测试用的 inline seccomp launcher 把 `landlock_create_ruleset/add_rule/restrict_self` 拦成 `EOPNOTSUPP`，helper `--abi` → `landlock_abi=unavailable`，真 transport 默认探测失败 → `PAC_ISOLATION_REQUIRED`（零下载零 spawn），显式放行后 direct spawn 成功。本地 arm64 结果 9 tests / 5 pass / 4 skip（只跑该文件；Landlock 禁用态下 4 个真机格按设计 skip）。这是**模拟** Landlock 禁用（seccomp 前置拦截），不是真实内核 EOPNOTSUPP。
 
-### 4.2 GitHub Actions x64（Ubuntu-24.04 runner；内核 7.0.0，Landlock ABI 8）
+### 4.2 GitHub Actions x64（ubuntu-24.04 runner，当前 HEAD run 50004896474，success；内核 `7.0.0-1020-azure x86_64`，Landlock ABI 8）
 
-待 PR CI 回填（`linux-sandbox.yml`）。
+`.github/workflows/linux-sandbox.yml` 的容器矩阵（Ubuntu 24.04.5 LTS＋Debian 12 bookworm）同样四格全量通过：
+
+| 格 | Node 24.22.3 | Electron 44.11.5 as-node |
+| --- | --- | --- |
+| Ubuntu 24.04 x64 | 2084 tests / 2047 pass / 0 fail / 37 skip | 2084 / 2047 / 0 / 37 |
+| Debian 12 x64 | 2084 / 2047 / 0 / 37 | 2084 / 2047 / 0 / 37 |
+
+两容器各跑一次 Landlock-disabled 负向步骤，均 9 tests / 5 pass / 0 fail / 4 skip。PR 的 `test` job 同时成功；CI run：<https://github.com/AMindFlow/dsh-fleetseek/actions/runs/50004896474>。x64 的 runner+容器内核不是发行版默认内核（Ubuntu 24.04 6.8／Debian 12 6.1 仍待验）。此 run 对应提交 `e8dd481`（含 runner 内核打印）；此前同一测试矩阵在 `bb3da9d` run 50004198833 也已 success。
 
 ## 5. 未验证与风险
 
-- x64 运行态（Ubuntu 24.04 / Debian 12 容器 × Node 24 / Electron）待 CI 结果；x64 的 helper build 已复核 sha。arm64 本地格不是真实发行版内核（OrbStack 7.2.12 共享内核）。真实发行版默认内核（Ubuntu 24.04 6.8／Debian 12 6.1）、Fedora、AppArmor/userns、musl/Alpine 未验。
+- x64 运行态已由 CI 通过（Ubuntu 24.04 / Debian 12 容器 × Node 24 / Electron；runner 内核 7.0.0-1020-azure，ABI 8）；x64 helper 由 Ubuntu 24.04 工具链重建与提交 sha 一致（Debian 工具链 hash 另行记录）。arm64 本地格与 x64 CI 格均不是真实发行版内核（arm64 为 OrbStack 7.2.12 共享内核）。真实发行版默认内核（Ubuntu 24.04 6.8／Debian 12 6.1）、Fedora、AppArmor/userns、musl/Alpine 未验。
 - 负向格是模拟（seccomp 拦截 Landlock syscall 为 EOPNOTSUPP），不是内核真降级；ABI<4 旧内核、ABI v5/v6 `IOCTL_DEV`/scoped、TSYNC 既有线程、`socketpair`/AF_PACKET 等自 WP-A 起的残余未变。
 - 未用 DSH Linux 安装自带的 Electron；用官方 Electron 44.11.5（x64 CI 同样）。未复用真实供应商；无外发网络试验（本地 fake fetch）。
 - 原生构件随包为维护者裁决口径；包体增约 1.5 MB；二进制来源=仓库源码构建（sha 记录），尚无独立签名/公证链。
@@ -79,4 +86,4 @@ sha256sum /tmp/helper-out/helper-linux-x64   # 与 src/linux-sandbox/SHA256SUMS 
 ELECTRON_RUN_AS_NODE=1 /opt/fleetseek-rt/electron/electron --test --test-timeout=30000 "test/*.test.js"
 ```
 
-CI：`.github/workflows/linux-sandbox.yml`（pull_request + push main + workflow_dispatch；ubuntu:24.04/debian:12 容器矩阵，Node 24.22.3＋Electron 44.11.5 as-node，x64；含上述负向 seccomp 步骤）。本地 arm64 细节与测试日志见本 PR 交付记录。
+CI：`.github/workflows/linux-sandbox.yml`（pull_request + push main + workflow_dispatch；ubuntu:24.04/debian:12 容器矩阵，Node 24.22.3＋Electron 44.11.5 as-node，x64；含上述负向 seccomp 步骤）。Run: <https://github.com/AMindFlow/dsh-fleetseek/actions/runs/50004896474>（success）。本地 arm64 细节与测试日志见本 PR 交付记录。
