@@ -13,6 +13,24 @@
 //
 // 矩阵归属注（本文件不含、非缺位）：模式与池构成＝para-mode-302；auto 路由＝para-route-302；
 // 终态标注全串＝para-terminal-302；`par` 逐字段留底＝para-record-302；读写双向校验＝para-config-gate-302。
+//
+// ─── #340 回归锁定来源登记（#176 先红面）──────────────────────────────────────────────────
+// 缺陷来源 Issue #340（0.5.1 已发布缺陷，main 0347f29）：runParallelSearch 只在渠道收敛时
+// 调用 evaluateEarlyStop()。前两路 120ms 返回并凑够 6 个去重来源时双条件成立，但第三路仍在
+// minBudgetMs=3000 的保底等待窗口内，按 PARA-003 不得取消；窗口到期且无新响应后实现没有
+// 重新判断快停，第三路一直等到 timeoutMs=25000 才以 ENTRY_TIMEOUT 收敛，搜索未在 3000ms
+// 立即快停（par.earlyStop=false）。
+// 本文件末尾的 #340 族复用既有 makePara/gate/受控时钟台架（不复制台架）：
+//   核心红格＝3 渠道/parallelMinResults=6/timeoutMs=25000/e3 minBudgetMs=3000，
+//     e1/e2 于 120ms 返回共 6 个不重复来源、e3 不回：120ms 与 2999ms 不得取消，3000ms 取消并收敛；
+//   反向格＝窗口到期但累计去重不足不取消、窗口到期但已返回渠道<2 不取消、窗口到期前全部返回
+//     不取消且无残留定时器；
+//   多窗口逐到期格＝4 渠道 e3=3000ms/e4=5000ms：3000ms 只取消 e3、e4 受保护，5000ms 再取消 e4；
+//     0/3/5 秒多通道＋5 秒渠道第 4 秒正常返回：earlyStop=true 是「发生过快停」事实、不是停止
+//     后续重判的锁。
+// 红态：修复前（未改 src 的 main 0347f29）核心格/多窗口格在 3000ms 断言处失败（e3/e4 未取消）；
+// 反向格锁定「窗口未到期仍保护、条件不满足不取消、提前返回不取消」防过度收紧。红态记录见
+// /tmp/red340.log；修复后全族转绿。规格来源：docs/specs/draft/parallel-search.md PARA-003 #340 修订。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSearchChain, classifyUpstreamFailure } from "../src/search.js";
@@ -867,4 +885,431 @@ test("#302 PARA-003 交叉矩阵·并行×全局代理改道·尾巴面——池
     "尾巴面钉死命中来源在场",
   );
   assert.equal(h.transport.openCount(), 3, "e1/e2 直连＋y3 经全局代理各一次出站（PX-006 绝不直连）");
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// #340 回归锁定族（PARA-003：「保底窗口到期且无新响应时重新判断快停」）
+//   缺陷来源：Issue #340（见文件头登记）；#176 先红后绿／反查纪律。
+//   复用上文 makePara/gate/受控时钟：不复制台架，只在收敛前逐毫秒拨钟取证。
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/** #340 逐毫秒拨钟用：只挂结果观察、不自动拨钟（对比 runUntilSettled 的自动驱动）。 */
+function trackOutcome(promise) {
+  const out = { settled: false, ok: false, value: undefined, error: undefined };
+  promise.then(
+    (value) => {
+      out.settled = true;
+      out.ok = true;
+      out.value = value;
+    },
+    (error) => {
+      out.settled = true;
+      out.ok = false;
+      out.error = error;
+    },
+  );
+  return out;
+}
+
+/** #340：把受控时钟拨到相对 T0 的偏移并冲刷微任务（未到期的未来定时器不触发）。 */
+async function advanceToOffset(h, offsetMs) {
+  h.clock.advance(T0 + offsetMs - h.clock.now());
+  await flush(10);
+}
+
+/** #340：按 entryId 取留底 hop（断言辅助）。 */
+function hopOf(record, entryId) {
+  return record.hops.find((hop) => hop.entryId === entryId);
+}
+
+test("#340 PARA-003 保底窗口到期重判·核心红格——3 渠道 parallelMinResults=6/timeoutMs=25000/e3 minBudgetMs=3000：120ms 不取消，3000ms 立即快停收敛、e3=PARA_CANCELLED、earlyStop=true（缺陷来源 #340，#176）", async () => {
+  const entries = pool3();
+  entries[2].minBudgetMs = 3000;
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    timeoutMs: 25000,
+    extraConfig: { parallel: "always", parallelMinResults: 6 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(3, "https://core340-e1.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(3, "https://core340-e2.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://core340-e3.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  assert.equal(
+    h.gate.calls.find((c) => c.entryId === "e3")?.budgetMs,
+    25000,
+    "e3 渠道预算=发出时剩余墙钟 25000（对齐式 max(25000, 3000)=25000）",
+  );
+
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(5);
+  h.gate.release("e2");
+  await flush(10);
+  // e1/e2 各 3 个不重复来源、共 6 ≥ parallelMinResults=6，已返回渠道=2：双条件成立。
+  assert.ok(!h.gate.aborted("e3"), "120ms：双条件成立但 e3 的 3000ms 保底窗口未走完，不得取消 e3");
+  assert.ok(!h.gate.settled("e3"), "120ms：e3 仍在途");
+  assert.equal(out.settled, false, "120ms：保底窗口保护下搜索不得提前收敛");
+
+  await advanceToOffset(h, 2999);
+  assert.ok(!h.gate.aborted("e3"), "2999ms：保底窗口差 1ms 未到期，仍不得取消 e3");
+  assert.equal(out.settled, false, "2999ms：搜索仍未收敛");
+
+  await advanceToOffset(h, 3000);
+  assert.ok(
+    h.gate.aborted("e3"),
+    "3000ms：保底窗口到期且无新响应，必须重新判断快停并取消 e3（#340 核心红断言）",
+  );
+  assert.equal(out.settled, true, "3000ms：取消后搜索必须立即收敛，不得等到 timeoutMs=25000");
+  assert.equal(out.ok, true, "3000ms：部分成功默认 → 成功终态（PARA-005）");
+  assert.equal(h.clock.now(), T0 + 3000, "收敛墙钟=3000ms");
+  const record = h.records[0];
+  assert.equal(record?.ms, 3000, "留底 ms=3000（原缺陷为拖到 25000）");
+  assert.equal(record?.par?.earlyStop, true, "par.earlyStop=true（发生过快停）");
+  assert.ok(!h.jsonContains(h.records, "ENTRY_TIMEOUT"), "记录面不得出现 ENTRY_TIMEOUT");
+  assert.ok(!h.jsonContains(out.value ?? {}, "ENTRY_TIMEOUT"), "返回面不得出现 ENTRY_TIMEOUT");
+
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "OK"],
+      ["e3", PARA_CANCELLED],
+    ],
+    "hops 按拖动序：e1/e2=OK，e3=PARA_CANCELLED",
+  );
+  const cancelHop = hopOf(record, "e3");
+  assert.ok(
+    String(cancelHop?.reason ?? "").includes("快停取消"),
+    `e3 取消 reason 须为快停取消族：${cancelHop?.reason}`,
+  );
+  assert.ok(!String(cancelHop?.reason ?? "").includes("宿主取消"), "e3 不是宿主取消（reason 不得含宿主取消）");
+  assert.equal(cancelHop?.ms, 3000, "e3 取消跳 ms=3000（窗口到期当刻）");
+
+  const firstLine = String(out.value?.content ?? "").split("\n")[0];
+  assert.ok(firstLine.includes("已取消"), `终态首行须含「已取消」：${firstLine}`);
+  assert.ok(!firstLine.includes("失败"), `终态首行不得含「失败」：${firstLine}`);
+  assert.equal(firstLine, "并行搜索：2/3 个渠道返回结果，1 个渠道已取消", "PARA-005 冻结串首行");
+  assert.equal(out.value?.sources?.length, 6, "e1/e2 合计 6 个去重来源保留在成功结果");
+  assert.equal(h.clock.pending().length, 0, "收敛后不得留下悬挂定时器");
+});
+
+test("#340 PARA-003 保底窗口到期重判·反向格①去重不足——窗口到期双条件①不成立：不得取消 e3，最终 e3=ENTRY_TIMEOUT、earlyStop=false（缺陷来源 #340，#176）", async () => {
+  const entries = pool3();
+  entries[2].minBudgetMs = 3000;
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    timeoutMs: 9000,
+    extraConfig: { parallel: "always", parallelMinResults: 6 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(2, "https://rev1-340-a.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(2, "https://rev1-340-b.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://rev1-340-c.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(5);
+  h.gate.release("e2");
+  await flush(10);
+  // e1/e2 已返回=2（条件②成立），累计去重=4<6（条件①不成立）。
+  assert.ok(!h.gate.aborted("e3"), "120ms：双条件①不成立不得取消 e3");
+  await advanceToOffset(h, 3000);
+  assert.ok(!h.gate.aborted("e3"), "3000ms：e3 窗口到期但累计去重 4<6（条件①仍不成立）不得取消");
+  assert.equal(out.settled, false, "窗口到期但条件不成立：搜索不得提前收敛");
+
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "e1/e2 有来源 → 部分成功终态");
+  const record = h.records[0];
+  assert.equal(record?.par?.earlyStop, false, "未发生快停：earlyStop=false");
+  assert.ok(!h.jsonContains(h.records, PARA_CANCELLED), "零取消：记录无 PARA_CANCELLED");
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "OK"],
+      ["e3", "ENTRY_TIMEOUT"],
+    ],
+    "e3 最终仍以 ENTRY_TIMEOUT 收敛（真实超时归因，不记 PARA_CANCELLED）",
+  );
+  assert.equal(record?.ms, 9000, "窗口到期不取消 → 等到整次墙钟 9000ms");
+  assert.equal(h.clock.pending().length, 0, "收敛后不得留下悬挂定时器");
+});
+
+test("#340 PARA-003 保底窗口到期重判·反向格②已返回渠道<2——2 渠道池 e1 单独够数、e2 窗口 3000ms 到期仍未返回：不得取消 e2，最终 e2=ENTRY_TIMEOUT、earlyStop=false（缺陷来源 #340，#176）", async () => {
+  // 2 渠道池：只有 e1 返回（已返回渠道=1<2）；e2 的窗口到期时条件②仍不成立，不得取消。
+  // 墙钟 9000ms 到点时 e2 以 ENTRY_TIMEOUT 收敛（真实超时，不记 PARA_CANCELLED）。
+  const entries = [
+    makeEntry({ id: "e1", type: "tavily", name: "渠道一", credentialRef: refOf("e1") }),
+    makeEntry({ id: "e2", type: "bing", name: "渠道二", minBudgetMs: 3000 }),
+  ];
+  const h = makePara({
+    entries,
+    refIds: ["e1"],
+    timeoutMs: 9000,
+    extraConfig: { parallel: "always", parallelMinResults: 6 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(6, "https://rev2-340-a.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(1, "https://rev2-340-b.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2"),
+    "并行池两渠道必须在任一响应前同时在场",
+  );
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(10);
+  // 只有 e1 返回（已返回渠道=1<2），即使累计去重 6≥阈值也不得取消 e2。
+  assert.ok(!h.gate.aborted("e2"), "120ms：已返回渠道=1<2，不得取消 e2");
+  await advanceToOffset(h, 3000);
+  assert.ok(
+    !h.gate.aborted("e2"),
+    "3000ms：e2 的 3000ms 窗口到期，但已返回渠道仍=1<2（条件②不成立），不得取消",
+  );
+  assert.equal(out.settled, false, "窗口到期但条件②不成立：搜索不得提前收敛");
+
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "e1 有来源 → 部分成功终态");
+  const record = h.records[0];
+  assert.equal(record?.par?.earlyStop, false, "未发生快停：earlyStop=false");
+  assert.ok(!h.jsonContains(h.records, PARA_CANCELLED), "零取消：记录无 PARA_CANCELLED");
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "ENTRY_TIMEOUT"],
+    ],
+    "e2 最终以 ENTRY_TIMEOUT 收敛（不记 PARA_CANCELLED）",
+  );
+  assert.equal(record?.ms, 9000, "条件不成立 → 等到整次墙钟 9000ms");
+  assert.equal(h.clock.pending().length, 0, "收敛后不得留下悬挂定时器");
+});
+
+test("#340 PARA-003 保底窗口到期重判·反向格③窗口到期前全部返回——不取消、earlyStop=false、零 PARA_CANCELLED、结束后无悬挂定时器（缺陷来源 #340，#176）", async () => {
+  const entries = pool3();
+  entries[2].minBudgetMs = 5000;
+  const h = makePara({
+    entries,
+    refIds: POOL3_REFS,
+    timeoutMs: 9000,
+    extraConfig: { parallel: "always", parallelMinResults: 3 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(3, "https://rev3-340-a.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(3, "https://rev3-340-b.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://rev3-340-c.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3"),
+    "并行池三渠道必须在任一响应前同时在场",
+  );
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(5);
+  h.gate.release("e2");
+  await flush(10);
+  assert.ok(!h.gate.aborted("e3"), "120ms：双条件成立但 e3 的 5000ms 保底窗口未到期，不得取消");
+
+  await advanceToOffset(h, 200);
+  h.gate.release("e3");
+  await flush(10);
+  assert.ok(!h.gate.aborted("e3"), "窗口到期前 e3 正常返回：不得取消 e3");
+  const settled = await h.runUntilSettled(p);
+  assert.equal(settled.ok, true, "全部返回：成功终态");
+  const record = h.records[0];
+  assert.equal(record?.par?.earlyStop, false, "窗口到期前全部返回：earlyStop=false");
+  assert.ok(!h.jsonContains(h.records, PARA_CANCELLED), "零取消：无 PARA_CANCELLED");
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "OK"],
+      ["e3", "OK"],
+    ],
+    "三跳全部 OK（无取消）",
+  );
+  assert.equal(record?.ms, 200, "提前全部返回：ms=200（未到 5000ms 窗口）");
+  assert.equal(h.clock.pending().length, 0, "提前返回后须清理窗口定时器：结束后 clock.pending() 长度为 0");
+});
+
+test("#340 PARA-003 保底窗口到期重判·多窗口逐到期——4 渠道 e3 minBudgetMs=3000/e4=5000：3000ms 只取消 e3、e4 仍受保护，5000ms 再取消 e4、earlyStop=true、ms=5000、两跳 PARA_CANCELLED（第一次取消后仍须继续逐到期重判；缺陷来源 #340，#176）", async () => {
+  const entries = [
+    makeEntry({ id: "e1", type: "tavily", name: "渠道一", credentialRef: refOf("e1") }),
+    makeEntry({ id: "e2", type: "openai", name: "渠道二", credentialRef: refOf("e2") }),
+    makeEntry({ id: "e3", type: "bing", name: "渠道三", minBudgetMs: 3000 }),
+    makeEntry({ id: "e4", type: "exa", name: "渠道四", credentialRef: refOf("e4"), minBudgetMs: 5000 }),
+  ];
+  const h = makePara({
+    entries,
+    refIds: ["e1", "e2", "e4"],
+    timeoutMs: 25000,
+    extraConfig: { parallel: "always", parallelMinResults: 6 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(3, "https://mw340-e1.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(3, "https://mw340-e2.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://mw340-e3.invalid/doc") },
+      e4: { kind: "ok", sources: makeSources(1, "https://mw340-e4.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") && h.gate.entered("e2") && h.gate.entered("e3") && h.gate.entered("e4"),
+    "并行池四渠道必须在任一响应前同时在场",
+  );
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(5);
+  h.gate.release("e2");
+  await flush(10);
+  assert.ok(!h.gate.aborted("e3") && !h.gate.aborted("e4"), "120ms：e3/e4 的保底窗口都未到期，不得取消");
+  assert.equal(out.settled, false, "120ms：e3/e4 仍在途，搜索未收敛");
+
+  await advanceToOffset(h, 3000);
+  assert.ok(h.gate.aborted("e3"), "3000ms：e3 的 3000ms 窗口到期必须取消 e3");
+  assert.ok(!h.gate.aborted("e4"), "3000ms：e4 的 5000ms 窗口未到期，仍受保护不得取消");
+  assert.equal(out.settled, false, "3000ms：e4 仍在途，搜索未收敛");
+
+  await advanceToOffset(h, 5000);
+  assert.ok(
+    h.gate.aborted("e4"),
+    "5000ms：e4 窗口到期必须继续重判并取消 e4（不能因第一次取消就停止后续重判）",
+  );
+  assert.equal(out.settled, true, "5000ms：两路取消后立即收敛");
+  assert.equal(out.ok, true, "终态成功（部分成功默认）");
+  assert.equal(h.clock.now(), T0 + 5000, "收敛墙钟=5000ms");
+  const record = h.records[0];
+  assert.equal(record?.ms, 5000, "留底 ms=5000");
+  assert.equal(record?.par?.earlyStop, true, "par.earlyStop=true");
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "OK"],
+      ["e3", PARA_CANCELLED],
+      ["e4", PARA_CANCELLED],
+    ],
+    "两跳 PARA_CANCELLED（拖动序）＋e1/e2 OK",
+  );
+  for (const id of ["e3", "e4"]) {
+    assert.ok(
+      String(hopOf(record, id)?.reason ?? "").includes("快停取消"),
+      `${id} 取消 reason 须为快停取消族：${hopOf(record, id)?.reason}`,
+    );
+  }
+  assert.ok(!h.jsonContains(h.records, "ENTRY_TIMEOUT"), "记录面不得出现 ENTRY_TIMEOUT");
+  const firstLine = String(out.value?.content ?? "").split("\n")[0];
+  assert.equal(firstLine, "并行搜索：2/4 个渠道返回结果，2 个渠道已取消", "PARA-005 首行冻结串");
+  assert.ok(firstLine.includes("已取消") && !firstLine.includes("失败"), "首行含已取消、不含失败");
+  assert.equal(h.clock.pending().length, 0, "终态后不得留下悬挂定时器");
+});
+
+test("#340 PARA-003 保底窗口到期重判·0/3/5 秒多通道逐到期＋第 4 秒正常返回——e3 0s 立即取消、e4 3s 取消、e5 5s 保护内第 4 秒 OK；earlyStop 是事实不是锁，ms=4000、两跳 PARA_CANCELLED（缺陷来源 #340，#176）", async () => {
+  const entries = [
+    makeEntry({ id: "e1", type: "tavily", name: "渠道一", credentialRef: refOf("e1") }),
+    makeEntry({ id: "e2", type: "openai", name: "渠道二", credentialRef: refOf("e2") }),
+    makeEntry({ id: "e3", type: "bing", name: "零秒保底", minBudgetMs: 0 }),
+    makeEntry({ id: "e4", type: "exa", name: "三秒保底", credentialRef: refOf("e4"), minBudgetMs: 3000 }),
+    makeEntry({ id: "e5", type: "brave", name: "五秒保底", credentialRef: refOf("e5"), minBudgetMs: 5000 }),
+  ];
+  const h = makePara({
+    entries,
+    refIds: ["e1", "e2", "e4", "e5"],
+    timeoutMs: 25000,
+    extraConfig: { parallel: "always", parallelMinResults: 6 },
+    plan: {
+      e1: { kind: "ok", sources: makeSources(3, "https://mw035-340-e1.invalid/doc") },
+      e2: { kind: "ok", sources: makeSources(3, "https://mw035-340-e2.invalid/doc") },
+      e3: { kind: "ok", sources: makeSources(1, "https://mw035-340-e3.invalid/doc") },
+      e4: { kind: "ok", sources: makeSources(1, "https://mw035-340-e4.invalid/doc") },
+      e5: { kind: "ok", sources: makeSources(1, "https://mw035-340-e5.invalid/doc") },
+    },
+  });
+  const p = h.search();
+  const out = trackOutcome(p);
+  await flush(10);
+  assert.ok(
+    h.gate.entered("e1") &&
+      h.gate.entered("e2") &&
+      h.gate.entered("e3") &&
+      h.gate.entered("e4") &&
+      h.gate.entered("e5"),
+    "并行池五渠道必须在任一响应前同时在场",
+  );
+  await advanceToOffset(h, 120);
+  h.gate.release("e1");
+  await flush(5);
+  h.gate.release("e2");
+  await flush(10);
+  assert.ok(h.gate.aborted("e3"), "120ms：双条件成立，0 秒保底不受窗口保护，必须立即被取消");
+  assert.ok(!h.gate.aborted("e4"), "120ms：3 秒保底未到期，仍受保护");
+  assert.ok(!h.gate.aborted("e5"), "120ms：5 秒保底未到期，仍受保护");
+  assert.equal(out.settled, false, "120ms：e4/e5 仍在途，搜索未收敛");
+  assert.equal(h.clock.now(), T0 + 120, "0 秒渠道取消发生在双条件成立当刻 120ms");
+
+  await advanceToOffset(h, 3000);
+  assert.ok(
+    h.gate.aborted("e4"),
+    "3000ms：3 秒保底窗口到期必须取消 e4（earlyStop=true 不得是阻止后续重判的锁）",
+  );
+  assert.ok(!h.gate.aborted("e5"), "3000ms：5 秒保底未到期，仍不得取消 e5");
+  assert.equal(out.settled, false, "3000ms：e5 仍在途，搜索不得收敛");
+
+  await advanceToOffset(h, 4000);
+  h.gate.release("e5");
+  await flush(10);
+  assert.equal(out.settled, true, "4000ms：e5 正常返回后搜索收敛");
+  assert.equal(out.ok, true, "终态成功");
+  assert.equal(h.clock.now(), T0 + 4000, "整次搜索在 4000ms 结束（非 5000ms 窗口/25000ms 墙钟）");
+  const record = h.records[0];
+  assert.equal(record?.ms, 4000, "留底 ms=4000");
+  assert.equal(record?.par?.earlyStop, true, "发生过快停：par.earlyStop=true");
+  assert.deepEqual(
+    record?.hops?.map((hop) => [hop.entryId, hop.code]),
+    [
+      ["e1", "OK"],
+      ["e2", "OK"],
+      ["e3", PARA_CANCELLED],
+      ["e4", PARA_CANCELLED],
+      ["e5", "OK"],
+    ],
+    "0s/3s 两跳 PARA_CANCELLED；5s 渠道第 4 秒正常返回=OK 不计取消",
+  );
+  for (const id of ["e3", "e4"]) {
+    assert.ok(
+      String(hopOf(record, id)?.reason ?? "").includes("快停取消"),
+      `${id} 取消 reason 须为快停取消族：${hopOf(record, id)?.reason}`,
+    );
+  }
+  assert.equal(hopOf(record, "e5")?.ms, 4000, "e5 正常返回跳 ms=4000");
+  assert.ok(!h.jsonContains(h.records, "ENTRY_TIMEOUT"), "记录面不得出现 ENTRY_TIMEOUT");
+  const firstLine = String(out.value?.content ?? "").split("\n")[0];
+  assert.equal(firstLine, "并行搜索：3/5 个渠道返回结果，2 个渠道已取消", "PARA-005 首行冻结串");
+  assert.ok(firstLine.includes("已取消") && !firstLine.includes("失败"), "首行含已取消、不含失败");
+  assert.equal(out.value?.sources?.length, 7, "e1/e2 6 源＋e5 第 4 秒返回 1 源=7 源");
+  assert.equal(h.clock.pending().length, 0, "第 4 秒全部返回后须清理 5 秒窗口定时器，不得悬挂");
 });
