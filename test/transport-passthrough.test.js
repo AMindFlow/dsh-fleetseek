@@ -13,7 +13,7 @@
 //   A6 seam：链经 transport.open(entry) 取 ctx.fetch；本文件在链级把 ctx.fetch 替换为抛「带码错误」的
 //   注入面（fake-transport 直通 fake-fetch），另在传输层用真实 createEntryTransport 直接验证同一透传。
 //
-// 参数化：后端 7 家（openai / tavily / exa / brave / bing / gemini / deepseek-search）各 1 例，
+// 参数化：后端 8 家（openai / tavily / exa / brave / bing / gemini / deepseek-search / parallel）各 1 例，
 // 每例三种带码错误（ENTRY_PROXY、CONFIG_CODES 码、TRANSPORT_RELEASED）逐一注入，断链终态保留原码。
 // 既有面不动：无码错误仍归 ENTRY_NETWORK（FB-005 直连网络兜底）——该行为本轮预期为绿。
 //
@@ -33,6 +33,7 @@ const BACKENDS = [
   { type: "tavily", rel: "backends/tavily.js", pick: (m) => m.tavilyBackend ?? m.createTavilyBackend?.() ?? m.default },
   { type: "exa", rel: "backends/exa.js", pick: (m) => m.exaBackend ?? m.createExaBackend?.() },
   { type: "brave", rel: "backends/brave.js", pick: (m) => m.braveBackend ?? m.createBraveBackend?.() },
+  { type: "parallel", rel: "backends/parallel.js", pick: (m) => m.parallelBackend },
   { type: "bing", rel: "backends/bing.js", pick: (m) => m.bingBackend },
   { type: "gemini", rel: "backends/gemini.js", pick: (m) => m.createGeminiBackend?.() ?? m.geminiBackend },
   {
@@ -74,7 +75,9 @@ function plainNetworkError() {
  * real backend 经 harness.deps.backends 注入（同一 Map 引用，链在 run 时 get）。
  */
 async function runChainWithFetchError(t, clauses, type, makeError) {
-  const entry = keyedEntry("p11-e1", type, "P1-1 透传条目");
+  const entry = C.KEYLESS_TYPES.includes(type)
+    ? C.makeEntry({ id: "p11-e1", type })
+    : keyedEntry("p11-e1", type, "P1-1 透传条目");
   const harness = await chainHarness(t, clauses, {
     entries: [entry],
     credentialRefs: refsFor("p11-e1"),

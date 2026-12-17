@@ -218,6 +218,7 @@ const V5_6_LABELS = {
   "deepseek-agentic-search": "DeepSeek Agentic Search",
   // #247（Refs #221 DR-4）：第九厂商 Firecrawl（键序=TOOL_TYPES 序=下拉渲染序，A-044 同口径）。
   firecrawl: "Firecrawl",
+  parallel: "Parallel",
 };
 
 const V5_6_BILLING_HINTS = {
@@ -225,8 +226,34 @@ const V5_6_BILLING_HINTS = {
   exa: "费用随 Exa 搜索和内容用量计算。",
   bing: "公开 RSS 通道，免 key，不产生供应商计费。",
   // #247：CATALOG_UI 第九行 billing hint 原文（client-entry.js 与 test 双处同文，改动须同步）。
+  parallel: "免 key，使用 Parallel 的匿名搜索额度，可能受限流影响。",
   firecrawl: "搜索按每 10 条结果 2 credits 计费，社媒 URL 按类型与数据源 2–50 credits 另计。",
 };
+
+test("#344 添加 Parallel：不带出其他厂商的凭据，保留原顺序和并行设置", async () => {
+  const state = makeSettingsState();
+  state.user.parallel = "off";
+  await withEnv(state, async ({ fetchStub }) => {
+    const { view, tree } = await openPanel("parallel-keyless");
+    const before = cardOrder(tree);
+    let next = await click(view, tree, ROLE.add);
+    next = await act(view, () => fire(one(next, ROLE.field, { field: "key" }), "onChange", { target: { value: "sk-TEST-ignore" } }));
+    const select = descendants(one(next, ROLE.editor)).find((node) => node.type === "select");
+    next = await act(view, () => fire(select, "onChange", { target: { value: "parallel" } }));
+    assert.equal(visibleText(one(next, "billing-hint")), V5_6_BILLING_HINTS.parallel);
+    for (const field of ["key", "credentialRef"]) assert.equal(byRole(next, ROLE.field, { field }).length, 0);
+
+    next = await click(view, next, ROLE.editorSubmit);
+    const added = state.user.entries.at(-1);
+    assert.equal(added.type, "parallel");
+    assert.equal(added.name, "Parallel");
+    assert.equal(added.enabled, true);
+    assert.deepEqual(cardOrder(next), [...before, added.id]);
+    assert.equal(state.user.parallel, "off");
+    assert.equal(fetchStub.credentialSets().length, 0);
+    assert.doesNotMatch(JSON.stringify(fetchStub.mutates()), /sk-TEST-ignore|credentialRef/);
+  });
+});
 
 test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 随厂商切换联动且仅新建显示", async () => {
   await withEnv(makeSettingsState(), async () => {
@@ -235,12 +262,12 @@ test("V5-6 厂商下拉选项去括号为纯厂商名，下方 .sc-billing-hint 
     const editor = one(next, ROLE.editor);
     const select = descendants(editor).find((node) => node.type === "select");
     assert.ok(select, "新增表单须包含厂商下拉框");
-    assert.equal(select.children.length, Object.keys(V5_6_LABELS).length, "下拉框须列出全部 9 个厂商选项（#247 九类型）");
+    assert.equal(select.children.length, Object.keys(V5_6_LABELS).length, "下拉框须列出全部 10 个厂商选项（#344）");
     // #247（Refs #221 DR-4）：选项值序列须恰为 TOOL_TYPES 序（渲染序=下拉序=目录序，A-044 同口径静态面）。
     assert.deepEqual(
       select.children.map((option) => option.props.value),
       Object.keys(V5_6_LABELS),
-      "厂商下拉选项顺序须等于 CAT-001 目录序（firecrawl 居第九）",
+      "厂商下拉选项顺序须等于 CAT-001 目录序（parallel 居第十）",
     );
 
     for (const option of select.children) {

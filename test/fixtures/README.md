@@ -7,6 +7,7 @@
 
 | 目录 | 内容 | 消费方 |
 | --- | --- | --- |
+| `parallel/` | Search MCP 的合成 JSON-RPC 响应 | #344（PWEB-001） |
 | `bing/` | RSS 正常/空/拦截/畸形样本 | WP4（BING-001/002） |
 | `firecrawl/` | Firecrawl v2/search 正常/明确空结果样本（#260 实机形翻正：id/creditsUsed 顶层、web 项瘦形+position，#249） | #247（CAT-001 第九类型） |
 | `results/` | 归一化 `WebSearchResult` 形状样本（FB-002） | WP5 及所有适配器 WP |
