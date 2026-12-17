@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import * as C from "./helpers/contract.js";
 import { createFakeFetch, SYNTHETIC_PAC } from "./helpers/fake-fetch.js";
 import { buildPacSandboxProfile, createEntryTransport, TransportError } from "../src/transport.js";
+import { resolveLinuxSandboxHelperPath } from "../src/linux-sandbox.js";
 
 const TARGET = "https://api.tavily.invalid/pac-dispatch-333?q=synthetic";
 const PAC_WORKER_FILE = fileURLToPath(new URL("../src/pac-eval-worker.js", import.meta.url));
@@ -133,12 +134,12 @@ test("A1: linux 注入假 adapter probe=true → 未放行也透明、原样透�
 
   assert.equal(seenCommon.execPath, process.execPath);
   assert.equal(seenCommon.workerPath, PAC_WORKER_FILE);
-  assert.equal(seenCommon.sandboxExecPath, "/usr/bin/sandbox-exec");
+  assert.equal(seenCommon.sandboxExecPath, resolveLinuxSandboxHelperPath());
   assert.ok("cwd" in seenCommon);
   assert.equal(seenProbeData.execRealpath, process.execPath);
   assert.equal(seenProbeData.workerPath, PAC_WORKER_FILE);
   assert.equal(seenProbeData.workerRealpath, PAC_WORKER_FILE);
-  assert.equal(seenProbeData.sandboxExecPath, "/usr/bin/sandbox-exec");
+  assert.equal(seenProbeData.sandboxExecPath, resolveLinuxSandboxHelperPath());
   assert.equal(typeof seenProbeData.profile, "string");
 });
 
@@ -668,8 +669,8 @@ test("D2: darwin + flat probe=false → 未放行 PAC_ISOLATION_REQUIRED；放�
   assert.equal(probeCalls, 1);
 });
 
-// ─── L1: linux/win32 无 adapter（仅传 flat probe:()=>true）→ 零 probe、直 spawn ───
-for (const platform of ["linux", "win32"]) {
+// ─── L1: win32 无 adapter（仅传 flat probe:()=>true）→ 零 probe、直 spawn ───
+for (const platform of ["win32"]) {
   test(`L1 (${platform}): 无 adapter（仅传 flat probe:()=>true）→ 零 probe、零 cache、未放行拒、放行 direct`, async () => {
     let probeCalls = 0;
     const cache = new Map();
@@ -779,6 +780,65 @@ test("L3: 未知平台（无 adapter）→ 零 probe、零 cache、未放行拒�
   assert.equal(cache.size, 0);
 });
 
+// ─── L1b: linux 有生产 adapter，仍不得借用 flat sandbox.probe ───────────────────
+test("L1b (linux): 有生产 adapter 但仍不得借用 flat sandbox.probe:()=>true（缺helper时拒/放行direct）", async () => {
+  let flatProbeCalls = 0;
+  const cache = new Map();
+
+  const fetchDenied = createFakeFetch({ default: "never" });
+  const spawnsDenied = [];
+  const tDenied = createEntryTransport(pacEntry("l1b-linux-deny"), {
+    fetch: fetchDenied,
+    spawnProcess: (cmd, args) => {
+      spawnsDenied.push({ cmd, args });
+      return makeStubChildWithOutcome("SDIRECT");
+    },
+    sandbox: {
+      platform: "linux",
+      sandboxExecPath: "/nonexistent/fleetseek-linux-sandbox-helper",
+      probe: () => {
+        flatProbeCalls += 1;
+        return true;
+      },
+      cache,
+    },
+  });
+  const err = await tDenied.fetch(TARGET).then(() => null, (e) => e);
+  assert.equal(err?.code, "PAC_ISOLATION_REQUIRED");
+  assert.equal(fetchDenied.count(SYNTHETIC_PAC), 0);
+  assert.equal(spawnsDenied.length, 0);
+  assert.equal(flatProbeCalls, 0, "flat sandbox.probe 为 darwin 专用，linux 不得借用");
+  assert.equal(cache.size, 1);
+
+  const fetchAllowed = createFakeFetch({ default: "never" });
+  declarePacOk(fetchAllowed);
+  fetchAllowed.when(TARGET).responds({ status: 200, body: { ok: true } });
+  const spawnsAllowed = [];
+  const tAllowed = createEntryTransport(pacEntry("l1b-linux-allow"), {
+    fetch: fetchAllowed,
+    spawnProcess: (cmd, args) => {
+      spawnsAllowed.push({ cmd, args });
+      return makeStubChildWithOutcome("SDIRECT");
+    },
+    sandbox: {
+      platform: "linux",
+      sandboxExecPath: "/nonexistent/fleetseek-linux-sandbox-helper",
+      probe: () => {
+        flatProbeCalls += 1;
+        return true;
+      },
+      cache,
+    },
+    allowUnsandboxedPac: true,
+  });
+  const res = await tAllowed.fetch(TARGET);
+  assert.equal(res.status, 200);
+  assert.equal(spawnsAllowed.length, 1);
+  assert.equal(spawnsAllowed[0].cmd, process.execPath);
+  assert.deepEqual(spawnsAllowed[0].args, DIRECT_ARGS);
+  assert.equal(flatProbeCalls, 0);
+});
+
 // ─── Z1: 闸只读布尔反向钉 ───────────────────────────────────────────────────────
 test("Z1: 闸只读 sandboxed 布尔反向钉（非 darwin 假 adapter probe=true 未放行也通过）", async () => {
   const fetchFn = createFakeFetch({ default: "never" });
@@ -812,8 +872,8 @@ test("Z1: 闸只读 sandboxed 布尔反向钉（非 darwin 假 adapter probe=tru
   assert.deepEqual(spawns[0].args, ["--sandbox", PAC_WORKER_FILE]);
 });
 
-// ─── Z5: 缺省读 process.platform 落 direct ────────────────────────────────────────
-for (const simulatedPlatform of ["linux", "win32"]) {
+// ─── Z5: 缺省读 process.platform 分派（win32 无 adapter 落 direct） ────────────────
+for (const simulatedPlatform of ["win32"]) {
   test(`Z5 (${simulatedPlatform}): 不传 sandbox 时缺省读 process.platform → 未放行拒、放行 direct`, async () => {
     const origDesc = Object.getOwnPropertyDescriptor(process, "platform");
     assert.ok(origDesc, "process.platform descriptor 必须存在");
@@ -860,3 +920,47 @@ for (const simulatedPlatform of ["linux", "win32"]) {
     }
   });
 }
+
+test("Z5b (linux): 不传 sandbox 时缺省读 process.platform 分派 linux 生产适配器", async () => {
+  const origDesc = Object.getOwnPropertyDescriptor(process, "platform");
+  assert.ok(origDesc, "process.platform descriptor 必须存在");
+  const realPlatform = process.platform;
+  try {
+    Object.defineProperty(process, "platform", {
+      value: "linux",
+      configurable: true,
+    });
+    assert.equal(process.platform, "linux");
+
+    const fetchFn = createFakeFetch({ default: "never" });
+    declarePacOk(fetchFn);
+    fetchFn.when(TARGET).responds({ status: 200, body: { ok: true } });
+    const spawns = [];
+    const transport = createEntryTransport(pacEntry("z5b-linux-default"), {
+      fetch: fetchFn,
+      spawnProcess: (cmd, args) => {
+        spawns.push({ cmd, args });
+        return makeStubChildWithOutcome("SDIRECT");
+      },
+    });
+    const out = await transport.fetch(TARGET).then(
+      (res) => ({ ok: true, res }),
+      (err) => ({ ok: false, err }),
+    );
+    const expectedHelper = resolveLinuxSandboxHelperPath();
+    if (realPlatform === "linux" && expectedHelper && process.env.FLEETSEEK_EXPECT_NO_LANDLOCK !== "1") {
+      assert.equal(out.ok, true, `Linux 宿主缺省路径应通过真实探测并包裹 spawn：${out.err?.message}`);
+      assert.equal(spawns.length, 1);
+      assert.equal(spawns[0].cmd, expectedHelper);
+      assert.equal(spawns[0].args[1], realpathSync(process.execPath));
+      assert.equal(spawns[0].args[2], "--max-old-space-size=24");
+      assert.equal(spawns[0].args[3], PAC_WORKER_FILE);
+    } else {
+      assert.equal(out.ok, false);
+      assert.equal(out.err?.code, "PAC_ISOLATION_REQUIRED");
+      assert.equal(spawns.length, 0);
+    }
+  } finally {
+    Object.defineProperty(process, "platform", origDesc);
+  }
+});

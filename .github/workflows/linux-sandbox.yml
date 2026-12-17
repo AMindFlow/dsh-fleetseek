@@ -1,0 +1,146 @@
+name: linux-sandbox
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-sandbox-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  linux-sandbox:
+    name: linux-sandbox (${{ matrix.tag }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            tag: ubuntu2404
+          - image: debian:12
+            tag: debian12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and Electron runtime packages
+        shell: bash
+        run: |
+          set -eux
+          apt-get update -qq
+          if grep -q '^ID=ubuntu' /etc/os-release; then
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+              libglib2.0-0t64 libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+              libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+              libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libgtk-3-0t64 \
+              libx11-6 libxcb1 libxext6 libexpat1
+          else
+            apt-get install -y -qq gcc libc6-dev xz-utils unzip curl ca-certificates procps \
+              libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 \
+              libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+              libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2 libgtk-3-0 \
+              libx11-6 libxcb1 libxext6 libexpat1
+          fi
+
+      - name: Download Node 24 and Electron runtimes (x64)
+        shell: bash
+        run: |
+          set -eux
+          mkdir -p /opt/fleetseek-rt
+          curl -fsS -o /tmp/node.tar.xz https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz
+          curl -fSL -o /tmp/electron.zip https://github.com/electron/electron/releases/download/v44.11.5/electron-v44.11.5-linux-x64.zip
+          tar -xJf /tmp/node.tar.xz -C /opt/fleetseek-rt
+          mkdir -p /opt/fleetseek-rt/electron
+          unzip -q /tmp/electron.zip -d /opt/fleetseek-rt/electron
+          rm -f /tmp/node.tar.xz /tmp/electron.zip
+          /opt/fleetseek-rt/node-v24.22.3-linux-x64/bin/node --version
+          ELECTRON_RUN_AS_NODE=1 /opt/fleetseek-rt/electron/electron --version
+
+      - name: Install npm dependencies with Node 24
+        shell: bash
+        run: |
+          set -eux
+          export PATH="/opt/fleetseek-rt/node-v24.22.3-linux-x64/bin:$PATH"
+          npm install --no-audit --no-fund
+
+      - name: Build static helper from source and record sha256
+        shell: bash
+        run: |
+          set -eux
+          mkdir -p /tmp/linux-sandbox-ci-out
+          built_hash="$(bash scripts/build-linux-sandbox-helper.sh --out /tmp/linux-sandbox-ci-out)"
+          echo "Built from source: $built_hash"
+          echo "Committed SHA256SUMS:"
+          cat src/linux-sandbox/SHA256SUMS
+          echo "Committed binary sha256:"
+          sha256sum src/linux-sandbox/helper-linux-x64
+          /tmp/linux-sandbox-ci-out/helper-linux-x64 --abi
+          src/linux-sandbox/helper-linux-x64 --abi
+
+      - name: Run full test suite (Node 24.22.3)
+        shell: bash
+        run: |
+          set -eux
+          /opt/fleetseek-rt/node-v24.22.3-linux-x64/bin/node --test --test-timeout=30000 "test/*.test.js"
+
+      - name: Run full test suite (Electron 44.11.5 as-node)
+        shell: bash
+        env:
+          ELECTRON_RUN_AS_NODE: "1"
+        run: |
+          set -eux
+          /opt/fleetseek-rt/electron/electron --test --test-timeout=30000 "test/*.test.js"
+
+      - name: Run Landlock-disabled negative gate test (EOPNOTSUPP)
+        shell: bash
+        run: |
+          set -eux
+          cat << 'EOF' > /tmp/no-landlock-run.c
+          #define _GNU_SOURCE
+          #include <errno.h>
+          #include <linux/filter.h>
+          #include <linux/seccomp.h>
+          #include <stddef.h>
+          #include <stdio.h>
+          #include <sys/prctl.h>
+          #include <sys/syscall.h>
+          #include <unistd.h>
+          #ifndef __NR_landlock_create_ruleset
+          #define __NR_landlock_create_ruleset 444
+          #endif
+          #ifndef __NR_landlock_add_rule
+          #define __NR_landlock_add_rule 445
+          #endif
+          #ifndef __NR_landlock_restrict_self
+          #define __NR_landlock_restrict_self 446
+          #endif
+          int main(int argc, char **argv) {
+            if (argc < 2) return 2;
+            struct sock_filter f[] = {
+              BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (unsigned)offsetof(struct seccomp_data, nr)),
+              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_landlock_create_ruleset, 2, 0),
+              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_landlock_add_rule, 1, 0),
+              BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_landlock_restrict_self, 0, 1),
+              BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EOPNOTSUPP & SECCOMP_RET_DATA)),
+              BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+            };
+            struct sock_fprog p = { (unsigned short)(sizeof(f) / sizeof(f[0])), f };
+            if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) { perror("prctl"); return 3; }
+            if (syscall(__NR_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) != 0) { perror("seccomp"); return 4; }
+            execvp(argv[1], &argv[1]);
+            perror("execvp");
+            return 5;
+          }
+          EOF
+          gcc -O2 -Wall -Wextra -o /tmp/no-landlock-run /tmp/no-landlock-run.c
+          FLEETSEEK_EXPECT_NO_LANDLOCK=1 /tmp/no-landlock-run \
+            /opt/fleetseek-rt/node-v24.22.3-linux-x64/bin/node --test --test-timeout=30000 test/linux-pac-sandbox-334.test.js
+          rm -f /tmp/no-landlock-run /tmp/no-landlock-run.c

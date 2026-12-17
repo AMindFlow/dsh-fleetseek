@@ -1886,7 +1886,7 @@ test("T13-2 能力探测缓存（OSB-001）：连续多次未命中缓存求值�
   assert.equal(probeCount, 1, `能力探测结果必须跨多次求值缓存，只探测 1 次，实际 ${probeCount} 次`);
 });
 
-test("T13-3 非 darwin 平台回退（OSB-001）：跳过探测并直 spawn process.execPath", async (t) => {
+test("T13-3 非 darwin 无适配器平台回退（OSB-001）：跳过探测并直 spawn process.execPath", async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let probeCount = 0;
@@ -1896,12 +1896,13 @@ test("T13-3 非 darwin 平台回退（OSB-001）：跳过探测并直 spawn proc
     return makeStubChildWithOutcome(`SPROXY ${BEHAVIOR_PROXY}`);
   };
   const fetchFn = createFakeFetch({ default: "never" });
-  const entry = C.makeEntry({ id: "e-pac-t13-linux", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
+  const entry = C.makeEntry({ id: "e-pac-t13-win32", type: "tavily", proxy: { pac: SYNTHETIC_PAC } });
   const transport = mod.createEntryTransport(entry, {
     fetch: fetchFn, allowUnsandboxedPac: true,
     spawnProcess: stubSpawn,
+    // WP-C (#334)：linux 已有生产适配器，保留 win32 作为无适配器非 darwin 平台代表。
     sandbox: {
-      platform: "linux",
+      platform: "win32",
       probe: () => {
         probeCount += 1;
         return true;

@@ -18,6 +18,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { carriesPassthroughCode, readBoundedText, markPostConnectPhase } from "./constants.js";
+import { buildLinuxPacSandboxProfile, defaultLinuxProbe, resolveLinuxSandboxHelperPath } from "./linux-sandbox.js";
 
 const PAC_CODES = Object.freeze({
   FETCH_FAILED: "PAC_FETCH_FAILED",
@@ -39,10 +40,12 @@ const PAC_EVAL_WALL_LIMIT_MS = 2000;
  * 两层内存边界与 OS 级最小权限沙箱（工单 12b + #64）：
  * 1) 脚本可控堆内存 = 24 MiB 硬限（--max-old-space-size=24，V8 即时 SIGABRT）。
  * 2) PAC_WORKER_RSS_LIMIT_KIB = 144 * 1024 = 进程 RSS 兜底闸。
- * 3) darwin 平台经能力探测通过后以 /usr/bin/sandbox-exec -p <profile> 包裹 worker（#64，
- *    禁 file-write* / network* / process-fork，仅放行 execPath realpath 执行、最小读/映射面与继承 IPC）；
- *    探测失败或非 darwin 回退现状直 spawn。明确不做 RLIMIT_AS / ulimit -v（V8 指针压缩启动即需
- *    mmap 数 GiB 虚存，见 docs/specs/draft/pac-worker-os-sandbox.md）。
+ * 3) 按平台适配器（PAC_SANDBOX_PLATFORMS）进行能力探测后以 OS 级沙箱包裹 worker：
+ *    darwin（#64 / OSB-002）使用 /usr/bin/sandbox-exec -p <profile>（禁 file-write* / network* / process-fork，
+ *    仅放行 execPath realpath 执行、最小读/映射面与继承 IPC）；
+ *    linux（#334 / OSB-005）使用随包静态 helper（Landlock + seccomp，仅放行最小只读面、/dev/null|/dev/zero 与继承 IPC）；
+ *    无适配器平台或构造/探测失败回落 direct spawn，并由 OSB-004 默认拒绝（除非显式放行）。明确不做 RLIMIT_AS / ulimit -v
+ *    （V8 指针压缩启动即需 mmap 数 GiB 虚存，见 docs/specs/draft/pac-worker-os-sandbox.md）。
  */
 const PAC_WORKER_HEAP_LIMIT_MB = 24;
 /**
@@ -257,8 +260,8 @@ function defaultProbeSandbox({ sandboxExecPath, profile, execRealpath, workerPat
 }
 
 /**
- * 逐平台 PAC worker OS 沙箱探测构造表（#333 / #153，OSB-007）。
- * 默认生产表仅含 darwin（OSB-001/002）；其他平台在对应实现落地前无适配器，
+ * 逐平台 PAC worker OS 沙箱探测构造表（#333 / #334 / #153，OSB-007）。
+ * 含 darwin（OSB-001/002）与 linux（OSB-005）；未落地平台（如 win32）无适配器，
  * 立即回落 direct 并进入 OSB-004 默认拒绝通道。
  */
 const PAC_SANDBOX_PLATFORMS = Object.freeze({
@@ -279,6 +282,25 @@ const PAC_SANDBOX_PLATFORMS = Object.freeze({
       };
     },
     probe: defaultProbeSandbox,
+  }),
+  linux: Object.freeze({
+    build({ execPath, workerPath, sandboxExecPath }) {
+      if (typeof sandboxExecPath !== "string" || sandboxExecPath.length === 0) return null;
+      const built = buildLinuxPacSandboxProfile({ execPath, workerPath });
+      if (!built) return null;
+      return {
+        command: sandboxExecPath,
+        args: [built.profile, built.execRealpath, `--max-old-space-size=${PAC_WORKER_HEAP_LIMIT_MB}`, workerPath],
+        probeData: {
+          sandboxExecPath,
+          profile: built.profile,
+          execRealpath: built.execRealpath,
+          workerPath,
+          workerRealpath: built.workerRealpath,
+        },
+      };
+    },
+    probe: defaultLinuxProbe,
   }),
 });
 
@@ -306,7 +328,12 @@ function resolvePacWorkerSpawnSpec(sandboxOpt) {
   const platform = sandboxOpt?.platform ?? process.platform;
   const execPath = sandboxOpt?.execPath ?? process.execPath;
   const workerPath = sandboxOpt?.workerPath ?? PAC_WORKER_PATH;
-  const sandboxExecPath = sandboxOpt?.sandboxExecPath ?? SANDBOX_EXEC_PATH;
+  const sandboxExecPath =
+    sandboxOpt?.sandboxExecPath !== undefined
+      ? sandboxOpt.sandboxExecPath
+      : platform === "linux"
+        ? resolveLinuxSandboxHelperPath()
+        : SANDBOX_EXEC_PATH;
   const cwd = sandboxOpt?.cwd ?? safeCwd();
   const cache = sandboxOpt?.cache ?? pacSandboxProbeCache;
 
@@ -987,8 +1014,9 @@ export function createEntryTransport(entry, deps = {}) {
         : { kind: mode.kind, proxyUrl: mode.proxyUrl };
     }
     // OSB-004（Refs #152）：无 OS 隔离默认拒闸——下载与求值同闸，此处是唯一 PAC 下载触发点，
-    // 闸在其前。判据 = 能力探测结论（模块级缓存，前置调用零额外成本；非 darwin 即时返回不探测），
-    // 不挂平台名——mac 上 sandbox-exec 未来移除时探测自动落拒，无静默窗口。
+    // 闸在其前。判据 = 能力探测结论（模块级缓存，前置调用零额外成本；darwin 与 linux 均经适配器探测，
+    // 无适配器平台即时返回 direct 不探测，适配器缺失或构造/探测失败均回落 OSB-004 默认拒绝），
+    // 不挂硬编码平台放行——如 sandbox-exec 或 Linux helper/Landlock 不可用时探测自动落拒，无静默窗口。
     // allowUnsandboxedPac === true（用户在面板显式放行）才按 OSB-001 直 spawn 求值。
     if (!resolvePacWorkerSpawnSpec(sandboxOpt).sandboxed && allowUnsandboxedPac !== true) {
       throw new TransportError(
