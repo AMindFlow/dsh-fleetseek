@@ -82,13 +82,18 @@ jobs:
             Write-Host 'no result JSON (earlier step failed)'
           }
 
-      - name: Upload result JSONs and raw logs
+      - name: Upload result JSONs (workspace)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wp-d0-windows-${{ github.run_id }}
-          path: |
-            scripts/spike/windows-wp-d0/results/*.json
-            C:/wp-d0/logs/*.json
-            C:/wp-d0/logs/*.txt
+          name: wp-d0-windows-${{ github.run_id }}-results
+          path: scripts/spike/windows-wp-d0/results/*.json
+          if-no-files-found: warn
+
+      - name: Upload raw logs (C:\\wp-d0\\logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp-d0-windows-${{ github.run_id }}-logs
+          path: C:/wp-d0/logs/*
           if-no-files-found: warn

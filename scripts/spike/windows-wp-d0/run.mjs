@@ -94,8 +94,11 @@ function snapshotAcl(label, target, recursive = false) {
   fs.writeFileSync(path.join(logsDir, `acl-${runtimeKind}-${label}.txt`),
     `# top-level icacls ${target}\nexit=${top.exitCode}\n${top.stdout}\n${top.stderr}\n` +
     (rec ? `\n# recursive icacls /T /C\nexit=${rec.exitCode}\n${rec.stdout}\n${rec.stderr}\n` : ""));
+  const hasApp = aclHasAppPackages(top.stdout);
+  log(`acl[${label}] exit=${top.exitCode} hasAppPackages=${hasApp} stdout=${JSON.stringify(clip(top.stdout.trim(), 900))}`);
+  if (top.stderr.trim()) log(`acl[${label}] stderr=${JSON.stringify(clip(top.stderr.trim(), 400))}`);
   return {
-    target, exitCode: top.exitCode, hasAllAppPackages: aclHasAppPackages(top.stdout),
+    target, exitCode: top.exitCode, hasAllAppPackages: hasApp,
     topLevel: top.stdout.trim(),
     recursiveHasAllAppPackages: rec ? aclHasAppPackages(rec.stdout) : null,
     recursiveTextLines: rec ? rec.stdout.split(/\r?\n/).length : null,
@@ -345,6 +348,7 @@ async function main() {
   function grant(argsArr) {
     const r = runCmd(WIN_ICACLS, argsArr);
     grantOps.push({ args: argsArr, exitCode: r.exitCode, lastStdout: clip(r.stdout.trim(), 400), stderr: clip(r.stderr.trim(), 400) });
+    log(`grant exit=${r.exitCode} args=${argsArr.join(" ")} stdout=${JSON.stringify(clip(r.stdout.trim(), 300))} stderr=${JSON.stringify(clip(r.stderr.trim(), 300))}`);
     if (r.exitCode !== 0) throw new Error(`icacls grant failed: ${argsArr.join(" ")} :: ${r.stderr}`);
   }
   grant([root, "/grant", "*S-1-15-2-2:(RX)"]);
@@ -357,8 +361,8 @@ async function main() {
   acl.after.runtimeDir = snapshotAcl("after-runtimeDir", runtimeDir, true);
   acl.after.pkgDir = snapshotAcl("after-pkgDir", pkgDir);
   acl.after.deniedDir = snapshotAcl("after-deniedDir", deniedDir);
-  if (!acl.after.runtimeDir.hasAllAppPackages) throw new Error("runtimeDir has no ALL APPLICATION PACKAGES ACE after grant");
-  if (!acl.after.pkgDir.hasAllAppPackages) throw new Error("pkgDir has no ALL APPLICATION PACKAGES ACE after grant");
+  if (!acl.after.runtimeDir.hasAllAppPackages) throw new Error("runtimeDir has no ALL APPLICATION PACKAGES ACE after grant; exit=" + acl.after.runtimeDir.exitCode + " stdout=" + JSON.stringify(clip(acl.after.runtimeDir.topLevel, 800)));
+  if (!acl.after.pkgDir.hasAllAppPackages) throw new Error("pkgDir has no ALL APPLICATION PACKAGES ACE after grant; exit=" + acl.after.pkgDir.exitCode + " stdout=" + JSON.stringify(clip(acl.after.pkgDir.topLevel, 800)));
 
   // ---- host listeners ----
   const tcp = await listenTcp();
