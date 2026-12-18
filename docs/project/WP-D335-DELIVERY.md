@@ -115,8 +115,9 @@
 
 **①d 终裁（已收口 e122d9a→ab6ddb5，CI/真机双绿）**：DACL 继承论也被 ①d 证伪——node 安装目录确带 `ALL APPLICATION PACKAGES:(OI)(CI)(RX)`（D4 授面），但 tmpNode 实际 ACE 仅继承自 Temp 的三条 (I)(F) **无 AC 面**（copyFileSync 不保留源 DACL）。真根因更深一层：**AC 过滤 gate 运行时 open，不 gate CreateProcess 的 exe 映像加载**（映像映射以宿主用户令牌读；v24 snapshot/ICU 内嵌镜像随映射可读）——「未授予 runtime 拷贝」的 exe 永远可执行；而原构造 probe import 包根 worker＝已被 WS-W1/D4 授 RX→必 true；CI 全新环境同理（WS-W1 先跑授 runtime＋包根＝文件内顺序污染）。修复＝**隔离面自含**：node.exe＋worker 模块（唯一 import＝内建 node:vm）同置 tmpRt、probe import 指向 tmpRt 内——零授予→AC 运行时 open 被拒→false；同面授予→true。**断言一字未放宽，WS-W1 顺序依赖连根拔**。真机首验单跑 pass（无前置）；轮8 CI ✔ 1247ms。附带收获：v2 诊断脚本 profileName 非 ASCII 被 helper 拒＝D3 校验有效性顺带钉死。
 
-### 6.4 WS-W2 第三形态：AC×stdio 往返残余（轮8 起，wpd1 诊断中）
-L429 修复（8ffd997→产物 83f80e64 回提 3620ed0）后 WS-W2 从 87 速败变 **25s `escape probe id:1 timeout`**（test L225 逃逸码看门狗）＝config 解析已过、worker 已起（helper ack ok），但 **AC 内 worker 对继承 stdin 的首条 JSON-lines 请求无应答**。定性候选＝**裁决①残余（libuv 1.52.1 AC stdio 挂起）的首个真实落点格**：helper launch 形态绕开的是 spawn 调用侧 pipe 挂起；WH 矩阵测非 AC stdio、WS-W1/probe 走 wait 单请求——**「真 AC 进程 × stdio 事件循环往返」组合此前无任何格覆盖**。诊断中（最小实验：helper launch 真 AC worker＋宿主写 stdin 看应答，对照非 AC 直起）。若坐实→**single-shot 形态候选**（PAC 求值本质一问一答：请求进 argv/env、结果写 stdout、worker 即退＝AC 内零 stdin 读）——超 WP-D2 现契约的设计变更，**须维护者裁决，勿先动码**。
+### 6.4 WS-W2 第三形态：逃逸码 fork 查在 AC 内同步挂死（双环境确定性，已定罪，修复中）
+L429 修复（产物 83f80e64 回提 3620ed0）后 WS-W2 从 87 速败变 **25s `escape probe id:1 timeout`**（CI 25043ms/真机 25723ms 完全同形）。定罪实验三连（全部截图归档）：①**stdio 最小实验**（ws-w2-stdio-probe）：AC 内 stdout 写/事件循环定时器/stdin 回环**三信号全通**＝「AC×libuv stdio 通用挂起」假说**证伪**；②**真机铺新 exe 单跑 WS-W2 复现同形红**＝排除 CI 环境特有；③**梯度二分**（ws-w2-escape-bisect，八检查点）：检查点走到 CP:spawnIgnore 停滞，**listen 在 AC 内正常通过**，**挂点＝fork 查且为同步挂死**（其 1500ms timer 注册在前但永不触发＝同步块饿死事件循环）。**裁决①残余的真实落点修正＝AC × libuv IPC 通道（fork 的 IPC 句柄创建）同步挂起，stdio 管道无恙**。
+**定性＝纯测试工装缺陷**：判据本允许挂起形态（L277 注释「挂起≤2000ms 墙钟形态允许」，L279 `startsWith("NOT-ESTABLISHED:")` 含 HUNG）——规格作者预见了挂起，缺陷在于把可能同步挂死的 fork 调用放进「stdio 往返命脉」的 worker 主循环，timer 永无机会兑现。**修法（wpd1 落码中）＝fork 查隔离进 stdio:ignore 探测子进程**（AC 实证可行的 spawn 形态），worker 只观察其 exit：探测进程同步挂＝不 exit＝既有 1500ms timer kill＝HUNG 形态入允许集；IPC 报错 exit(2)→IPC-ERR 入允许集；真建成 exit(1)→SPAWNED→判据正确翻红（真逃逸必见光）。**断言零改动**。锁定格＝WS-W2 自身（timeout 红→有界绿，先红后绿在案）。残余观察供后续：fork/IPC 同步挂的 OS 根因（CreateNamedPipe×AC 语义）可独立排查，不阻塞本包。
 
 ## 7. 存量注记与残余观察
 
