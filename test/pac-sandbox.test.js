@@ -2033,7 +2033,19 @@ test("T13-4 探测失败/缺失/抛错回退（OSB-001）：回退现状直 spaw
   }
 });
 
-test("T13-5 Profile 构造（OSB-002）：symlink realpath 沿途 metadata、Electron Frameworks 豁免与异常路径返回 null", async (t) => {
+// #335（win32 CI run 50340908446 反查）：T13-5 的 Frameworks 豁免候选路径经平台 path.join 构造
+// （win32 产出反斜杠形态），本格注入的 existsFn 按正斜杠字面比较 → win32 上豁免路径恒 null 必红。
+// 属存量测试平台路径语义耦合（本次 win32 全量跑才暴露）；OSB-002 Seatbelt profile 构造为
+// darwin 专属面，win32 整格显式 SKIP 注明（darwin/linux 断言零变化、照常跑）。
+test(
+  "T13-5 Profile 构造（OSB-002）：symlink realpath 沿途 metadata、Electron Frameworks 豁免与异常路径返回 null",
+  {
+    skip:
+      process.platform === "win32"
+        ? "#335 win32 无 /Applications Electron 豁免路径面，OSB-002 由 darwin/linux 承载"
+        : false,
+  },
+  async (t) => {
   const mod = await load(t);
   if (!mod) return;
   assert.equal(typeof mod.buildPacSandboxProfile, "function");

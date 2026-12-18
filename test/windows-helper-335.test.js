@@ -593,6 +593,54 @@ test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 p
   }
 });
 
+test("W335-15 (#335): worker stdio 形态——请求行含原始 U+2028/U+2029 仍单帧求值（readline 假性切分回归锁定）", async () => {
+  // 机制（win32 CI run 50340908446 P2 表驱动格实证）：JSON-superset——JSON.stringify 不转义
+  // U+2028/U+2029，而 readline 把二者当行终止符。worker stdio 形态若以 readline 分帧，含原始
+  // U+2028 的请求行被假性切分 → 首段 JSON.parse 失败 → worker 无应答退出 → 父侧 EVAL_FAILED
+  // （「FindProxyForURL 运行出错」）。本格以真实 worker 直接锁定 "\n" 单终止符分帧
+  // （全平台跑；darwin 直 spawn IPC 形态不经此路径，win32 沙箱形态即此路径）。
+  const script = [
+    "var msg = \"a\u2028b\u2029c\";",
+    "function FindProxyForURL(url, host) {",
+    "  if (msg === \"a\u2028b\u2029c\") return \"DIRECT\";",
+    "  return \"PROXY 9.9.9.9:8080\";",
+    "}",
+  ].join("\n");
+  assert.ok(script.includes("\u2028") && script.includes("\u2029"), "前提：脚本字符串字面量含原始 U+2028/U+2029");
+  const request = JSON.stringify({ id: 15, script, url: "https://x.invalid/", host: "x.invalid" });
+  assert.ok(request.includes("\u2028") && request.includes("\u2029"), "前提：请求行含原始 U+2028/U+2029（JSON.stringify 不转义）");
+
+  const worker = spawn(process.execPath, [PAC_WORKER_FILE], {
+    stdio: ["pipe", "pipe", "ignore"],
+    env: { ...process.env, FLEETSEEK_PAC_STDIO_IPC: "1" },
+  });
+  try {
+    const lines = [];
+    let exited = false;
+    worker.stdout.setEncoding("utf8");
+    let buf = "";
+    worker.stdout.on("data", (chunk) => {
+      buf += chunk;
+      let idx;
+      while ((idx = buf.indexOf("\n")) >= 0) {
+        lines.push(buf.slice(0, idx));
+        buf = buf.slice(idx + 1);
+      }
+    });
+    worker.on("exit", () => {
+      exited = true;
+    });
+    worker.stdin.write(`${request}\n`);
+    await waitFor(() => lines.length > 0, 8000);
+    assert.deepEqual(JSON.parse(lines[0]), { id: 15, outcome: "SDIRECT" }, "含原始 U+2028/U+2029 的请求行必须单帧求值并正常应答");
+    await waitFor(() => exited, 3000);
+  } finally {
+    try {
+      worker.kill("SIGKILL");
+    } catch {}
+  }
+});
+
 // ─── 3. win32-only 真实 helper 单元（#335 win32 专属，Server/真机 CI 跑格）──────────────────
 
 function spawnRealHelper(cfg, { timeoutMs = 10000 } = {}) {
