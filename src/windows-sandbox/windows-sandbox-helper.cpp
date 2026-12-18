@@ -179,12 +179,14 @@ static std::string u32Str(unsigned long v) {
   return std::string(b);
 }
 
-// worker 退出码 DWORD → helper 自身退出码（0..255 映射）：
-//   0 保持 0（探针/成功判据）；非 0 截断到低 8 位，截断为 0 时强制为 1（保证非 0 仍非 0）。
+// worker 退出码 DWORD → helper 自身退出码（0/1 映射；WH-W2 契约见
+// test/windows-helper-335.test.js：worker exit 0 → helper 0，worker 非 0 → helper 1）：
+//   不再用低字节保留——worker exit 256/512/… 经 &0xFF 得 0 会使 helper 误 exit 0，
+//   D5 探针「exit 0 即通过」会把失败 worker 判为成功（假阳性，一并消除）。
+//   真机 WH-W2 红根因：worker process.exit(3) 时 helper 必须 exit 1（映射），而非透传 3。
+//   ack 的 exitCode 字段仍为真值透传（ackWaitOk 调用点不受影响，测试断言 exitCode===3 成立）。
 static UINT mapWorkerExitCode(DWORD code) {
-  if (code == 0) return 0;
-  UINT m = code & 0xFFu;
-  return m == 0 ? 1u : m;
+  return code == 0 ? 0 : 1;
 }
 
 // ---------------------------------------------------------------------------
