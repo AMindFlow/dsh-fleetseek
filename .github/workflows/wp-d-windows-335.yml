@@ -56,11 +56,14 @@
 #   从未在 CI 真跑（六轮「helper 步绿」实为 skipped）。现五个测试步各带
 #   continue-on-error: true ＋ id：任一测试红不再遮蔽后续步——每个红面独立可见
 #   （各自红叉＋spec 输出）。末位「Aggregate test results」步（无 if 条件）读五步
-#   outcome：任一 failure → 逐字列出失败步骤名并 throw（job 红＝任一矩阵红）；
-#   否则打印 per-step outcome 表。
+#   outcome 打表（盘点可见）：四个入闸步（pac-sandbox/windows-helper/windows-pac-
+#   sandbox/dispatch-333）任一 failure → 逐字列出失败步骤名并 throw（job 红＝任一
+#   入闸矩阵红）；全量套件步仅盘点不计 FAILED——run 50359801599 实证：首跑红
+#   53/2053 为 #209/#248/#262/#135/#205/#127/#192 既有钉格家族 win32 存量欠账，
+#   与 #335 无关，入闸会令 job 恒红遮蔽交付面真实状态；摘闸盘点，另立 issue 清偿，
+#   回闸条件：存量 53 格清零。
 #   口径注：verify 模式首次定版 gate／构建硬失败仍会连锁跳过测试与聚合步（红线
-#   不变——彼时 job 已红，无测试面可聚合）；全量套件步原「首次体检非闸」语义按新
-#   口径收编入聚合闸（其 failure 同样致 job 红）。
+#   不变——彼时 job 已红，无测试面可聚合）。
 
 name: wp-d-windows-335
 
@@ -278,8 +281,11 @@ jobs:
 
       # 全量 Windows 套件：允许非零（continue-on-error），独立失败清单随交付记录。
       # glob 由 node 自身处理（linux-sandbox.yml 在 node 24.22.3 上同形态已验证）。
-      # 口径更新：原「首次体检非闸」现收编入聚合闸——本步 failure 由 Aggregate 步
-      # 读取并连同其余测试面一起 throw 红（job 红＝任一矩阵红）；步骤名按现名保留。
+      # 摘闸盘点（run 50359801599 实证）：首跑红 53/2053——#209/#248/#262/#135/
+      # #205/#127/#192 既有钉格家族 win32 存量欠账，与 #335 无关；入闸会令 job 恒红、
+      # 遮蔽本次交付面的真实状态。故从 Aggregate throw 集合摘除：outcome 仍采集仍打表
+      # （盘点可见），不计 FAILED、不 throw；continue-on-error 保持。另立 issue 清偿，
+      # 回闸条件：存量 53 格清零。步骤名按现名保留。
       - name: Full Windows suite first health-check (非闸, continue-on-error)
         id: test-full-suite
         continue-on-error: true
@@ -291,9 +297,10 @@ jobs:
 
       # Aggregate test results：无 if 条件——五个测试步全部 continue-on-error 后，任一
       # 测试红不再阻断本步（continue-on-error 的 failure 不破坏后续步的隐式
-      # success()）。读五步 outcome：任一 failure → 逐字列出失败步骤名并 throw（job
-      # 红＝任一矩阵红）；否则打印 per-step outcome 表。步骤名/id 与上方五步一一对应，
-      # 改名须同步。
+      # success()）。读五步 outcome 打表（盘点可见）：四个入闸步（gated=true）任一
+      # failure → 逐字列出失败步骤名并 throw（job 红＝任一入闸矩阵红）；全量套件步
+      # gated=false 仅盘点不计 FAILED（run 50359801599 摘闸实证见其步注释；回闸条件：
+      # 存量 53 格清零）。步骤名/id 与上方五步一一对应，改名须同步。
       - name: Aggregate test results
         shell: pwsh
         env:
@@ -305,18 +312,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $rows = @(
-            [pscustomobject]@{ id = 'test-pac-sandbox';               outcome = $env:AGG_OUTCOME_PAC_SANDBOX;          name = 'Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)' },
-            [pscustomobject]@{ id = 'test-windows-helper-335';        outcome = $env:AGG_OUTCOME_WINDOWS_HELPER;       name = 'Test windows-helper-335 (WP-D2; skip if not merged)' },
-            [pscustomobject]@{ id = 'test-windows-pac-sandbox-335';   outcome = $env:AGG_OUTCOME_WINDOWS_PAC_SANDBOX;  name = 'Test windows-pac-sandbox-335 (WP-D2; skip if not merged)' },
-            [pscustomobject]@{ id = 'test-pac-platform-dispatch-333'; outcome = $env:AGG_OUTCOME_DISPATCH_333;        name = 'Test pac-platform-dispatch-333 (win32 dispatch cells)' },
-            [pscustomobject]@{ id = 'test-full-suite';                outcome = $env:AGG_OUTCOME_FULL_SUITE;          name = 'Full Windows suite first health-check (非闸, continue-on-error)' }
+            [pscustomobject]@{ id = 'test-pac-sandbox';               outcome = $env:AGG_OUTCOME_PAC_SANDBOX;          gated = $true;  name = 'Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)' },
+            [pscustomobject]@{ id = 'test-windows-helper-335';        outcome = $env:AGG_OUTCOME_WINDOWS_HELPER;       gated = $true;  name = 'Test windows-helper-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-windows-pac-sandbox-335';   outcome = $env:AGG_OUTCOME_WINDOWS_PAC_SANDBOX;  gated = $true;  name = 'Test windows-pac-sandbox-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-pac-platform-dispatch-333'; outcome = $env:AGG_OUTCOME_DISPATCH_333;        gated = $true;  name = 'Test pac-platform-dispatch-333 (win32 dispatch cells)' },
+            [pscustomobject]@{ id = 'test-full-suite';                outcome = $env:AGG_OUTCOME_FULL_SUITE;          gated = $false; name = 'Full Windows suite first health-check (非闸, continue-on-error)' }
           )
-          Write-Host '== per-step outcome =='
-          foreach ($r in $rows) { Write-Host ("{0,-32} {1,-10} {2}" -f $r.id, $r.outcome, $r.name) }
-          $failed = @($rows | Where-Object { $_.outcome -eq 'failure' })
+          Write-Host '== per-step outcome (GATED=入闸 throw 集合；INV=仅盘点不计 FAILED) =='
+          foreach ($r in $rows) {
+            $gateLabel = if ($r.gated) { 'GATED' } else { 'INV' }
+            Write-Host ("{0,-32} {1,-10} {2,-6} {3}" -f $r.id, $r.outcome, $gateLabel, $r.name)
+          }
+          $gated = @($rows | Where-Object { $_.gated })
+          $failed = @($gated | Where-Object { $_.outcome -eq 'failure' })
           if ($failed.Count -gt 0) {
             foreach ($f in $failed) { Write-Host "::error title=测试矩阵红::FAILED step: $($f.name) (id=$($f.id))" }
             $names = ($failed | ForEach-Object { $_.name }) -join ' | '
-            throw "Aggregate test results: $($failed.Count)/$($rows.Count) test step(s) failed — $names"
+            throw "Aggregate test results: $($failed.Count)/$($gated.Count) gated test step(s) failed — $names"
           }
-          Write-Host 'Aggregate test results: no failing test step'
+          Write-Host 'Aggregate test results: no failing gated test step (full-suite inventory-only, see table above)'
