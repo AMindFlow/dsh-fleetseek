@@ -34,6 +34,18 @@
 #   - WP-D2（test/windows-helper-335.test.js、test/windows-pac-sandbox-335.test.js）：
 #     测试文件缺失 → 对应步骤跳过（job 不红）；存在则跑。
 #   - 全量 Windows 套件为首次体检非闸：continue-on-error: true。
+#
+# 定版模式（workflow_dispatch input helper_mode，default verify）：
+#   - verify（正式轮；PR/push 触发恒为此口径）：提交产物缺失 → 首次定版 gate fail
+#     （供应链红线：正式轮必须已定版）；重建哈希 ≠ SHA256SUMS → 红（漂移）。
+#   - bootstrap（仅用于 helper 源码变更——如 WP-D1 helper.cpp 修改——导致旧定版产物
+#     失效后的重建核验轮）：提交产物缺失 → 不拦：warning annotation ＋ step summary ＋
+#     日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact windows-helper-x64 照传；首次
+#     定版 gate 步跳过；全量 win32 测试矩阵继续跑完。
+#   - 漂移红线不因模式放宽：bootstrap 下提交产物存在但哈希不等 → 依旧 throw 红。
+#   - 闭环要求：bootstrap 仅用于重建核验轮；主会话人工核验上传的 artifact 并回提至
+#     src/windows-sandbox/（helper-win32-x64.exe ＋ SHA256SUMS）后，必须以 verify
+#     模式重跑本 workflow 完成闭环。
 
 name: wp-d-windows-335
 
@@ -42,6 +54,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      helper_mode:
+        description: 'helper 定版模式：verify＝正式轮（提交产物缺失即首次定版 gate fail，供应链红线；哈希不等红）；bootstrap＝源码变更后的重建核验轮（产物缺失记 warning＋上传 artifact＋输出 BOOTSTRAP-BUILT-SHA256，不拦测试矩阵；哈希不等仍红）。人工核验回提后必须以 verify 重跑闭环。'
+        type: choice
+        options:
+          - verify
+          - bootstrap
+        default: verify
 
 permissions:
   contents: read
@@ -55,6 +75,11 @@ jobs:
     name: windows-x64-main (Server 2025 Datacenter SKU)
     runs-on: windows-latest
     timeout-minutes: 40
+    env:
+      # workflow_dispatch input helper_mode（verify|bootstrap）归一化：PR/push 触发或
+      # 未传时 github.event.inputs 为空 → 回落 verify（正式轮红线不变）。step if 条件
+      # 直接用 github.event.inputs.helper_mode（空串≠'bootstrap'，天然回落 verify 口径）。
+      HELPER_MODE: ${{ github.event.inputs.helper_mode || 'verify' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -107,9 +132,13 @@ jobs:
 
       # 哈希校验（仅构建真实发生时执行）：CI 重建 helper 的 sha256 与
       # src/windows-sandbox/SHA256SUMS 中 helper-win32-x64.exe 行比对（release-build 口径）。
-      # - 提交产物缺失 → 首次定版指示态：置 missing=true，由下两步上传 artifact windows-helper-x64
-      #   并以明确信息 fail；
-      # - 产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链漂移）。
+      # - verify 模式产物缺失 → 首次定版指示态：置 missing=true，由下两步上传 artifact
+      #   windows-helper-x64 并以明确信息 fail（供应链红线：正式轮必须已定版）；
+      # - bootstrap 模式产物缺失 → 不拦（重建核验轮）：warning annotation ＋ step summary ＋
+      #   日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact 照传；首次定版 gate 步跳过；
+      #   测试矩阵继续跑完；
+      # - 产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链漂移）——
+      #   漂移红线不因 helper_mode 放宽，bootstrap 下依旧 throw 红。
       - name: Verify built helper sha256 against committed SHA256SUMS
         id: verify
         if: steps.build.outputs.built == 'true'
@@ -124,10 +153,24 @@ jobs:
           $sumsPath = 'src/windows-sandbox/SHA256SUMS'
           $committedExe = 'src/windows-sandbox/helper-win32-x64.exe'
           if (-not ((Test-Path $sumsPath) -and (Test-Path $committedExe))) {
-            Write-Host "committed artifact missing ($committedExe / $sumsPath) — 首次定版 state"
-            if (Test-Path $sumsPath) {
-              Write-Host 'SHA256SUMS content:'
-              Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
+            if ($env:HELPER_MODE -eq 'bootstrap') {
+              Write-Host "committed artifact missing ($committedExe / $sumsPath) — bootstrap 重建核验轮：记录重建哈希并上传 artifact，不拦测试矩阵"
+              Write-Host "BOOTSTRAP-BUILT-SHA256=$builtHash"
+              Write-Host "::warning title=WP-D bootstrap 重建核验轮::committed artifact missing (helper-win32-x64.exe / SHA256SUMS); rebuilt sha256=$builtHash uploaded as artifact windows-helper-x64; 人工核验回提至 src/windows-sandbox/ 后必须以 verify 模式重跑闭环"
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value @(
+                '## WP-D bootstrap 重建核验轮（helper_mode=bootstrap）'
+                ''
+                '- 提交产物：**缺失**（src/windows-sandbox/helper-win32-x64.exe ＋ SHA256SUMS）'
+                "- BOOTSTRAP-BUILT-SHA256: $builtHash"
+                '- CI artifact：**windows-helper-x64**（随本 run 上传）'
+                '- 闭环要求：主会话人工核验 artifact 并回提至 src/windows-sandbox/ 后，必须以 verify 模式重跑本 workflow'
+              )
+            } else {
+              Write-Host "committed artifact missing ($committedExe / $sumsPath) — 首次定版 state（verify 模式：供应链红线，正式轮必须已定版）"
+              if (Test-Path $sumsPath) {
+                Write-Host 'SHA256SUMS content:'
+                Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
+              }
             }
             Add-Content -Path $env:GITHUB_OUTPUT -Value 'missing=true'
             Add-Content -Path $env:GITHUB_OUTPUT -Value "built_path=$($built.FullName)"
@@ -143,16 +186,20 @@ jobs:
             Write-Host 'hash OK: CI rebuild matches committed SHA256SUMS (release-build 口径)'
           }
 
-      - name: Upload CI-built helper (artifact windows-helper-x64, 首次定版 path)
-        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true'
+      # artifact 上传：verify 模式＝首次定版路径（missing=true 时）；bootstrap 模式＝重建
+      # 核验轮主交付（built=true 即随 run 上传，供主会话人工核验回提）。
+      - name: Upload CI-built helper (artifact windows-helper-x64, 首次定版/bootstrap path)
+        if: steps.build.outputs.built == 'true' && (steps.verify.outputs.missing == 'true' || github.event.inputs.helper_mode == 'bootstrap')
         uses: actions/upload-artifact@v4
         with:
           name: windows-helper-x64
           path: ${{ steps.verify.outputs.built_path }}
           if-no-files-found: error
 
+      # 首次定版 gate 仅 verify 口径执行（供应链红线：正式轮必须已定版）；bootstrap 重建
+      # 核验轮跳过此步，让全量测试矩阵继续（重建核验轮不拦）。
       - name: 首次定版 gate — download artifact, commit to src/windows-sandbox/, re-run
-        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true'
+        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true' && github.event.inputs.helper_mode != 'bootstrap'
         shell: pwsh
         run: |
           throw '首次定版: src/windows-sandbox/ 提交产物缺失（helper-win32-x64.exe + SHA256SUMS）。请下载本次 run 的 artifact windows-helper-x64，将其提交至 src/windows-sandbox/ 后重跑本 workflow 完成哈希校验（WP-D1 交付口径：随包预编译 x64 产物 + SHA256SUMS 入库；linux-sandbox 选项 A 同款供应链口径）。'
