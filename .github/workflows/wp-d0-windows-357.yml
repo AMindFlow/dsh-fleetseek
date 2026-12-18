@@ -82,6 +82,24 @@ jobs:
             Write-Host 'no result JSON (earlier step failed)'
           }
 
+      - name: Assert derived.allChecksOk (Node and Electron) — real gate, not workflow success
+        if: always()
+        shell: pwsh
+        run: |
+          $bad = $false
+          foreach ($f in @('node-windows-latest.json', 'electron-windows-latest.json')) {
+            $p = Join-Path 'scripts/spike/windows-wp-d0/results' $f
+            if (-not (Test-Path $p)) { Write-Host "MISSING $f"; $bad = $true; continue }
+            $j = Get-Content $p -Raw | ConvertFrom-Json
+            $ok = $j.derived.allChecksOk -eq $true
+            Write-Host "$f allChecksOk=$ok"
+            if (-not $ok) {
+              Write-Host "failed checks: $($j.derived.allChecksFailed -join ', ')"
+              $bad = $true
+            }
+          }
+          if ($bad) { throw 'WP-D0 derived.allChecksOk assertion failed' }
+
       - name: Upload result JSONs (workspace)
         if: always()
         uses: actions/upload-artifact@v4

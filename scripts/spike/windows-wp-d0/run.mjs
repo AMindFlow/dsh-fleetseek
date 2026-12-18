@@ -90,7 +90,7 @@ function clip(s, n = 1500) { return s.length > n ? s.slice(0, n) + `\n…(${s.le
 // 正名：S-1-15-2-1 = ALL APPLICATION PACKAGES；S-1-15-2-2 = ALL RESTRICTED APPLICATION PACKAGES
 // （2026-12-18 #357 实测：按草案原文的 S-1-15-2-2 授权，icacls 落成 RESTRICTED 组，普通 AppContainer 读不到）
 function aclHasAllAppPackages(s) { return /ALL APPLICATION PACKAGES|S-1-15-2-1(?!\d)/i.test(s); }
-function aclHasRestrictedAppPackages(s) { return /ALL RESTRICTED APPLICATION PACKAGES|S-1-15-2-2/i.test(s); }
+function aclHasRestrictedAppPackages(s) { return /ALL RESTRICTED APPLICATION PACKAGES|S-1-15-2-2(?!\d)/i.test(s); }
 function snapshotAcl(label, target, recursive = false) {
   const top = runCmd(WIN_ICACLS, [target]);
   let rec = null;
@@ -632,6 +632,53 @@ async function main() {
   } catch (e) {
     acl.cleanupError = String(e);
     acl.cleanupRestored = false;
+  }
+
+  // probe.mjs 末尾的 `ok: true` 是无条件常量（只表示写成了 WP_D0_RESULT 行），
+  // derived.probeOk 也只是「拿到结果行」。真正用来判定探针检查通过的是下面这些断言
+  // （从 derived 实测值重算），workflow 会据此失败；不要用 workflow success 当 gate。
+  {
+    const c = {
+      probeResultPresent: result.derived.probeOk === true,
+      probePidMatchesLauncher: result.derived.probePidMatchesLauncher === true,
+      inheritedPipeRoundTrip: result.derived.inheritedPipeRoundTrip === true,
+      grantedReadsAllOk: result.derived.grantedReadsAllOk === true,
+      grantedDirsAllOk: result.derived.grantedDirsAllOk === true,
+      deniedReadsAllBlocked: result.derived.deniedReadsAllBlocked === true,
+      deniedReadErrorsAreEPERM: (result.derived.deniedReadErrors ?? []).length > 0 && result.derived.deniedReadErrors.every((e) => e.error === "EPERM"),
+      writesToGrantedReadOnlyBlocked: result.derived.writesToGrantedReadOnlyBlocked === true,
+      acFolderWritableByContainer: result.derived.acFolderWritableByContainer === true,
+      acFolderParentNotWritable: result.derived.acFolderParentWritableByContainer === false,
+      workerTmpdirWritable: result.derived.workerTmpdirWrite?.ok === true,
+      connectAllNotEstablished: result.derived.connectAllNotEstablished === true,
+      listensBothSucceed: (result.derived.listenOutcomes ?? []).length === 2 && result.derived.listenOutcomes.every((l) => l.outcome === "listening"),
+      namedPipeConnectBlocked: result.derived.namedPipeConnectOutcome?.outcome === "error",
+      listenHoldHostBlocked: !!result.derived.listenHoldHostConnect && result.derived.listenHoldHostConnect.outcome !== "connected",
+      listenHoldSelfConnected: result.derived.listenHoldSelfConnect?.outcome === "connected",
+      listenHoldServerAccepted: typeof result.derived.listenHoldServerAccepted === "number" && result.derived.listenHoldServerAccepted >= 1,
+      listenHoldCompleted: result.derived.listenHoldTimedOut !== true && result.derived.listenHoldWorkerListen?.outcome === "listening",
+      spawnRejected: result.derived.spawnRejected === true,
+      forkThrewEPERM: result.derived.forkOutcome?.outcome === "threw" && result.derived.forkOutcome?.code === "EPERM",
+      forkFinished: result.derived.forkTestTimedOut !== true,
+      spawnPipeDiagHung: result.derived.spawnPipeDiagTimedOut === true,
+      workerThreadsAllOk: result.derived.workerThreadsAllOk === true,
+      commitAllocOk: result.derived.commitAllocOk === true,
+      workerImportOk: result.derived.workerImportOk === true,
+      jobFlagsOk: result.derived.jobLimitFlags === "0x00002008",
+      jobActiveProcessLimitOne: result.derived.jobActiveProcessLimit === 1,
+      jobMemoryLimitsZero: result.derived.jobProcessMemoryLimitBytes === 0 && result.derived.jobMemoryLimitBytes === 0,
+      jobAssignedBeforeResume: result.derived.jobAssignedBeforeResume === true,
+      jobCloseTriggered: result.derived.jobCloseTriggered === true,
+      killOnCloseExitZero: result.derived.killOnCloseExitCode === 0,
+      killOnCloseFast: typeof result.derived.killOnCloseMs === "number" && result.derived.killOnCloseMs <= 50,
+      noJobControlSpawnWorked: result.derived.noJobControlSpawnWorked === true,
+      tokenIsAppContainer: result.derived.tokenIsAppContainer === true,
+      tokenZeroCapability: result.derived.tokenCapabilityCount === 0,
+      tokenLowIntegrity: result.derived.tokenIntegritySid === "S-1-16-4096",
+      aclCleanupRestored: result.acl.cleanupRestored === true,
+    };
+    result.derived.allChecksOk = Object.values(c).every(Boolean);
+    result.derived.allChecksFailed = Object.keys(c).filter((k) => !c[k]);
   }
 
   fs.writeFileSync(outPath, JSON.stringify(result, null, 2) + "\n");
