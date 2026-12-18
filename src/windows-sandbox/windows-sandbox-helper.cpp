@@ -831,6 +831,19 @@ static bool dupHandleInheritable(HANDLE src, LPHANDLE dup) {
                         TRUE /*bInheritHandle*/, DUPLICATE_SAME_ACCESS) != 0;
 }
 
+// m2 加固（2026-12-19 主会话深审）：为 worker 复制 Job 句柄时改用「仅活句柄」——
+// dwDesiredAccess=0 且不用 DUPLICATE_SAME_ACCESS。原因：同访问复制会把
+// CreateJobObjectW 的 JOB_OBJECT_ALL_ACCESS 传给不可信 worker，理论上 worker 可经
+// SetInformationJobObject 抬升 ActiveProcessLimit 或摘除 KILL_ON_JOB_CLOSE——
+// 「禁子进程」机制不应由被禁者持有可变副本。零访问句柄合法：Job 保活与
+// KILL_ON_JOB_CLOSE 均只依赖句柄存在/关闭，与访问权无关（worker 亦无法查询/修改
+// Job）；变更 Job 限制的能力留在 helper 进程内且随其退出消失。
+static bool dupHandleLifetimeOnly(HANDLE src, LPHANDLE dup) {
+  return DuplicateHandle(GetCurrentProcess(), src, GetCurrentProcess(), dup,
+                        0 /*dwDesiredAccess：零访问，仅活句柄*/,
+                        TRUE /*bInheritHandle*/, 0 /*dwOptions：不用 DUPLICATE_SAME_ACCESS*/) != 0;
+}
+
 // ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
@@ -952,10 +965,12 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
 
-  // Job 句柄 → inheritable 副本，进入 handle list（worker 成为 Job 句柄最后持有者）。
+  // Job 句柄 → inheritable「仅活句柄」副本（零访问，见 dupHandleLifetimeOnly），进入
+  // handle list（worker 成为 Job 句柄最后持有者：Job 保活与 KILL_ON_JOB_CLOSE 只依赖
+  // 句柄存在/关闭；worker 无法查询/修改 Job 限制——变更能力留在 helper 进程内）。
   // 注意：继承 job 句柄 != 加入 Job；进程加入 Job 只经 AssignProcessToJobObject（挂起态可完成）。
   HANDLE jobDup = nullptr;
-  if (!dupHandleInheritable(job, &jobDup)) {
+  if (!dupHandleLifetimeOnly(job, &jobDup)) {
     DWORD e = GetLastError();
     cp.diag("[windows-sandbox-helper] fail stage=job: DuplicateHandle(job) err=" + std::to_string(e));
     cp.ackFail("job", e);

@@ -20,7 +20,7 @@
 - **零 capability、零 restricted SID**：`CreateAppContainerProfileW` 零 capability；`PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` 的 `SECURITY_CAPABILITIES` 仅含 `AppContainerSid`。
 - **无包装壳**：helper launch 模式写 ack 即 `ExitProcess(0)`，绝不驻留请求路径；`child.pid` 语义由父侧 shim 按 ack 的 worker PID 对齐。
 - **句柄白名单**：worker 只继承 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` ＝ `[stdin, stdout, stderr, job]` 四件（`bInheritHandles=TRUE`；其余继承面为零）。
-- **Job 句柄归属 worker**（PLAN §D2 关键差异）：helper 的 Job 句柄 `DuplicateHandle` 置 inheritable 并放入 handle list → worker 成为 Job 句柄最后持有者。helper 在 `CreateProcessW` 返回后关闭自己的 job 副本；launch ack 后关闭自身 job 句柄——此时 worker 仍持有继承副本，`KILL_ON_JOB_CLOSE` **不**触发（设计意图）；worker 退出时其句柄随进程销毁 → Job 句柄计数归零 → Job 即散，防任何残留。
+- **Job 句柄归属 worker**（PLAN §D2 关键差异）：helper 的 Job 句柄 `DuplicateHandle` 置 inheritable 并放入 handle list → worker 成为 Job 句柄最后持有者。helper 在 `CreateProcessW` 返回后关闭自己的 job 副本；launch ack 后关闭自身 job 句柄——此时 worker 仍持有继承副本，`KILL_ON_JOB_CLOSE` **不**触发（设计意图）；worker 退出时其句柄随进程销毁 → Job 句柄计数归零 → Job 即散，防任何残留。worker 继承的 Job 句柄为**零访问「仅活句柄」**（m2 加固，2026-12-19 深审）：Job 保活与 `KILL_ON_JOB_CLOSE` 只依赖句柄存在/关闭、与访问权无关——worker 无法查询或修改 Job 限制（`ActiveProcessLimit`/`KILL_ON_JOB_CLOSE`），该能力仅存于 helper 进程内并随其退出消失。
 - **Job 形态**：`LimitFlags = 0x00002008`（`JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）、`ActiveProcessLimit = 1`、**绝不设任何内存限制**（`ProcessMemoryLimit`/`JobMemoryLimit` 保持 0；裁决 4：不新增原生 RSS，保留堆帽与墙钟）。
 - **worker env 继承**：`CreateProcessW` 的 `lpEnvironment = NULL`（`ELECTRON_RUN_AS_NODE`/`FLEETSEEK_PAC_STDIO_IPC` 等随继承透传）；`lpCurrentDirectory = NULL`（不设工作目录）。
 - **stdout 零字节**：stdout 是 worker 协议流（JSON-lines），helper 一个字节都不写；控制面全在 stderr（唯一例外：`--version` 诊断模式）。
@@ -113,7 +113,7 @@ pwsh -File scripts/build-windows-helper.ps1 -OutDir C:\wpd-rebuild
 ```
 
 - 工具链：vswhere 定位带 `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 的 VS，`vcvars64.bat` 导入 Developer Command Prompt 环境（调用形态同 `.github/workflows/wp-d0-windows-357.yml` 已验证版）。
-- 编译：`cl /nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00`；链接 `userenv.lib advapi32.lib`（kernel32 默认）；`/MT` 静态链接 CRT（不依赖 VC redist）。
+- 编译：`cl /nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00`；链接 `userenv.lib advapi32.lib`（kernel32 默认）；`/MT` 静态链接 CRT（不依赖 VC redist）。**参数顺序（CI 实证）**：源文件与编译旗标必须在 `/link` **之前**——`/link` 之后的全部参数转交链接器，源文件写在 `/link` 之后会使 cl 收不到源文件而报 `D8003 missing source filename`（run 50335017463／50336193355）；唯一正确形态＝`cl <编译旗标> <源文件> /link /Brepro userenv.lib advapi32.lib`。
 - **`/Brepro` 决定论**：链接参数含 `/Brepro`，剥离 PE 时间戳等易变字段——同一源码＋同一工具链重建逐字节一致。这是 CI「由源码重建并校验 sha256」的前提；工具链版本差异（不同 VS 小版本）不要求跨工具链字节一致（同 Linux 口径：固定容器/镜像内重建）。
 - 脚本结束向 stdout 打印产物 sha256（小写 hex，最后一行；`Get-FileHash -Algorithm SHA256`）。
 

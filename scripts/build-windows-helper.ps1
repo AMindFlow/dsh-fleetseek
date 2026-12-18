@@ -17,12 +17,16 @@
 #
 # 编译形态沿用 .github/workflows/wp-d0-windows-357.yml 已验证的调用：
 # vswhere 定位 VS → vcvars64.bat 导入 Developer Command Prompt 环境 → cmd /c 内 cl 编译。
-# CI 实证（PR #335 集成分支 run 50335017463，windows-latest）：内联 cmd /c 形态下
-# cmd 的引号剥离把源文件参数吞掉（cl D8003 missing source filename，exit 2）。
-# 故改用临时 .bat 回退方案：vcvars 与 cl 为 bat 内各自独立的命令行，无跨 cmd 引号
-# 嵌套；含空格路径（如 vcvars 所在的 Program Files）在 bat 内一律整参数双引号。
-# vcvars 保留 >nul（同 yml 形态，仅抑制环境横幅；失败由 errorlevel 捕获）；
-# cl 输出不重定向（完整保留进 CI 日志）。
+# CI 实证（PR #335 集成分支，windows-latest，两轮 D8003 missing source filename）：
+# run 50335017463（内联 cmd /c 形态）与 run 50336193355（临时 .bat 形态）同错——
+# 「cmd 引号剥离」假设被第二轮证伪；真根因是 **cl 参数顺序**：源文件被写在
+# /link 之后（/link 之后的全部参数转交链接器，cl 从未收到源文件）。修复：源文件
+# 紧贴编译旗标、/link 收尾、库在 /link 之后（唯一正确形态；spike yml 能过恰因
+# 其源文件在库之前且未用 /link）。
+# 保留临时 .bat 形态（vcvars 与 cl 为 bat 内各自独立命令行，无跨 cmd 引号嵌套；
+# 含空格路径一律整参数双引号）；vcvars 保留 >nul（仅抑制环境横幅，失败由
+# errorlevel 捕获）；cl 输出不重定向（完整保留进 CI 日志）；bat 全文在调用前
+# 回显进日志（可观测性加固）。
 
 [CmdletBinding()]
 param(
@@ -80,16 +84,20 @@ try {
     '@echo off',
     ('call "{0}" >nul' -f $vcvars),
     'if errorlevel 1 exit /b 1',
-    ('cl /nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00 "/Fo:{0}\windows-sandbox-helper.obj" "/Fe:{1}" /link /Brepro userenv.lib advapi32.lib "{2}"' -f $objDir, $exeOut, $src),
+    # cl 参数顺序（CI 实证根因）：源文件 "{2}" 必须在 /link 之前——/link 之后全部
+    # 转交链接器；顺序错误即 cl D8003 missing source filename（run 50336193355）。
+    ('cl /nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00 "/Fo:{0}\windows-sandbox-helper.obj" "/Fe:{1}" "{2}" /link /Brepro userenv.lib advapi32.lib' -f $objDir, $exeOut, $src),
     'exit /b %ERRORLEVEL%'
   )
   # UTF-8 无 BOM 写盘（cmd 与 PS 5.1/7 兼容；bat 内容为纯 ASCII 命令＋runner 路径）。
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
   [System.IO.File]::WriteAllText($batPath, (($batLines -join "`r`n") + "`r`n"), $utf8NoBom)
+  # 可观测性加固：调用前把 bat 全文回显进 CI 日志（两轮 D8003 排查教训）。
+  Get-Content -LiteralPath $batPath | Write-Host
   # cmd /c call <bat>：bat 路径作为 PowerShell 单一参数传递（含空格时自动加引号），
   # 不引入嵌套引号；bat 内 exit /b %ERRORLEVEL% 将 cl 退出码经 cmd /c 传回。
   cmd /c call $batPath
-  if ($LASTEXITCODE -ne 0) { throw "build failed: vcvars/cl exit code $LASTEXITCODE (see cl output above)" }
+  if ($LASTEXITCODE -ne 0) { throw "build failed: vcvars/cl exit code $LASTEXITCODE, bat=$batPath (see cl output above)" }
 } finally {
   # 清理临时 obj 目录与其中的 .bat（best-effort）。
   Remove-Item -LiteralPath $objDir -Recurse -Force -ErrorAction SilentlyContinue
