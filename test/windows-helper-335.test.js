@@ -317,6 +317,43 @@ function attachDiagCapture(shim, tag) {
   });
 }
 
+/** #335 GHA 冷 runner 环境迟滞容差重试（窄域：仅 W335-2/3/7；lead 裁决 2026-12-19）。
+ * 根因与证据：GHA 冷 runner node#2（worker）间歇性 OS 级迟滞——两签名：① entry 永缺
+ * （进程已创建、无 spawn error，主入口 >5s 不可达）；② echo 断流（first-line 有，第二段
+ * 写/exit 标记/message 均 >8s 缺）。真机同二进制全绿；暖机 8× node --version 无效（轮4
+ * 50375828752 全红）；诊断轮 50365584993/50372289515 打点数据：helper 侧全链路 ≤105ms
+ * 正常、断流在 worker 段、轮间随机漂移。[Refs #335]
+ * 语义（lead 裁决）：首跑绿＝过（快路径零额外成本）；首跑红→就地整格重跑，重试上限 2
+ * （至多 3 次尝试）；重试后仍红＝格红，失败报告含每次尝试错误摘要＋attempts 标注。
+ * 不吞错、不静默；红格只影响自身，不影响其余格聚合。
+ * 幂等（自查）：profileName 含随机段（makeLaunchConfig 每次调用唯一）、deliveryMarker 由
+ * profileName 派生唯一、pidFile 每尝试覆写——整格重跑天然幂等；失败尝试的残余进程经 EOF
+ * 路径自终或无害驻留（与现行单次超时行为相同；重试 spawn 全新隔离进程）。
+ * 打点保留：每尝试照常跑整格体（[W335-timing]/[W335-worker]/[W335-helper] 均在），retry
+ * 全绿后 CI 日志仍可取证。 */
+async function withEnvStallRetry(tag, fn) {
+  const attempts = [];
+  for (let n = 1; n <= 3; n++) {
+    try {
+      await fn();
+      if (attempts.length > 0) {
+        console.log(`[W335-retry ${tag}] attempt ${n} green after ${attempts.length} failed attempt(s) — pass`);
+      }
+      return;
+    } catch (err) {
+      attempts.push({ n, err });
+      console.log(`[W335-retry ${tag}] attempt ${n}/3 failed — ${err?.name ?? "Error"}: ${err?.message ?? String(err)}`);
+    }
+  }
+  const last = attempts[attempts.length - 1];
+  throw new Error(
+    `[W335-retry ${tag}] attempts=3 — all attempts failed: ${attempts
+      .map((a) => `attempt ${a.n}: ${a.err?.message ?? String(a.err)}`)
+      .join(" | ")}`,
+    { cause: last.err },
+  );
+}
+
 // ─── 1. 跨平台协议层（全平台跑；darwin 即绿）────────────────────────────────────
 
 test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker 子进程 PID（对齐真实 helper：ack pid＝CreateProcessW 产物）", async () => {
@@ -338,7 +375,7 @@ test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker �
   });
 });
 
-test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message", async () => {
+test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message", () => withEnvStallRetry("W335-2", async () => {
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-2] +${Date.now() - t0}ms ${s}`);
   const shim = spawnFakeHelper(makeLaunchConfig("normal", { t0 }));
@@ -357,9 +394,9 @@ test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outco
   await waitFor(() => events.some((e) => e.kind === "close"));
   mark("close");
   assert.equal(events.filter((e) => e.kind === "error").length, 0, "正常往返不得产生 error");
-});
+}));
 
-test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）", async () => {
+test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）", () => withEnvStallRetry("W335-3", async () => {
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-3] +${Date.now() - t0}ms ${s}`);
   const shim = spawnFakeHelper(makeLaunchConfig("normal", { t0 }));
@@ -386,7 +423,7 @@ test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/messag
   assert.ok(kinds.indexOf("message") < kinds.indexOf("close"), `message 必须先于 close，实际：${JSON.stringify(kinds)}`);
   assert.equal(events.find((e) => e.kind === "exit").code, 0);
   assert.equal(events.find((e) => e.kind === "close").code, 0);
-});
+}));
 
 test("W335-4 (#335): 无 ack→error 终态——helper 立即退出时先 error 后 exit/close，pid 恒 null", async () => {
   const shim = spawnFakeHelper(makeLaunchConfig("no-ack"));
@@ -436,7 +473,7 @@ test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helpe
   }, 3000, 20, "kill 后 worker 进程必须已终止");
 });
 
-test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略", async () => {
+test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略", () => withEnvStallRetry("W335-7", async () => {
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-7] +${Date.now() - t0}ms ${s}`);
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-7.txt`);
@@ -456,7 +493,7 @@ test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、std
   assert.equal(events.filter((e) => e.kind === "error").length, 0);
   await waitFor(() => events.some((e) => e.kind === "close"), 8000);
   mark("close");
-});
+}));
 
 test("W335-8 (#335): stdout 半关闭——完整行后 end 正常送达；半行后 end 防御性冲刷且不产生 message/崩溃", async () => {
   {
