@@ -1,0 +1,576 @@
+// WP-D / #335 (Refs #153/#335) — Windows PAC worker AppContainer 沙箱 JS 适配模块（OSB-006/007）。
+//
+// 运行时零 npm 依赖，只使用 Node 内置模块。结构样板＝src/linux-sandbox.js（复用优先）。
+// 提供：
+//   - resolveWindowsSandboxHelperPath(arch): 解析随包分发的 AppContainer helper 路径（仅 x64；
+//     其余架构 null → 直 spawn → OSB-004 默认拒绝）。
+//   - buildWindowsPacSandboxProfile(...): 归一化 runtime/插件包 ACL 授予面（grantTargets）与
+//     worker argv 工件（preserve-symlinks / electron --no-stdio-init / 堆帽）。
+//   - encodeHelperConfig(cfg): helper env 配置 FLEETSEEK_WPD_CONFIG＝base64(UTF-8 JSON)（契约 §D3）。
+//   - ensureWindowsPacSandboxAcl(...) / revokeWindowsPacSandboxAcl(...): icacls 注入面（默认 spawnSync），
+//     授予/回收 ALL APPLICATION PACKAGES（*S-1-15-2-1）；任何失败都不抛，汇总 {granted,skipped,failed}。
+//   - defaultWindowsProbe(probeData): 同步能力探针（wait 模式 helper 探针，永不抛，失败 false）。
+//   - spawnWindowsSandboxWorker({helperExe, launchConfig}, deps): 父侧 shim（EventEmitter）——
+//     helper launch-and-exit ＋ 继承管道 JSON-lines ＋ pid getter/ack 对齐（契约 §D1）。
+//
+// 路径语义：本模块面向 win32 生产形态，路径操作一律走 node:path 的 win32 实现（import 别名 path），
+// 使 darwin/linux 上的跨平台单测可以用假 win32 路径确定性地验证同一套归一化逻辑。
+
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { win32 as path } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const DEFAULT_PAC_WORKER_PATH = fileURLToPath(new URL("./pac-eval-worker.js", import.meta.url));
+/** worker 堆帽沿用现有 24 MiB 口径（与 transport LINUX/darwin 帽同值；#335 裁决 4 保留堆帽）。 */
+const WINDOWS_PAC_WORKER_HEAP_LIMIT_MB = 24;
+/** helper 内部 wait 超时（契约 §D3：仅探针/测试用；绝不用于请求路径）。 */
+const WINDOWS_SANDBOX_PROBE_TIMEOUT_MS = 2000;
+/** JS 侧 spawnSync 兜底超时＝helper 内部超时＋500ms（helper 被杀 → Job 句柄关闭 → kill-on-close 清 worker）。 */
+const WINDOWS_SANDBOX_PROBE_SPAWN_TIMEOUT_MS = 2500;
+/** ALL APPLICATION PACKAGES SID（契约 §D4：一律 *S-1-15-2-1 防本地化名差异；导出供测试引用）。 */
+export const WINDOWS_ALL_APP_PACKAGES_SID = "*S-1-15-2-1";
+/** icacls 输出中代表该 SID 的两种形态（本地化名或 SID 字面）。 */
+const ACL_MARKER_NAMES = ["All Application Packages", "S-1-15-2-1"];
+/** shim 流缓冲上限（防御性：worker 应答有界 ≤4096 指令＋id；helper 诊断行有界）。 */
+const SHIM_STREAM_BUFFER_LIMIT = 1 << 20;
+
+/** 随包分发的 helper 产物仅 x64（契约 §D3 供应链口径；win32+arm64 无产物 → null → 默认拒绝）。 */
+const HELPER_URL_BY_ARCH = Object.freeze({
+  x64: new URL("./windows-sandbox/helper-win32-x64.exe", import.meta.url),
+});
+
+function hasUnsafeWinPathChars(value) {
+  return typeof value !== "string" || value.length === 0 || /[\0\r\n]|^[ \t]|[ \t]$/.test(value);
+}
+
+/**
+ * 解析随包分发的 Windows AppContainer helper 二进制路径（不依赖 PATH）。
+ * 仅支持 x64；其余架构返回 null（回落直 spawn + OSB-004 默认拒绝）。
+ */
+export function resolveWindowsSandboxHelperPath(arch = process.arch) {
+  if (typeof arch !== "string" || !Object.hasOwn(HELPER_URL_BY_ARCH, arch)) return null;
+  return fileURLToPath(HELPER_URL_BY_ARCH[arch]);
+}
+
+/**
+ * 祖先目录链收集（到盘根为止，**不含卷根**；契约 §D4/裁决 2）。
+ * win32 语义：C:\ 与 UNC 共享根一律不入授予集（--preserve-symlinks-main --preserve-symlinks
+ * 跳过 realpath 的卷根 lstat；真实安装路径祖先链是否需补授由真机验证）。
+ */
+function collectWinAncestorDirs(dir) {
+  const result = [];
+  let current = path.resolve(dir);
+  for (;;) {
+    const parent = path.dirname(current);
+    if (parent === current) break; // current 已是根（C:\ 等不动点）
+    const parentIsRoot = path.dirname(parent) === parent || path.parse(parent).root === parent;
+    current = parent;
+    if (parentIsRoot) break; // 卷根/共享根不入授予集
+    result.push(parent);
+  }
+  return result;
+}
+
+/** helper profile 名（契约 §D3：fsk<unixMs>r<rand>；stale 清理按 fsk 前缀＋1 小时时间戳）。 */
+function makeHelperProfileName() {
+  return `fsk${Date.now()}r${randomBytes(4).toString("hex")}`;
+}
+
+/**
+ * 构造 Windows helper 的 ACL 授予面与 worker argv 工件（OSB-006，契约 §D4/§D5）。
+ * 返回归一化后的 built（样板对齐 buildLinuxPacSandboxProfile）；
+ * 任何 realpath 失败/控制字符路径 → null，由调用方安全回退（直 spawn → OSB-004）。
+ *
+ * grantTargets：
+ *   - inherit：runtime 目录＝dirname(execRealpath) 与插件包根＝dirname(dirname(workerRealpath))，
+ *     icacls 授予 *(OI)(CI)(RX)*（整目录继承，覆盖 exe/dll/resources/app.asar/icudtl.dat）；
+ *   - traverse：上述两路径的祖先链目录（到盘根不含卷根），仅目录级 *(RX)* 非继承（traverse-only）。
+ * workerArgv：electron 形态（execRealpath basename ≠ node.exe，大小写不敏感）前置 --no-stdio-init
+ * （spike 实测 FATAL NUL）＋公共 --preserve-symlinks-main --preserve-symlinks ＋堆帽＋worker 实路径。
+ */
+export function buildWindowsPacSandboxProfile({
+  execPath = process.execPath,
+  workerPath = DEFAULT_PAC_WORKER_PATH,
+  realpathFn = realpathSync,
+  existsFn = existsSync,
+  platformHelperExe,
+} = {}) {
+  if (hasUnsafeWinPathChars(execPath) || hasUnsafeWinPathChars(workerPath)) return null;
+  let execRealpath;
+  let workerRealpath;
+  try {
+    execRealpath = realpathFn(execPath);
+    workerRealpath = realpathFn(workerPath);
+  } catch {
+    return null;
+  }
+  if (hasUnsafeWinPathChars(execRealpath) || hasUnsafeWinPathChars(workerRealpath)) return null;
+
+  const execDirRealpath = path.dirname(execRealpath); // runtime 目录
+  const workerDirRealpath = path.dirname(workerRealpath);
+  const packageRootRealpath = path.dirname(workerDirRealpath); // 插件包根
+  if (
+    hasUnsafeWinPathChars(execDirRealpath) ||
+    hasUnsafeWinPathChars(workerDirRealpath) ||
+    hasUnsafeWinPathChars(packageRootRealpath)
+  ) {
+    return null;
+  }
+
+  const inherit = [];
+  const inheritSeen = new Set();
+  for (const dir of [execDirRealpath, packageRootRealpath]) {
+    if (!inheritSeen.has(dir)) {
+      inheritSeen.add(dir);
+      inherit.push(dir);
+    }
+  }
+  const traverseSeen = new Set(inheritSeen);
+  const traverse = [];
+  for (const dir of [execDirRealpath, packageRootRealpath]) {
+    for (const anc of collectWinAncestorDirs(dir)) {
+      if (!traverseSeen.has(anc)) {
+        traverseSeen.add(anc);
+        traverse.push(anc);
+      }
+    }
+  }
+
+  // electron 形态判定：execRealpath basename ≠ node.exe（大小写不敏感）。node.exe 形态不加
+  // --no-stdio-init（node 视未知选项报错）。本模块 path 为 win32 语义，basename 按 win32 分隔符切。
+  const isElectronForm = path.basename(execRealpath).toLowerCase() !== "node.exe";
+  const workerArgv = [];
+  if (isElectronForm) workerArgv.push("--no-stdio-init");
+  workerArgv.push(
+    "--preserve-symlinks-main",
+    "--preserve-symlinks",
+    `--max-old-space-size=${WINDOWS_PAC_WORKER_HEAP_LIMIT_MB}`,
+    workerRealpath,
+  );
+
+  return {
+    execRealpath,
+    workerRealpath,
+    packageRootRealpath,
+    isElectronForm,
+    grantTargets: { inherit, traverse },
+    workerArgv,
+    profileName: makeHelperProfileName(),
+    helperExe: typeof platformHelperExe === "string" ? platformHelperExe : null,
+  };
+}
+
+/**
+ * helper env 配置编码（契约 §D3）：FLEETSEEK_WPD_CONFIG＝base64(UTF-8 JSON)。
+ * cfg schema：{ mode:"launch"|"wait", exe:<绝对路径>, argv:[...], profileName, timeoutMs?:<仅 wait> }。
+ */
+export function encodeHelperConfig(cfg) {
+  return Buffer.from(JSON.stringify(cfg), "utf8").toString("base64");
+}
+
+function defaultIcaclsRunner(args) {
+  // 契约 §D4：spawnSync("icacls", args)（不依赖 PATH 之外的 shell）；任何失败都不抛。
+  return spawnSync("icacls", args, { encoding: "utf8", windowsHide: true });
+}
+
+function icaclsOutputHasSid(res) {
+  if (!res || res.error) return false;
+  // 大小写不敏感：英文 Windows 的 icacls 输出为全大写 ALL APPLICATION PACKAGES，
+  // 契约标记「All Application Packages」与 SID 字面两种形态均须命中。
+  const out = `${res.stdout ?? ""}${res.stderr ?? ""}`.toLowerCase();
+  return ACL_MARKER_NAMES.some((marker) => out.includes(marker.toLowerCase()));
+}
+
+/** 本进程生命周期内实际授予成功的目录集（closeAll 回收依据；契约 §D4「回收：closeAll()」）。 */
+const grantedAclTargets = new Set();
+
+/**
+ * 授予 ALL APPLICATION PACKAGES RX（裁决 2 落地）。幂等：先 `icacls <dir>` 读现状，
+ * 输出含 All Application Packages 或 S-1-15-2-1 即跳过。
+ * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
+ * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
+ * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
+ */
+export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaultIcaclsRunner } = {}) {
+  const summary = { granted: [], skipped: [], failed: [] };
+  const inherit = Array.isArray(grantTargets?.inherit) ? grantTargets.inherit : [];
+  const traverse = Array.isArray(grantTargets?.traverse) ? grantTargets.traverse : [];
+  for (const [dir, flags] of [
+    ...inherit.map((d) => [d, "(OI)(CI)(RX)"]),
+    ...traverse.map((d) => [d, "(RX)"]),
+  ]) {
+    if (typeof dir !== "string" || dir.length === 0) continue;
+    try {
+      const readRes = icaclsRunner([dir]);
+      if (readRes && !readRes.error && readRes.status === 0 && icaclsOutputHasSid(readRes)) {
+        summary.skipped.push(dir); // 已含该 SID ACE（幂等跳过）
+        continue;
+      }
+      const grantRes = icaclsRunner([dir, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:${flags}`]);
+      if (grantRes && !grantRes.error && grantRes.status === 0) {
+        summary.granted.push(dir);
+        grantedAclTargets.add(dir);
+      } else {
+        summary.failed.push({ path: dir, reason: icaclsFailureReason(grantRes) });
+      }
+    } catch (err) {
+      summary.failed.push({ path: dir, reason: err?.message ?? String(err) });
+    }
+  }
+  return summary;
+}
+
+function icaclsFailureReason(res) {
+  if (!res) return "no-result";
+  if (res.error) return res.error.code ?? res.error.message ?? "spawn-error";
+  const detail = String(res.stderr ?? res.stdout ?? "").trim().split("\n")[0];
+  return `exit=${res.status}${detail ? ` ${detail.slice(0, 200)}` : ""}`;
+}
+
+/**
+ * 回收本模块实际授予的 ACE（/remove:g *S-1-15-2-1）。幂等；任何失败都不抛。
+ * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
+ */
+export function revokeWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaultIcaclsRunner } = {}) {
+  const summary = { granted: [], skipped: [], failed: [] };
+  const inherit = Array.isArray(grantTargets?.inherit) ? grantTargets.inherit : [];
+  const traverse = Array.isArray(grantTargets?.traverse) ? grantTargets.traverse : [];
+  for (const dir of [...inherit, ...traverse]) {
+    if (typeof dir !== "string" || dir.length === 0) continue;
+    try {
+      const res = icaclsRunner([dir, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID]);
+      if (res && !res.error && res.status === 0) {
+        summary.granted.push(dir); // 回收动作执行成功（无论此前是否存在显式 ACE）
+      } else {
+        summary.failed.push({ path: dir, reason: icaclsFailureReason(res) });
+      }
+    } catch (err) {
+      summary.failed.push({ path: dir, reason: err?.message ?? String(err) });
+    }
+  }
+  return summary;
+}
+
+/**
+ * closeAll 回收入口（契约 §D4「卸载/停用统一清理口」）：仅回收本进程实际授予（granted）的目录，
+ * skipped（预存在）与 failed 不动；未授予过 → 零成本 no-op。幂等；任何失败都不抛。
+ */
+export function revokeWindowsPacSandboxAclIfGranted({ icaclsRunner = defaultIcaclsRunner } = {}) {
+  if (grantedAclTargets.size === 0) {
+    return { granted: [], skipped: [], failed: [] };
+  }
+  const targets = { inherit: [...grantedAclTargets], traverse: [] };
+  grantedAclTargets.clear();
+  return revokeWindowsPacSandboxAcl({ grantTargets: targets, icaclsRunner });
+}
+
+/**
+ * 在真实 Windows helper（AppContainer + Job）下同步执行最小能力探针（OSB-007，契约 §D5）。
+ * ensureAcl（best-effort，失败不抛——未授予时探针将自然失败）→ wait 模式 spawnSync helper：
+ * 探针码逐字节仿 defaultLinuxProbe（vm 1+1 与 import worker 模块），exit 0 才算过。
+ * **永不抛**：helper 缺失/架构不支持/探针失败/超时一律 false → OSB-004 默认拒绝。
+ */
+export function defaultWindowsProbe(probeData = {}) {
+  try {
+    const { sandboxExecPath, execRealpath, workerRealpath, grantTargets } = probeData ?? {};
+    if (
+      typeof sandboxExecPath !== "string" ||
+      hasUnsafeWinPathChars(sandboxExecPath) ||
+      typeof execRealpath !== "string" ||
+      hasUnsafeWinPathChars(execRealpath) ||
+      typeof workerRealpath !== "string" ||
+      hasUnsafeWinPathChars(workerRealpath)
+    ) {
+      return false;
+    }
+    if (!existsSync(sandboxExecPath)) return false;
+
+    // ACL best-effort 授予（裁决 2）：失败不抛——未授予时探针自然失败 → OSB-004。
+    if (grantTargets && typeof grantTargets === "object") {
+      ensureWindowsPacSandboxAcl({ grantTargets });
+    }
+
+    const isElectronForm = path.basename(execRealpath).toLowerCase() !== "node.exe";
+    const workerHref = pathToFileURL(workerRealpath).href;
+    // 探针码与 defaultLinuxProbe/defaultProbeSandbox 逐字节同形（vm 1+1 ＋ import worker 模块）。
+    const probeCode = `import vm from "node:vm"; import ${JSON.stringify(workerHref)}; if (vm.runInNewContext("1+1") !== 2) process.exit(2); process.exit(0);`;
+    const argv = [];
+    if (isElectronForm) argv.push("--no-stdio-init");
+    argv.push(
+      "--preserve-symlinks-main",
+      "--preserve-symlinks",
+      `--max-old-space-size=${WINDOWS_PAC_WORKER_HEAP_LIMIT_MB}`,
+      "--input-type=module",
+      "-e",
+      probeCode,
+    );
+    const cfg = {
+      mode: "wait",
+      exe: execRealpath,
+      argv,
+      profileName: makeHelperProfileName(),
+      timeoutMs: WINDOWS_SANDBOX_PROBE_TIMEOUT_MS,
+    };
+    const res = spawnSync(sandboxExecPath, [], {
+      encoding: "utf8",
+      // ELECTRON_RUN_AS_NODE=1 保证 electron 形态 worker 以 node 模式启动（node.exe 形态忽略该变量）；
+      // FLEETSEEK_PAC_STDIO_IPC 显式置 "0"：探针 worker 只 import  worker 模块验证可加载，
+      // 绝不可进入 stdio JSON-lines 形态（否则 readline 抢占探针退出路径）。
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        FLEETSEEK_PAC_STDIO_IPC: "0",
+        FLEETSEEK_WPD_CONFIG: encodeHelperConfig(cfg),
+      },
+      timeout: WINDOWS_SANDBOX_PROBE_SPAWN_TIMEOUT_MS,
+      killSignal: "SIGKILL",
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    return res?.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 父侧 shim（契约 §D1）：helper launch-and-exit ＋ 继承管道 JSON-lines ＋ pid getter 对齐。
+ *
+ * 形态：spawnProcess(helperExe, [], {stdio:["pipe","pipe","pipe"], windowsHide:true, env})——
+ * helper CreateProcessW worker（worker stdio＝helper 继承的同一组匿名管道句柄）后写 ack（stderr JSON 单行）
+ * 并立即退出。shim 对外暴露与 ChildProcess 对齐的接缝：
+ *   - pid getter：ack 行解析前 null，之后为 worker PID（transport watchdog/RSS 块在 win32 自然跳过）；
+ *   - send(msg)：JSON.stringify(msg)+"\n" 写 helper stdin（经继承管道达 worker）；
+ *   - stdout 按行 JSON.parse：{id,outcome} → emit("message")；非 JSON 诊断行忽略；跨 chunk 半行拼接；
+ *   - stderr 逐行找 ack（JSON.parse 失败即忽略该行的诊断前缀）；ok:false 记失败原因；
+ *   - helper 子进程终态：无 ack → 先 emit("error")，随后一律 emit("exit") → emit("close")（携带 code）。
+ *     终态判据＝helper exit ＋ stdout EOF（node child "close" 语义：stdio 流全部消费完毕；
+ *     launch 模式下 worker 持有继承的 stdout 写端，故 close 必晚于 worker 应答——实测验证）。
+ *   - kill(sig)：pid 已知 → process.kill(pid, sig)（win32 上 Node 语义＝TerminateProcess；
+ *     进程已退 ESRCH 吞掉）＋关闭三条流；pid 未知 → 记录待 ack 后补杀，同时立即杀 helper 子进程。
+ * 全程无未处理 rejection/error：三条流均挂 error 吞噬 handler，终态一律经 exit/close 表达。
+ */
+export function spawnWindowsSandboxWorker({ helperExe, launchConfig } = {}, deps = {}) {
+  const spawnProcess = deps.spawnProcess ?? spawn;
+  return new WindowsSandboxWorkerShim(helperExe, launchConfig, spawnProcess);
+}
+
+class WindowsSandboxWorkerShim extends EventEmitter {
+  constructor(helperExe, launchConfig, spawnProcess) {
+    super();
+    this._workerPid = null;
+    this._acked = false;
+    this._ackFailure = null;
+    this._pendingKillSig = null;
+    this._errorEmitted = false;
+    this._exitEmitted = false;
+    this._closeEmitted = false;
+    this._helperExitCode = null;
+    this._stdoutBuf = "";
+    this._stderrBuf = "";
+
+    // helper 由宿主 JS 直接 spawn（三管均由 libuv 在父侧创建）；worker env 经 helper 继承透传
+    // （lpEnvironment=NULL），故 FLEETSEEK_PAC_STDIO_IPC/FLEETSEEK_WPD_CONFIG 在此注入。
+    this._child = spawnProcess(helperExe, [], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        FLEETSEEK_PAC_STDIO_IPC: "1",
+        FLEETSEEK_WPD_CONFIG: launchConfig,
+      },
+    });
+    this._wire(this._child);
+  }
+
+  /** ack 前 null，ack 后为 worker PID（契约 §D1）。 */
+  get pid() {
+    return this._workerPid;
+  }
+
+  /** 同步暴露 helper 三条流（契约 §D1；transport 只用 send/kill/on/pid，此处为完整性）。 */
+  get stdin() {
+    return this._child?.stdin;
+  }
+
+  get stdout() {
+    return this._child?.stdout;
+  }
+
+  get stderr() {
+    return this._child?.stderr;
+  }
+
+  _wire(child) {
+    // 三条流的 error 一律吞噬：终态统一由 exit/close 表达，全程无未处理 error/rejection。
+    child.stdin?.on("error", () => {});
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk) => this._onStdoutChunk(chunk));
+    child.stdout?.on("end", () => {
+      // stdout 半关闭：EOF 时残余半行防御性按最后一行尝试解析（worker 协议行恒以 \n 结尾）。
+      if (this._stdoutBuf.trim().length > 0) this._maybeMessage(this._stdoutBuf);
+      this._stdoutBuf = "";
+    });
+    child.stdout?.on("error", () => {});
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => this._onStderrChunk(chunk));
+    child.stderr?.on("end", () => {
+      // helper 退出前沿 stderr 残余半行防御性找 ack（ack 恒以 \n 结尾，此处为兜底）。
+      if (this._stderrBuf.trim().length > 0) this._maybeAck(this._stderrBuf);
+      this._stderrBuf = "";
+    });
+    child.stderr?.on("error", () => {});
+    child.on("error", (err) => {
+      this._emitErrorOnce(err);
+    });
+    child.on("exit", (code) => {
+      this._helperExitCode = code;
+      // 终态判定延迟到 child "close"（node 语义：全部 stdio 流消费完毕）——
+      // 此时 ack/诊断行必已全部送达，避免 exit 早于 stderr 数据消费的竞态。
+    });
+    child.on("close", (code) => {
+      this._emitTerminal(code);
+    });
+  }
+
+  _emitErrorOnce(err) {
+    if (this._errorEmitted) return;
+    this._errorEmitted = true;
+    this.emit("error", err);
+  }
+
+  _emitTerminal(code) {
+    if (this._closeEmitted) return;
+    // 无 ack（含 ack 失败）→ 先 error（契约 §D3：读不到 ack 即 error 终态），随后一律 exit → close。
+    if (!this._acked && !this._errorEmitted) {
+      const detail = this._ackFailure
+        ? `stage=${this._ackFailure.stage}${this._ackFailure.win32Error !== undefined ? ` win32Error=${this._ackFailure.win32Error}` : ""}`
+        : "helper exited without ack";
+      this._emitErrorOnce(new Error(`windows sandbox helper failed: ${detail}`));
+    }
+    if (!this._exitEmitted) {
+      this._exitEmitted = true;
+      this.emit("exit", code);
+    }
+    this._closeEmitted = true;
+    this.emit("close", code);
+  }
+
+  _onStderrChunk(chunk) {
+    this._stderrBuf += chunk;
+    let idx;
+    while ((idx = this._stderrBuf.indexOf("\n")) >= 0) {
+      const line = this._stderrBuf.slice(0, idx);
+      this._stderrBuf = this._stderrBuf.slice(idx + 1);
+      this._maybeAck(line);
+    }
+    if (this._stderrBuf.length > SHIM_STREAM_BUFFER_LIMIT) {
+      this._stderrBuf = this._stderrBuf.slice(-65536);
+    }
+  }
+
+  _maybeAck(line) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return; // 非 JSON 诊断行（前缀无关）一律忽略
+    }
+    if (!parsed || typeof parsed !== "object") return;
+    if (parsed.ok === true && typeof parsed.pid === "number" && parsed.pid > 0) {
+      this._acked = true;
+      this._workerPid = parsed.pid;
+      // 待补杀（kill 先于 ack 到达）：ack 后立即对 worker PID 补杀。
+      if (this._pendingKillSig !== null) {
+        const sig = this._pendingKillSig;
+        this._pendingKillSig = null;
+        try {
+          process.kill(this._workerPid, sig);
+        } catch {
+          /* ESRCH 等吞掉：终态由 close 表达 */
+        }
+      }
+      return;
+    }
+    if (parsed.ok === false) {
+      this._ackFailure = {
+        stage: typeof parsed.stage === "string" ? parsed.stage : "unknown",
+        win32Error: parsed.win32Error,
+      };
+    }
+  }
+
+  _onStdoutChunk(chunk) {
+    this._stdoutBuf += chunk;
+    let idx;
+    while ((idx = this._stdoutBuf.indexOf("\n")) >= 0) {
+      const line = this._stdoutBuf.slice(0, idx);
+      this._stdoutBuf = this._stdoutBuf.slice(idx + 1);
+      this._maybeMessage(line);
+    }
+    if (this._stdoutBuf.length > SHIM_STREAM_BUFFER_LIMIT) {
+      this._stdoutBuf = "";
+    }
+  }
+
+  _maybeMessage(line) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return; // 非 JSON 行忽略（worker 协议流之外的内容不得进入 message）
+    }
+    if (parsed && typeof parsed === "object" && parsed.id !== undefined && typeof parsed.outcome === "string") {
+      this.emit("message", parsed);
+    }
+  }
+
+  /** 父→worker 一行 JSON 请求写 helper stdin（经继承管道达 worker）。stdin 不可用时同步抛——
+   *  transport 的 send try/catch 会收敛为 killChild＋EVAL_FAILED。 */
+  send(msg) {
+    const stdin = this._child?.stdin;
+    if (!stdin || stdin.destroyed || stdin.writableEnded || stdin.closed) {
+      throw new Error("windows sandbox worker stdin unavailable");
+    }
+    stdin.write(`${JSON.stringify(msg)}\n`);
+  }
+
+  /** 终止：pid 已知→直杀 worker（win32＝TerminateProcess）＋关流；pid 未知→待补杀＋立即杀 helper。 */
+  kill(sig = "SIGKILL") {
+    if (this._workerPid !== null) {
+      try {
+        process.kill(this._workerPid, sig);
+      } catch {
+        /* ESRCH（进程已退）/EPERM 等吞掉：终态由 close 表达 */
+      }
+    } else {
+      // ack 未达：记录待补杀；同时立即杀 helper 子进程（helper 退出 → 流 EOF → error/exit/close 终态）。
+      this._pendingKillSig = sig;
+      try {
+        this._child?.kill(sig);
+      } catch {}
+    }
+    this._closeStreams();
+  }
+
+  _closeStreams() {
+    const child = this._child;
+    try {
+      child?.stdin?.end();
+    } catch {}
+    try {
+      child?.stdout?.destroy();
+    } catch {}
+    try {
+      child?.stderr?.destroy();
+    } catch {}
+  }
+}
