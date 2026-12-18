@@ -38,10 +38,12 @@ Gemini 展示验证与其余适配器开发可以并行。Bing RSS 已用公开�
 
 维护者 2026-12-18 定调：从 [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) 的需求继续推进 0.6.x 的下个版本。v0.6.0 已交付 #153 的 Linux 目标，本版接续其未完成的 **Windows AppContainer** 目标。
 
+**进展（2026-12-18）**：WP-D0 [#357](https://github.com/AMindFlow/dsh-fleetseek/issues/357) 已随 PR #359 合入并关闭（[验证报告](SPIKE-20261218-WP-D0-WINDOWS.md)；run 50242544023 两格 `allChecksOk=true`）。裁决 **A5–A7 部分成立、A8 未验证（仅官方 Electron 代样）**；#335 保持 blocked，进入 WP-D 前待维护者裁决报告 §9 各项（ACL 授予口径、libuv 1.52.1 pipe 挂起处置、AC 自有存储可写、Windows 11 真机与 RSS 源）。
+
 | 阶段／工作包 | 前置 | 交付与验收 |
 | --- | --- | --- |
-| **WP-D0 阶段 0 探针** [#357](https://github.com/AMindFlow/dsh-fleetseek/issues/357) | GitHub Actions Windows runner；Windows 11 真机抽查资源待确认 | A5/A6/A7/A8 逐条裁决＋实测；原型/脚本归档不入包；规格补记；给出 ACL 授予口径与资源缺口的决策请求。任一关键假设不成立即停手上报。 |
-| **WP-D Windows 实现版** [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)（blocked by #357） | WP-D0 成立＋维护者裁决 ACL 授予方案（谁授／何时授／哪些路径）＋Windows 真实资源确认 | OSB-006/007/008 Windows 实现：AppContainer 零 capability＋Job Object＋最小读面；Windows Server CI 主矩阵＋Windows 11 真机抽查；未通过不放行。 |
+| **WP-D0 阶段 0 探针** [#357](https://github.com/AMindFlow/dsh-fleetseek/issues/357) ✅ **已完成（2026-12-18，PR #359，main `80eb1c8`）** | 无（已交付） | 报告 [SPIKE-20261218-WP-D0-WINDOWS.md](SPIKE-20261218-WP-D0-WINDOWS.md)：A5–A7 部分成立、A8 未验证；SID 正名 `ALL APPLICATION PACKAGES=S-1-15-2-1`；bind/listen 可成功但宿主回环不可建；libuv 1.52.1 pipe 挂起；AC 自有目录可写。原始结果及运行 gate 已入库。 |
+| **WP-D Windows 实现版** [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)（blocked） | WP-D0 结论＋维护者裁决报告 §9（ACL 授予口径、libuv pipe、AC 存储、Windows 11 真机/RSS） | OSB-006/007/008 Windows 实现：AppContainer 零 capability＋Job Object＋最小读面；Windows Server CI 主矩阵＋Windows 11 真机抽查；未通过不放行。 |
 | **0.6.x 发版备料** | WP-D 合入并验收通过 | 版本面值／升级说明／release record；人工目视放行后按发布配方四路外发（仍受发布闸门约束）。 |
 
-边界：Project #1 中 #153、#335、#357 为 P0；#344（Parallel 免 key 搜索）与 #216 留 P1 候选，不纳入本版。本轮只立探针，不写生产代码、不自行放宽 OSB-006 红线。[v0.6.0 发布记录](releases/v0.6.0.md) §4 的 Linux 平台残余未验项照旧留档，不扩成本版新范围。
+边界：Project #1 中 #153、#335 为 P0（#357 已 Done）；#344（Parallel 免 key 搜索）与 #216 留 P1 候选，不纳入本版。本轮只立探针，不写生产代码、不自行放宽 OSB-006 红线。[v0.6.0 发布记录](releases/v0.6.0.md) §4 的 Linux 平台残余未验项照旧留档，不扩成本版新范围。
