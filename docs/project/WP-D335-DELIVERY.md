@@ -57,7 +57,8 @@
 | 7 | 50355988549（dispatch）／50355992735（PR） | 红/取消 | **并发组互斥缺陷**：group 按 head_ref/ref_name 两事件算同名 → dispatch 被 PR 轮顶掉（cancelled）；PR 轮被首次定版 gate throw＋连锁遮蔽（聚合包未生效于该 tip）。修复＝并发组 dispatch 后缀隔离（wpd3 补丁中） |
 | 7b | **50359801599** | job 红（Aggregate 正确 throw） | **bootstrap 模式验证全过**：产物摘除→warning＋`BOOTSTRAP-BUILT-SHA256=39a9ebd8…bd74`＋artifact 上传＋gate 跳＋矩阵首次真跑。聚合闸实录：continue-on-error 使步骤 conclusion 假显 success，Aggregate 读 outcome 真值揭红——**红面一＝W335-2/3/7（send message，5078/5090/8020ms 贴线超测试台 5s waitFor）；红面二＝全量套件 53/2053 存量钉格红（#209/#248/#262/#135/#205/#127/#192 家族，win32 存量欠账≠本包）**。**WH-W2 修复 CI 绿；exit256 锁定格 CI 绿；WH-W4 CI 绿；WS 矩阵全绿（LCG 交付门 CI 复验✓）**——⚠️ 前三句后被 50365584993 证实为 **SKIP 误判**（WH-W1~W5 全跳），WS 矩阵全绿为真跑（§6.2） |
 | 8 | **50365584993**（诊断轮，tip 4d289e7） | job 红（预期：W335 未修仅打点） | **full-suite 摘闸生效**（GATED/INV 标签表，full-suite failure 不计 throw）；**SKIP 误判二次反转实锤**：`tests 22/pass 14/fail 3/skipped 5`＝WH-W1~W5 全 SKIP（产物未回提，设计内），上轮「WH 格 CI 绿」作废（§6.2）；**W335 打点定案**：CI 链路实测 ≤105ms（spawn+3/ack+56~82/send+57），冷启动慢假设证伪，message 断流锁定 fake-worker 段（第三诊断轮 worker 打点中） |
-| 9 | — | 计划 | 产物回提决策＋verify 模式闭环（解锁 WH-W1~W5 CI 数据点，WH-W4 真伪环境性届时定案） |
+| 9 | **50375828752**（轮4·暖机验证，tip eb3348e） | job 红（预期） | **暖机 8×node --version 无效**：W335-2/3/7 仍全红、断流签名同前（timing ≤105ms 照旧）——node.exe 映像缓存不治 worker 运行期迟滞；裁决转 c 窄域 retry（wpd2 实现中）；同窗 WH-W4 终裁假红定罪（§6.1⑥，测试台异步化 wpd1 实现中） |
+| 10 | **50378011217**（轮5·retry 验证，tip 3160665 含异步化） | job 红（预期） | **retry 机制按设计工作**（3 尝试＋attempts=3＋逐次摘要）但 W335-2/3/7 **3 attempts×3 格全红**——逐进程随机迟滞假说证伪；真机同版 run4（tests-helper-run4-async.png）＝tests 22 pass 20 fail 2：**WH-W4 转绿（异步化修复生效）**＋WH-W2 新红（L983 `res.status undefined`＋181ms 瞬败＝调用点漏 await，wpd1 修复中）＋W335-7 真机首次红（三 attempts 同签名 entry+95/first-line+96→echo 8s 静默），W335-2/3 绿。**新主假说＝打点 relay 背压 heisenbug**（shim.stdout→console.log 中继→runner stdout 慢管道→shim 管道缓冲满→worker echo 大写入阻塞；统一解释 CI 轮2-5 全红/真机 run3 绿→run4 红/W335-7 大消息独红/darwin 全绿）——**撤打点包 A/B 定罪实验中**（绿＝relay 定罪收口，红＝专用步环境独立问题回炉） |
 
 ## 6. Win11 真机验收（进行中）
 
@@ -85,10 +86,10 @@
 | 格 | CI 26100（bootstrap 轮） | 真机 26300/std user | 判定 |
 |---|---|---|---|
 | WH-W2（exit 映射）＋exit256 格 | ⚪ SKIP（产物未回提） | 🟢（run3 pass=20 实证） | 修复仅真机单点实证；**CI 数据点须产物回提＋verify 轮补** |
-| W335-2/3/7（send message，fixture 链路无 helper） | 🔴 5s/8s waitFor 超时（**打点实测链路 ≤105ms**：spawn+3/ack+56~82/send+57，message 断流在 worker 段——冷启动慢假设证伪，真因定位中） | 🟢 | CI 特定断流，非耗时、非交付门 |
-| WH-W4（Job 句柄存活） | ⚪ SKIP | 🔴 | **仅真机单点**；无 CI 交叉数据点；2×2 实验四格全 ALIVE＝repro 机制清白（§6.1），真实链路差异定位中 |
+| W335-2/3/7（send message，fixture 链路无 helper） | 🔴 间歇性红（轮2 三红/轮3 两红/轮4 三红；打点＝两签名 entry 永缺／echo 断流，均 ≤105ms 后 worker 段迟滞；暖机 8× 无效） | 🟢 三连绿 | **CI 冷 runner 间歇竞态**（GHA node#2 迟滞，非源码非交付门）；窄域 retry 修复中 |
+| WH-W4（Job 句柄存活） | ⚪ SKIP | ~~🔴~~→**假红已终裁**（§6.1⑥） | **测试台 spawnSync 测量缺陷**（helper/job 继承/worker 全无罪）；异步化修复实施中 |
 | WS 矩阵（含 LCG 交付门） | 🟢 全绿（真跑非 SKIP） | 待正式轮 | CI 侧交付门复验✓ |
-**推论**：产物回提＋verify 轮是解锁 WH-W1~W5 CI 数据点的唯一路径——届时 WH-W4 在 26100/admin 的真伪环境性自见（若 CI 亦红＝产品缺陷非环境差异，「真机特定」假设将被推翻）。
+**推论更新**：WH-W4 已终裁假红（§6.1⑥，异步化修复中）——产物回提＋verify 轮仍必要（WH-W1~W5 首个真 CI 数据点＋exit256 CI 实验），但不再承载「WH-W4 环境性定案」使命。
 
 ## 7. 存量注记与残余观察
 
