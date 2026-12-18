@@ -441,8 +441,10 @@ async function main() {
     bigBufferBytes: 32 * 1024 * 1024,
     workerFile: path.join(pkgDir, "src", "pac-eval-worker.js"),
   };
+  const extraNodeArgs = runtimeKind === "electron" ? ["--no-stdio-init"] : [];
+  const commonNodeArgs = [...extraNodeArgs, "--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")];
   const mainLaunch = await spawnLauncher("main", mainName, {
-    name: mainName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: mainName, exe: runtimeExe, args: commonNodeArgs,
     env: mainEnv, stdinText: JSON.stringify(mainConfig), timeoutMs: 30000,
   });
   result.launches.main = mainLaunch;
@@ -451,7 +453,7 @@ async function main() {
   const killName = makeProfileName("kill");
   const killCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-kill-echo", mode: "ready-wait", runtimeKind };
   result.launches.killOnClose = await spawnLauncher("kill", killName, {
-    name: killName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: killName, exe: runtimeExe, args: commonNodeArgs,
     env: mainEnv, stdinText: JSON.stringify(killCfg), timeoutMs: 20000, closeJobAfterReady: true,
   });
 
@@ -459,7 +461,7 @@ async function main() {
   const ctlName = makeProfileName("ctl");
   const ctlCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-ctl-echo", mode: "control-spawn", runtimeKind, forkChildPath: path.join(pkgDir, "fork-child.mjs") };
   result.launches.noJobControl = await spawnLauncher("ctl", ctlName, {
-    name: ctlName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: ctlName, exe: runtimeExe, args: commonNodeArgs,
     env: mainEnv, stdinText: JSON.stringify(ctlCfg), timeoutMs: 20000, noJob: true,
   });
 

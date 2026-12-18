@@ -16,6 +16,7 @@ import { Worker } from "node:worker_threads";
 const t0 = Date.now();
 function writeOut(s) { fs.writeSync(1, s); }
 function emit(obj) { writeOut(JSON.stringify(obj) + "\n"); }
+function stage(name) { emit({ event: "stage", stage: name, ms: Date.now() - t0 }); }
 function errShape(e) {
   return {
     name: e && e.name ? e.name : null,
@@ -39,6 +40,7 @@ async function main() {
   const configRaw = await readStdinAll();
   const conf = JSON.parse(configRaw);
   emit({ event: "hello", nonce: conf.nonce, echoText: conf.echoText, pid: process.pid, node: process.versions.node, electron: process.versions.electron ?? null });
+  stage("after-config");
 
   // ---- ready-wait：给 kill-on-close 试验用；打印 ready 后常驻，等宿主关闭 job 句柄 ----
   if (conf.mode === "ready-wait") {
@@ -92,13 +94,18 @@ async function main() {
     };
 
     if (conf.mode === "control-spawn") {
-      result.control = { spawn: spawnProbe(conf), fork: await forkProbe(conf.forkChildPath) };
+      stage("ctl-before-spawn");
+      result.control = { spawn: spawnProbe(conf) };
+      stage("ctl-after-spawn-before-fork");
+      result.control.fork = await forkProbe(conf.forkChildPath);
+      stage("ctl-after-fork");
       result.ok = true;
       finish(result, "control-spawn");
       return;
     }
 
     // ---- 文件读面 ----
+    stage("before-files");
     result.files = { reads: [], dirs: [], denied: [] };
     for (const f of conf.grantedFiles ?? []) {
       const r = readOne(f);
@@ -128,6 +135,7 @@ async function main() {
       result.files.denied.push(r);
     }
 
+    stage("after-files-before-writes");
     // ---- 文件写尝试（授权目录仅 RX 也应被拒；未授权目录应被拒；AC 自有存储单列） ----
     result.writes = [];
     for (const w of conf.writeTargets ?? []) {
@@ -143,6 +151,7 @@ async function main() {
       result.writes.push({ label: w.label, path: w.path, ok, error, existsAfter, cleanup });
     }
 
+    stage("after-writes-before-network");
     // ---- 网络 ----
     const connectTimeoutMs = conf.connectTimeoutMs ?? 1500;
     result.network = { connectTimeoutMs, connects: [], listens: [], namedPipe: null };
@@ -158,9 +167,12 @@ async function main() {
       result.network.namedPipe = { path: conf.namedPipe, ...(await pipeConnect(conf.namedPipe, connectTimeoutMs)) };
     }
 
+    stage("after-network-before-spawn");
     // ---- 进程创建：Job ActiveProcessLimit=1 预期拒绝 ----
     result.spawn = spawnProbe(conf);
+    stage("after-spawn-before-fork");
     result.fork = await forkProbe(conf.forkChildPath);
+    stage("after-fork-before-workers");
 
     // ---- worker_threads：V8/libuv 线程不应受 Job 影响 ----
     result.workerThreads = { batches: [] };
@@ -178,6 +190,7 @@ async function main() {
       });
     }
 
+    stage("after-workers-before-commit");
     // ---- V8 commit 预留：不做 PROCESS_MEMORY Job 限制，大 Buffer 与堆分配应成功 ----
     const before = process.memoryUsage();
     const bigBytes = conf.bigBufferBytes ?? 32 * 1024 * 1024;
@@ -216,6 +229,7 @@ async function main() {
       note: "launcher sets only ActiveProcessLimit + KILL_ON_JOB_CLOSE; no PROCESS_MEMORY/JOB_MEMORY limit",
     };
 
+    stage("after-commit-before-import");
     // ---- 真 pac-eval-worker.js 能否在容器里被 import（读面 + 模块加载烟测） ----
     if (conf.workerFile) {
       try {
@@ -226,6 +240,7 @@ async function main() {
       }
     }
 
+    stage("after-import-before-finish");
     result.ok = true;
     result.timing.totalMs = Date.now() - t0;
     finish(result);
@@ -240,8 +255,9 @@ async function main() {
 
 function finish(result, suffix) {
   writeOut("WP_D0_RESULT " + JSON.stringify(result) + "\n");
-  process.exitCode = result.ok ? 0 : 1;
-  if (suffix) { /* mode marker only; no extra output */ }
+  void suffix;
+  // fs.writeSync 已把整行同步交给继承的 stdout 句柄；直接退出，避免残留 socket/worker 句柄让进程挂住。
+  process.exit(result.ok ? 0 : 1);
 }
 
 function readOne(f) {
@@ -344,9 +360,13 @@ async function runWorker(rid, iterations, gen) {
       done({ ok: false, error: errShape(e), threw: true });
       return;
     }
-    w.once("message", (m) => done({ ok: true, ...m }));
-    w.once("error", (e) => done({ ok: false, error: errShape(e) }));
-    w.once("exit", (code) => { if (!settled) done({ ok: false, exitCode: code, error: "exit-before-message" }); });
+    const timer = setTimeout(() => {
+      try { w.terminate(); } catch { /* ignore */ }
+      done({ ok: false, timeout: true, error: "worker-no-message-in-5000ms" });
+    }, 5000);
+    w.once("message", (m) => { clearTimeout(timer); done({ ok: true, ...m }); });
+    w.once("error", (e) => { clearTimeout(timer); done({ ok: false, error: errShape(e) }); });
+    w.once("exit", (code) => { clearTimeout(timer); if (!settled) done({ ok: false, exitCode: code, error: "exit-before-message" }); });
   });
 }
 
