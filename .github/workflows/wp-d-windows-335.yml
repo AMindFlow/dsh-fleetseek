@@ -42,7 +42,9 @@
 #     失效后的重建核验轮）：提交产物缺失 → 不拦：warning annotation ＋ step summary ＋
 #     日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact windows-helper-x64 照传；首次
 #     定版 gate 步跳过；全量 win32 测试矩阵继续跑完。
-#   - 漂移红线不因模式放宽：bootstrap 下提交产物存在但哈希不等 → 依旧 throw 红。
+#   - 漂移红线仅约束 verify：verify 下产物存在但哈希不等 → 依旧 throw 红；bootstrap 下
+#     同一分支走 warn 路径（旧定版因源码变更失效——记录哈希＋上传 artifact，不拦；
+#     实证：run 50397614954 L429 修复轮）——人工核验回提后必须以 verify 模式重跑闭环。
 #   - 闭环要求：bootstrap 仅用于重建核验轮；主会话人工核验上传的 artifact 并回提至
 #     src/windows-sandbox/（helper-win32-x64.exe ＋ SHA256SUMS）后，必须以 verify
 #     模式重跑本 workflow 完成闭环。
@@ -161,8 +163,10 @@ jobs:
       # - bootstrap 模式产物缺失 → 不拦（重建核验轮）：warning annotation ＋ step summary ＋
       #   日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact 照传；首次定版 gate 步跳过；
       #   测试矩阵继续跑完；
-      # - 产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链漂移）——
-      #   漂移红线不因 helper_mode 放宽，bootstrap 下依旧 throw 红。
+      # - verify 模式产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链
+      #   漂移——红线不因模式变动）；bootstrap 模式同一分支 → warn 路径（旧定版因源码
+      #   变更失效：BOOTSTRAP-BUILT-SHA256 ＋ step summary ＋ built_path output，不
+      #   throw；artifact 照传、测试矩阵继续——实证：run 50397614954 L429 修复轮）。
       - name: Verify built helper sha256 against committed SHA256SUMS
         id: verify
         if: steps.build.outputs.built == 'true'
@@ -206,8 +210,28 @@ jobs:
             Write-Host "SHA256SUMS expects: $expected"
             Write-Host "committed  sha256: $committedHash"
             if ($committedHash -ne $expected) { throw "committed artifact does not match its own SHA256SUMS ($committedExe=$committedHash vs $expected) — repo integrity issue; fix before merging" }
-            if ($builtHash -ne $expected) { throw "hash mismatch: CI-built helper ($builtHash) != committed SHA256SUMS ($expected) — /Brepro deterministic-rebuild premise broken; treat as supply-chain drift, do not merge until reconciled" }
-            Write-Host 'hash OK: CI rebuild matches committed SHA256SUMS (release-build 口径)'
+            if ($builtHash -ne $expected) {
+              if ($env:HELPER_MODE -eq 'bootstrap') {
+                Write-Host "committed artifact exists but rebuilt hash differs ($builtHash vs $expected) — bootstrap 重建核验轮：旧定版因源码变更失效，记录重建哈希并上传 artifact，不拦测试矩阵"
+                Write-Host "BOOTSTRAP-BUILT-SHA256=$builtHash"
+                Write-Host "::warning title=WP-D bootstrap 重建核验轮::rebuilt hash differs from committed SHA256SUMS (built=$builtHash, expected=$expected, committed=$committedHash); uploaded artifact windows-helper-x64; 人工核验回提至 src/windows-sandbox/ 后必须以 verify 模式重跑闭环"
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value @(
+                  '## WP-D bootstrap 重建核验轮（helper_mode=bootstrap）'
+                  ''
+                  '- 提交产物：**存在但重建哈希不等**（旧定版因源码变更失效）'
+                  "- rebuilt sha256: $builtHash"
+                  "- SHA256SUMS expects: $expected"
+                  "- committed exe sha256: $committedHash"
+                  '- CI artifact：**windows-helper-x64**（随本 run 上传）'
+                  '- 闭环要求：主会话人工核验 artifact 并回提至 src/windows-sandbox/ 后，必须以 verify 模式重跑本 workflow'
+                )
+                Add-Content -Path $env:GITHUB_OUTPUT -Value "built_path=$($built.FullName)"
+              } else {
+                throw "hash mismatch: CI-built helper ($builtHash) != committed SHA256SUMS ($expected) — /Brepro deterministic-rebuild premise broken; treat as supply-chain drift, do not merge until reconciled"
+              }
+            } else {
+              Write-Host 'hash OK: CI rebuild matches committed SHA256SUMS (release-build 口径)'
+            }
           }
 
       # artifact 上传：verify 模式＝首次定版路径（missing=true 时）；bootstrap 模式＝重建
