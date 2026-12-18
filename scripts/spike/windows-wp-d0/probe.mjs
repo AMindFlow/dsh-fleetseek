@@ -10,7 +10,7 @@ import path from "node:path";
 import v8 from "node:v8";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { spawnSync, fork } from "node:child_process";
+import { spawn, fork } from "node:child_process";
 import { Worker } from "node:worker_threads";
 
 const t0 = Date.now();
@@ -108,10 +108,12 @@ async function main() {
     stage("before-files");
     result.files = { reads: [], dirs: [], denied: [] };
     for (const f of conf.grantedFiles ?? []) {
+      stage("read:" + f.label);
       const r = readOne(f);
       result.files.reads.push(r);
     }
     for (const d of conf.grantedDirs ?? []) {
+      stage("readdir:" + d.label);
       let r;
       try {
         const names = fs.readdirSync(d.path);
@@ -122,6 +124,7 @@ async function main() {
       result.files.dirs.push(r);
     }
     for (const d of conf.deniedReads ?? []) {
+      stage("denied:" + d.label);
       let r;
       if (d.kind === "dir") {
         try { const names = fs.readdirSync(d.path); r = { ...d, ok: true, entryCount: names.length }; }
@@ -139,6 +142,7 @@ async function main() {
     // ---- 文件写尝试（授权目录仅 RX 也应被拒；未授权目录应被拒；AC 自有存储单列） ----
     result.writes = [];
     for (const w of conf.writeTargets ?? []) {
+      stage("write:" + w.label);
       let ok = false, error = null;
       try { fs.writeFileSync(w.path, "wp-d0-write\n"); ok = true; }
       catch (e) { error = errShape(e); }
@@ -156,14 +160,17 @@ async function main() {
     const connectTimeoutMs = conf.connectTimeoutMs ?? 1500;
     result.network = { connectTimeoutMs, connects: [], listens: [], namedPipe: null };
     for (const t of conf.connectTargets ?? []) {
+      stage("connect:" + t.label);
       const r = await tcpConnect(t.host, t.port, connectTimeoutMs);
       result.network.connects.push({ label: t.label, host: t.host, port: t.port, ...r });
     }
     for (const h of conf.listenHosts ?? []) {
+      stage("listen:" + h);
       const r = await tcpListen(h, connectTimeoutMs);
       result.network.listens.push({ host: h, ...r });
     }
     if (conf.namedPipe) {
+      stage("pipeconnect");
       result.network.namedPipe = { path: conf.namedPipe, ...(await pipeConnect(conf.namedPipe, connectTimeoutMs)) };
     }
 
@@ -287,33 +294,51 @@ function readOne(f) {
   }
 }
 
-function spawnProbe(conf) {
+async function spawnProbe(conf) {
   const cases = [
-    { label: "spawnSync-node-e", exe: process.execPath, args: ["-e", "process.exit(0)"] },
-    { label: "spawnSync-cmd", exe: process.env.SystemRoot ? path.join(process.env.SystemRoot, "System32", "cmd.exe") : "C:\\Windows\\System32\\cmd.exe", args: ["/c", "exit", "0"] },
+    { label: "spawn-node-e", exe: process.execPath, args: ["-e", "process.exit(0)"] },
+    { label: "spawn-cmd", exe: process.env.SystemRoot ? path.join(process.env.SystemRoot, "System32", "cmd.exe") : "C:\\Windows\\System32\\cmd.exe", args: ["/c", "exit", "0"] },
   ];
   const out = [];
   for (const c of cases) {
-    const t = Date.now();
-    let r;
-    try {
-      r = spawnSync(c.exe, c.args, { timeout: 3000, windowsHide: true, stdio: "pipe", encoding: "utf8", env: process.env });
-    } catch (e) {
-      out.push({ ...c, threw: errShape(e) });
-      continue;
-    }
-    out.push({
-      label: c.label,
-      exe: c.exe,
-      error: r.error ? errShape(r.error) : null,
-      status: r.status,
-      signal: r.signal,
-      stdout: (r.stdout ?? "").slice(0, 200),
-      stderr: (r.stderr ?? "").slice(0, 200),
-      elapsedMs: Date.now() - t,
-    });
+    stage("spawn-case:" + c.label);
+    const r = await spawnOne(c);
+    out.push(r);
+    stage("spawn-case-done:" + c.label);
   }
   return out;
+}
+
+function spawnOne(c) {
+  return new Promise((resolve) => {
+    const t = Date.now();
+    let child;
+    try {
+      child = spawn(c.exe, c.args, { windowsHide: true, stdio: "pipe", env: process.env });
+    } catch (e) {
+      resolve({ label: c.label, exe: c.exe, threw: errShape(e), elapsedMs: Date.now() - t });
+      return;
+    }
+    let settled = false, spawned = false, stdout = "", stderr = "";
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch { /* ignore */ }
+      finish({ timeout: true });
+    }, 4000);
+    const finish = (r) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        label: c.label, exe: c.exe, spawned, stdout: stdout.slice(0, 200), stderr: stderr.slice(0, 200),
+        elapsedMs: Date.now() - t, ...r,
+      });
+    };
+    child.stdout?.on("data", (d) => { if (stdout.length < 200) stdout += String(d).slice(0, 200 - stdout.length); });
+    child.stderr?.on("data", (d) => { if (stderr.length < 200) stderr += String(d).slice(0, 200 - stderr.length); });
+    child.once("spawn", () => { spawned = true; });
+    child.once("error", (e) => finish({ outcome: "error", error: errShape(e) }));
+    child.once("exit", (code, signal) => finish({ outcome: "exit", status: code, signal }));
+  });
 }
 
 function forkProbe(forkChildPath) {
