@@ -46,6 +46,17 @@
 #   - 闭环要求：bootstrap 仅用于重建核验轮；主会话人工核验上传的 artifact 并回提至
 #     src/windows-sandbox/（helper-win32-x64.exe ＋ SHA256SUMS）后，必须以 verify
 #     模式重跑本 workflow 完成闭环。
+#
+# 测试矩阵聚合（修连锁遮蔽缺陷，实证：run 50340908446/50344030248）：
+#   此前任一测试步红会经 GHA 默认 if:success() 连锁跳过其后全部测试步，WH/WS 矩阵
+#   从未在 CI 真跑（六轮「helper 步绿」实为 skipped）。现五个测试步各带
+#   continue-on-error: true ＋ id：任一测试红不再遮蔽后续步——每个红面独立可见
+#   （各自红叉＋spec 输出）。末位「Aggregate test results」步（无 if 条件）读五步
+#   outcome：任一 failure → 逐字列出失败步骤名并 throw（job 红＝任一矩阵红）；
+#   否则打印 per-step outcome 表。
+#   口径注：verify 模式首次定版 gate／构建硬失败仍会连锁跳过测试与聚合步（红线
+#   不变——彼时 job 已红，无测试面可聚合）；全量套件步原「首次体检非闸」语义按新
+#   口径收编入聚合闸（其 failure 同样致 job 红）。
 
 name: wp-d-windows-335
 
@@ -207,7 +218,11 @@ jobs:
       # 测试矩阵：构建/校验跳过时仍全跑；win32 测试在无 helper 时须自然 SKIP 不红
       # （测试文件内部行为，WP-D2 契约）。每个失败面可操作输出：--test-reporter=spec
       # （基础调用口径同 ci.yml：node --test --test-timeout=30000）。
+      # 五步各带 continue-on-error ＋ id：单一红面不再连锁遮蔽后续步，末位 Aggregate
+      # 步统一聚合 outcome（job 红＝任一矩阵红）。
       - name: Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)
+        id: test-pac-sandbox
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -216,6 +231,8 @@ jobs:
 
       # WP-D2 提供 test/windows-helper-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
       - name: Test windows-helper-335 (WP-D2; skip if not merged)
+        id: test-windows-helper-335
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -228,6 +245,8 @@ jobs:
 
       # WP-D2 提供 test/windows-pac-sandbox-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
       - name: Test windows-pac-sandbox-335 (WP-D2; skip if not merged)
+        id: test-windows-pac-sandbox-335
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -239,19 +258,55 @@ jobs:
           node --test --test-timeout=30000 --test-reporter=spec test/windows-pac-sandbox-335.test.js
 
       - name: Test pac-platform-dispatch-333 (win32 dispatch cells)
+        id: test-pac-platform-dispatch-333
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
           export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
           node --test --test-timeout=30000 --test-reporter=spec test/pac-platform-dispatch-333.test.js
 
-      # 全量 Windows 套件：首次体检非闸——允许首跑非零（continue-on-error），
-      # 独立失败清单随交付记录。glob 由 node 自身处理（linux-sandbox.yml 在
-      # node 24.22.3 上同形态已验证）。
+      # 全量 Windows 套件：允许非零（continue-on-error），独立失败清单随交付记录。
+      # glob 由 node 自身处理（linux-sandbox.yml 在 node 24.22.3 上同形态已验证）。
+      # 口径更新：原「首次体检非闸」现收编入聚合闸——本步 failure 由 Aggregate 步
+      # 读取并连同其余测试面一起 throw 红（job 红＝任一矩阵红）；步骤名按现名保留。
       - name: Full Windows suite first health-check (非闸, continue-on-error)
+        id: test-full-suite
         continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
           export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
           node --test --test-timeout=30000 --test-reporter=spec "test/*.test.js"
+
+      # Aggregate test results：无 if 条件——五个测试步全部 continue-on-error 后，任一
+      # 测试红不再阻断本步（continue-on-error 的 failure 不破坏后续步的隐式
+      # success()）。读五步 outcome：任一 failure → 逐字列出失败步骤名并 throw（job
+      # 红＝任一矩阵红）；否则打印 per-step outcome 表。步骤名/id 与上方五步一一对应，
+      # 改名须同步。
+      - name: Aggregate test results
+        shell: pwsh
+        env:
+          AGG_OUTCOME_PAC_SANDBOX: ${{ steps.test-pac-sandbox.outcome }}
+          AGG_OUTCOME_WINDOWS_HELPER: ${{ steps.test-windows-helper-335.outcome }}
+          AGG_OUTCOME_WINDOWS_PAC_SANDBOX: ${{ steps.test-windows-pac-sandbox-335.outcome }}
+          AGG_OUTCOME_DISPATCH_333: ${{ steps.test-pac-platform-dispatch-333.outcome }}
+          AGG_OUTCOME_FULL_SUITE: ${{ steps.test-full-suite.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rows = @(
+            [pscustomobject]@{ id = 'test-pac-sandbox';               outcome = $env:AGG_OUTCOME_PAC_SANDBOX;          name = 'Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)' },
+            [pscustomobject]@{ id = 'test-windows-helper-335';        outcome = $env:AGG_OUTCOME_WINDOWS_HELPER;       name = 'Test windows-helper-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-windows-pac-sandbox-335';   outcome = $env:AGG_OUTCOME_WINDOWS_PAC_SANDBOX;  name = 'Test windows-pac-sandbox-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-pac-platform-dispatch-333'; outcome = $env:AGG_OUTCOME_DISPATCH_333;        name = 'Test pac-platform-dispatch-333 (win32 dispatch cells)' },
+            [pscustomobject]@{ id = 'test-full-suite';                outcome = $env:AGG_OUTCOME_FULL_SUITE;          name = 'Full Windows suite first health-check (非闸, continue-on-error)' }
+          )
+          Write-Host '== per-step outcome =='
+          foreach ($r in $rows) { Write-Host ("{0,-32} {1,-10} {2}" -f $r.id, $r.outcome, $r.name) }
+          $failed = @($rows | Where-Object { $_.outcome -eq 'failure' })
+          if ($failed.Count -gt 0) {
+            foreach ($f in $failed) { Write-Host "::error title=测试矩阵红::FAILED step: $($f.name) (id=$($f.id))" }
+            $names = ($failed | ForEach-Object { $_.name }) -join ' | '
+            throw "Aggregate test results: $($failed.Count)/$($rows.Count) test step(s) failed — $names"
+          }
+          Write-Host 'Aggregate test results: no failing test step'
