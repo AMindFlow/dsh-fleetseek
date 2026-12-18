@@ -11,7 +11,7 @@
 //      文件头 WIN32_ONLY_SKIP 整段跳过，理由注明「#335 win32 专属，Server/真机 CI 跑格」。
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -782,13 +782,50 @@ test("W335-16 (#335): 管道级交付门锁定——大帧（64KB+30B，超管�
 
 // ─── 3. win32-only 真实 helper 单元（#335 win32 专属，Server/真机 CI 跑格）──────────────────
 
+// #335 防回退（WH-W4 假红根因，2026-12-19 真机终裁）：必须异步 spawn＋在 'exit' 事件 resolve
+// （＝helper 真实退出时刻 ≈50ms）；不得回退 spawnSync、不得在 'close' 事件 resolve（＝管道 EOF＝worker 退出时刻）。
+// 机制：worker 继承 helper 的 stdout/stderr 写端（dupOut/dupErr）并活到 worker 自然退出；spawnSync/close
+// 同步等待管道 EOF → 返回时刻被拖到 worker 死时 →「helper 退后立刻查存活」实际查在 worker 死后 → 假红
+// （helper／job 继承／worker 存活全部无罪）。helper 在退出前写全所有输出（ack）；node 语义下退出前数据的
+// data 事件先于 exit 投递（实测 data@35ms < exit@37ms，见 /tmp/event-order-test2.mjs），故 exit 时刻 stderr
+// 已收全、ack 可解析、存活检查在此时刻做（worker 此刻仍存活）。
+// 证据链：/tmp/wpd335-w4probe-samespawn.mjs（spawnSync 同拓扑真机三遍红＋耗时 1590ms≈worker 死时）＋
+// /tmp/wpd335-w4probe.mjs（异步 w4probe 真机绿：worker 活过 helper 退出、1500ms 自然到期）＋POSIX 机制预验证。
 function spawnRealHelper(cfg, { timeoutMs = 10000 } = {}) {
-  return spawnSync(HELPER_PATH_X64, [], {
-    encoding: "utf8",
-    timeout: timeoutMs,
-    windowsHide: true,
-    env: { ...process.env, FLEETSEEK_WPD_CONFIG: encodeHelperConfig(cfg) },
-    stdio: ["ignore", "pipe", "pipe"],
+  return new Promise((resolve) => {
+    const child = spawn(HELPER_PATH_X64, [], {
+      windowsHide: true,
+      env: { ...process.env, FLEETSEEK_WPD_CONFIG: encodeHelperConfig(cfg) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d) => {
+      stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d;
+    });
+    let timedOut = false;
+    const timer =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            try {
+              child.kill();
+            } catch {
+              /* 已退出 */
+            }
+          }, timeoutMs)
+        : null;
+    const settle = (result) => {
+      if (timer !== null) clearTimeout(timer);
+      resolve(result);
+    };
+    child.on("error", (err) => settle({ status: null, signal: null, error: err, stdout, stderr, timedOut }));
+    child.on("exit", (code, signal) => settle({ status: code, signal, error: null, stdout, stderr, timedOut }));
   });
 }
 
@@ -810,8 +847,8 @@ function parseAckLines(stderr) {
 test(
   "WH-W1 (#335 win32): helper launch 模式——ack {ok:true,mode:launch,pid>0,sid} 且 helper exit 0",
   { skip: WIN32_ONLY_SKIP },
-  () => {
-    const res = spawnRealHelper({
+  async () => {
+    const res = await spawnRealHelper({
       mode: "launch",
       exe: process.execPath,
       argv: ["--input-type=module", "-e", "process.exit(0);"],
@@ -829,9 +866,9 @@ test(
 test(
   "WH-W2 (#335 win32): helper wait 模式——exitCode 透传与 0/1 映射；超时杀 worker",
   { skip: WIN32_ONLY_SKIP },
-  () => {
+  async () => {
     // worker exit 0 → ack exitCode 0，helper exit 0
-    const okRes = spawnRealHelper({
+    const okRes = await spawnRealHelper({
       mode: "wait",
       exe: process.execPath,
       argv: ["-e", "process.exit(0);"],
@@ -845,7 +882,7 @@ test(
     assert.equal(okAcks[0].exitCode, 0);
 
     // worker exit 3 → ack exitCode 3，helper exit 1（映射）
-    const threeRes = spawnRealHelper({
+    const threeRes = await spawnRealHelper({
       mode: "wait",
       exe: process.execPath,
       argv: ["-e", "process.exit(3);"],
@@ -858,7 +895,7 @@ test(
     assert.equal(threeAcks[0].exitCode, 3);
 
     // 超时：worker 常驻 → helper 超时杀 worker ＋ 失败 ack（stage=timeout）
-    const hangRes = spawnRealHelper(
+    const hangRes = await spawnRealHelper(
       {
         mode: "wait",
         exe: process.execPath,
@@ -878,8 +915,8 @@ test(
 test(
   "WH-W3 (#335 win32): helper 失败 ack——假 exe → {ok:false,stage,win32Error} 且 exit 1",
   { skip: WIN32_ONLY_SKIP },
-  () => {
-    const res = spawnRealHelper({
+  async () => {
+    const res = await spawnRealHelper({
       mode: "launch",
       exe: "C:\\nonexistent\\fleetseek-335-fake-exe.exe",
       argv: [],
@@ -897,9 +934,9 @@ test(
 test(
   "WH-W4 (#335 win32): Job 句柄随 worker——helper exit 后 worker 仍存活（继承句柄），worker 自然退出后句柄随进程销毁",
   { skip: WIN32_ONLY_SKIP },
-  () => {
+  async () => {
     const profileName = `fsk335wh4r${Date.now().toString(16)}`;
-    const res = spawnRealHelper({
+    const res = await spawnRealHelper({
       mode: "launch",
       exe: process.execPath,
       // worker 常驻 1500ms：helper ack 后立即退出，worker 必须继续存活（Job 句柄已随 handle list 进入 worker）
@@ -910,7 +947,7 @@ test(
     const acks = parseAckLines(res.stderr).filter((x) => x.ok === true);
     assert.equal(acks.length, 1);
     const workerPid = acks[0].pid;
-    // helper 已退出（spawnSync 返回），worker 此刻必须仍存活
+    // helper 已退出（spawnRealHelper 在 'exit' 事件 resolve＝helper 真实退出时刻 ≈50ms，非管道 EOF），worker 此刻必须仍存活
     let aliveAfterHelperExit = false;
     try {
       process.kill(workerPid, 0);
@@ -920,6 +957,7 @@ test(
     }
     assert.ok(aliveAfterHelperExit, "helper exit 后 worker 必须仍存活（Job 句柄继承，KILL_ON_JOB_CLOSE 不得误杀）");
     // worker 1500ms 自然退出 → 句柄随进程销毁 → Job 散
+    // （异步 reap：轮询 worker pid 至 ESRCH；worker 1500ms 自然到期语义不变，cleanup 不提前杀）
     const deadline = Date.now() + 5000;
     let dead = false;
     while (Date.now() < deadline) {
@@ -931,8 +969,7 @@ test(
           break;
         }
       }
-      const waitUntil = Date.now() + 100;
-      spawnSync(process.execPath, ["-e", `setTimeout(() => {}, ${Math.max(0, waitUntil - Date.now())});`], { timeout: 2000 });
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.ok(dead, "worker 必须自然退出（Job 最后持有者退出 → 句柄销毁 → Job 散）");
   },
@@ -941,9 +978,9 @@ test(
 test(
   "WH-W5 (#335 win32): launch profile 残留——worker 退出后 profile 保留（由后续启动的 stale 清理按 >1h 回收）",
   { skip: WIN32_ONLY_SKIP },
-  () => {
+  async () => {
     const profileName = `fsk335wh5r${Date.now().toString(16)}`;
-    const res = spawnRealHelper({
+    const res = await spawnRealHelper({
       mode: "launch",
       exe: process.execPath,
       argv: ["-e", "process.exit(0);"],
