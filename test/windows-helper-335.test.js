@@ -282,26 +282,40 @@ test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker �
 });
 
 test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message", async () => {
+  const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
+  const mark = (s) => console.log(`[W335-timing W335-2] +${Date.now() - t0}ms ${s}`);
   const shim = spawnFakeHelper(makeLaunchConfig("normal"));
+  mark("spawn");
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
+  mark("ack");
   shim.send({ id: 5, script: "function FindProxyForURL(){return \"DIRECT\";}", url: "https://a.invalid/", host: "a.invalid" });
+  mark("send");
   await waitFor(() => events.some((e) => e.kind === "message"));
+  mark("message");
   const msg = events.find((e) => e.kind === "message").msg;
   assert.deepEqual(msg, { id: 5, outcome: "S DIRECT" });
   shim.stdin?.end();
   await waitFor(() => events.some((e) => e.kind === "close"));
+  mark("close");
   assert.equal(events.filter((e) => e.kind === "error").length, 0, "正常往返不得产生 error");
 });
 
 test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）", async () => {
+  const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
+  const mark = (s) => console.log(`[W335-timing W335-3] +${Date.now() - t0}ms ${s}`);
   const shim = spawnFakeHelper(makeLaunchConfig("normal"));
+  mark("spawn");
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
+  mark("ack");
   shim.send({ id: 6, script: "", url: "", host: "" });
+  mark("send");
   await waitFor(() => events.some((e) => e.kind === "message"));
+  mark("message");
   shim.stdin?.end();
   await waitFor(() => events.some((e) => e.kind === "close"));
+  mark("close");
   const kinds = kindsOf(events);
   // #335 保真度修复（run 50344030248）：交付门拓扑下 helper 于交付确认（标记出现）即退——
   // worker 应答经继承 stdout 送达，可晚于 helper exit；旧断言 message→exit→close 是不保真
@@ -364,18 +378,24 @@ test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helpe
 });
 
 test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略", async () => {
+  const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
+  const mark = (s) => console.log(`[W335-timing W335-7] +${Date.now() - t0}ms ${s}`);
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-7.txt`);
   const shim = spawnFakeHelper(makeLaunchConfig("chunked", { pidFile }));
+  mark("spawn");
   const events = collectEvents(shim);
   // 请求先于 ack 写入（管道缓冲），fixture 启动后分块回 ack 与消息
   shim.send({ id: 7, script: "", url: "", host: "" });
+  mark("send"); // 本格 send 先于 ack 等待（无 ack mark——与 W335-2/3 边界差异）
   await waitFor(() => events.some((e) => e.kind === "message"), 8000);
+  mark("message");
   const msgs = events.filter((e) => e.kind === "message");
   assert.equal(msgs.length, 1, `分帧后必须恰好一条 message（garbage 行忽略），实际 ${msgs.length}`);
   assert.deepEqual(msgs[0].msg, { id: 7, outcome: "S DIRECT" });
   assert.equal(shim.pid, Number(readFileSync(pidFile, "utf8")), "跨 chunk 半行 ack 必须正确拼接");
   assert.equal(events.filter((e) => e.kind === "error").length, 0);
   await waitFor(() => events.some((e) => e.kind === "close"), 8000);
+  mark("close");
 });
 
 test("W335-8 (#335): stdout 半关闭——完整行后 end 正常送达；半行后 end 防御性冲刷且不产生 message/崩溃", async () => {
