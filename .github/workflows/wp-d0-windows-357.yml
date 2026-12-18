@@ -28,11 +28,11 @@ jobs:
           curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d0/downloads/node-v24.22.3-win-x64.zip https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip
           curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d0/downloads/SHASUMS256-node.txt https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
           (cd /c/wp-d0/downloads && grep 'node-v24.22.3-win-x64.zip$' SHASUMS256-node.txt | sha256sum -c -)
-          unzip -q /c/wp-d0/downloads/node-v24.22.3-win-x64.zip -d /c/wp-d0/runtime/node
+          /c/Windows/System32/tar.exe -xf /c/wp-d0/downloads/node-v24.22.3-win-x64.zip -C /c/wp-d0/runtime/node
           curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d0/downloads/electron-v44.11.5-win32-x64.zip https://github.com/electron/electron/releases/download/v44.11.5/electron-v44.11.5-win32-x64.zip
           curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d0/downloads/SHASUMS256-electron.txt https://github.com/electron/electron/releases/download/v44.11.5/SHASUMS256.txt
           (cd /c/wp-d0/downloads && grep 'electron-v44.11.5-win32-x64.zip$' SHASUMS256-electron.txt | sha256sum -c -)
-          unzip -q /c/wp-d0/downloads/electron-v44.11.5-win32-x64.zip -d /c/wp-d0/runtime/electron
+          /c/Windows/System32/tar.exe -xf /c/wp-d0/downloads/electron-v44.11.5-win32-x64.zip -C /c/wp-d0/runtime/electron
           /c/wp-d0/runtime/node/node-v24.22.3-win-x64/node.exe --version
           ELECTRON_RUN_AS_NODE=1 /c/wp-d0/runtime/electron/electron.exe --version
 
@@ -71,10 +71,15 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-ChildItem scripts/spike/windows-wp-d0/results -Filter *.json | ForEach-Object {
-            Write-Host "== $($_.Name)"
-            $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
-            if ($j -and $j.derived) { $j.derived | ConvertTo-Json -Depth 5 }
+          $dir = 'scripts/spike/windows-wp-d0/results'
+          if (Test-Path $dir) {
+            Get-ChildItem $dir -Filter *.json | ForEach-Object {
+              Write-Host "== $($_.Name)"
+              $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
+              if ($j -and $j.derived) { $j.derived | ConvertTo-Json -Depth 5 }
+            }
+          } else {
+            Write-Host 'no result JSON (earlier step failed)'
           }
 
       - name: Upload result JSONs and raw logs
