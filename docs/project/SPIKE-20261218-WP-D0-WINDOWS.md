@@ -122,14 +122,23 @@
 
 > **不要把 workflow 绿或 `probeOk` 当 gate**：review 之前 workflow 没有检查断言；中间多个 run 的 `probeOk=false`。`derived.probeOk` 只表示 `probe.mjs` 跑到并输出 `WP_D0_RESULT`（其末尾 `ok:true` 是常量，不是逐项判定）；真正的通过断言是 `derived.allChecksOk`（由 derived 各检查字段重算；`allChecksFailed` 列出未过项），2026-12-18 review 后加入，并由 workflow 的 `Assert derived.allChecksOk (Node and Electron)` 步骤 throw。可当证据的 run（`probeOk=true`）：50232507538、50233371435、50234450233、50238235378、50242544023；其中 50242544023 `allChecksOk=true`。本报告/入库 JSON pin 50242544023（个别诊断另注 run 号）。`probeOk=true` 也不等于 OSB-006 验收。
 
-## 9. 建议与维护者待裁决
+## 9. 建议与维护者裁决（2026-12-18 已裁决）
 
-**建议进入 WP-D #335 实现**（执行力已有：AppContainer 零 capability + Job + 继承管道 + 目录级 RX 均实测可行；不成立则本应走 OSB-006 §5 降级）。进入前应裁决：
+**建议进入 WP-D #335 实现**（执行力已有：AppContainer 零 capability + Job + 继承管道 + 目录级 RX 均实测可行；不成立则本应走 OSB-006 §5 降级）。进入前曾待裁决；**2026-12-18 已全部拍板，裁决结果见本节末和 [WP-D 验收速览](WP-D-DECISIONS-AND-EXPECTATIONS.md)**。
 
 1. **libuv 1.52.1 pipe 死循环**：Node 24.22.3 / Electron 44.11.5 均带 libuv 1.52.1。必须选一条：① 升/换带 libuv 1.53+（或多带 nodejs#66374 修复）的 runtime；② 只以 `stdio:'inherit'` 形态探针 + 2000 ms 墙钟父侧强杀当实际兜底，明确 OSB-006 验收的「spawn/fork EPERM 级」对 `stdio:'pipe'` 不成立；③ 实现版在 worker 内不要求用 pipe（但验收仍须过）。否则「逃逸五项」的进程创建项在真实 NODE_CHANNEL_FD/stdio pipe 下只是挂住。
 2. **ACL 授予口径**：生产由谁、何时、对哪些目录设 `ALL APPLICATION PACKAGES` (`S-1-15-2-1`) RX？这是对该目录树**所有** AppContainer 可读的机器级授权（非仅本 worker）；会留在安装目录上（本 spike 事后 `/remove:g` 恢复）。是否要求「临时/回滚/仅安装期」？用户目录（非管理员）能否改 ACL 未测；管理员 runner 下成功。`C:\` 卷根：授卷根 ACE（`icacls C:\` 在 runner 挂 >120s，可行性未裁决）还是接受 `--preserve-symlinks-main --preserve-symlinks` 两 flags（本轮两 runtime 均有效）？另外 ancestor 目录（`C:\wp-d0`、runtime 父目录）必须非继承 RX。
 3. **AC 自有存储可写**：`%LOCALAPPDATA%\Packages\<name>\AC`(+`AC\Temp`) 由容器 SID FullControl 且 TEMP/LOCALAPPDATA 被 OS 重定向；worker 写此目录成功。接受（私有、删除后清）还是实现负责收紧/不使用 profile 的 AC 目录（例如自建 SID 不建 profile）？这影响 OSB-006「未授予处默认无写无读」的字面与验收。
 4. **Windows 11 真机/资源**：请安排 Windows 11 真机复测（LPAC 行为差异、Server SKU 与 client 差异）；LPAC 未测。RSS 看门狗在 Windows 的现状（`ps` ENOENT → rssDisabled）不变，是否引入 `GetProcessMemoryInfo` 未裁决。真实 DSH Windows 安装形态（而非只有官方 Electron 代样）必须另测。
+
+**2026-12-18 维护者裁决结果（全部已定）**：
+
+1. **libuv 1.52.1 pipe 挂起**：接受为已知残余——验收判据是「未实际建成子进程＋既有 2000 ms 墙钟兜底」，不要求 EPERM 形态；待 libuv 1.53+ 后再复验。
+2. **ACL 授予口径**：安装/首次启用时由宿主侧对 runtime 目录＋插件包根一次性授 `ALL APPLICATION PACKAGES`（`S-1-15-2-1`）RX；不授用户目录、不授 `C:\` 卷根（用 `--preserve-symlinks-main --preserve-symlinks`）；卸载/停用时回收；无权授权则探测失败 → OSB-004 默认拒绝。
+3. **AC 自有存储**：接受 AppContainer 自有的 `AC` 与 `AC\Temp` 可写为例外；其他未授路径仍不可写。
+4. **RSS**：不新增 Windows 原生 RSS 数据源，沿用现状 `rssDisabled`；保留 24 MiB 堆帽、2000 ms 墙钟、Job 禁子进程与 kill-on-close。
+
+**仍缺的资源**：Windows 11 真机实例（含真实 DSH Windows 安装形态验证）；#335 仍为 Inbox/P0。新会话入口见 [HANDOFF-20261218-WP-D-WINDOWS.md](HANDOFF-20261218-WP-D-WINDOWS.md)。
 
 其他边界：ACL 清理只做了 top-level 复核（`afterCleanup` 无 `S-1-15-2-1`），未整树 SDDL 备份/逐文件复核；profile 的注册表项未单独检查（文件夹删除已验）；单 runner、单次 run，无 15 次 median 时延。
 
