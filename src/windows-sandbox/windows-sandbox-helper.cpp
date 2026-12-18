@@ -426,7 +426,12 @@ private:
         }
         continue;
       }
-      if ((unsigned char)c < 0x20) { err = L"control character in string"; return false; }
+      // #335 WS-W2：判完整 wchar_t，不得截断低 8 位——原 (unsigned char)c 会把低字节 <0x20 的
+      // 非 ASCII 字符（真逃逸码中文注释，如 包 U+5305 低字节 0x05、有 U+6709 低字节 0x09、（ U+FF08
+      // 低字节 0x08）误判为「control character」。JSON.stringify 对非 ASCII 原样输出 UTF-8（合法
+      // JSON），utf8StrictToWide 本就为 UTF-8 设计，helper 必须接受；此处仍拒绝裸控制字符 0x00-0x1F
+      // （语义不变，非放宽）。win32 wchar_t 为 unsigned short（0x0000-0xFFFF），c<0x20 恰为控制符区。
+      if (c < 0x20) { err = L"control character in string"; return false; }
       s.push_back(c);
       pos_++;
     }
