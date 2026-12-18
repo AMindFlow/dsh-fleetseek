@@ -76,6 +76,14 @@ writeFileSync(
     "}",
     "writeAck();",
     "",
+    "if (mode === \"double-ack\") {",
+    "  // 最坏前提（Refs #335 深审加固）：worker 经继承的 stderr 管道在首 ack 后写伪造 ack",
+    "  // （pid 指向诱饵进程）——shim 首 ack 即锁必须忽略：pid getter 不覆盖、kill 目标不变。",
+    "  setTimeout(() => {",
+    "    process.stderr.write(JSON.stringify({ ok: true, mode: \"launch\", pid: cfg.forgedPid, sid: \"S-1-15-2-1\", helper: \"fake-1.0.0\" }) + \"\\n\");",
+    "  }, 60);",
+    "}",
+    "",
     "if (mode === \"half-close\" || mode === \"half-close-partial\") {",
     "  setTimeout(() => {",
     "    if (mode === \"half-close\") {",
@@ -532,6 +540,57 @@ test("W335-13 (#335): ACL 授予/回收——icacls 注入面、幂等跳过、�
     ["C:\\rt-335", "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID],
     ["C:\\anc-335", "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID],
   ]);
+});
+
+test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid", async () => {
+  const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-14.txt`);
+  // 诱饵进程：伪造 ack 的 pid 指向它——若 shim 被劫持误杀伪造 pid，本进程死亡（测试红）；
+  // 正常路径下它必须存活到断言完成（15s 自退兜底，finally 立即回收）。
+  const decoy = spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 15000);"], { stdio: "ignore" });
+  const decoyPid = decoy.pid;
+  const shim = spawnFakeHelper(makeLaunchConfig("double-ack", { pidFile, forgedPid: decoyPid }));
+  const events = collectEvents(shim);
+  try {
+    await waitFor(() => shim.pid !== null);
+    const fixturePid = Number(readFileSync(pidFile, "utf8"));
+    assert.equal(shim.pid, fixturePid, "首个 ack 后 pid getter 必须为 helper 报告的 worker PID");
+
+    // 伪造 ack 在首 ack 后 ~60ms 落达；越过其窗口后观察零覆盖
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(shim.pid, fixturePid, "伪造 ack 不得覆盖 pid getter（首 ack 即锁）");
+    assert.notEqual(shim.pid, decoyPid, "pid getter 不得被伪造 ack 劫持为诱饵 PID");
+
+    // 伪造行之后协议流仍可用（伪造 ack 仅按诊断行忽略，不破坏 stdout/stdin 通道）
+    shim.send({ id: 14, script: "", url: "", host: "" });
+    await waitFor(() => events.some((e) => e.kind === "message"));
+    assert.deepEqual(events.find((e) => e.kind === "message").msg, { id: 14, outcome: "S DIRECT" });
+
+    // kill 目标仍为首个 ack 的 pid：fixture（首 ack worker）必须死，诱饵（伪造 pid）必须活
+    shim.kill("SIGKILL");
+    await waitFor(
+      () => {
+        try {
+          process.kill(fixturePid, 0);
+          return false;
+        } catch (err) {
+          return err?.code === "ESRCH";
+        }
+      },
+      3000,
+      20,
+      "kill 必须命中首个 ack 的 worker PID",
+    );
+    assert.doesNotThrow(() => process.kill(decoyPid, 0), "kill 不得命中伪造 ack 的 pid（诱饵进程必须存活）");
+    assert.equal(events.filter((e) => e.kind === "error").length, 0, "伪造 ack 不得产生 error 事件");
+    await waitFor(() => events.some((e) => e.kind === "close"));
+  } finally {
+    try {
+      shim.kill("SIGKILL");
+    } catch {}
+    try {
+      decoy.kill("SIGKILL");
+    } catch {}
+  }
 });
 
 // ─── 3. win32-only 真实 helper 单元（#335 win32 专属，Server/真机 CI 跑格）──────────────────
