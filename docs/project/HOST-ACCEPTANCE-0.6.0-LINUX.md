@@ -1,6 +1,6 @@
 # v0.6.0 官方 DSH Host/Web 安装与 PAC 选路验收（Linux x64 + arm64）
 
-> Issue [#353](https://github.com/AMindFlow/dsh-fleetseek/issues/353)，承接 #351。验收快照：main `f427e594d5d0c558cbd17249ccf3ba02021353ee`（2026-12-17）。这是发布前的验收取证，不是发布：未打 tag、未发 GitHub Release、未 npm publish、未写市场索引；仍停在维护者本人目视放行前。
+> Issue [#353](https://github.com/AMindFlow/dsh-fleetseek/issues/353)，承接 #351。验收快照：main `f427e594d5d0c558cbd17249ccf3ba02021353ee`（2026-12-17）；文档合入后的 main `c33c1323e91149047e01329e9f55d7fcba862b23` 又复跑同一 workflow（run 50192665749，success）。本记录是发布前的验收取证；发布执行已于 2026-12-18 另行完成，见 [v0.6.0 发布记录](releases/v0.6.0.md) §5。
 
 **结论：四格安装验收通过**（x64／arm64 × npm 候选 tgz／固定 40 位 Git 提交），且 x64／arm64 的「隔离不可用」负向均为默认拒绝、零 PAC 下载。正式环境范围是 **DeepSeek 官方 npm Host + 本地 Web UI**，不是 Desktop/Electron。
 
