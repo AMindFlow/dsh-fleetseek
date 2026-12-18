@@ -6,7 +6,7 @@
 
 主题＝**Windows 远程 PAC 求值进入 OS 级沙箱**（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)，WP-D1–D4；工程口径与验收见交付记录 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。
 
-> DRAFT：本节是备料包回填草稿（分支 `prep/0.6.1-335`）；WS-W2 工装修复 commit hash 为 `<待回填>`；发布面值（候选 tgz 哈希、测试面值、真机 RES 实况）按交付记录终稿在发版时补齐。
+> DRAFT：本节是备料包回填草稿（分支 `prep/0.6.1-335`）；版本未发布——发布面值（候选 tgz 哈希、测试面值、真机 RES 实况）按交付记录终稿在发版时补齐。
 
 ### 新增
 
@@ -19,9 +19,9 @@
 3. **工装保真度盲区**（交付记录 §3.3）：旧 fixture 的 helper 角色「ack 后驻留 echo」从未覆盖「helper 退出、worker 经继承 stdio 应答」的生产拓扑，系统性掩盖退出竞态；fixture 双角色化＋事件序断言纠偏（非放宽：三事件恰各一次、exit 先于 close、message 先于 close）；W335-1~15 全量重跑无连带回归。
 4. **helper JsonParser 非 ASCII 截断（L429）**（交付记录 §3.4）：`if ((unsigned char)c < 0x20)` 把 wchar_t 截断低 8 位——低字节 <0x20 的合法非 ASCII（如 包 U+5305→0x05）被误判「control character in string」→含中文注释的逃逸码 config 被拒 stage=config win32Error=87。修复：判完整 wchar_t（仍拒 0x00–0x1F，语义不变非放宽）；产物重定版为 sha256 `83f80e64…`（本版随包 helper）。
 
-### 已知限制与待回填项
+### 已知限制与残余
 
 - **libuv 1.52.1 AppContainer 残余（维护者裁决①；落点按交付记录 §6.4 修正）**：AppContainer 内 `spawn(stdio:'pipe')` 因 libuv 命名管道缺陷（nodejs/node#66374，libuv 1.53+ 修复）挂起；残余真实落点＝AC × libuv IPC 通道（fork 的 IPC 句柄创建）同步挂起，**stdio 管道无恙**（梯度二分实证）；验收判据＝「未实际建成子进程」，以 2000 ms 墙钟强杀兜底——不是 EPERM 级拒绝；runtime 升级至 libuv 1.53+ 后复验。
-- **WS-W2 逃逸码锁定格（工装缺陷，修复待回填）**：L429 修复后 WS-W2 从 87 速败变 25 s 同步挂死形态（fork 查在 worker 主循环内，其 1500 ms timer 永不触发）；定性＝纯测试工装缺陷（判据本允许挂起形态，断言零改动）；修法＝fork 查隔离进 stdio:ignore 探测子进程，修复 commit hash `<待回填>`（交付记录 §6.4）。
+- **WS-W2 逃逸码锁定格（Z 形态修复 `e3c60a5`，真机 tests-sandbox `p5f0s0` 全绿收口）**：AC 内进程创建恒失败——三形态竞态（秒拒/偶发同步挂/fork IPC 恒挂），L429 修复后 WS-W2 呈 25 s 同步挂死形态；定性＝纯测试工装缺陷（判据本允许挂起形态）。修复形态＝**宿主侧有界化＋OS 级实证**：宿主 12 s deadline 合成 HUNG 形态入既有判据（已收结果照用；未报 spawn 族＝HUNG，未报非 spawn＝该格 fail，异常形态不猜），并以 CIM 子进程枚举实证无目标镜像子进程（conhost 等系统伴生不计；枚举失败＝默认拒绝）；判据断言零放宽（startsWith 等一字不改）、其它 WS 格零触碰（交付记录 §6.4）。
 - **AC 自有存储可写＝接受的例外（裁决③）**；**无 Windows RSS 内存看门狗（裁决④**，保留 24 MiB 堆帽/2000 ms 墙钟/Job 禁子进程）。
 - **大响应反向竞态（m7，#335 范围外）**：PAC 巨返回值超过管道缓冲时有丢失风险，另立评估。
