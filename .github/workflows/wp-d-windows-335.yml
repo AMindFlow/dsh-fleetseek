@@ -1,0 +1,210 @@
+# WP-D #335 — Windows CI（Server SKU 主矩阵）。
+#
+# 用途：
+#   落地 #335 / docs/project/WP-D-335-PLAN.md §D6 CI 契约：npm ci → WP-D1 的
+#   scripts/build-windows-helper.ps1（MSVC cl）源码重建 helper → 与提交产物
+#   src/windows-sandbox/SHA256SUMS 做 sha256 比对 → 跑 win32 测试矩阵。
+#   本文件是 WP-D3 唯一 write scope；不动既有 workflow（契约 §D6）。
+#
+# Runner SKU：
+#   windows-latest 当前解析为 Windows Server 2025 Datacenter（10.0.26100 build 26100，
+#   ImageOS win25-vs2026，ImageVersion 20261213.340.1）——证据见
+#   docs/project/SPIKE-20261218-WP-D0-WINDOWS.md runner 登记（run 50242544023），
+#   与 WP-D0 spike 同一 Server SKU；计划 §D6 亦写明 windows-latest。
+#   不钉 windows-2025 label：其 GH 托管可用性未在仓内验证过，label 错误会在排队期
+#   直接判死 job；windows-latest 是 wp-d0-windows-357.yml 已验证基线。
+#
+# 矩阵范围（本版仅 windows-x64）：
+#   Win10 / LPAC / arm64 / Win11 真机不留占位——未验格如实留白（契约红线：缺格不得
+#   算通过）；Win11 真机与 LPAC 由 WP-D4 经 RDP/cua 抽查另行记录，不进本 workflow。
+#
+# 与 linux-sandbox.yml 双 job 口径的对应关系：
+#   - 本 job 的「源码重建 + sha256 比对」段＝release-build job 口径：与提交产物
+#     byte-for-byte 比对；不等＝/Brepro 决定论重建前提破坏＝供应链漂移＝fail；
+#     提交产物缺失＝首次定版指示态（上传 CI artifact windows-helper-x64 ＋ 明确
+#     指示提交后重跑，绝不静默通过）。
+#   - 本 job 的「全量套件体检」段＝compat job 口径：非闸（continue-on-error），
+#     首跑允许非零，独立失败清单随交付记录；compat 不要求哈希相等。
+#   - 本版单 job 因矩阵仅 windows-x64；未来扩格时新增格按 compat 口径不强制哈希
+#     相等（linux-sandbox 的 job 分离是先例）。
+#
+# 缺失容忍（并行工作包未合入前，本 PR 自身跑绿是验收）：
+#   - WP-D1（scripts/build-windows-helper.ps1 ＋ src/windows-sandbox/ 产物）：构建
+#     脚本缺失 → 构建与哈希校验步骤条件跳过（step 输出 built=false），job 不红。
+#   - WP-D2（test/windows-helper-335.test.js、test/windows-pac-sandbox-335.test.js）：
+#     测试文件缺失 → 对应步骤跳过（job 不红）；存在则跑。
+#   - 全量 Windows 套件为首次体检非闸：continue-on-error: true。
+
+name: wp-d-windows-335
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp-d-windows-335-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64-main:
+    name: windows-x64-main (Server 2025 Datacenter SKU)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24.22.3：沿用 wp-d0-windows-357.yml 已验证的下载解包方式（curl --retry ＋
+      # SHASUMS256.txt sha256 校验 ＋ C:\Windows\System32\tar.exe 解压）。不用 setup-node：
+      # 仓内对钉扎 24.22.3 运行时的已验证模式（wp-d0、linux-sandbox）就是手动 sha256 校验
+      # 下载；ci.yml 的 setup-node 用于 ubuntu 主 CI（node 26），属不同口径。
+      - name: Fetch official Node 24.22.3 win-x64 archive, verify sha256
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p /c/wp-d3/downloads /c/wp-d3/runtime/node
+          curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d3/downloads/node-v24.22.3-win-x64.zip https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip
+          curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d3/downloads/SHASUMS256-node.txt https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
+          (cd /c/wp-d3/downloads && grep 'node-v24.22.3-win-x64.zip$' SHASUMS256-node.txt | sha256sum -c -)
+          /c/Windows/System32/tar.exe -xf /c/wp-d3/downloads/node-v24.22.3-win-x64.zip -C /c/wp-d3/runtime/node
+          /c/wp-d3/runtime/node/node-v24.22.3-win-x64/node.exe --version
+          echo 'C:\wp-d3\runtime\node\node-v24.22.3-win-x64' >> "$GITHUB_PATH"
+
+      # 仓库不提交锁文件（见 ci.yml 注释与 .gitignore）：npm ci 预期失败，回退
+      # npm install --no-audit --no-fund（与 linux-sandbox.yml 口径一致）；
+      # 未来若提交锁文件，npm ci 自动回到严格路径。
+      - name: Install dependencies (npm ci, fallback npm install — no lockfile in repo)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      # WP-D1 提供 scripts/build-windows-helper.ps1（并行分支，尚未合入）：
+      # 脚本不存在 → 跳过构建步骤（step 输出 built=false），下方哈希校验步骤同样
+      # 条件跳过，job 不红。MSVC 环境（vswhere/vcvars64，wp-d0-windows-357.yml 已
+      # 验证形态）按 D3 契约由构建脚本自行负责。
+      - name: Build helper from source (WP-D1 build-windows-helper.ps1; skip if not merged)
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'scripts/build-windows-helper.ps1')) {
+            Write-Host 'WP-D1 构建脚本未合入（scripts/build-windows-helper.ps1 不存在），跳过构建步骤；哈希校验步骤同样条件跳过'
+            Add-Content -Path $env:GITHUB_OUTPUT -Value 'built=false'
+            exit 0
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'built=true'
+          New-Item -ItemType Directory -Force -Path 'C:\wp-d3\ci-out' | Out-Null
+          powershell -File scripts/build-windows-helper.ps1 -OutDir 'C:\wp-d3\ci-out'
+          if ($LASTEXITCODE -ne 0) { throw "scripts/build-windows-helper.ps1 failed with exit code $LASTEXITCODE" }
+
+      # 哈希校验（仅构建真实发生时执行）：CI 重建 helper 的 sha256 与
+      # src/windows-sandbox/SHA256SUMS 中 helper-win32-x64.exe 行比对（release-build 口径）。
+      # - 提交产物缺失 → 首次定版指示态：置 missing=true，由下两步上传 artifact windows-helper-x64
+      #   并以明确信息 fail；
+      # - 产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链漂移）。
+      - name: Verify built helper sha256 against committed SHA256SUMS
+        id: verify
+        if: steps.build.outputs.built == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $built = Get-ChildItem -Path 'C:\wp-d3\ci-out' -Recurse -Filter 'helper-win32-x64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $built) { throw 'helper-win32-x64.exe not found under C:\wp-d3\ci-out — WP-D1 build script produced no artifact (check -OutDir contract)' }
+          $builtHash = (Get-FileHash -Algorithm SHA256 -Path $built.FullName).Hash.ToLowerInvariant()
+          Write-Host "built helper: $($built.FullName)"
+          Write-Host "built  sha256: $builtHash"
+          $sumsPath = 'src/windows-sandbox/SHA256SUMS'
+          $committedExe = 'src/windows-sandbox/helper-win32-x64.exe'
+          if (-not ((Test-Path $sumsPath) -and (Test-Path $committedExe))) {
+            Write-Host "committed artifact missing ($committedExe / $sumsPath) — 首次定版 state"
+            if (Test-Path $sumsPath) {
+              Write-Host 'SHA256SUMS content:'
+              Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
+            }
+            Add-Content -Path $env:GITHUB_OUTPUT -Value 'missing=true'
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "built_path=$($built.FullName)"
+          } else {
+            $line = Select-String -Path $sumsPath -Pattern 'helper-win32-x64\.exe' | Select-Object -First 1
+            if (-not $line) { throw "no helper-win32-x64.exe line found in $sumsPath" }
+            $expected = ($line.Line.Trim() -split '\s+')[0].ToLowerInvariant()
+            $committedHash = (Get-FileHash -Algorithm SHA256 -Path $committedExe).Hash.ToLowerInvariant()
+            Write-Host "SHA256SUMS expects: $expected"
+            Write-Host "committed  sha256: $committedHash"
+            if ($committedHash -ne $expected) { throw "committed artifact does not match its own SHA256SUMS ($committedExe=$committedHash vs $expected) — repo integrity issue; fix before merging" }
+            if ($builtHash -ne $expected) { throw "hash mismatch: CI-built helper ($builtHash) != committed SHA256SUMS ($expected) — /Brepro deterministic-rebuild premise broken; treat as supply-chain drift, do not merge until reconciled" }
+            Write-Host 'hash OK: CI rebuild matches committed SHA256SUMS (release-build 口径)'
+          }
+
+      - name: Upload CI-built helper (artifact windows-helper-x64, 首次定版 path)
+        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-helper-x64
+          path: ${{ steps.verify.outputs.built_path }}
+          if-no-files-found: error
+
+      - name: 首次定版 gate — download artifact, commit to src/windows-sandbox/, re-run
+        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true'
+        shell: pwsh
+        run: |
+          throw '首次定版: src/windows-sandbox/ 提交产物缺失（helper-win32-x64.exe + SHA256SUMS）。请下载本次 run 的 artifact windows-helper-x64，将其提交至 src/windows-sandbox/ 后重跑本 workflow 完成哈希校验（WP-D1 交付口径：随包预编译 x64 产物 + SHA256SUMS 入库；linux-sandbox 选项 A 同款供应链口径）。'
+
+      # 测试矩阵：构建/校验跳过时仍全跑；win32 测试在无 helper 时须自然 SKIP 不红
+      # （测试文件内部行为，WP-D2 契约）。每个失败面可操作输出：--test-reporter=spec
+      # （基础调用口径同 ci.yml：node --test --test-timeout=30000）。
+      - name: Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec test/pac-sandbox.test.js
+
+      # WP-D2 提供 test/windows-helper-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
+      - name: Test windows-helper-335 (WP-D2; skip if not merged)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          if [ ! -f test/windows-helper-335.test.js ]; then
+            echo 'WP-D2 测试文件 test/windows-helper-335.test.js 未合入，跳过该格（存在则跑，缺失不红）'
+            exit 0
+          fi
+          node --test --test-timeout=30000 --test-reporter=spec test/windows-helper-335.test.js
+
+      # WP-D2 提供 test/windows-pac-sandbox-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
+      - name: Test windows-pac-sandbox-335 (WP-D2; skip if not merged)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          if [ ! -f test/windows-pac-sandbox-335.test.js ]; then
+            echo 'WP-D2 测试文件 test/windows-pac-sandbox-335.test.js 未合入，跳过该格（存在则跑，缺失不红）'
+            exit 0
+          fi
+          node --test --test-timeout=30000 --test-reporter=spec test/windows-pac-sandbox-335.test.js
+
+      - name: Test pac-platform-dispatch-333 (win32 dispatch cells)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec test/pac-platform-dispatch-333.test.js
+
+      # 全量 Windows 套件：首次体检非闸——允许首跑非零（continue-on-error），
+      # 独立失败清单随交付记录。glob 由 node 自身处理（linux-sandbox.yml 在
+      # node 24.22.3 上同形态已验证）。
+      - name: Full Windows suite first health-check (非闸, continue-on-error)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec "test/*.test.js"
