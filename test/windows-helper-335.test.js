@@ -68,11 +68,33 @@ writeFileSync(
     "const cfg = JSON.parse(Buffer.from(process.env.FLEETSEEK_WPD_CONFIG ?? \"\", \"base64\").toString(\"utf8\"));",
     "const mode = cfg.fixtureMode ?? \"normal\";",
     "process.stderr.on(\"error\", () => {}); // 卫生：kill 关流后 diag/ack 写出不再 EPIPE 崩溃",
+    "process.stdout.on(\"error\", () => {}); // 卫生：半关闭形态 worker end() 共享 stdout 管道后，",
+    "// fixture 打点写出可 EPIPE——stream error 为异步事件（try/catch 抓不住），未处理即崩溃 exit 1。",
+    "// #335 CI 诊断轮：打点（纯日志，断言零改动；定案后可摘）——打点行走 fixture stdout",
+    "// （shim stdout 解析器对非 JSON 行忽略 → 协议安全；stderr ack 通道保持原样——worker",
+    "// stderr 打点实证会交错进 chunked ack 两段写缝隙污染 ack 行，W335-7 红教训，弃用）；",
+    "// 经测试侧 shim.stdout 观察捕获中继到 CI 日志。T0＝测试侧 t0（cfg.t0）。",
+    "const T0 = typeof cfg.t0 === \"number\" ? cfg.t0 : Date.now();",
+    "const hmark = (s) => { try { process.stdout.write(\"[W335-helper] +\" + (Date.now() - T0) + \"ms \" + s + \"\\n\"); } catch {} };",
     "",
     "const WORKER_ROLE = fileURLToPath(new URL(\"./fake-worker.mjs\", import.meta.url));",
     "// helper 角色：worker 子进程（stdio inherit＝真实 helper GetStdHandle 复制形态——worker stdio",
     "// 即 helper 自身三件匿名管道句柄，直达父侧 shim）。",
-    "const worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: \"inherit\" });",
+    "// #335 CI 诊断轮：spawn 三点兜底——同步 throw try/catch＋异步 'error' 事件（ENOENT/EINVAL",
+    "// 等静默失败头号嫌疑）＋exit 事件（code/signal）。worker-exit handler：交付门拓扑下 fixture",
+    "// 先于 worker 经门退出，仅在 fixture 存活过 worker 的形态（无请求/kill 形态）触发；门拓扑下",
+    "// worker 退出由 worker 侧 wexit 自标记（worker stdout＝继承管道写端，仍达 shim）。",
+    "let worker = null;",
+    "try {",
+    "  worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: \"inherit\" });",
+    "} catch (e) {",
+    "  hmark(\"spawn-throw \" + ((e && e.message) || String(e)));",
+    "}",
+    "if (worker) {",
+    "  worker.on(\"error\", (e) => hmark(\"spawn-error \" + ((e && e.code) || \"?\") + \" \" + ((e && e.message) || String(e))));",
+    "  hmark(\"spawn-worker pid=\" + worker.pid);",
+    "  worker.on(\"exit\", (code, signal) => hmark(\"worker-exit code=\" + code + \" signal=\" + signal));",
+    "}",
     "const ackPid = worker ? worker.pid : process.pid;",
     "",
     "// #335 交付门（忠实 helper.cpp awaitDeliveryMarker 契约）：cfg.deliveryMarker 存在 → ack 后",
@@ -142,8 +164,21 @@ writeFileSync(
     "",
     "const cfg = JSON.parse(Buffer.from(process.env.FLEETSEEK_WPD_CONFIG ?? \"\", \"base64\").toString(\"utf8\"));",
     "const mode = cfg.fixtureMode ?? \"normal\";",
+    "// #335 CI 诊断轮：打点（纯日志，断言零改动；定案后可摘）——打点行走 worker stdout（shim",
+    "// stdout 解析器对非 JSON 行忽略 → 协议安全；worker stderr 打点实证会交错进 fixture 的",
+    "// chunked ack 两段写缝隙污染 ack 行，W335-7 红教训，弃用），经测试侧 shim.stdout 观察",
+    "// 捕获中继到 CI 日志。T0＝测试侧 t0（cfg.t0，经 makeLaunchConfig extra 透传），打点与",
+    "// [W335-timing] 同一时间轴；缺省回退 worker 自身启动时刻。",
+    "process.stderr.on(\"error\", () => {});",
+    "const T0 = typeof cfg.t0 === \"number\" ? cfg.t0 : Date.now();",
+    "const wmark = (s) => { try { process.stdout.write(\"[W335-worker] +\" + (Date.now() - T0) + \"ms \" + s + \"\\n\"); } catch {} };",
+    "// worker 退出自标记（stdout＋flush 回调 → exit：写后立即 exit 可能因缓冲未刷而截断标记）；",
+    "// 交付门拓扑下 fixture 先于 worker 经门退出，fixture 侧 exit handler 不触发——worker 退出",
+    "// 由自身 wexit 标记（其 stdout＝继承管道写端，fixture 退出不影响达 shim）。",
+    "const wexit = (code) => { process.stdout.write(\"[W335-worker] +\" + (Date.now() - T0) + \"ms worker-exit code=\" + code + \"\\n\", () => process.exit(code)); };",
     "process.stdout.on(\"error\", () => {});",
     "process.stdin.on(\"error\", () => {});",
+    "wmark(\"entry pid=\" + process.pid + \" mode=\" + mode);",
     "",
     "if (mode === \"half-close\" || mode === \"half-close-partial\") {",
     "  // stdout 半关闭时序（helper 侧驱动，无需 stdin 请求）：写完整行/半行 → end → 60ms 后退出",
@@ -163,6 +198,7 @@ writeFileSync(
     "  let sawLine = false;",
     "  const rl = readline.createInterface({ input: process.stdin });",
     "  rl.on(\"line\", (line) => {",
+    "    if (!sawLine) wmark(\"first-line len=\" + line.length);",
     "    sawLine = true;",
     "    let req;",
     "    try { req = JSON.parse(line); } catch { return; }",
@@ -173,15 +209,15 @@ writeFileSync(
     "      process.stdout.write(msg.slice(0, half));",
     "      // 第二块写完后经 flush 回调退出（不 rl.close()：close 事件会抢先 exit 截断消息）",
     "      setTimeout(() => {",
-    "        process.stdout.write(msg.slice(half) + \"\\n\", () => process.exit(0));",
+    "        process.stdout.write(msg.slice(half) + \"\\n\", () => wexit(0));",
     "      }, 40);",
     "      return;",
     "    }",
     "    // 与真实 worker 同形：应答后经 flush 回调退出",
-    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\", () => process.exit(0));",
+    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\", () => wexit(0));",
     "  });",
     "  rl.on(\"close\", () => {",
-    "    if (!sawLine) process.exit(0);",
+    "    if (!sawLine) wexit(0);",
     "  });",
     "}",
     "",
@@ -260,6 +296,27 @@ function kindsOf(events) {
   return events.map((e) => e.kind);
 }
 
+/** #335 CI 诊断轮：打点观察捕获——shim stdout 解析器只收 {id,outcome} JSON（非 JSON 行
+ * 忽略），[W335-worker]/[W335-helper] 打点行不经 shim 直达 CI 日志。此处对 shim 暴露的
+ * child.stdout 流挂观察监听（同流多监听互不干扰，产品代码零改动），逐行中继打点行到
+ * console.log → CI 日志（红run 亦可实时取到——打点在等待窗内到达）。
+ * 注：打点必须走 stdout 通道——worker stderr 打点实证会交错进 fixture 的 chunked ack
+ * 两段写缝隙污染 ack 行（W335-7 红教训），stderr ack 通道保持原样不动。 */
+function attachDiagCapture(shim, tag) {
+  let buf = "";
+  shim.stdout?.on("data", (chunk) => {
+    buf += chunk;
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx);
+      buf = buf.slice(idx + 1);
+      if (line.includes("[W335-worker]") || line.includes("[W335-helper]")) {
+        console.log(`[W335-diag-capture ${tag}] ${line}`);
+      }
+    }
+  });
+}
+
 // ─── 1. 跨平台协议层（全平台跑；darwin 即绿）────────────────────────────────────
 
 test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker 子进程 PID（对齐真实 helper：ack pid＝CreateProcessW 产物）", async () => {
@@ -284,7 +341,8 @@ test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker �
 test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message", async () => {
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-2] +${Date.now() - t0}ms ${s}`);
-  const shim = spawnFakeHelper(makeLaunchConfig("normal"));
+  const shim = spawnFakeHelper(makeLaunchConfig("normal", { t0 }));
+  attachDiagCapture(shim, "W335-2");
   mark("spawn");
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
@@ -304,7 +362,8 @@ test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outco
 test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）", async () => {
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-3] +${Date.now() - t0}ms ${s}`);
-  const shim = spawnFakeHelper(makeLaunchConfig("normal"));
+  const shim = spawnFakeHelper(makeLaunchConfig("normal", { t0 }));
+  attachDiagCapture(shim, "W335-3");
   mark("spawn");
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
@@ -381,7 +440,8 @@ test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、std
   const t0 = Date.now(); // #335 CI 诊断轮：send 链路计时（断言零改动；定案后可摘）
   const mark = (s) => console.log(`[W335-timing W335-7] +${Date.now() - t0}ms ${s}`);
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-7.txt`);
-  const shim = spawnFakeHelper(makeLaunchConfig("chunked", { pidFile }));
+  const shim = spawnFakeHelper(makeLaunchConfig("chunked", { pidFile, t0 }));
+  attachDiagCapture(shim, "W335-7");
   mark("spawn");
   const events = collectEvents(shim);
   // 请求先于 ack 写入（管道缓冲），fixture 启动后分块回 ack 与消息
