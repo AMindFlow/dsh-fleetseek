@@ -28,6 +28,7 @@
 #include <windows.h>
 #include <userenv.h>
 #include <sddl.h>
+#include <aclapi.h>
 
 #include <string>
 #include <vector>

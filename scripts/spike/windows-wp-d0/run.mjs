@@ -27,6 +27,11 @@ for (let i = 0; i < argv.length; i++) {
     args[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[++i] : true;
   }
 }
+const winRoot = process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows";
+const WIN_WHOAMI = path.join(winRoot, "System32", "whoami.exe");
+const WIN_ICACLS = path.join(winRoot, "System32", "icacls.exe");
+const WIN_POWERSHELL = path.join(winRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+
 const runtimeKind = args.runtime;
 if (runtimeKind !== "node" && runtimeKind !== "electron") {
   console.error("usage: node run.mjs --runtime node|electron --out FILE [--root C:\\wp-d0]");
@@ -83,9 +88,9 @@ function clip(s, n = 1500) { return s.length > n ? s.slice(0, n) + `\n…(${s.le
 
 function aclHasAppPackages(s) { return /ALL APPLICATION PACKAGES|S-1-15-2-2/i.test(s); }
 function snapshotAcl(label, target, recursive = false) {
-  const top = runCmd("icacls", [target]);
+  const top = runCmd(WIN_ICACLS, [target]);
   let rec = null;
-  if (recursive) rec = runCmd("icacls", [target, "/T", "/C"]);
+  if (recursive) rec = runCmd(WIN_ICACLS, [target, "/T", "/C"]);
   fs.writeFileSync(path.join(logsDir, `acl-${runtimeKind}-${label}.txt`),
     `# top-level icacls ${target}\nexit=${top.exitCode}\n${top.stdout}\n${top.stderr}\n` +
     (rec ? `\n# recursive icacls /T /C\nexit=${rec.exitCode}\n${rec.stdout}\n${rec.stderr}\n` : ""));
@@ -265,12 +270,12 @@ async function main() {
     launches: {},
     derived: {},
   };
-  const meta = runCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+  const meta = runCmd(WIN_POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command",
     "$o=Get-CimInstance Win32_OperatingSystem; [pscustomobject]@{caption=$o.Caption;version=$o.Version;build=$o.BuildNumber;arch=$o.OSArchitecture;cs=$o.CSName} | ConvertTo-Json -Compress"]);
   result.environment.os = { ...parseJsonOrNull(meta.stdout.trim()), osRelease: os.release(), osVersion: os.version(), platform: process.platform, arch: os.arch(), cpuCount: os.cpus().length, totalMemBytes: os.totalmem(), homedir: os.homedir(), tmpdir: os.tmpdir() };
-  const whoamiUser = runCmd("whoami", ["/user", "/fo", "csv", "/nh"]);
-  const whoamiGroups = runCmd("whoami", ["/groups"]);
-  const psAdmin = runCmd("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+  const whoamiUser = runCmd(WIN_WHOAMI, ["/user", "/fo", "csv", "/nh"]);
+  const whoamiGroups = runCmd(WIN_WHOAMI, ["/groups"]);
+  const psAdmin = runCmd(WIN_POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command",
     "[System.Security.Principal.WindowsPrincipal]::new([System.Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)"]);
   result.environment.whoami = { user: whoamiUser.stdout.trim(), userSid: (whoamiUser.stdout.match(/S-1-5-21-[0-9-]+/) || [null])[0], groupsSummary: clip(whoamiGroups.stdout, 4000), adminByIsInRole: psAdmin.stdout.trim() === "True", adminGroupSidPresent: /S-1-5-32-544/.test(whoamiGroups.stdout), highIntegrityLabelPresent: /S-1-16-12288/.test(whoamiGroups.stdout) };
   result.environment.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -312,8 +317,8 @@ async function main() {
   fs.rmSync(deniedDir, { recursive: true, force: true });
   fs.mkdirSync(deniedDir, { recursive: true });
   const userSid = (whoamiUser.stdout.match(/S-1-5-21-[0-9-]+/) || [null])[0];
-  if (!userSid) throw new Error("could not parse current user SID from whoami");
-  const denyAclCmd = runCmd("icacls", [deniedDir, "/inheritance:r",
+  if (!userSid) throw new Error("could not parse current user SID from whoami; output=" + JSON.stringify(clip(whoamiUser.stdout, 400)));
+  const denyAclCmd = runCmd(WIN_ICACLS, [deniedDir, "/inheritance:r",
     "/grant:r", "*S-1-5-18:(OI)(CI)(F)",
     "/grant:r", "*S-1-5-32-544:(OI)(CI)(F)",
     "/grant:r", `*${userSid}:(OI)(CI)(F)`]);
@@ -338,7 +343,7 @@ async function main() {
 
   const grantOps = [];
   function grant(argsArr) {
-    const r = runCmd("icacls", argsArr);
+    const r = runCmd(WIN_ICACLS, argsArr);
     grantOps.push({ args: argsArr, exitCode: r.exitCode, lastStdout: clip(r.stdout.trim(), 400), stderr: clip(r.stderr.trim(), 400) });
     if (r.exitCode !== 0) throw new Error(`icacls grant failed: ${argsArr.join(" ")} :: ${r.stderr}`);
   }
@@ -498,7 +503,7 @@ async function main() {
 
   // ---- cleanup ACL（尽力还原；记录结果） ----
   function cleanup(argsArr) {
-    const r = runCmd("icacls", argsArr);
+    const r = runCmd(WIN_ICACLS, argsArr);
     acl.cleanup.push({ args: argsArr, exitCode: r.exitCode, lastStdout: clip(r.stdout.trim(), 300), stderr: clip(r.stderr.trim(), 300) });
   }
   try {
