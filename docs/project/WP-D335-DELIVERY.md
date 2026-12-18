@@ -60,6 +60,7 @@
 | 9 | **50375828752**（轮4·暖机验证，tip eb3348e） | job 红（预期） | **暖机 8×node --version 无效**：W335-2/3/7 仍全红、断流签名同前（timing ≤105ms 照旧）——node.exe 映像缓存不治 worker 运行期迟滞；裁决转 c 窄域 retry（wpd2 实现中）；同窗 WH-W4 终裁假红定罪（§6.1⑥，测试台异步化 wpd1 实现中） |
 | 10 | **50378011217**（轮5）＋**50381902465**（轮6·撤打点 A/B）＋真机 run4/run5 | job 红（预期） | 轮5：retry 按设计工作（attempts=3＋逐次摘要）但 W335 三格 3×3 全红＝逐进程随机假说证伪；真机 run4＝p20f2：**WH-W4 转绿**＋W2 新红（L983 undefined!==1＝e256 调用点漏 await）＋W335-7 真机首红（三 attempts 同签名 first-line+96→echo 8s 静默）。轮6（撤打点版）：CI 三格仍全红＝relay 背压假说证伪；**full-suite 步同帧 W335-2/7 也红（spec 逐行核对）**＝「专用步环境差异」翼塌＋「full-suite 暖机绿」历史判读不牢。**真机 run5（4774b6c，log …203058Z）＝p21f1s0：WH-W1~W5 全绿（await 修复生效＋WH-W4 稳定）＝WH 矩阵真机首次全绿**；仅 W335-7 孤红（无打点仍红＝打点对真机也无罪）。剩余变量＝retry 包装×异步化节奏二选一（wpd2 终极定位）；打点全包已摘兑现 |
 | 11 | **50384670105**（verify 轮 2·SHA256SUMS 列序修正 a3c105f 后）＋真机 repro/keepalive 三连＋真机 tests-sandbox 首正式轮 | job 红（预期，W335-3/7） | **Verify sha 步首次 success**（built＝committed＝39a9ebd8 逐字；轮 50383339094 因 SHA256SUMS 列序反吃红已修）；**WH-W1~W5 CI 首次真跑全绿**（专用步 22tests/20pass/2fail，fail 仅 W335-3/7）＝WH 矩阵双环境收口。真机 repro 定罪三连＝§6.2 终裁链（chunked RED→forensics 无声硬杀→keepalive GREEN）。**真机 tests-sandbox 首正式轮＝p3f2s0：WS-W2 stage=config win32Error=87＋WS-W5 探针 true（OSB-004 默认拒绝表面红）——CI 全绿/真机两红＝新环境面红面，wpd1 定罪中（§6.3）** |
+| 12 | **50391376417**（轮7·detached 修复 850fa0e/d024474 后）＋真机 run7＋**50397614954**（bootstrap·L429 修复 8ffd997 后） | 轮7 job 红（预期，仅 WS-W2/W5） | **W335-1~16 全绿（detached 修复 CI GHA Job 生效）＋WH-W1~W5 全绿＋W335-D 六格全绿＝W335/WH 矩阵双环境彻底收口**；真机 run7 tests-helper **22/22**（log …212421Z，截图 tests-helper-run7-22of22.png 已档）＝同收口。闸面仅剩 WS-W2/W5＝§6.3 定罪（其中 WS-W2 修复 8ffd997 已 cherry-pick）。bootstrap 轮：新 helper 重建 hash **83f80e64**（旧 39a9ebd8），但 sha 步 else 分支不分 bootstrap 直接 throw→artifact 未上传（workflow 与注释语义缺口，wpd3-ci 修复中）；full-suite 步 ✖ 行＝UI 存量红面（#127/#135/#185/#209 等，§7 口径，continue-on-error 非闸） |
 
 ## 6. Win11 真机验收（进行中）
 
@@ -94,11 +95,18 @@
 **W335 三格终裁定罪链（三轮定案，2026-12-19）**：①逐进程随机迟滞假说——轮5 retry 3×3 全红证伪；②打点 relay 背压假说——轮6 撤打点仍红证伪（full-suite 步同帧 2/7 也红，「专用步环境差异」翼同塌）；③**终裁＝环境级 Job 硬杀**：真机 repro 一击 RED（first-half 抵达→second-half 永缺→stdout END 早于 timer）→ forensics 版实锤 worker **死于无声硬杀**（无 UNCAUGHT/rl-close/PROCESS-EXIT＝V8 零 handler＝OS 级 TerminateProcess，readline 假说证伪）→ fake-helper 审计无杀子逻辑（「fixture 杀子」假说证伪，方案 D 落空）→ **keepalive 因果实验一击 GREEN**（唯一变量＝fixture 续命，+160ms second-half 正常送达）——统一解：**真机 WindowsTerminal pseudoconsole Job／CI GHA Job 把 node 孙进程置入 KILL_ON_JOB_CLOSE 域，fixture（纯 node）退出即触发硬杀其 worker；真 helper 绿＝D2 Job 句柄传递护身（worker 持句柄 Job 不亡）——产品免疫、mock 无法用纯 JS 复制 D2**。darwin 无 Job 语义＝Mac 全绿；红密度＝应答跨度×机器速度（W335-7 分段 40ms 缝必跨＝确定性红；W335-2/3 单写竞态＝慢机红）。**修复＝覆盖归位（方案 C 精确版，非削减）**：W335-7 独有用例＝shim 解析器跨 chunk 重组（分段源改 fixture 自身分写，缝保留、覆盖零削弱）；跨进程存活由 WH-W4（真 helper＋真 Job 语义）承载——**跨进程存活覆盖不丢，解析器分帧覆盖不丢，mock 环境耦合消除**。
 **推论更新**：WH-W1~W5 双环境全绿收口（verify 轮 50384670105 首跑 20 pass/2 fail，fail 仅剩 W335-3/7）；产物 sha 校验通过（built＝committed＝39a9ebd8，SHA256SUMS 列序修正 a3c105f 后）。
 
-### 6.3 WS 真机红面（tests-sandbox 首正式轮 p3f2s0，2026-12-19，wpd1 定罪中）
-真机（26300 std user）首正式轮 **WS-W2/WS-W5 红、CI（26100 admin）同 binary 全绿**——新环境面红面，与 W335/WH 均不同根（无 fixture 竞态特征：WS-W2 失败于 helper 自身 stage=config；WS-W5 探针全程 1247ms 真读出 true）：
-- **WS-W2（逃逸五项）**：`helper failed: stage=config win32Error=87`（ERROR_INVALID_PARAMETER，76ms 速败）。WH-W2 launch 同机 config 成功——差异在 WS profile 入参（grantTargets 多目录/std TEMP 路径形态）。
-- **WS-W5（空授予面探针）**：`未授予 runtime 的探针必须 false（→OSB-004 默认拒绝）true !== false`——**安全语义表面红，最重**。候选：真机祖先链 ACL 残留 RX（此前 cells/人工铺路污染）／短用户名路径形态差异／D4 授面过宽。CI admin 绿是否掩盖权限差异待查。
-**纪律**：若属环境残留，须以 icacls 实录等证据定罪环境，不放宽断言不改测试。
+### 6.3 WS 真机红面 → 双双定罪为平台无关红（tests-sandbox p3f2s0，2026-12-19）
+**事实修正（第三次「CI 绿」误判教训）**：WS-W2/W5 在 CI **从来就红**（verify2 轮 WS 行直捞 ✖64.5/80.7ms＋✖608ms；轮7 同签名再红）——此前「WS CI 全绿」是只核 helper-335 专用步计数的误读。**两红均＝平台无关确定性红（CI 26100 admin＋真机 26300 std user 同签名），纯代码问题，与环境/权限/竞态无关**。
+
+**WS-W2（stage=config win32Error=87）——已修复 8ffd997（cpp 单行）**：
+- 定罪链（wpd1 二轮诊断脚本×真机）：`ws-w2-faithful.mjs` 真 shim＋真逃逸码 3840B 一击复现，helper stderr 原文 `fail stage=config: config JSON parse error: control character in string`；A 组最小 config（纯 ASCII）过／B 组含中文注释逃逸码红。
+- 根因（helper.cpp JsonParser L429）：`if ((unsigned char)c < 0x20)` 把 wchar_t 截断低 8 位——低字节 <0x20 的合法非 ASCII（包 U+5305→0x05、有 U+6709→0x09、（ U+FF08→0x08，逃逸码内 57 处）被误判控制字符。JSON.stringify 对非 ASCII 原样输出 UTF-8 合法，utf8StrictToWide 本就为 UTF-8 设计＝helper 读不了自己声称支持的编码。
+- 修复＝`if (c < 0x20)` 判完整 wchar_t（win32 wchar_t＝unsigned short，恰为控制符区）——**语义不变非放宽**（仍拒 0x00-0x1F）。JS 序列化路无罪（encodeHelperConfig 往返实算裸控制字符 0）。回归锁定＝WS-W2 本体（真逃逸码 config）。**待新二进制回提后转绿**（L429 修复重建 hash 83f80e64）。
+
+**WS-W5（空授予面探针 true）——机制 (i) 坐实，定罪收口中**：
+- 残留假说**证伪**：icacls 实录 Temp 六级祖先全净（无 S-1-15-2-1/ALL APP PACKAGES）＋CI 全新环境同红。
+- `ws-w5-probe-internals.mjs` 真机：③「未授」tmpNode 探针 **status=0/exitCode=0（AC 真执行）**；①a tmpNode 仅 SYSTEM/Admin/devbee 三条 (I)(F)——**无 AC token SID**；①c 包根带 `ALL APPLICATION PACKAGES:(I)(OI)(CI)(RX)`（WS-W1 前置格授予）；④正控 true＝判据码无罪（`status===0` 无归错路径，helper 无裸跑回退）。
+- **主嫌疑（待 ①d 定罪）**：`copyFileSync(execPath)` 保留源 DACL，而 WS-W1 前置格已把 runtime 目录授 RX → 拷贝出生自带授面＝**测试文件内顺序污染**（WS-W5 的"未授予拷贝"其实从已授 runtime 复制）——若 ①d 证实（node 安装目录带 ALL APP PACKAGES RX），修法＝WS-W5 隔离面改从未授予源取 runtime（还原隔离语义＝修测试缺陷，**非放宽断言**）。
 
 ## 7. 存量注记与残余观察
 
