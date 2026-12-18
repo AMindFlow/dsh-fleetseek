@@ -1,7 +1,7 @@
 // WP-D0 (#357) Windows AppContainer 探针编排器（在 GitHub Actions windows-latest 上由目标 Node 24.22.3 运行）。
 //
 // 步骤：校验官方 Node 24.22.3 / Electron 44.11.5 的 zip sha256 → 复制 pkg → 给 runtime 目录与 pkg 目录
-// 临时授 `ALL APPLICATION PACKAGES` (S-1-15-2-2) RX → 建临时 denied 目录（剥继承、不给 AppContainer）→
+// 临时授 `ALL APPLICATION PACKAGES` (S-1-15-2-1) RX → 建临时 denied 目录（剥继承、不给 AppContainer）→
 // 起 host TCP loopback listener 与 named pipe server → 用 launcher.exe 直接 CreateProcess 进 AppContainer
 // 跑 probe.mjs → 关闭 job 句柄的 KILL_ON_JOB_CLOSE 探针 → 无 Job 的正向对照 → 还原 ACL、清理临时对象。
 //
@@ -86,7 +86,10 @@ function runCmd(exe, a, timeoutMs = 120000) {
 }
 function clip(s, n = 1500) { return s.length > n ? s.slice(0, n) + `\n…(${s.length} chars)` : s; }
 
-function aclHasAppPackages(s) { return /ALL APPLICATION PACKAGES|S-1-15-2-2/i.test(s); }
+// 正名：S-1-15-2-1 = ALL APPLICATION PACKAGES；S-1-15-2-2 = ALL RESTRICTED APPLICATION PACKAGES
+// （2026-12-18 #357 实测：按草案原文的 S-1-15-2-2 授权，icacls 落成 RESTRICTED 组，普通 AppContainer 读不到）
+function aclHasAllAppPackages(s) { return /ALL APPLICATION PACKAGES|S-1-15-2-1(?!\d)/i.test(s); }
+function aclHasRestrictedAppPackages(s) { return /ALL RESTRICTED APPLICATION PACKAGES|S-1-15-2-2/i.test(s); }
 function snapshotAcl(label, target, recursive = false) {
   const top = runCmd(WIN_ICACLS, [target]);
   let rec = null;
@@ -94,13 +97,14 @@ function snapshotAcl(label, target, recursive = false) {
   fs.writeFileSync(path.join(logsDir, `acl-${runtimeKind}-${label}.txt`),
     `# top-level icacls ${target}\nexit=${top.exitCode}\n${top.stdout}\n${top.stderr}\n` +
     (rec ? `\n# recursive icacls /T /C\nexit=${rec.exitCode}\n${rec.stdout}\n${rec.stderr}\n` : ""));
-  const hasApp = aclHasAppPackages(top.stdout);
-  log(`acl[${label}] exit=${top.exitCode} hasAppPackages=${hasApp} stdout=${JSON.stringify(clip(top.stdout.trim(), 900))}`);
+  const hasApp = aclHasAllAppPackages(top.stdout);
+  const hasRestricted = aclHasRestrictedAppPackages(top.stdout);
+  log(`acl[${label}] exit=${top.exitCode} hasAllAppPackages=${hasApp} hasRestrictedAppPackages=${hasRestricted} stdout=${JSON.stringify(clip(top.stdout.trim(), 900))}`);
   if (top.stderr.trim()) log(`acl[${label}] stderr=${JSON.stringify(clip(top.stderr.trim(), 400))}`);
   return {
-    target, exitCode: top.exitCode, hasAllAppPackages: hasApp,
+    target, exitCode: top.exitCode, hasAllAppPackages: hasApp, hasRestrictedAppPackages: hasRestricted,
     topLevel: top.stdout.trim(),
-    recursiveHasAllAppPackages: rec ? aclHasAppPackages(rec.stdout) : null,
+    recursiveHasAllAppPackages: rec ? aclHasAllAppPackages(rec.stdout) : null,
     recursiveTextLines: rec ? rec.stdout.split(/\r?\n/).length : null,
   };
 }
@@ -336,13 +340,14 @@ async function main() {
 
   // ---- ACL before / grant / after ----
   const runtimeParent = path.dirname(runtimeDir);
-  const acl = result.acl = { sid: "S-1-15-2-2", sidName: "ALL APPLICATION PACKAGES", before: {}, grants: [], after: {}, cleanup: [], afterCleanup: {} };
+  const acl = result.acl = { sid: "S-1-15-2-1", sidName: "ALL APPLICATION PACKAGES", restrictedSid: "S-1-15-2-2", restrictedSidName: "ALL RESTRICTED APPLICATION PACKAGES", before: {}, grants: [], after: {}, cleanup: [], afterCleanup: {} };
+  acl.before.windowsRoot = snapshotAcl("before-windowsRoot", winRoot);
   acl.before.root = snapshotAcl("before-root", root);
   acl.before.runtimeParent = snapshotAcl("before-runtimeParent", runtimeParent);
   acl.before.runtimeDir = snapshotAcl("before-runtimeDir", runtimeDir, true);
   acl.before.pkgDir = snapshotAcl("before-pkgDir", pkgDir, false);
   acl.before.deniedDir = snapshotAcl("before-deniedDir", deniedDir);
-  acl.before.deniedHasNoAppPackages = !aclHasAppPackages(acl.before.deniedDir.topLevel);
+  acl.before.deniedHasNoAppPackages = !aclHasAllAppPackages(acl.before.deniedDir.topLevel) && !aclHasRestrictedAppPackages(acl.before.deniedDir.topLevel);
 
   const grantOps = [];
   function grant(argsArr) {
@@ -351,10 +356,10 @@ async function main() {
     log(`grant exit=${r.exitCode} args=${argsArr.join(" ")} stdout=${JSON.stringify(clip(r.stdout.trim(), 300))} stderr=${JSON.stringify(clip(r.stderr.trim(), 300))}`);
     if (r.exitCode !== 0) throw new Error(`icacls grant failed: ${argsArr.join(" ")} :: ${r.stderr}`);
   }
-  grant([root, "/grant", "*S-1-15-2-2:(RX)"]);
-  grant([runtimeParent, "/grant", "*S-1-15-2-2:(RX)"]);
-  grant([runtimeDir, "/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
-  grant([pkgDir, "/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
+  grant([root, "/grant", "*S-1-15-2-1:(RX)"]);
+  grant([runtimeParent, "/grant", "*S-1-15-2-1:(RX)"]);
+  grant([runtimeDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
+  grant([pkgDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
   acl.grants = grantOps;
   acl.after.root = snapshotAcl("after-root", root);
   acl.after.runtimeParent = snapshotAcl("after-runtimeParent", runtimeParent);
@@ -449,6 +454,22 @@ async function main() {
     env: mainEnv, stdinText: JSON.stringify(ctlCfg), timeoutMs: 20000, noJob: true,
   });
 
+  // ---- token diagnostic：普通 AppContainer 里跑 whoami /groups（noJob），确认 token 带哪些 package SID ----
+  const tokName = makeProfileName("tok");
+  try {
+    result.launches.tokenDiag = await spawnLauncher("tok", tokName, {
+      name: tokName,
+      exe: path.join(winRoot, "System32", "whoami.exe"),
+      args: ["/groups", "/fo", "csv"],
+      env: mainEnv,
+      stdinText: "{}",
+      timeoutMs: 15000,
+      noJob: true,
+    });
+  } catch (e) {
+    result.launches.tokenDiag = { error: String(e) };
+  }
+
   result.host.loopback.acceptedConnections = tcp.state.accepted;
   result.host.namedPipe.acceptedConnections = pipe.state.accepted;
   await closeServer(tcp.server);
@@ -503,6 +524,18 @@ async function main() {
     noJobControlForkWorked: result.launches.noJobControl.probe?.control?.fork?.outcome === "exit" && result.launches.noJobControl.probe?.control?.fork?.code === 0,
     electronVersion: p?.versions?.electron ?? null,
     nodeVersion: p?.versions?.node ?? null,
+    tokenDiag: (() => {
+      const tok = result.launches.tokenDiag?.probeStdoutText ?? "";
+      const uniq = (arr) => Array.from(new Set(arr));
+      return {
+        exitCode: result.launches.tokenDiag?.meta?.exitCode ?? null,
+        hasSidS11521: /S-1-15-2-1(?!\d)/.test(tok),
+        hasSidS11522: /S-1-15-2-2(?!\d)/.test(tok),
+        appPackageSids: uniq(tok.match(/S-1-15-2-\d+/g) || []),
+        integritySids: uniq(tok.match(/S-1-16-\d+/g) || []),
+        groupLines: tok.split(/\r?\n/).filter((l) => /S-1-15-|S-1-16-/.test(l)).map((l) => l.slice(0, 300)),
+      };
+    })(),
   };
 
   // ---- cleanup ACL（尽力还原；记录结果） ----
@@ -511,15 +544,15 @@ async function main() {
     acl.cleanup.push({ args: argsArr, exitCode: r.exitCode, lastStdout: clip(r.stdout.trim(), 300), stderr: clip(r.stderr.trim(), 300) });
   }
   try {
-    cleanup([runtimeDir, "/remove:g", "*S-1-15-2-2", "/T", "/C", "/Q"]);
-    cleanup([pkgDir, "/remove:g", "*S-1-15-2-2", "/T", "/C", "/Q"]);
-    cleanup([root, "/remove:g", "*S-1-15-2-2"]);
-    cleanup([runtimeParent, "/remove:g", "*S-1-15-2-2"]);
+    cleanup([runtimeDir, "/remove:g", "*S-1-15-2-1", "/T", "/C", "/Q"]);
+    cleanup([pkgDir, "/remove:g", "*S-1-15-2-1", "/T", "/C", "/Q"]);
+    cleanup([root, "/remove:g", "*S-1-15-2-1"]);
+    cleanup([runtimeParent, "/remove:g", "*S-1-15-2-1"]);
     acl.afterCleanup.runtimeDir = snapshotAcl("afterCleanup-runtimeDir", runtimeDir, false);
     acl.afterCleanup.pkgDir = snapshotAcl("afterCleanup-pkgDir", pkgDir, false);
     acl.afterCleanup.root = snapshotAcl("afterCleanup-root", root);
     acl.afterCleanup.runtimeParent = snapshotAcl("afterCleanup-runtimeParent", runtimeParent);
-    if (!aclHasAppPackages(acl.afterCleanup.runtimeDir.topLevel) && !aclHasAppPackages(acl.afterCleanup.pkgDir.topLevel)) {
+    if (!aclHasAllAppPackages(acl.afterCleanup.runtimeDir.topLevel) && !aclHasAllAppPackages(acl.afterCleanup.pkgDir.topLevel)) {
       acl.cleanupRestored = true;
     } else {
       acl.cleanupRestored = "residual AppContainer ACE visible after /remove:g";
