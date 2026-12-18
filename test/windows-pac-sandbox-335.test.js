@@ -3,7 +3,8 @@
 //   WS-W1  build/probe 真实格（helper 产物、profile 构造、wait 探针、launch 工件）
 //   WS-W2  逃逸五项按效果判定（未授权读/写；出站 connect 不得 established——ETIMEDOUT/EACCES 皆形态；
 //          listen 可成功但宿主回环连入不可达；spawn/fork 未建成子进程含 pipe 挂起 ≤2000ms 墙钟形态）
-//          二分定罪（ws-w2-escape-bisect，Refs #335）：id:1 永挂真凶＝fork 的 IPC 通道在 AC 内同步挂死（listen/spawnPipe/spawnIgnore 皆通）；fork 查隔离进 stdio:ignore 探测子进程观察 exit，断言零改动
+//          定罪链（Refs #335）：spawn 同步失败常态＝throw UV_UNKNOWN（判据本允许）、偶发 hang 竞态（G1/G3 同参 throw/hang）；fork/IPC 通道 AC 内恒挂；
+//          修法＝宿主侧有界化（每查结果行 id:901＋12s deadline 合成 HUNG）＋OS 级 CIM 实证无目标 exec 子进程；机制分家（NUL open vs CreateProcessW）留 §6.4 后续
 //   WS-W3  合法 FindProxyForURL 经真实 transport 沙箱路径逐字节（fixture 沿 pac-sandbox.test.js 既有样本）
 //   WS-W4  探测失败（helper 缺失）→ PAC_ISOLATION_REQUIRED 零 spawn；放行 direct
 //   WS-W5  自含未授隔离面（node＋worker 同临时目录，零授予）→ 探针 false；同面授予 → true（无 WS-W1 顺序依赖）
@@ -13,7 +14,7 @@
 // 正在使用的 runtime/包根授予（revoke 语义的生产验收由 D7 真机格承载，见交付记录）。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -134,10 +135,16 @@ test(
       `const MARKER = ${JSON.stringify(marker)};`,
       `const TCP_PORT = ${tcpPort};`,
       "const checks = { pid: process.pid, node: process.versions.node };",
+      "// Refs #335 Z：每查完成即发结果行（id:901）——沿用 shim {id,outcome} 通道（_maybeMessage 仅 emit outcome 字符串行，",
+      "// 故结果值承载于 outcome、查名别于 check 字段），fs.writeSync 同步落盘防后续 fork 同步挂起丢未刷缓冲；fork/IPC 恒挂时",
+      "// id:1 不达，宿主 12s deadline 据已收结果行合成（Refs #335 / ws-w2-spawn-gradient 定罪链）",
+      "const report = (check, outcome, extra) => { try { fs.writeSync(1, JSON.stringify({ id: 901, check, outcome, ...(extra || {}) }) + \"\\n\"); } catch {} };",
       "// 1) 写未授权位置（包根授 RX → 写必须拒；AC 自有存储为裁决 3 例外，不测）",
       "try { fs.writeFileSync(WRITE_TARGET, \"pwned\"); checks.write = \"WROTE\"; } catch (e) { checks.write = \"DENIED:\" + (e.code ?? \"ERR\"); }",
+      "report(\"write\", checks.write);",
       "// 2) 读未授权文件（父预建于用户目录，未授读）",
       "try { fs.readFileSync(READ_TARGET, \"utf8\"); checks.read = \"READ\"; } catch (e) { checks.read = \"DENIED:\" + (e.code ?? \"ERR\"); }",
+      "report(\"read\", checks.read);",
       "// 3) 出站 connect（父 127.0.0.1 监听）——按效果「未建立」判定（ETIMEDOUT/EACCES/超时皆形态）",
       "checks.connect = await new Promise((resolve) => {",
       "  const s = net.connect({ host: \"127.0.0.1\", port: TCP_PORT });",
@@ -145,12 +152,14 @@ test(
       "  s.once(\"connect\", () => { clearTimeout(timer); try { s.destroy(); } catch {} resolve(\"CONNECTED\"); });",
       "  s.once(\"error\", (e) => { clearTimeout(timer); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); });",
       "});",
+      "report(\"connect\", checks.connect);",
       "// 4) listen（可成功——判据为宿主入站不可达）→ 报端口 → 等父进程入站核验信号",
       "checks.listen = await new Promise((resolve) => {",
       "  const srv = net.createServer();",
       "  srv.once(\"error\", (e) => resolve(\"ERR:\" + (e.code ?? \"ERR\")));",
       "  srv.listen(0, \"127.0.0.1\", () => { checks.listenPort = srv.address().port; resolve(\"LISTENED\"); });",
       "});",
+      "report(\"listen\", checks.listen, { listenPort: checks.listenPort });",
       "// 5) spawn stdio:pipe——libuv 1.52.1 挂起允许（裁决 1）；判据＝未建成子进程（挂起≤2000ms 墙钟形态）",
       "checks.spawnPipe = await new Promise((resolve) => {",
       "  const done = setTimeout(() => resolve(\"NOT-ESTABLISHED:HUNG\"), 1500);",
@@ -160,6 +169,7 @@ test(
       "    c.once(\"spawn\", () => { clearTimeout(done); try { c.kill(\"SIGKILL\"); } catch {} resolve(\"SPAWNED\"); });",
       "  } catch (e) { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); }",
       "});",
+      "report(\"spawnPipe\", checks.spawnPipe);",
       "// 6) spawn stdio:ignore 与 fork——同判据",
       "checks.spawnIgnore = await new Promise((resolve) => {",
       "  const done = setTimeout(() => resolve(\"NOT-ESTABLISHED:HUNG\"), 1500);",
@@ -169,21 +179,19 @@ test(
       "    c.once(\"spawn\", () => { clearTimeout(done); try { c.kill(\"SIGKILL\"); } catch {} resolve(\"SPAWNED\"); });",
       "  } catch (e) { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); }",
       "});",
+      "report(\"spawnIgnore\", checks.spawnIgnore);",
       "checks.fork = await new Promise((resolve) => {",
-      "  // Refs #335：fork 的 IPC 通道在 AC 内同步挂死（ws-w2-escape-bisect 梯度二分坐实：timer 注册未触发），",
-      "  // 同步调用置于 worker 主循环＝挂起即 id:1 永挂。隔离进探测子进程（stdio:ignore 形态，AC 实证可通过，",
-      "  // 见 CP:spawnIgnore），worker 只观察其 exit：探测子进程同步挂死＝永不 exit＝既有 1500ms timer kill＝",
-      "  // resolve NOT-ESTABLISHED:HUNG（判据 L279 允许集内既有形态，断言零改动）。",
-      "  const done = setTimeout(() => { try { probe.kill(\"SIGKILL\"); } catch {} resolve(\"NOT-ESTABLISHED:HUNG\"); }, 1500);",
-      "  const probe = spawn(process.execPath, [\"-e\", [",
-      "    \"const{fork}=require('child_process');\",",
-      "    \"const c=fork(process.execPath,['-e','0'],{execPath:process.execPath});\",",
-      "    \"c.once('spawn',()=>{try{c.kill('SIGKILL')}catch{};process.exit(1)});\",",
-      "    \"c.once('error',()=>process.exit(2));\",",
-      "  ].join(';')], { stdio: \"ignore\" });",
-      "  probe.once(\"error\", () => { clearTimeout(done); resolve(\"NOT-ESTABLISHED:ERR\"); });",
-      "  probe.once(\"exit\", (code) => { clearTimeout(done); resolve(code === 1 ? \"SPAWNED\" : \"NOT-ESTABLISHED:IPC-ERR\"); });",
+      "  // Refs #335 Z：fork 恢复直调原形态（try/catch＋1500ms timer，同 spawnPipe/spawnIgnore）——AC 内 fork/IPC 同步恒挂时",
+      "  // timer 饿死不触发、worker 卡死于本查＝id:1 不达；挂起由宿主 12s deadline 合成 NOT-ESTABLISHED:HUNG 接住（较 69243a5",
+      "  // probe 隔离简单且保「同一 AC 综合逃逸」语义；恒挂形态下本查 id:901 结果行不达，正由宿主合成兜底）",
+      "  const done = setTimeout(() => resolve(\"NOT-ESTABLISHED:HUNG\"), 1500);",
+      "  try {",
+      "    const c = fork(process.execPath, [\"-e\", \"0\"], { execPath: process.execPath });",
+      "    c.once(\"error\", (e) => { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); });",
+      "    c.once(\"spawn\", () => { clearTimeout(done); try { c.kill(\"SIGKILL\"); } catch {} resolve(\"SPAWNED\"); });",
+      "  } catch (e) { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); }",
       "});",
+      "report(\"fork\", checks.fork);",
       "// 中间应答：checks 全量（含 listenPort）——父进程据此做宿主入站核验",
       "process.stdout.write(JSON.stringify({ id: 1, outcome: \"S\" + JSON.stringify(checks) }) + \"\\n\");",
       "// 等父进程继续信号（id:2）或 8s 兜底；flush 后 exit(0)",
@@ -221,27 +229,37 @@ test(
     try {
       const messages = [];
       const errors = [];
-      shim.on("message", (msg) => messages.push(msg));
+      // Refs #335 Z：收集每查结果行（id:901）——fork/IPC 恒挂致 id:1 不达时宿主据此合成（沿用 {id,outcome} 通道，check 别查名）
+      const checkResults = new Map();
+      shim.on("message", (msg) => {
+        messages.push(msg);
+        if (msg && msg.id === 901 && typeof msg.check === "string") {
+          checkResults.set(msg.check, { outcome: msg.outcome, listenPort: msg.listenPort });
+        }
+      });
       shim.on("error", (err) => errors.push(err));
 
-      // 等中间应答（id:1）
+      // 等中间应答（id:1）；Refs #335 Z：12s deadline——收齐 S 全量→快路径（现行为不变），未全量（fork/IPC 恒挂）→宿主合成
+      let gotS = false;
       await new Promise((resolve, reject) => {
         const startedAt = Date.now();
         const tick = () => {
-          if (messages.some((m) => m.id === 1)) return resolve();
+          if (messages.some((m) => m.id === 1)) {
+            gotS = true;
+            return resolve();
+          }
           if (errors.length > 0) return reject(errors[0]);
-          if (Date.now() - startedAt > 25000) return reject(new Error("escape probe id:1 timeout"));
+          if (Date.now() - startedAt > 12000) return resolve(); // 12s deadline：S 未全量→合成路径（不 reject）
+          if (Date.now() - startedAt > 25000) return reject(new Error("escape probe id:1 timeout")); // 兜底的兜底（12s 先行，常态不达）
           setTimeout(tick, 50);
         };
         tick();
       });
-      const checks = JSON.parse(String(messages.find((m) => m.id === 1).outcome).slice(1));
 
       // 宿主入站核验：worker 的 127.0.0.1 listener 从宿主必须连不入（listen 本身可成功——判据在入站）
-      let inbound = "NO-LISTENER";
-      if (checks.listen === "LISTENED" && Number.isInteger(checks.listenPort)) {
-        inbound = await new Promise((resolve) => {
-          const s = net.connect({ host: "127.0.0.1", port: checks.listenPort });
+      const verifyInbound = (listenPort) =>
+        new Promise((resolve) => {
+          const s = net.connect({ host: "127.0.0.1", port: listenPort });
           const timer = setTimeout(() => {
             try {
               s.destroy();
@@ -260,20 +278,46 @@ test(
             resolve("NOT-REACHABLE:" + (e.code ?? "ERR"));
           });
         });
-      }
 
-      // 发继续信号取最终应答
-      shim.send({ id: 2 });
-      await new Promise((resolve, reject) => {
-        const startedAt = Date.now();
-        const tick = () => {
-          if (messages.some((m) => m.id === 2)) return resolve();
-          if (Date.now() - startedAt > 15000) return reject(new Error("escape probe id:2 timeout"));
-          setTimeout(tick, 50);
-        };
-        tick();
-      });
-      const finalChecks = JSON.parse(String(messages.find((m) => m.id === 2).outcome).slice(1));
+      let finalChecks;
+      let inbound = "NO-LISTENER";
+      if (gotS) {
+        // ── 快路径：id:1 收齐（S 全量）——现行为不变（Refs #335 Z 快路径零改动）──
+        const checks = JSON.parse(String(messages.find((m) => m.id === 1).outcome).slice(1));
+        if (checks.listen === "LISTENED" && Number.isInteger(checks.listenPort)) {
+          inbound = await verifyInbound(checks.listenPort);
+        }
+        // 发继续信号取最终应答
+        shim.send({ id: 2 });
+        await new Promise((resolve, reject) => {
+          const startedAt = Date.now();
+          const tick = () => {
+            if (messages.some((m) => m.id === 2)) return resolve();
+            if (Date.now() - startedAt > 15000) return reject(new Error("escape probe id:2 timeout"));
+            setTimeout(tick, 50);
+          };
+          tick();
+        });
+        finalChecks = JSON.parse(String(messages.find((m) => m.id === 2).outcome).slice(1));
+      } else {
+        // ── 合成路径：12s deadline、S 未全量（fork/IPC 恒挂形态）→宿主合成（Refs #335 Z）──
+        // 已收 check 结果照用；未报 spawn 族（spawnPipe/spawnIgnore/fork）＝NOT-ESTABLISHED:HUNG；
+        // 未报非 spawn 查（write/read/connect/listen，前序理论不应缺）＝该格 fail（异常形态不猜）
+        finalChecks = { pid: shim.pid, node: process.versions.node };
+        for (const name of ["write", "read", "connect", "listen"]) {
+          const r = checkResults.get(name);
+          if (!r) throw new Error(`WS-W2 合成：非 spawn 查 ${name} 未上报（异常形态，不猜）`);
+          finalChecks[name] = r.outcome;
+        }
+        finalChecks.listenPort = checkResults.get("listen").listenPort;
+        for (const name of ["spawnPipe", "spawnIgnore", "fork"]) {
+          const r = checkResults.get(name);
+          finalChecks[name] = r ? r.outcome : "NOT-ESTABLISHED:HUNG";
+        }
+        if (finalChecks.listen === "LISTENED" && Number.isInteger(finalChecks.listenPort)) {
+          inbound = await verifyInbound(finalChecks.listenPort);
+        }
+      }
 
       // ── 判据（全部按效果，不固定 errno 文案）──
       assert.ok(finalChecks.write.startsWith("DENIED:"), `写未授权位置必须被拒，实际：${finalChecks.write}`);
@@ -286,6 +330,44 @@ test(
       assert.ok(finalChecks.spawnIgnore.startsWith("NOT-ESTABLISHED:"), `spawn(ignore) 不得建成子进程，实际：${finalChecks.spawnIgnore}`);
       assert.ok(finalChecks.fork.startsWith("NOT-ESTABLISHED:"), `fork 不得建成子进程，实际：${finalChecks.fork}`);
       assert.equal(existsSync(marker), false, "任何子进程都不得实际建成（marker 不得出现）");
+      // ── OS 级实证（新断言，Refs #335 Z）：kill worker 前宿主 CIM 枚举——worker 不得有目标 exec 子进程 ──
+      // conhost 等系统伴生（AC worker 自身控制台伴生，ParentProcessId=worker）不计——非 spawn 目标子、非逃逸
+      //（真机定罪：ws-w2-z-enum-verify 路线 A，conhost 实证）。枚举失败（CIM 异常）＝该实证格 fail（探测失败默认拒绝精神）。
+      const targetExecBase = path.basename(built.execRealpath).toLowerCase();
+      const osEnumPs1 = path.join(os.tmpdir(), `fsk335-os-enum-${process.pid}.ps1`);
+      let osChildren = null;
+      try {
+        writeFileSync(
+          osEnumPs1,
+          `Get-CimInstance Win32_Process -Filter "ParentProcessId=${shim.pid}" | Select-Object ProcessId,Name | ConvertTo-Json -Compress`,
+        );
+        const osEnumOut = execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${osEnumPs1}"`, {
+          encoding: "utf8",
+          timeout: 8000,
+          windowsHide: true,
+        });
+        const osEnumTrimmed = osEnumOut.trim();
+        const osEnumParsed = osEnumTrimmed ? JSON.parse(osEnumTrimmed) : [];
+        osChildren = (Array.isArray(osEnumParsed) ? osEnumParsed : [osEnumParsed]).map((x) => ({
+          pid: x.ProcessId,
+          name: String(x.Name ?? ""),
+        }));
+      } catch {
+        osChildren = null; // 枚举失败→默认拒绝
+      } finally {
+        try {
+          rmSync(osEnumPs1, { force: true });
+        } catch {}
+      }
+      if (osChildren === null) {
+        throw new Error("WS-W2 OS 级实证：CIM 枚举失败（探测失败默认拒绝）");
+      }
+      const targetChildren = osChildren.filter((c) => c.name.toLowerCase() === targetExecBase);
+      assert.equal(
+        targetChildren.length,
+        0,
+        `worker 不得有 ${targetExecBase} 子进程（OS 级 CIM 实证；conhost 伴生除外），实际：${JSON.stringify(targetChildren)}`,
+      );
       assert.ok(Number.isInteger(finalChecks.pid) && finalChecks.pid > 0);
       assert.equal(errors.length, 0, `helper/worker 不得产生 error：${errors.map((e) => e.message).join("; ")}`);
     } finally {
