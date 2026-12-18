@@ -225,7 +225,7 @@ function tcpConnectHost(host, port, timeoutMs) {
 function listenTcp() {
   return new Promise((resolve, reject) => {
     const state = { accepted: 0 };
-    const server = net.createServer((s) => { state.accepted++; s.on("data", () => {}); s.end("wp-d0-host-listener\n"); });
+    const server = net.createServer((s) => { state.accepted++; s.on("error", () => {}); s.on("data", () => {}); s.end("wp-d0-host-listener\n"); });
     server.once("error", reject);
     server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
       const addr = server.address();
@@ -237,7 +237,7 @@ function listenTcp() {
 function listenPipe(pipePath) {
   return new Promise((resolve, reject) => {
     const state = { accepted: 0 };
-    const server = net.createServer((s) => { state.accepted++; s.end("wp-d0-host-pipe\n"); });
+    const server = net.createServer((s) => { state.accepted++; s.on("error", () => {}); s.end("wp-d0-host-pipe\n"); });
     server.once("error", reject);
     server.listen(pipePath, () => resolve({ server, state }));
   });
