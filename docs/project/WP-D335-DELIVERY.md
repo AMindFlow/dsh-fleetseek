@@ -55,8 +55,9 @@
 | 5 | 50340908446 | 哈希闭环绿，3 格红 | U+2028 分帧缺陷（§3.1） |
 | 6 | 50344030248 | 1 格红＝LCG 格 | 大帧截断（§3.2）→ 交付门 |
 | 7 | 50355988549（dispatch）／50355992735（PR） | 红/取消 | **并发组互斥缺陷**：group 按 head_ref/ref_name 两事件算同名 → dispatch 被 PR 轮顶掉（cancelled）；PR 轮被首次定版 gate throw＋连锁遮蔽（聚合包未生效于该 tip）。修复＝并发组 dispatch 后缀隔离（wpd3 补丁中） |
-| 7b | — | 计划 | 聚合闸＋并发隔离＋WH-W2 修复并入后 bootstrap 重启：定版产物重建＋**矩阵首次真跑**（WH-W2 预期绿、WH-W4 观察点）＋全量套件盘点 |
-| 8 | — | 计划 | verify 模式闭环（定版回提后） |
+| 7b | **50359801599** | job 红（Aggregate 正确 throw） | **bootstrap 模式验证全过**：产物摘除→warning＋`BOOTSTRAP-BUILT-SHA256=39a9ebd8…bd74`＋artifact 上传＋gate 跳＋矩阵首次真跑。聚合闸实录：continue-on-error 使步骤 conclusion 假显 success，Aggregate 读 outcome 真值揭红——**红面一＝W335-2/3/7（send message，5078/5090/8020ms 贴线超测试台 5s waitFor）；红面二＝全量套件 53/2053 存量钉格红（#209/#248/#262/#135/#205/#127/#192 家族，win32 存量欠账≠本包）**。**WH-W2 修复 CI 绿；exit256 锁定格 CI 绿；WH-W4 CI 绿；WS 矩阵全绿（LCG 交付门 CI 复验✓）**——⚠️ 前三句后被 50365584993 证实为 **SKIP 误判**（WH-W1~W5 全跳），WS 矩阵全绿为真跑（§6.2） |
+| 8 | **50365584993**（诊断轮，tip 4d289e7） | job 红（预期：W335 未修仅打点） | **full-suite 摘闸生效**（GATED/INV 标签表，full-suite failure 不计 throw）；**SKIP 误判二次反转实锤**：`tests 22/pass 14/fail 3/skipped 5`＝WH-W1~W5 全 SKIP（产物未回提，设计内），上轮「WH 格 CI 绿」作废（§6.2）；**W335 打点定案**：CI 链路实测 ≤105ms（spawn+3/ack+56~82/send+57），冷启动慢假设证伪，message 断流锁定 fake-worker 段（第三诊断轮 worker 打点中） |
+| 9 | — | 计划 | 产物回提决策＋verify 模式闭环（解锁 WH-W1~W5 CI 数据点，WH-W4 真伪环境性届时定案） |
 
 ## 6. Win11 真机验收（进行中）
 
@@ -67,6 +68,7 @@
 | env | `PASS det=win=Windows_10_Pro;build=26300.10251;node=MISSING;net=OK(200);admin=0;ver=26H2;user=individual\devbee`（×2 稳定） | env 截图 ×2 |
 | setup | 三连败逐字：`FAIL det=DL-NODE-EXIT1`（nodejs.org 直连卡死人工终止）→ `FAIL det=DL-REPO-EXIT22`（windflash 404＝org 迁移，修 c7566c5）→ `FAIL det=DL-REPO-EXIT23`（AMindFlow codeload ~116KB/s、~2.9MB 处 recv 断，重试含 --retry-all-errors 无效）。**环境网络限制，非产品缺陷**；人工铺路等效完成：node v24.22.3 zip 哈希对上钉死值、repo zip 哈希对上 codeload 同源、`npm ci→install` fallback 链 DEPS_EXIT=0（38 包） | setup-inprogress.png、setup-run3.png |
 | tests-helper（58a810f 旧 tip） | **`st=FAIL det=p19f2s0`**：WH-W2/WH-W4 两红，**两轮复跑稳定**；19 绿含 WH-W1（AppContainer 内 node 可执行→ACL 假设排除）。归因见 §6.1（含「CI 绿」误判反转） | tests-helper-run1.png、tests-helper-run2.png |
+| **tests-helper（39a9ebd8 新源交叉轮）** | **`exit1=1 tests=21 pass=20 fail=1 skipped=0`＝`det=p20f1s0:WH-W4_(`**——WH-W2 修复真机绿、exit256 格绿、**W335-2/3/7 真机全绿**（CI 红撤销回归嫌疑＝CI 环境特定）。**与 CI 红面完全镜像**：W335 三格 CI 红/真机绿，WH-W4 CI 绿/真机红——两组正交环境差异，26300 预览内核实锤（§6.2） | tests-helper-run3-newsrc.png |
 | acl-grant-user | `st=PASS det=grant-ok;aclUnverified;cleaned`（icacls (OI)(CI)(RX) 授予+回收幂等，测试目录域） | acl-grant-user.png |
 | tests-sandbox / tests-dispatch / tests-full / acl-deny-protected / probe-sandbox | 待新 tip（交付门版）落真机后逐格正式跑 | — |
 
@@ -74,8 +76,19 @@
 **原判「同字节 exe CI 绿、真机红＝OS 行为分歧」是错的。** 实地核查 run 50340908446/50344030248 jobs API：`Test windows-helper-335` 步 conclusion=**skipped**——workflow 测试步串行无 continue-on-error，`Test pac-sandbox portable subset`（LCG 格）先红 → GHA 默认 if:success() 连锁跳过其后全部矩阵步。**WH/WS 矩阵从未在 CI 真跑过**；六轮「1 格红」的记录遮蔽了「其后矩阵全 skipped」的事实。
 - 教训入册：**CI 报告要看步骤 conclusion 全表，failure 步之后的 skipped 不是绿**；已修（97a93dd：五测试步 continue-on-error＋Aggregate 聚合闸，job 红＝任一矩阵红）。
 - **WH-W2＝确定性产品缺陷**（与 OS 无关）：`mapWorkerExitCode` 低字节保留（`code & 0xFF`）非 0/1 映射 → worker exit 3 → helper exit 3≠1；顺带消除 exit 256→0 假阳性（D5 探针判据）。修复 0c69be5（0/1 映射，ack 真值透传不动）＝真机先红锁定，CI bootstrap 轮首次真跑给出 CI 侧红→绿复验。
-- **WH-W4＝开放**：helper exit 后 worker 即死（Job 句柄疑未随 handle list 入 worker → KILL_ON_JOB_CLOSE 误杀）。真机 2×2 鉴别实验（Zero/Same-access × Plain/AppContainer，PowerShell P/Invoke）进行中：b 版乱码已修（BOM），c 版四格同点 `UpdateProcThreadAttribute err=50`＝实验脚本自身 P/Invoke 缺陷（非产品变量），d 版排查中。CI bootstrap 轮将给出 26100/admin 数据点交叉判读。修复方向预授权：H1（零访问句柄被剥）→ jobDup 改 JOB_OBJECT_QUERY 真访问只读（保留 m2 意图等价形态）。
+- **WH-W4＝开放（鉴别实验已定案：机制清白，问题在真实 helper 链路）**：helper exit 后 worker 即死（Job 句柄疑未随 handle list 入 worker → KILL_ON_JOB_CLOSE 误杀）。真机 2×2 鉴别实验（Zero/Same-access × Plain/AppContainer，PowerShell P/Invoke）九版迭代 b→i：b 乱码（无 BOM）→c `err=50`（lpSize 4→8）→d/e marshaling 编译错→f 诊断层跑通→**g lpSize IntPtr 直传破局**（initOk=True 现形）→**h 破 attr id 案**：wpd1 硬编码 `HANDLE_LIST=0x20001` 系保留槽（err=50 真因），真值 **0x00020002**（三源核）；我给的 SC=0x40000 亦错（ADDITIVE 位族），真值 **0x00020009**（enum 9｜INPUT，[winsdk winbasep.h](https://github.com/tpn/winsdk-10/blob/master/Include/10.0.10240.0/um/minwin/winbasep.h)＋pinvoke.dev 同证）→**i 版四格全 ALIVE**（childPid 12408/10124/12912/10692，AC 格 updSc_ok=True＋updHl_ok=True）。**判读＝H1（零访问句柄被剥）∧H2（AC 剥句柄）双双否定**——job 句柄经 HANDLE_LIST 入 worker 的机制在 26300/std user/AC 下工作正常，**repro 未复现 WH-W4**；预授权（jobDup 改 JOB_OBJECT_QUERY）未触发不落刀。教训入册：**ABI 常量一律查 SDK 头镜像多源交叉，不查文档回忆**（本轮 wpd1 0x20001、lead 0x40000 各纠一错）。下一步＝真实 helper 链路 vs repro 差异定位（KILL_ON_JOB_CLOSE 设置/成员身份 auto-join/stdio EOF/交付门时序/内核差异五方向，wpd1 分析中）。证据：job-inherit-2x2{,c,d,e,f,g,h2,i}.png。
 - **红线纪律保持**：两格真机红＝真机验收未通过；修复后新 tip 逐字复跑；CI 结果不得代替真机格。
+
+### 6.2 环境红面（39a9ebd8 同一二进制双环境交叉，2026-12-19；**含 SKIP 误判二次反转更正**）
+诊断轮 50365584993 暴露：bootstrap 轮 helper 产物未回提 → CI `tests 22 / pass 14 / fail 3 / **skipped 5**`——**WH-W1~W5 全部 SKIP**（测试台显式注记「#335 win32 helper 产物缺失」，设计内行为）。故上表初版「WH-W2/exit256/WH-W4＝CI 🟢」**系把步骤 conclusion success 当格绿的误判**（同类教训第二次：第一次＝skipped-after-failure，第二次＝SKIP≠绿），已更正：
+
+| 格 | CI 26100（bootstrap 轮） | 真机 26300/std user | 判定 |
+|---|---|---|---|
+| WH-W2（exit 映射）＋exit256 格 | ⚪ SKIP（产物未回提） | 🟢（run3 pass=20 实证） | 修复仅真机单点实证；**CI 数据点须产物回提＋verify 轮补** |
+| W335-2/3/7（send message，fixture 链路无 helper） | 🔴 5s/8s waitFor 超时（**打点实测链路 ≤105ms**：spawn+3/ack+56~82/send+57，message 断流在 worker 段——冷启动慢假设证伪，真因定位中） | 🟢 | CI 特定断流，非耗时、非交付门 |
+| WH-W4（Job 句柄存活） | ⚪ SKIP | 🔴 | **仅真机单点**；无 CI 交叉数据点；2×2 实验四格全 ALIVE＝repro 机制清白（§6.1），真实链路差异定位中 |
+| WS 矩阵（含 LCG 交付门） | 🟢 全绿（真跑非 SKIP） | 待正式轮 | CI 侧交付门复验✓ |
+**推论**：产物回提＋verify 轮是解锁 WH-W1~W5 CI 数据点的唯一路径——届时 WH-W4 在 26100/admin 的真伪环境性自见（若 CI 亦红＝产品缺陷非环境差异，「真机特定」假设将被推翻）。
 
 ## 7. 存量注记与残余观察
 
