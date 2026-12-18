@@ -39,6 +39,10 @@
 - 修复：fixture 双角色化（helper spawn worker 子进程 inherit stdio＋ack pid＝worker 子 pid＋交付门镜像契约；worker 继承 stdio 应答）。**W335-1~15 全量重跑无连带回归**（17/17）。事件序断言纠偏（非放宽）：message/exit 并发无序是生产真实语义，锁定 shim 实际保证的不变量（三事件恰各一次、exit 先于 close、message 先于 close）；W335-1/6/14 对齐 ack pid＝worker 子进程 PID 语义。
 - 教训入册：**测试工装必须忠实生产拓扑的进程生命周期**；「工装驻留而产品退出」的偏差会系统性掩盖退出竞态。
 
+### 3.4 helper JsonParser 非 ASCII 截断（L429，60084c8→cherry-pick 8ffd997，产物 83f80e64）
+- helper.cpp JsonParser L429 `if ((unsigned char)c < 0x20)` 把 wchar_t 截断低 8 位——低字节 <0x20 的合法非 ASCII（包 U+5305→0x05 等）误判「control character in string」→含中文注释的逃逸码 config 被拒 stage=config win32Error=87。utf8StrictToWide 本就支持 UTF-8＝helper 读不了自己声称支持的编码。定罪链/双重印证见 §6.3。
+- 修复＝`if (c < 0x20)` 判完整 wchar_t（win32 wchar_t＝unsigned short；仍拒 0x00-0x1F，**语义不变非放宽**）。锁定格＝WS-W2 本体（真逃逸码含中文）；先红基线＝CI 轮 50384670105 起 WS-W2 ✖ 逐字在案。
+
 ## 4. 环境与仓库事件
 
 - **org 迁移**：仓库由 windflash 迁移至 **AMindFlow**（org 更名无 301 重定向，codeload 硬 404）。runner 仓库地址随迁更正（c7566c5，真机 setup 格 DL-REPO-EXIT22 根因）；全仓 grep windflash 清零。
