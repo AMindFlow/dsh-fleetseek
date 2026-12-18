@@ -34,6 +34,7 @@ RDP 剪贴板 win→mac 方向实测**不回传**（mac→win 方向可用与否
 
 - Win11 真机（x64），RDP 可达；会话内是 **Windows PowerShell 5.1**（`powershell.exe`，不是 pwsh）。
 - 出网：`nodejs.org`（下载 Node 便携版）、`github.com`/`codeload.github.com`（克隆仓库）、`registry.npmjs.org`（npm 依赖）。
+- 仓库现行 owner org 为 `AMindFlow`（`https://github.com/AMindFlow/dsh-fleetseek.git`）；旧 org 地址已迁移，其 codeload zip 直接 404（无 301）——runner 常量已同步更正（真机 `setup` 曾报 `DL-REPO-EXIT22` 的根因）。
 - **非管理员格（`acl-deny-protected`）必须以标准用户/非管理员身份登录 RDP 会话**；管理员身份跑该格只会得到 `SKIP det=SKIPPED-ADMIN`（如实留白，不得当 PASS）。
 - 机器上有无 `git` 都可以：有 git 走 clone/fetch；无 git 时 `setup` 自动回退 codeload zip 下载（D7 允许「clone 或包下载」）。
 
