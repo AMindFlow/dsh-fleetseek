@@ -78,6 +78,10 @@ $script:ValidCells = @(
 $script:LogLines = New-Object System.Collections.ArrayList
 $script:LogPath = ""
 $script:SinceFlush = 0
+# Set by Get-ExplicitAclSidCount when an ACE identity could not be translated
+# to a SecurityIdentifier and was matched by textual fallback; callers append
+# "aclNameUnresolved" to det so the verdict can be audited.
+$script:AclNameUnresolved = $false
 
 # ----------------------------------------------------------------------------
 # Generic helpers
@@ -188,9 +192,15 @@ function Test-IsAdmin {
 }
 
 function Get-ExplicitAclSidCount([string]$Dir, [string]$SidValue) {
-    # Count NON-inherited ACEs whose identity equals the given SID value.
-    # Locale-independent (works whether icacls displays a localized name or
-    # the raw SID). Returns -1 when the ACL could not be read.
+    # Count NON-inherited ACEs whose identity is ALL APPLICATION PACKAGES
+    # (S-1-15-2-1). Locale/name-resolution safe (m5): each ACE IdentityReference
+    # is translated to a SecurityIdentifier and compared by SID value -- .NET
+    # may hand back the raw SID, a resolved well-known name, or a localized
+    # name, and Translate() normalizes all of them. Only if translation
+    # itself fails do we fall back to textual comparison (literal SID string or
+    # the canonical English name), and that fallback raises
+    # $script:AclNameUnresolved so callers flag det.
+    # Returns -1 when the ACL could not be read.
     $n = -1
     try {
         $acl = Get-Acl -LiteralPath $Dir -ErrorAction Stop
@@ -198,7 +208,31 @@ function Get-ExplicitAclSidCount([string]$Dir, [string]$SidValue) {
         foreach ($ace in $acl.Access) {
             if ($ace.IsInherited) { continue }
             $id = $ace.IdentityReference
-            if ($null -ne $id -and $id.Value -eq $SidValue) { $n = $n + 1 }
+            if ($null -eq $id) { continue }
+            $matched = $false
+            $sid = $null
+            try {
+                $sid = $id.Translate([System.Security.Principal.SecurityIdentifier])
+            } catch {
+                $sid = $null
+            }
+            if ($null -ne $sid) {
+                if ($sid.Value -eq $SidValue) { $matched = $true }
+            } else {
+                # Translation failed: last-resort textual comparison.
+                $txt = ""
+                try { $txt = [string]$id } catch { $txt = "" }
+                $valTxt = ""
+                try {
+                    $p = $id.PSObject.Properties["Value"]
+                    if ($null -ne $p) { $valTxt = [string]$p.Value }
+                } catch { $valTxt = "" }
+                if (($txt -eq $SidValue) -or ($valTxt -eq $SidValue) -or ($txt -eq "ALL APPLICATION PACKAGES")) {
+                    $matched = $true
+                    $script:AclNameUnresolved = $true
+                }
+            }
+            if ($matched) { $n = $n + 1 }
         }
     } catch {
         $n = -1
@@ -231,6 +265,26 @@ function Invoke-ProbeNetwork {
 # ----------------------------------------------------------------------------
 # node --test shared runner (TAP reporter, deterministic parsing)
 # ----------------------------------------------------------------------------
+function New-FailedNamesDet([string]$base, $names) {
+    # Compress failed test names into a det tail: "|" separated, whitespace
+    # -> "_", each name capped at 30 chars, joined part capped at ~90 chars
+    # (New-ResLine enforces the global <=140 cap afterwards).
+    $det = $base
+    $joined = ""
+    foreach ($nm in $names) {
+        if ($joined.Length -gt 0) { $joined = $joined + "|" }
+        $clean = ($nm -replace "\s+", "_")
+        if ($clean.Length -gt 30) { $clean = $clean.Substring(0, 30) }
+        $joined = $joined + $clean
+        if ($joined.Length -gt 90) {
+            $joined = $joined + "+..."
+            break
+        }
+    }
+    if ($joined -ne "") { $det = $det + ":" + $joined }
+    return $det
+}
+
 function Invoke-NodeTests {
     param(
         [Parameter(Mandatory = $true)][string[]]$TestFiles,
@@ -289,26 +343,65 @@ function Invoke-NodeTests {
         if ($shown -ge 10) { break }
     }
 
+    if ($NamePattern -ne "") {
+        # Name-pattern run (m4): the TAP summary counts are polluted by
+        # vacuous file-wrapper passes -- when NO test inside a file matches
+        # the pattern, node reports the file itself as one passing test
+        # ("ok N - <file>.test.js" counted in "# pass"). Judging such runs
+        # from the summary would fabricate PASS on zero matches. Judge from
+        # real test lines instead: an "ok"/"not ok" line whose description
+        # ends in ".test.js" is a file wrapper; anything else is a real test.
+        # Version independent: on runners that omit zero-match files entirely
+        # the scan simply finds no real lines (-> NO-MATCH).
+        $realPass = 0; $realFail = 0; $realSkip = 0
+        $realFailNames = New-Object System.Collections.ArrayList
+        foreach ($ln in $lines) {
+            if ($ln -match "^\s*(not )?ok \d+ - (.+?)(\s+#.*)?$") {
+                # [bool] normalizes "" / $null (non-participating group) to false.
+                $isFail = [bool]($Matches[1])
+                $desc = ([string]($Matches[2])).Trim()
+                $directive = ""
+                if ($null -ne $Matches[3]) { $directive = [string]($Matches[3]) }
+                if ($desc -like "*.test.js") { continue }   # vacuous file wrapper
+                if ($isFail) {
+                    $realFail = $realFail + 1
+                    if ($realFailNames.Count -lt 8) { [void]$realFailNames.Add($desc) }
+                } elseif ($directive -like "*SKIP*") {
+                    $realSkip = $realSkip + 1
+                } else {
+                    $realPass = $realPass + 1
+                }
+            }
+        }
+        $realTotal = $realPass + $realFail + $realSkip
+        Write-LogLine ("[tests] pattern-run real lines: pass=" + $realPass + " fail=" + $realFail + " skip=" + $realSkip + " total=" + $realTotal)
+        if ($realFail -gt 0) {
+            return @{ St = "FAIL"; Det = (New-FailedNamesDet ("p" + $realPass + "f" + $realFail + "s" + $realSkip) $realFailNames) }
+        }
+        if ($code -ne 0) {
+            # A file crashed or the runner failed without real failure lines
+            # (e.g. "not ok - <file>.test.js" wrapper, which the scan above
+            # intentionally ignores).
+            return @{ St = "FAIL"; Det = ("p" + $realPass + "f" + $realFail + "s" + $realSkip + ":EXIT" + $code) }
+        }
+        if ($realTotal -eq 0) {
+            # Neither file had a single matching test -> the only SKIP(NO-MATCH) path.
+            return @{ St = "SKIP"; Det = "NO-MATCH" }
+        }
+        if ($realPass -gt 0) {
+            return @{ St = "PASS"; Det = ("p" + $realPass + "f" + $realFail + "s" + $realSkip) }
+        }
+        # Matched, but every matched test self-skipped: nothing verified.
+        return @{ St = "SKIP"; Det = ("p0f0s" + $realSkip + ":NO-PASS") }
+    }
+
     if ($nFail -lt 0 -or $nPass -lt 0) {
         # No parseable TAP summary: runner crashed, bad flag, missing file...
         return @{ St = "FAIL"; Det = ("NO-SUMMARY-EXIT" + $code) }
     }
     $base = "p" + $nPass + "f" + $nFail + "s" + $nSkip
     if ($nFail -gt 0) {
-        $det = $base
-        $joined = ""
-        foreach ($nm in $failedNames) {
-            if ($joined.Length -gt 0) { $joined = $joined + "|" }
-            $clean = ($nm -replace "\s+", "_")
-            if ($clean.Length -gt 30) { $clean = $clean.Substring(0, 30) }
-            $joined = $joined + $clean
-            if ($joined.Length -gt 90) {
-                $joined = $joined + "+..."
-                break
-            }
-        }
-        if ($joined -ne "") { $det = $det + ":" + $joined }
-        return @{ St = "FAIL"; Det = $det }
+        return @{ St = "FAIL"; Det = (New-FailedNamesDet $base $failedNames) }
     }
     if ($code -ne 0) {
         return @{ St = "FAIL"; Det = ($base + ":EXIT" + $code) }
@@ -569,13 +662,27 @@ function Invoke-CellTestsFull {
 }
 
 function Invoke-CellProbeSandbox {
-    # D7 probe-sandbox simplified form (per WP-D4 task): run the single
-    # matching case group of the existing sandbox suite instead of an inline
-    # node -e injection (testDeps cannot be injected from outside the repo).
-    $f = Join-Path $RepoDir "test\pac-sandbox.test.js"
-    if (-not (Test-Path -LiteralPath $f)) { return @{ St = "FAIL"; Det = "NO-TESTFILE" } }
-    Write-LogLine ("[probe-sandbox] pattern=" + $script:ProbePattern)
-    return Invoke-NodeTests -TestFiles @($f) -NamePattern $script:ProbePattern
+    # D7 probe-sandbox simplified form (per WP-D4 task): name-pattern run of
+    # the existing suites instead of an inline node -e injection (testDeps
+    # cannot be injected from outside the repo).
+    # m4: the OSB-004 / default-deny cases live in pac-isolation-gate.test.js
+    # (primary); pac-sandbox.test.js is scanned as fallback. Both files go
+    # into ONE node --test invocation (node runs each file in its own process,
+    # so one broken file cannot hide the other's matches). Any match in any
+    # scanned file runs; SKIP(NO-MATCH) only when no scanned file has a
+    # matching test. Only existing files are passed (a missing file argument
+    # would abort the whole run).
+    $candidates = @(
+        (Join-Path $RepoDir "test\pac-isolation-gate.test.js"),
+        (Join-Path $RepoDir "test\pac-sandbox.test.js")
+    )
+    $files = @()
+    foreach ($c in $candidates) {
+        if (Test-Path -LiteralPath $c) { $files += $c }
+    }
+    if ($files.Count -eq 0) { return @{ St = "FAIL"; Det = "NO-TESTFILES" } }
+    Write-LogLine ("[probe-sandbox] pattern=" + $script:ProbePattern + " files=" + ($files -join ","))
+    return Invoke-NodeTests -TestFiles $files -NamePattern $script:ProbePattern
 }
 
 function Invoke-CellAclGrantUser {
@@ -591,9 +698,11 @@ function Invoke-CellAclGrantUser {
     $grantArg = $script:SidAllAppPackages + ":(OI)(CI)(RX)"
     $r = Run-Native -Exe "icacls.exe" -Arguments @($dir, "/grant", $grantArg)
     $code = $r.Code
+    $script:AclNameUnresolved = $false
     $after = Get-ExplicitAclSidCount $dir $script:SidValue
     $aclNote = "aclUnverified"
     if ($after -gt 0) { $aclNote = "aclVerified" }
+    if ($script:AclNameUnresolved) { $aclNote = $aclNote + "+aclNameUnresolved" }
     # Cleanup: revoke then remove (best-effort).
     $null = Run-Native -Exe "icacls.exe" -Arguments @($dir, "/remove:g", $script:SidAllAppPackages) -Quiet
     try { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue } catch { }
@@ -614,6 +723,7 @@ function Invoke-CellAclDenyProtected {
     }
     $target = "C:\Windows\Temp"
     if (-not (Test-Path -LiteralPath $target)) { return @{ St = "FAIL"; Det = "NO-TARGET" } }
+    $script:AclNameUnresolved = $false
     $before = Get-ExplicitAclSidCount $target $script:SidValue
     Write-LogLine ("[acl-deny-protected] target=" + $target + " explicitAceBefore=" + $before)
     $grantArg = $script:SidAllAppPackages + ":(OI)(CI)(RX)"
@@ -621,6 +731,8 @@ function Invoke-CellAclDenyProtected {
     $code = $r.Code
     $after = Get-ExplicitAclSidCount $target $script:SidValue
     Write-LogLine ("[acl-deny-protected] exit=" + $code + " explicitAceAfter=" + $after)
+    $unresField = ""
+    if ($script:AclNameUnresolved) { $unresField = ";aclNameUnresolved" }
     if (($before -lt 0) -or ($after -lt 0)) {
         # Could not verify via Get-Acl; fall back to exit code only.
         if ($code -ne 0) {
@@ -631,11 +743,11 @@ function Invoke-CellAclDenyProtected {
     if ($after -gt $before) {
         # Unexpected: the grant actually landed. Revoke it, then fail.
         $null = Run-Native -Exe "icacls.exe" -Arguments @($target, "/remove:g", $script:SidAllAppPackages) -Quiet
-        return @{ St = "FAIL"; Det = ("UNEXPECTED-GRANT;b=" + $before + ";a=" + $after + ";revoked") }
+        return @{ St = "FAIL"; Det = ("UNEXPECTED-GRANT;b=" + $before + ";a=" + $after + ";revoked" + $unresField) }
     }
     # No explicit ACE added -> grant was rejected (or no-op): this is the
     # expected non-admin boundary.
-    return @{ St = "PASS"; Det = ("REJECTED;b=" + $before + ";a=" + $after) }
+    return @{ St = "PASS"; Det = ("REJECTED;b=" + $before + ";a=" + $after + $unresField) }
 }
 
 # ----------------------------------------------------------------------------

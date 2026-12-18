@@ -56,11 +56,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\wpd\runner\run-cell.ps1 -
 | `tests-sandbox` | 同上，`test\windows-pac-sandbox-335.test.js` | 同上 |
 | `tests-dispatch` | 同上，`test\pac-platform-dispatch-333.test.js` | 同上 |
 | `tests-full` | 全量 `test\*.test.js` 一次跑 | 同上 |
-| `acl-grant-user` | `%LOCALAPPDATA%` 建临时目录→`icacls /grant *S-1-15-2-1:(OI)(CI)(RX)`→Get-Acl 复核显式 ACE→收尾 `/remove:g`＋删目录 | icacls 退出码 0（Get-Acl 复核结果进 det：aclVerified/aclUnverified） |
-| `acl-deny-protected` | 非管理员时对 `C:\Windows\Temp` 执行同一授予，**应被拒**；管理员直接 SKIP | det=REJECTED（按授予前后显式 ACE 计数判定，与 icacls 输出文案的语言无关）；意外成功→FAIL 并 `/remove:g` 回收 |
-| `probe-sandbox` | `node --test --test-name-pattern="OSB-004\|默认拒绝" test\pac-sandbox.test.js`（task 指定的简化形态；模式中的 CJK 在脚本里用码点构造，文件保持纯 ASCII） | 匹配格 fail=0 且 pass>0；当前 main 分支无匹配测试名→SKIP det=NO-MATCH（如实留白，待 WP-D2 合入后复跑） |
+| `acl-grant-user` | `%LOCALAPPDATA%` 建临时目录→`icacls /grant *S-1-15-2-1:(OI)(CI)(RX)`→Get-Acl 复核显式 ACE→收尾 `/remove:g`＋删目录 | icacls 退出码 0（Get-Acl 复核结果进 det：aclVerified/aclUnverified；ACE 身份先 `Translate(SecurityIdentifier)` 再比 SID 值——字面 SID 与解析名/本地化名都认；Translate 失败回退字符串比对并在 det 追加 `+aclNameUnresolved`） |
+| `acl-deny-protected` | 非管理员时对 `C:\Windows\Temp` 执行同一授予，**应被拒**；管理员直接 SKIP | det=REJECTED（按授予前后显式 ACE 计数判定：同上 Translate(SID) 比对，与 icacls 输出文案的语言无关；回退字符串命中时 det 追加 `;aclNameUnresolved`）；意外成功→FAIL 并 `/remove:g` 回收 |
+| `probe-sandbox` | 两文件并扫：`node --test --test-name-pattern="OSB-004\|默认拒绝" test\pac-isolation-gate.test.js test\pac-sandbox.test.js`（gate 为主——OSB-004 用例全在其中，sandbox 兜底；一次调用、两文件各起独立进程，单文件损坏不掩盖另一文件的匹配；只传存在的文件；模式中的 CJK 在脚本里用码点构造，文件保持纯 ASCII） | 任一文件有匹配即跑：真实测试行 fail=0 且 pass>0→PASS；两文件皆无任何匹配→SKIP det=NO-MATCH；有匹配但全部自跳过→SKIP det=p0f0sN:NO-PASS；有真实失败→FAIL；两文件都不存在→FAIL det=NO-TESTFILES |
 
-测试类 cell 的 det 形态：`p<N>f<N>s<N>`（解析 TAP 汇总行 `# pass/# fail/# skipped`）；FAIL 时追加失败测试名（空白转 `_`，每名截 30 字符，最多若干名，`|` 分隔，总 det ≤140）。
+测试类 cell 的 det 形态：`p<N>f<N>s<N>`（非 pattern 格解析 TAP 汇总行 `# pass/# fail/# skipped`；pattern 格按**真实测试行**计数——node 对「文件内无任何测试匹配 pattern」的情形会把文件自身报成一条 vacuous-pass 测试并污染汇总 pass，故以真实行为准：描述以 `.test.js` 结尾的行是文件包装、不计入）。FAIL 时追加失败测试名（空白转 `_`，每名截 30 字符，`|` 分隔，总 det ≤140）。
 
 ## 4. cua 操控序（macOS 侧）
 
