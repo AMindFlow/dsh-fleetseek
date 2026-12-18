@@ -35,7 +35,6 @@
 //    win32 直 spawn 态（OSB-004 放行）与 darwin/linux 保持 Node IPC 零变化。
 
 import vm from "node:vm";
-import readline from "node:readline";
 
 /** 沙箱内每段同步求值的 CPU 护栏（毫秒）：普通死循环在此快速失败，不拖满墙上时钟上限。 */
 const PAC_EVAL_CPU_LIMIT_MS = 500;
@@ -264,9 +263,14 @@ if (usesStdioJsonLinesIpc) {
   // exit(0)。stdin EOF（父进程崩溃/卸载 → 管道写端随父销毁 → 本侧 EOF）→ exit(0) 自救
   // （＝disconnect 自救的等价语义；Job kill-on-close 为兜底，契约 §D2）。
   // 该形态不注册 process.on("disconnect")（无 IPC channel 可断）。
-  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  //
+  // 分帧＝手工按 "\n" 切分（协议唯一行终止符），不用 readline（win32 CI run 50340908446 教训）：
+  // readline 把 U+2028/U+2029 也当行终止符，而 JSON.stringify 按 JSON-superset 不转义二者——
+  // 请求行含原始 U+2028/U+2029（表驱动/真实 PAC 脚本字符串字面量内合法出现）时会被 readline
+  // 假性切分 → 首段 JSON.parse 失败 → worker 无应答退出 → 父侧 EVAL_FAILED。
+  let buf = "";
   let handled = false;
-  rl.on("line", (line) => {
+  const handleLine = (line) => {
     if (handled) return;
     handled = true;
     let req;
@@ -291,9 +295,21 @@ if (usesStdioJsonLinesIpc) {
     }
     // flush 后退出：stdout 为继承管道，write 回调保证行完整送达父侧 shim 后再 exit。
     process.stdout.write(`${payload}\n`, () => process.exit(0));
+  };
+  // setEncoding("utf8")：StringDecoder 跨 chunk 安全解码多字节字符（原始 U+2028 等不得被
+  // chunk 边界截成乱码）。请求行恒以 "\n" 结尾（父侧 shim 协议），半行残尾在 EOF 时丢弃。
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    buf += chunk;
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx);
+      buf = buf.slice(idx + 1);
+      handleLine(line);
+    }
   });
-  rl.on("close", () => process.exit(0)); // stdin EOF → 自救退出（等价 disconnect 语义）
-  rl.on("error", () => process.exit(0)); // stdin 不可读（部署错误）→ fail-closed 自救
+  process.stdin.on("end", () => process.exit(0)); // stdin EOF → 自救退出（等价 disconnect 语义）
+  process.stdin.on("error", () => process.exit(0)); // stdin 不可读（部署错误）→ fail-closed 自救
 } else {
   // ── 现行 Node IPC 形态（darwin/linux 与 win32 直 spawn 态；代码路径零变化）──────────
   // 父进程正常断开 IPC（或意外退出导致通道关闭）时自救退出，避免孤儿常驻。
