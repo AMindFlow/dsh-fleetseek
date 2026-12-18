@@ -250,6 +250,8 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          # #335 诊断定案：冷 runner node 多实例首启间歇迟滞（W335-2/3/7），暖机加固零语义改动 [Refs #335]
+          for i in 1 2 3 4 5 6 7 8; do node --version; done
           if [ ! -f test/windows-helper-335.test.js ]; then
             echo 'WP-D2 测试文件 test/windows-helper-335.test.js 未合入，跳过该格（存在则跑，缺失不红）'
             exit 0
