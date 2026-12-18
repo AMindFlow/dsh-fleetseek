@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "timestamp": "2026-12-17T13:50:18.241Z",
+  "arch": "x64",
+  "mode": "with-negative",
+  "source": {
+    "type": "candidate-tgz",
+    "spec": "/home/runner/work/_temp/pack/dsh-fleetseek-0.6.0.tgz",
+    "candidateTgz": "/home/runner/work/_temp/pack/dsh-fleetseek-0.6.0.tgz",
+    "sourceTag": "tgz"
+  },
+  "machine": {
+    "arch": "x64",
+    "processArch": "x64",
+    "nodeVersion": "v24.22.3",
+    "dshVersion": "0.3.0-rc.3",
+    "uname": "Linux 7.0.0-1020-azure x86_64",
+    "kernelRelease": "7.0.0-1020-azure",
+    "osRelease": {
+      "prettyName": "Ubuntu 24.04.5 LTS",
+      "id": "ubuntu",
+      "versionId": "24.04"
+    }
+  },
+  "install": {
+    "ok": true,
+    "exitCode": 0,
+    "durationMs": 713,
+    "profilePackage": {
+      "dependency": "file:/home/runner/work/_temp/pack/dsh-fleetseek-0.6.0.tgz",
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-fleetseek"
+      ],
+      "hasFleetseekDependency": true,
+      "hasFleetseekBundle": true
+    },
+    "packageVersion": "0.6.0",
+    "helper": {
+      "name": "helper-linux-x64",
+      "exists": true,
+      "executable": true,
+      "sha256": "98ca82fd1a732f8590d0f5fe3dcfb74a764ec33fa14188c18b2f069e10ae0faa",
+      "expectedSha256": "98ca82fd1a732f8590d0f5fe3dcfb74a764ec33fa14188c18b2f069e10ae0faa",
+      "installedSumsSha256": "98ca82fd1a732f8590d0f5fe3dcfb74a764ec33fa14188c18b2f069e10ae0faa",
+      "repoSumsSha256": "98ca82fd1a732f8590d0f5fe3dcfb74a764ec33fa14188c18b2f069e10ae0faa",
+      "sha256MatchesExpected": true,
+      "sha256MatchesInstalledSums": true,
+      "sha256MatchesRepoSums": true
+    },
+    "error": null
+  },
+  "positive": {
+    "ok": true,
+    "allowUnsandboxedPac": false,
+    "webApi": {
+      "ok": true,
+      "status": 200,
+      "hasSearchChain": true,
+      "providers": [
+        {
+          "id": "deepseek-official",
+          "title": null
+        },
+        {
+          "id": "deepseek-search-api",
+          "title": null
+        },
+        {
+          "id": "search-chain",
+          "title": "千帆 FleetSeek"
+        }
+      ],
+      "error": null
+    },
+    "probe": {
+      "ok": true,
+      "attempts": 3,
+      "providers": {
+        "search": [
+          {
+            "id": "deepseek-official",
+            "description": {
+              "en": "No per-search charge, but every search uses extra model tokens. Requires a DeepSeek account or API key.",
+              "zh": "搜索不按次收费，每次搜索都会额外消耗模型 token。需要 DeepSeek 账号或 API Key。",
+              "ja": "検索ごとの料金はかかりませんが、検索のたびに追加のモデルトークンを消費します。DeepSeek アカウントまたは API キーが必要です。",
+              "es": "Sin cargo por búsqueda, pero cada búsqueda consume tokens adicionales del modelo. Requiere una cuenta de DeepSeek o una clave de API.",
+              "fr": "Sans frais par recherche, mais chaque recherche consomme des jetons de modèle supplémentaires. Nécessite un compte DeepSeek ou une clé API.",
+              "de": "Keine Kosten pro Suche, aber jede Suche verbraucht zusätzliche Modell-Tokens. Erfordert ein DeepSeek-Konto oder einen API-Schlüssel.",
+              "ru": "Плата за каждый поиск не взимается, но каждый поиск расходует дополнительные токены модели. Требуется учётная запись DeepSeek или ключ API.",
+              "pt": "Sem cobrança por pesquisa, mas cada pesquisa consome tokens extras do modelo. Requer uma conta DeepSeek ou uma chave de API."
+            }
+          },
+          {
+            "id": "deepseek-search-api",
+            "description": {
+              "en": "Incurs charges, paid by the account or API key chosen under Billing.",
+              "zh": "会产生费用，由「计费方式」选定的账号或 API Key 支付。",
+              "ja": "料金が発生し、「課金方法」で選んだアカウントまたは API キーに請求されます。",
+              "es": "Genera cargos, que paga la cuenta o la clave de API elegida en Facturación.",
+              "fr": "Entraîne des frais, payés par le compte ou la clé API choisi dans Facturation.",
+              "de": "Verursacht Kosten, die das unter Abrechnung gewählte Konto oder der API-Schlüssel trägt.",
+              "ru": "Услуга платная: оплата идёт с аккаунта или ключа API, выбранного в разделе «Оплата».",
+              "pt": "Gera cobranças, pagas pela conta ou chave de API escolhida em Cobrança."
+            }
+          },
+          {
+            "id": "search-chain",
+            "title": "千帆 FleetSeek"
+          }
+        ],
+        "fetch": [
+          {
+            "id": "http",
+            "description": {
+              "en": "Free, and can reach intranet and local addresses. Does not support pages that need JavaScript or sign-in, or PDFs.",
+              "zh": "免费，可访问内网和本机。不支持需要 JavaScript 或登录的页面，也不支持 PDF。",
+              "ja": "無料で、イントラネットやローカルのアドレスにもアクセスできます。JavaScript やログインが必要なページ、PDF には対応しません。",
+              "es": "Gratis y puede acceder a direcciones de la intranet y locales. No admite páginas que requieran JavaScript o inicio de sesión, ni PDF.",
+              "fr": "Gratuit, et accède aux adresses intranet et locales. Ne prend pas en charge les pages nécessitant JavaScript ou une connexion, ni les PDF.",
+              "de": "Kostenlos und erreicht auch Intranet- und lokale Adressen. Keine Seiten, die JavaScript oder eine Anmeldung erfordern, und keine PDFs.",
+              "ru": "Бесплатно, доступны адреса интрасети и локальные адреса. Не поддерживает страницы, требующие JavaScript или входа, а также PDF.",
+              "pt": "Gratuito e acessa endereços da intranet e locais. Não oferece suporte a páginas que exigem JavaScript ou login, nem a PDFs."
+            }
+          },
+          {
+            "id": "deepseek-fetch-api",
+            "description": {
+              "en": "Can't reach intranet or local addresses. Incurs charges, paid by the account or API key chosen under Billing.",
+              "zh": "无法访问内网和本机。会产生费用，由「计费方式」选定的账号或 API Key 支付。",
+              "ja": "イントラネットやローカルのアドレスにはアクセスできません。料金が発生し、「課金方法」で選んだアカウントまたは API キーに請求されます。",
+              "es": "No puede acceder a direcciones de la intranet ni locales. Genera cargos, que paga la cuenta o la clave de API elegida en Facturación.",
+              "fr": "N'accède pas aux adresses intranet ou locales. Entraîne des frais, payés par le compte ou la clé API choisi dans Facturation.",
+              "de": "Erreicht keine Intranet- oder lokalen Adressen. Verursacht Kosten, die das unter Abrechnung gewählte Konto oder der API-Schlüssel trägt.",
+              "ru": "Адреса интрасети и локальные адреса недоступны. Услуга платная: оплата идёт с аккаунта или ключа API, выбранного в разделе «Оплата».",
+              "pt": "Não acessa endereços da intranet nem locais. Gera cobranças, pagas pela conta ou chave de API escolhida em Cobrança."
+            }
+          },
+          {
+            "id": "search-chain",
+            "title": "Fleetseek 提取路径（提取商/官方直通）",
+            "description": {
+              "zh": "经 Fleetseek fetch 条目（提取商，当前支持 Tavily Extract / Firecrawl Scrape）提取网页，可配代理与 PAC；宿主钉死本提供方且 fetchTakeover 开关未开时，原始 URL 直通宿主官方 HTTP 直连（不改写任何配置）；提取商全部失败时按兜底开关回退宿主官方 HTTP 直连。",
+              "en": "Extract via Fleetseek fetch entries (extraction vendors; currently Tavily Extract and Firecrawl Scrape) with proxy/PAC support; when this provider is pinned in the host and the fetchTakeover switch is off, the original URL passes straight through the host's official direct HTTP (no config is rewritten); on full extraction-vendor failure, falls back to official direct HTTP per the fallback switch."
+            }
+          }
+        ]
+      },
+      "value": {
+        "sources": [
+          {
+            "url": "https://acceptance.example/wp-060-result",
+            "title": "WP-060 local PAC route acceptance result",
+            "snippet": "wp-060 acceptance marker",
+            "publishedAt": "Wed, 17 Dec 2026 12:00:00 GMT"
+          }
+        ],
+        "truncated": false
+      },
+      "durationMs": 1198
+    },
+    "traffic": {
+      "pacFetches": 1,
+      "pacPaths": [
+        "/pac"
+      ],
+      "connects": [
+        {
+          "target": "www.bing.com:443"
+        }
+      ],
+      "tlsRequests": [
+        {
+          "requestLine": "GET /search?q=wp-060+acceptance+query&format=rss HTTP/1.1",
+          "hostHeader": "www.bing.com"
+        }
+      ]
+    },
+    "assertions": [
+      {
+        "name": "allowUnsandboxedPac is false",
+        "ok": true,
+        "expected": false,
+        "actual": false
+      },
+      {
+        "name": "Web API returned search-chain provider",
+        "ok": true,
+        "expected": {
+          "ok": true,
+          "hasSearchChain": true,
+          "title": "千帆 FleetSeek"
+        },
+        "actual": {
+          "ok": true,
+          "hasSearchChain": true,
+          "providers": [
+            {
+              "id": "deepseek-official",
+              "title": null
+            },
+            {
+              "id": "deepseek-search-api",
+              "title": null
+            },
+            {
+              "id": "search-chain",
+              "title": "千帆 FleetSeek"
+            }
+          ]
+        }
+      },
+      {
+        "name": "probe.ok is true",
+        "ok": true,
+        "expected": true,
+        "actual": true
+      },
+      {
+        "name": "probe returned expected acceptance result URL",
+        "ok": true,
+        "expected": "https://acceptance.example/wp-060-result",
+        "actual": "https://acceptance.example/wp-060-result"
+      },
+      {
+        "name": "PAC fetched at least once",
+        "ok": true,
+        "expected": ">= 1",
+        "actual": 1
+      },
+      {
+        "name": "CONNECT tunnel established to www.bing.com:443",
+        "ok": true,
+        "expected": "at least 1 CONNECT to www.bing.com:443",
+        "actual": [
+          {
+            "target": "www.bing.com:443"
+          }
+        ]
+      },
+      {
+        "name": "TLS request routed to Bing RSS endpoint with Host www.bing.com",
+        "ok": true,
+        "expected": {
+          "requestLineIncludes": "/search?q=wp-060+acceptance+query&format=rss",
+          "hostHeader": "www.bing.com"
+        },
+        "actual": {
+          "requestLine": "GET /search?q=wp-060+acceptance+query&format=rss HTTP/1.1",
+          "hostHeader": "www.bing.com"
+        }
+      }
+    ],
+    "hostExitCode": 0,
+    "hostLogsTail": [
+      "dsh web: http://127.0.0.1:37073/?token=[REDACTED]"
+    ],
+    "error": null
+  },
+  "negative": {
+    "ok": true,
+    "allowUnsandboxedPac": false,
+    "simulationNote": "Seccomp-BPF simulation intercepts __NR_landlock_create_ruleset, __NR_landlock_add_rule, and __NR_landlock_restrict_self to return EOPNOTSUPP; this simulates a Landlock-disabled environment in userspace and is not a real kernel EOPNOTSUPP.",
+    "webApi": {
+      "ok": true,
+      "status": 200,
+      "hasSearchChain": true,
+      "providers": [
+        {
+          "id": "deepseek-official",
+          "title": null
+        },
+        {
+          "id": "deepseek-search-api",
+          "title": null
+        },
+        {
+          "id": "search-chain",
+          "title": "千帆 FleetSeek"
+        }
+      ],
+      "error": null
+    },
+    "probe": {
+      "ok": false,
+      "attempts": 3,
+      "providers": {
+        "search": [
+          {
+            "id": "deepseek-official",
+            "description": {
+              "en": "No per-search charge, but every search uses extra model tokens. Requires a DeepSeek account or API key.",
+              "zh": "搜索不按次收费，每次搜索都会额外消耗模型 token。需要 DeepSeek 账号或 API Key。",
+              "ja": "検索ごとの料金はかかりませんが、検索のたびに追加のモデルトークンを消費します。DeepSeek アカウントまたは API キーが必要です。",
+              "es": "Sin cargo por búsqueda, pero cada búsqueda consume tokens adicionales del modelo. Requiere una cuenta de DeepSeek o una clave de API.",
+              "fr": "Sans frais par recherche, mais chaque recherche consomme des jetons de modèle supplémentaires. Nécessite un compte DeepSeek ou une clé API.",
+              "de": "Keine Kosten pro Suche, aber jede Suche verbraucht zusätzliche Modell-Tokens. Erfordert ein DeepSeek-Konto oder einen API-Schlüssel.",
+              "ru": "Плата за каждый поиск не взимается, но каждый поиск расходует дополнительные токены модели. Требуется учётная запись DeepSeek или ключ API.",
+              "pt": "Sem cobrança por pesquisa, mas cada pesquisa consome tokens extras do modelo. Requer uma conta DeepSeek ou uma chave de API."
+            }
+          },
+          {
+            "id": "deepseek-search-api",
+            "description": {
+              "en": "Incurs charges, paid by the account or API key chosen under Billing.",
+              "zh": "会产生费用，由「计费方式」选定的账号或 API Key 支付。",
+              "ja": "料金が発生し、「課金方法」で選んだアカウントまたは API キーに請求されます。",
+              "es": "Genera cargos, que paga la cuenta o la clave de API elegida en Facturación.",
+              "fr": "Entraîne des frais, payés par le compte ou la clé API choisi dans Facturation.",
+              "de": "Verursacht Kosten, die das unter Abrechnung gewählte Konto oder der API-Schlüssel trägt.",
+              "ru": "Услуга платная: оплата идёт с аккаунта или ключа API, выбранного в разделе «Оплата».",
+              "pt": "Gera cobranças, pagas pela conta ou chave de API escolhida em Cobrança."
+            }
+          },
+          {
+            "id": "search-chain",
+            "title": "千帆 FleetSeek"
+          }
+        ],
+        "fetch": [
+          {
+            "id": "http",
+            "description": {
+              "en": "Free, and can reach intranet and local addresses. Does not support pages that need JavaScript or sign-in, or PDFs.",
+              "zh": "免费，可访问内网和本机。不支持需要 JavaScript 或登录的页面，也不支持 PDF。",
+              "ja": "無料で、イントラネットやローカルのアドレスにもアクセスできます。JavaScript やログインが必要なページ、PDF には対応しません。",
+              "es": "Gratis y puede acceder a direcciones de la intranet y locales. No admite páginas que requieran JavaScript o inicio de sesión, ni PDF.",
+              "fr": "Gratuit, et accède aux adresses intranet et locales. Ne prend pas en charge les pages nécessitant JavaScript ou une connexion, ni les PDF.",
+              "de": "Kostenlos und erreicht auch Intranet- und lokale Adressen. Keine Seiten, die JavaScript oder eine Anmeldung erfordern, und keine PDFs.",
+              "ru": "Бесплатно, доступны адреса интрасети и локальные адреса. Не поддерживает страницы, требующие JavaScript или входа, а также PDF.",
+              "pt": "Gratuito e acessa endereços da intranet e locais. Não oferece suporte a páginas que exigem JavaScript ou login, nem a PDFs."
+            }
+          },
+          {
+            "id": "deepseek-fetch-api",
+            "description": {
+              "en": "Can't reach intranet or local addresses. Incurs charges, paid by the account or API key chosen under Billing.",
+              "zh": "无法访问内网和本机。会产生费用，由「计费方式」选定的账号或 API Key 支付。",
+              "ja": "イントラネットやローカルのアドレスにはアクセスできません。料金が発生し、「課金方法」で選んだアカウントまたは API キーに請求されます。",
+              "es": "No puede acceder a direcciones de la intranet ni locales. Genera cargos, que paga la cuenta o la clave de API elegida en Facturación.",
+              "fr": "N'accède pas aux adresses intranet ou locales. Entraîne des frais, payés par le compte ou la clé API choisi dans Facturation.",
+              "de": "Erreicht keine Intranet- oder lokalen Adressen. Verursacht Kosten, die das unter Abrechnung gewählte Konto oder der API-Schlüssel trägt.",
+              "ru": "Адреса интрасети и локальные адреса недоступны. Услуга платная: оплата идёт с аккаунта или ключа API, выбранного в разделе «Оплата».",
+              "pt": "Não acessa endereços da intranet nem locais. Gera cobranças, pagas pela conta ou chave de API escolhida em Cobrança."
+            }
+          },
+          {
+            "id": "search-chain",
+            "title": "Fleetseek 提取路径（提取商/官方直通）",
+            "description": {
+              "zh": "经 Fleetseek fetch 条目（提取商，当前支持 Tavily Extract / Firecrawl Scrape）提取网页，可配代理与 PAC；宿主钉死本提供方且 fetchTakeover 开关未开时，原始 URL 直通宿主官方 HTTP 直连（不改写任何配置）；提取商全部失败时按兜底开关回退宿主官方 HTTP 直连。",
+              "en": "Extract via Fleetseek fetch entries (extraction vendors; currently Tavily Extract and Firecrawl Scrape) with proxy/PAC support; when this provider is pinned in the host and the fetchTakeover switch is off, the original URL passes straight through the host's official direct HTTP (no config is rewritten); on full extraction-vendor failure, falls back to official direct HTTP per the fallback switch."
+            }
+          }
+        ]
+      },
+      "durationMs": 1010,
+      "error": {
+        "name": "WebError",
+        "code": "CHAIN_UPSTREAM_FAILURES",
+        "message": "整次搜索未获得有效来源：尝试过的条目均失败或被跳过（见 details.attempts 的逐条原因）",
+        "details": {
+          "attempts": [
+            {
+              "entryId": "accept-pac-x64-tgz",
+              "entryType": "bing",
+              "entryName": "WP-060 acceptance (x64/tgz)",
+              "code": "PAC_ISOLATION_REQUIRED",
+              "reason": "远程 PAC 未求值（PAC_ISOLATION_REQUIRED）：当前运行环境无 OS 级隔离，条目「WP-060 acceptance (x64/tgz)」已降级到下一条目；可改用直连或固定代理，或在「千帆 FleetSeek」设置 → 全局区块显式放行无隔离求值（风险自负）"
+            }
+          ]
+        }
+      }
+    },
+    "traffic": {
+      "pacFetches": 0,
+      "pacPaths": [],
+      "connects": [],
+      "tlsRequests": []
+    },
+    "assertions": [
+      {
+        "name": "allowUnsandboxedPac is false",
+        "ok": true,
+        "expected": false,
+        "actual": false
+      },
+      {
+        "name": "Web API returned search-chain provider",
+        "ok": true,
+        "expected": {
+          "ok": true,
+          "hasSearchChain": true,
+          "title": "千帆 FleetSeek"
+        },
+        "actual": {
+          "ok": true,
+          "hasSearchChain": true,
+          "providers": [
+            {
+              "id": "deepseek-official",
+              "title": null
+            },
+            {
+              "id": "deepseek-search-api",
+              "title": null
+            },
+            {
+              "id": "search-chain",
+              "title": "千帆 FleetSeek"
+            }
+          ]
+        }
+      },
+      {
+        "name": "probe.ok is false",
+        "ok": true,
+        "expected": false,
+        "actual": false
+      },
+      {
+        "name": "probe.error.code is CHAIN_UPSTREAM_FAILURES",
+        "ok": true,
+        "expected": "CHAIN_UPSTREAM_FAILURES",
+        "actual": "CHAIN_UPSTREAM_FAILURES"
+      },
+      {
+        "name": "probe.error.details.attempts[0].code is PAC_ISOLATION_REQUIRED",
+        "ok": true,
+        "expected": "PAC_ISOLATION_REQUIRED",
+        "actual": "PAC_ISOLATION_REQUIRED"
+      },
+      {
+        "name": "zero PAC fetches",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      },
+      {
+        "name": "zero CONNECT requests",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      },
+      {
+        "name": "zero TLS requests",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      }
+    ],
+    "hostExitCode": 0,
+    "hostLogsTail": [
+      "dsh web: http://127.0.0.1:40849/?token=[REDACTED]"
+    ],
+    "error": null
+  },
+  "error": null
+}
