@@ -1258,9 +1258,37 @@ int wmain(int argc, wchar_t** argv) {
     // 继承副本 → KILL_ON_JOB_CLOSE 不触发；helper 退出后 worker 是 Job 句柄最后持有者）→
     // 交付门决定退出时点（#335 launch-and-delivery-gated-exit：有界 ≤3s；无标记配置即退）。
     cp.ackLaunchOk(pi.dwProcessId, sidStr);
+    // [w4dbg] D6 取证探针（scratch 分支 debug/wp-d1-w4probe-335，取证后整支作废；只读、语义/时序结构零改变）：
+    // exit 决策时刻的 worker 状态＋job 成员身份。置于 ack 后、关句柄前（此刻 job 与 pi.hProcess 均仍开放）；
+    // WH-W4（无交付标记）下此处即 ≈ exit 时刻。全部只读：不关/不改任何句柄、不影响 worker 存活。
+    // #3 GetProcessHandleCount 按 lead 嘱砍（声明结构无把握，勿恋战）。
+    {
+      JOBOBJECT_BASIC_ACCOUNTING_INFORMATION acct;
+      ZeroMemory(&acct, sizeof(acct));
+      DWORD acctRet = 0;
+      if (QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &acct, sizeof(acct), &acctRet)) {
+        cp.diag("[w4dbg] job accounting: activeProcesses=" + std::to_string((unsigned long)acct.ActiveProcesses) +
+                " totalProcesses=" + std::to_string((unsigned long)acct.TotalProcesses));
+      } else {
+        cp.diag(std::string("[w4dbg] job accounting query failed err=") + std::to_string((unsigned long)GetLastError()));
+      }
+      DWORD wso = WaitForSingleObject(pi.hProcess, 0);
+      if (wso == WAIT_TIMEOUT) {
+        cp.diag("[w4dbg] worker at exit decision: ALIVE (WAIT_TIMEOUT) pid=" + std::to_string((unsigned long)pi.dwProcessId));
+      } else if (wso == WAIT_OBJECT_0) {
+        DWORD wcode = 0;
+        GetExitCodeProcess(pi.hProcess, &wcode);
+        cp.diag("[w4dbg] worker at exit decision: DEAD (WAIT_OBJECT_0) pid=" + std::to_string((unsigned long)pi.dwProcessId) +
+                " exitCode=" + std::to_string((unsigned long)wcode));
+      } else {
+        cp.diag(std::string("[w4dbg] worker state query failed err=") + std::to_string((unsigned long)GetLastError()));
+      }
+    }
     CloseHandle(job);
     CloseHandle(pi.hProcess);
     awaitDeliveryMarker(cfg.deliveryMarker, cp);
+    // [w4dbg] exit 时刻锚点（与 standalone 诊断脚本对齐时间轴用）＋交付门配置态。
+    cp.diag(std::string("[w4dbg] launch exit: return 0 deliveryGate=") + (cfg.deliveryMarker.empty() ? "off" : "on"));
     return 0;
   }
 
