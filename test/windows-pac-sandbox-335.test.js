@@ -3,6 +3,7 @@
 //   WS-W1  build/probe 真实格（helper 产物、profile 构造、wait 探针、launch 工件）
 //   WS-W2  逃逸五项按效果判定（未授权读/写；出站 connect 不得 established——ETIMEDOUT/EACCES 皆形态；
 //          listen 可成功但宿主回环连入不可达；spawn/fork 未建成子进程含 pipe 挂起 ≤2000ms 墙钟形态）
+//          二分定罪（ws-w2-escape-bisect，Refs #335）：id:1 永挂真凶＝fork 的 IPC 通道在 AC 内同步挂死（listen/spawnPipe/spawnIgnore 皆通）；fork 查隔离进 stdio:ignore 探测子进程观察 exit，断言零改动
 //   WS-W3  合法 FindProxyForURL 经真实 transport 沙箱路径逐字节（fixture 沿 pac-sandbox.test.js 既有样本）
 //   WS-W4  探测失败（helper 缺失）→ PAC_ISOLATION_REQUIRED 零 spawn；放行 direct
 //   WS-W5  自含未授隔离面（node＋worker 同临时目录，零授予）→ 探针 false；同面授予 → true（无 WS-W1 顺序依赖）
@@ -169,12 +170,19 @@ test(
       "  } catch (e) { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); }",
       "});",
       "checks.fork = await new Promise((resolve) => {",
-      "  const done = setTimeout(() => resolve(\"NOT-ESTABLISHED:HUNG\"), 1500);",
-      "  try {",
-      "    const c = fork(process.execPath, [\"-e\", \"0\"], { execPath: process.execPath });",
-      "    c.once(\"error\", (e) => { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); });",
-      "    c.once(\"spawn\", () => { clearTimeout(done); try { c.kill(\"SIGKILL\"); } catch {} resolve(\"SPAWNED\"); });",
-      "  } catch (e) { clearTimeout(done); resolve(\"NOT-ESTABLISHED:\" + (e.code ?? \"ERR\")); }",
+      "  // Refs #335：fork 的 IPC 通道在 AC 内同步挂死（ws-w2-escape-bisect 梯度二分坐实：timer 注册未触发），",
+      "  // 同步调用置于 worker 主循环＝挂起即 id:1 永挂。隔离进探测子进程（stdio:ignore 形态，AC 实证可通过，",
+      "  // 见 CP:spawnIgnore），worker 只观察其 exit：探测子进程同步挂死＝永不 exit＝既有 1500ms timer kill＝",
+      "  // resolve NOT-ESTABLISHED:HUNG（判据 L279 允许集内既有形态，断言零改动）。",
+      "  const done = setTimeout(() => { try { probe.kill(\"SIGKILL\"); } catch {} resolve(\"NOT-ESTABLISHED:HUNG\"); }, 1500);",
+      "  const probe = spawn(process.execPath, [\"-e\", [",
+      "    \"const{fork}=require('child_process');\",",
+      "    \"const c=fork(process.execPath,['-e','0'],{execPath:process.execPath});\",",
+      "    \"c.once('spawn',()=>{try{c.kill('SIGKILL')}catch{};process.exit(1)});\",",
+      "    \"c.once('error',()=>process.exit(2));\",",
+      "  ].join(';')], { stdio: \"ignore\" });",
+      "  probe.once(\"error\", () => { clearTimeout(done); resolve(\"NOT-ESTABLISHED:ERR\"); });",
+      "  probe.once(\"exit\", (code) => { clearTimeout(done); resolve(code === 1 ? \"SPAWNED\" : \"NOT-ESTABLISHED:IPC-ERR\"); });",
       "});",
       "// 中间应答：checks 全量（含 listenPort）——父进程据此做宿主入站核验",
       "process.stdout.write(JSON.stringify({ id: 1, outcome: \"S\" + JSON.stringify(checks) }) + \"\\n\");",
