@@ -47,10 +47,13 @@
 #endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <userenv.h>   // CreateAppContainerProfileW / DeleteAppContainerProfileW
+#include <userenv.h>   // CreateAppContainerProfile / DeleteAppContainerProfile
+// 注意：此 API 族为单宽字符入口（文档签名 PCWSTR，无 A/W 宏对）——userenv.h 不导出
+// CreateAppContainerProfileW/DeleteAppContainerProfileW 标识符（显式 W 后缀会 C3861，
+// CI run 50338716939 实证）；无后缀调用即宽字符版（UNICODE 已定义）。
 #include <sddl.h>      // ConvertSidToStringSidW
 // 注：FreeSid 声明于 securitybaseapi.h（经 windows.h 已包含），库为 advapi32.lib。
-// CreateAppContainerProfileW 返回的 SID 须用 FreeSid 释放（官方文档口径）。
+// CreateAppContainerProfile 返回的 SID 须用 FreeSid 释放（官方文档口径）。
 
 #include <string>
 #include <vector>
@@ -496,12 +499,16 @@ private:
 };
 
 // 对象成员查找（后见覆盖语义：倒序扫描取第一个命中）。
-static const std::shared_ptr<JValue>* jsonFind(const std::shared_ptr<JValue>& obj, const std::wstring& key) {
-  if (!obj || obj->type != JValue::T_OBJECT) return nullptr;
+// 按值返回 shared_ptr（未找到＝空）：调用方以 shared_ptr 值持有，成员访问经
+// shared_ptr::operator-> 合法。修复「指向 shared_ptr 的指针被 v->member 访问」
+// 的 C2039 类错误（CI run 50338716939）。members 向量在解析完成后不再变更，
+// 复制 shared_ptr（引用计数 +1）安全，指向的 JValue 不变——查找语义零变化。
+static std::shared_ptr<JValue> jsonFind(const std::shared_ptr<JValue>& obj, const std::wstring& key) {
+  if (!obj || obj->type != JValue::T_OBJECT) return std::shared_ptr<JValue>();
   for (auto it = obj->members.rbegin(); it != obj->members.rend(); ++it) {
-    if (it->first == key) return &(*it).second;
+    if (it->first == key) return it->second;
   }
-  return nullptr;
+  return std::shared_ptr<JValue>();
 }
 
 // ---------------------------------------------------------------------------
@@ -547,7 +554,7 @@ static bool isAbsolutePathW(const std::wstring& s) {
   return s.size() >= 2 && s[0] == L'\\' && s[1] == L'\\';
 }
 
-// profileName 校验：与 CreateAppContainerProfileW 的 OS 约束一致
+// profileName 校验：与 CreateAppContainerProfile 的 OS 约束一致
 // （≤64 字符、仅 [-\_. A-Za-z0-9]；文档正则 "[-\_. A-Za-z0-9]+"），尽早落 stage=config
 // 而不是让 OS 回 E_INVALIDARG 落 stage=profile。
 // 在 OS 字符类基础上额外拒绝路径分隔符 '\' 与 '/'（比 OS 更严）：名字会用作
@@ -566,7 +573,7 @@ static bool validProfileNameW(const std::wstring& s) {
 static bool extractConfig(const std::shared_ptr<JValue>& root, WpdConfig& out, std::wstring& err) {
   if (!root || root->type != JValue::T_OBJECT) { err = L"config root must be a JSON object"; return false; }
 
-  const std::shared_ptr<JValue>* v;
+  std::shared_ptr<JValue> v; // shared_ptr 值（未找到＝空）；v->member 经 operator-> 合法
 
   v = jsonFind(root, L"mode");
   if (!v || v->type != JValue::T_STRING) { err = L"config: missing or non-string 'mode'"; return false; }
@@ -592,7 +599,7 @@ static bool extractConfig(const std::shared_ptr<JValue>& root, WpdConfig& out, s
   v = jsonFind(root, L"profileName");
   if (!v || v->type != JValue::T_STRING) { err = L"config: missing or non-string 'profileName'"; return false; }
   if (!validProfileNameW(v->str)) {
-    err = L"config: 'profileName' must be 1..64 chars of [-_. A-Za-z0-9] (CreateAppContainerProfileW constraint)";
+    err = L"config: 'profileName' must be 1..64 chars of [-_. A-Za-z0-9] (CreateAppContainerProfile constraint)";
     return false;
   }
   out.profileName = v->str;
@@ -717,7 +724,7 @@ static std::string hex32(unsigned long v) {
 //   - 枚举 %LOCALAPPDATA%\Packages 下目录；
 //   - 目录名匹配 ^fsk\d{13}r（fsk + 13 位 Unix 毫秒 + 'r'）且名字时间戳早于 1 小时；
 //   - 且名字 != 本次 profileName（大小写不敏感比较）；
-//   - DeleteAppContainerProfileW + 尽力递归删除其 Packages 目录（清 AC 残留）；
+//   - DeleteAppContainerProfile + 尽力递归删除其 Packages 目录（清 AC 残留）；
 //   - 任何失败静默忽略。两遍扫描：先收集候选名（避免枚举中删除的边界问题），再处理。
 // ---------------------------------------------------------------------------
 
@@ -809,10 +816,10 @@ static void cleanupStaleProfiles(const std::wstring& currentProfileName, Control
     FindClose(h);
   }
 
-  // 第二遍：逐个 DeleteAppContainerProfileW + 尽力删除 Packages 目录。全部静默忽略失败。
+  // 第二遍：逐个 DeleteAppContainerProfile + 尽力删除 Packages 目录。全部静默忽略失败。
   int processed = 0;
   for (const std::wstring& name : candidates) {
-    DeleteAppContainerProfileW(name.c_str()); // best-effort（注册表 profile + AC 文件夹）
+    DeleteAppContainerProfile(name.c_str()); // best-effort（注册表 profile + AC 文件夹）
     removeDirTreeBestEffort(packages + L"\\" + name, 0); // 清残留（含 AC 内文件）
     processed++;
   }
@@ -916,14 +923,14 @@ int wmain(int argc, wchar_t** argv) {
 
   // ---- 4) AppContainer profile（零 capability、零 restricted SID）----
   PSID sid = nullptr;
-  HRESULT hr = CreateAppContainerProfileW(cfg.profileName.c_str(),  // displayName 也用 profileName（契约）
+  HRESULT hr = CreateAppContainerProfile(cfg.profileName.c_str(),  // displayName 也用 profileName（契约）
                                           cfg.profileName.c_str(),
                                           L"fleetseek PAC sandbox worker (WP-D #335)",
                                           nullptr,  // pCapabilities：零 capability（红线）
                                           0,       // dwCapabilityCount
                                           &sid);
   if (FAILED(hr) || sid == nullptr) {
-    cp.diag("[windows-sandbox-helper] fail stage=profile: CreateAppContainerProfileW hr=" +
+    cp.diag("[windows-sandbox-helper] fail stage=profile: CreateAppContainerProfile hr=" +
             hex32((unsigned long)hr));
     cp.ackFail("profile", (DWORD)hr);
     closeStdioDups();
@@ -940,7 +947,7 @@ int wmain(int argc, wchar_t** argv) {
     cp.diag("[windows-sandbox-helper] fail stage=job: CreateJobObjectW err=" + std::to_string(e));
     cp.ackFail("job", e);
     closeStdioDups();
-    DeleteAppContainerProfileW(cfg.profileName.c_str()); // 回滚本次 profile
+    DeleteAppContainerProfile(cfg.profileName.c_str()); // 回滚本次 profile
     FreeSid(sid);
     return 1;
   }
@@ -959,7 +966,7 @@ int wmain(int argc, wchar_t** argv) {
       cp.ackFail("job", e);
       closeStdioDups();
       CloseHandle(job);
-      DeleteAppContainerProfileW(cfg.profileName.c_str());
+      DeleteAppContainerProfile(cfg.profileName.c_str());
       FreeSid(sid);
       return 1;
     }
@@ -976,7 +983,7 @@ int wmain(int argc, wchar_t** argv) {
     cp.ackFail("job", e);
     closeStdioDups();
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -995,7 +1002,7 @@ int wmain(int argc, wchar_t** argv) {
     closeStdioDups();
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -1008,7 +1015,7 @@ int wmain(int argc, wchar_t** argv) {
     closeStdioDups();
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -1021,7 +1028,7 @@ int wmain(int argc, wchar_t** argv) {
     HeapFree(GetProcessHeap(), 0, attrList);
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -1046,7 +1053,7 @@ int wmain(int argc, wchar_t** argv) {
     HeapFree(GetProcessHeap(), 0, attrList);
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -1061,7 +1068,7 @@ int wmain(int argc, wchar_t** argv) {
     HeapFree(GetProcessHeap(), 0, attrList);
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     FreeSid(sid);
     return 1;
   }
@@ -1099,7 +1106,7 @@ int wmain(int argc, wchar_t** argv) {
     closeStdioDups();
     CloseHandle(jobDup);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str()); // 回滚本次 profile
+    DeleteAppContainerProfile(cfg.profileName.c_str()); // 回滚本次 profile
     FreeSid(sid);
     return 1;
   }
@@ -1124,7 +1131,7 @@ int wmain(int argc, wchar_t** argv) {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     return 1;
   }
 
@@ -1139,7 +1146,7 @@ int wmain(int argc, wchar_t** argv) {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     CloseHandle(job);
-    DeleteAppContainerProfileW(cfg.profileName.c_str());
+    DeleteAppContainerProfile(cfg.profileName.c_str());
     return 1;
   }
   CloseHandle(pi.hThread);
