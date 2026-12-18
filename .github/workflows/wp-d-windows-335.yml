@@ -46,6 +46,10 @@
 #   - 闭环要求：bootstrap 仅用于重建核验轮；主会话人工核验上传的 artifact 并回提至
 #     src/windows-sandbox/（helper-win32-x64.exe ＋ SHA256SUMS）后，必须以 verify
 #     模式重跑本 workflow 完成闭环。
+#   - 并发口径（修 run 50355988549 被同组 PR 轮 cancelled 缺陷）：concurrency 组名尾段
+#     隔离 dispatch 模式（helper_mode；非 dispatch 事件该输入为空 → 'none'）——手动轮
+#     （bootstrap/verify 互不顶）与 PR/push 轮组名必不同、互不取消；同事件同组仍互斥
+#     （同分支连续 push 顶旧 PR 轮、同分支同模式重复 dispatch 顶旧手动轮，原意图保持）。
 #
 # 测试矩阵聚合（修连锁遮蔽缺陷，实证：run 50340908446/50344030248）：
 #   此前任一测试步红会经 GHA 默认 if:success() 连锁跳过其后全部测试步，WH/WS 矩阵
@@ -77,8 +81,14 @@ on:
 permissions:
   contents: read
 
+# 并发互斥口径（修 run 50355988549 连锁取消缺陷：原组名下 dispatch 与 PR/push 轮在
+# 同分支算出同名组，cancel-in-progress 互顶）：组名＝workflow 名＋ref/head_ref＋
+# dispatch 模式尾段（helper_mode；PR/push 事件该输入为空 → 'none'）。效果：手动轮
+# 与 PR/push 轮组名必不同（互不取消）；bootstrap 与 verify 手动轮尾段不同（互不顶）；
+# 同事件同组仍互斥——同分支连续 push 顶旧 PR 轮、同分支同模式重复 dispatch 顶旧
+# 手动轮（原意图保持）。
 concurrency:
-  group: wp-d-windows-335-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+  group: wp-d-windows-335-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}-${{ github.event.inputs.helper_mode || 'none' }}
   cancel-in-progress: true
 
 jobs:
