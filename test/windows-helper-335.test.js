@@ -43,36 +43,83 @@ const WIN32_ONLY_SKIP =
 
 // ─── 假 helper fixture（协议面模拟：D3 ack 形态 / stderr 控制面 / stdin-stdout JSON-lines）──────
 // 由 deps.spawnProcess 注入面以 `node <fixture>` 运行（全平台可跑）；fixtureMode 经 launchConfig
-// 的自定义字段注入（真实 helper 只认契约字段，fixture 额外读 fixtureMode/pidFile）。
+// 的自定义字段注入（真实 helper 只认契约字段，fixture 额外读 fixtureMode/pidFile/deliveryMarker）。
+//
+// #335 保真度修复（win32 CI run 50344030248 根因维度）：真实 helper CreateProcessW worker
+// （worker stdio＝helper 自身继承的三件 stdio 句柄）后写 ack，随即退出（交付门：见标记或 3s
+// 上限）；旧 fixture「ack 后驻留 echo」未覆盖「helper 退出、worker 经继承 stdio 应答」拓扑——
+// Node 在 helper 退出瞬间关闭父侧 child.stdin 写流（丢弃未决写队列＋关写端），大于管道缓冲
+// 的请求帧会在途被截断，W335-1~15 因此系统性未打中。新 fixture 双角色：
+//   - fake-helper.mjs（helper 角色）：spawn worker 子进程（stdio inherit）＋ ack（pid＝worker
+//     子进程 pid，对齐真实 helper）＋ 交付门（cfg.deliveryMarker 存在时 ack 后轮询标记 5ms/
+//     3s 上限，见标记删标记退出；缺省即退——旧行为）＋ 退出；
+//   - fake-worker.mjs（worker 角色）：继承 stdio 上行协议面——readline 分帧、echo {id,outcome}；
+//     正常/double-ack 模式应答后存活（stdin EOF 退出），保留 kill 路径格（W335-1/6/14）对
+//     kill 目标的判别力；chunked/half-close 保留原 fixture 的退出时序。
 const FIXTURE_DIR = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-helper-"));
 const FIXTURE_PATH = path.join(FIXTURE_DIR, "fake-helper.mjs");
 writeFileSync(
   FIXTURE_PATH,
   [
-    "import readline from \"node:readline\";",
+    "import { spawn } from \"node:child_process\";",
     "import fs from \"node:fs\";",
+    "import { fileURLToPath } from \"node:url\";",
     "",
     "const cfg = JSON.parse(Buffer.from(process.env.FLEETSEEK_WPD_CONFIG ?? \"\", \"base64\").toString(\"utf8\"));",
     "const mode = cfg.fixtureMode ?? \"normal\";",
-    "const pid = process.pid;",
+    "process.stderr.on(\"error\", () => {}); // 卫生：kill 关流后 diag/ack 写出不再 EPIPE 崩溃",
+    "",
+    "const WORKER_ROLE = fileURLToPath(new URL(\"./fake-worker.mjs\", import.meta.url));",
+    "// helper 角色：worker 子进程（stdio inherit＝真实 helper GetStdHandle 复制形态——worker stdio",
+    "// 即 helper 自身三件匿名管道句柄，直达父侧 shim）。",
+    "const worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: \"inherit\" });",
+    "const ackPid = worker ? worker.pid : process.pid;",
+    "",
+    "// #335 交付门（忠实 helper.cpp awaitDeliveryMarker 契约）：cfg.deliveryMarker 存在 → ack 后",
+    "// 5ms 轮询标记（3s 上限），见标记删标记退出；无标记（无请求/worker 坏/父侧磁盘错误）→ 上限退。",
+    "// deliveryMarker 缺省 → 立即退出（旧行为，向后兼容）。",
+    "function startDeliveryGate() {",
+    "  if (!cfg.deliveryMarker) {",
+    "    process.exit(0);",
+    "  }",
+    "  const deadline = Date.now() + 3000;",
+    "  const poll = setInterval(() => {",
+    "    if (fs.existsSync(cfg.deliveryMarker)) {",
+    "      clearInterval(poll);",
+    "      try { fs.rmSync(cfg.deliveryMarker, { force: true }); } catch {}",
+    "      process.exit(0);",
+    "    }",
+    "    if (Date.now() >= deadline) {",
+    "      clearInterval(poll);",
+    "      process.exit(0);",
+    "    }",
+    "  }, 5);",
+    "}",
     "",
     "function writeAck() {",
-    "  if (cfg.pidFile) { try { fs.writeFileSync(cfg.pidFile, String(pid)); } catch {} }",
+    "  if (cfg.pidFile) { try { fs.writeFileSync(cfg.pidFile, String(ackPid)); } catch {} }",
     "  process.stderr.write(\"fake-helper: diagnostic line (not json)\\n\");",
-    "  const ack = JSON.stringify({ ok: true, mode: \"launch\", pid, sid: \"S-1-15-2-1\", helper: \"fake-1.0.0\" });",
+    "  const ack = JSON.stringify({ ok: true, mode: \"launch\", pid: ackPid, sid: \"S-1-15-2-1\", helper: \"fake-1.0.0\" });",
     "  if (mode === \"chunked\") {",
     "    const half = Math.floor(ack.length / 2);",
     "    process.stderr.write(ack.slice(0, half));",
-    "    setTimeout(() => process.stderr.write(ack.slice(half) + \"\\n\"), 40);",
+    "    setTimeout(() => {",
+    "      process.stderr.write(ack.slice(half) + \"\\n\");",
+    "      startDeliveryGate(); // 交付门在 ack 完整写出后启动（与真实 helper 时序一致）",
+    "    }, 40);",
     "  } else if (mode === \"slow-ack\") {",
-    "    setTimeout(() => process.stderr.write(ack + \"\\n\"), 800);",
+    "    setTimeout(() => {",
+    "      process.stderr.write(ack + \"\\n\");",
+    "      startDeliveryGate();",
+    "    }, 800);",
     "  } else {",
     "    process.stderr.write(ack + \"\\n\");",
+    "    startDeliveryGate();",
     "  }",
     "}",
     "",
     "if (mode === \"no-ack\") {",
-    "  process.exit(0);",
+    "  process.exit(0); // 无 ack：立即退出（配置类失败形态；无 worker 子进程、无交付门）",
     "}",
     "writeAck();",
     "",
@@ -83,8 +130,23 @@ writeFileSync(
     "    process.stderr.write(JSON.stringify({ ok: true, mode: \"launch\", pid: cfg.forgedPid, sid: \"S-1-15-2-1\", helper: \"fake-1.0.0\" }) + \"\\n\");",
     "  }, 60);",
     "}",
+  ].join("\n"),
+);
+writeFileSync(
+  path.join(FIXTURE_DIR, "fake-worker.mjs"),
+  [
+    "// #335 fixture worker 角色（测试工装，非入仓产物）：模拟 worker 协议面——继承 stdin 分帧、",
+    "// 继承 stdout echo {id,outcome}。与真实 worker（src/pac-eval-worker.js）同形：应答后经",
+    "// flush 回调退出（close 终态随应答收敛）。",
+    "import readline from \"node:readline\";",
+    "",
+    "const cfg = JSON.parse(Buffer.from(process.env.FLEETSEEK_WPD_CONFIG ?? \"\", \"base64\").toString(\"utf8\"));",
+    "const mode = cfg.fixtureMode ?? \"normal\";",
+    "process.stdout.on(\"error\", () => {});",
+    "process.stdin.on(\"error\", () => {});",
     "",
     "if (mode === \"half-close\" || mode === \"half-close-partial\") {",
+    "  // stdout 半关闭时序（helper 侧驱动，无需 stdin 请求）：写完整行/半行 → end → 60ms 后退出",
     "  setTimeout(() => {",
     "    if (mode === \"half-close\") {",
     "      process.stdout.write(JSON.stringify({ id: 11, outcome: \"S DIRECT\" }) + \"\\n\");",
@@ -95,8 +157,13 @@ writeFileSync(
     "    setTimeout(() => process.exit(0), 60);",
     "  }, 80);",
     "} else {",
+    "  // #335 交付门拓扑：helper 退出（交付门/上限）→ Node 关父侧写流 → worker stdin 必达 EOF。",
+    "  // EOF 语义分形：① 未读请求行即 EOF（kill 路径/无请求，W335-1/5/6）→ 立即退出（close 收敛）；",
+    "  // ② 已读请求行、应答在途（chunked 40ms 窗口）→ EOF 不得打断——应答路径自持退出。",
+    "  let sawLine = false;",
     "  const rl = readline.createInterface({ input: process.stdin });",
     "  rl.on(\"line\", (line) => {",
+    "    sawLine = true;",
     "    let req;",
     "    try { req = JSON.parse(line); } catch { return; }",
     "    if (mode === \"chunked\") {",
@@ -110,9 +177,12 @@ writeFileSync(
     "      }, 40);",
     "      return;",
     "    }",
-    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\");",
+    "    // 与真实 worker 同形：应答后经 flush 回调退出",
+    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\", () => process.exit(0));",
     "  });",
-    "  rl.on(\"close\", () => process.exit(0));",
+    "  rl.on(\"close\", () => {",
+    "    if (!sawLine) process.exit(0);",
+    "  });",
     "}",
     "",
   ].join("\n"),
@@ -124,20 +194,29 @@ after(() => {
 // ─── 测试工具 ────────────────────────────────────────────────────────────────────
 
 function makeLaunchConfig(fixtureMode, extra = {}) {
+  const { profileName: explicitProfile, deliveryMarker: explicitMarker, ...rest } = extra;
+  const profileName = explicitProfile ?? `fsk335testr${Math.random().toString(16).slice(2, 10)}`;
+  // #335 保真：生产父侧恒携带 deliveryMarker（transport win32 build 生成，per-spawn 唯一）——
+  // fixture 格同形（FIXTURE_DIR 下唯一路径），行使完整交付门拓扑（helper ack 后见标记即退）。
+  const deliveryMarker = explicitMarker ?? path.join(FIXTURE_DIR, `fleetseek-335-dlv-${profileName}`);
   return encodeHelperConfig({
     mode: "launch",
     exe: process.execPath,
     argv: [],
-    profileName: `fsk335testr${Math.random().toString(16).slice(2, 10)}`,
+    profileName,
+    deliveryMarker,
     fixtureMode,
-    ...extra,
+    ...rest,
   });
 }
 
 /** 以注入 spawnProcess 运行 fixture 的 shim（helperExe 占位，真实可执行体＝node+fixture）。 */
 function spawnFakeHelper(launchConfig) {
+  // #335 保真：解码 config 取 deliveryMarker 注入 shim（生产父侧形态——transport build 把标记
+  // 同时放入 config 与 spec.win32；shim 在 send write 回调写标记 → helper 交付门见标记退出）。
+  const cfg = JSON.parse(Buffer.from(launchConfig, "base64").toString("utf8"));
   return spawnWindowsSandboxWorker(
-    { helperExe: FIXTURE_PATH, launchConfig },
+    { helperExe: FIXTURE_PATH, launchConfig, deliveryMarker: cfg.deliveryMarker },
     {
       spawnProcess: (cmd, args, opts) => spawn(process.execPath, [cmd, ...args], opts),
     },
@@ -183,18 +262,18 @@ function kindsOf(events) {
 
 // ─── 1. 跨平台协议层（全平台跑；darwin 即绿）────────────────────────────────────
 
-test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 helper 进程自身 PID", async () => {
+test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker 子进程 PID（对齐真实 helper：ack pid＝CreateProcessW 产物）", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-1.txt`);
   const shim = spawnFakeHelper(makeLaunchConfig("normal", { pidFile }));
   assert.equal(shim.pid, null, "ack 前 pid getter 必须为 null");
   await waitFor(() => shim.pid !== null);
-  const fixturePid = Number(readFileSync(pidFile, "utf8"));
-  assert.ok(Number.isInteger(fixturePid) && fixturePid > 0);
-  assert.equal(shim.pid, fixturePid, "pid getter 必须等于 ack 携带的 worker（fixture）PID");
+  const workerPid = Number(readFileSync(pidFile, "utf8"));
+  assert.ok(Number.isInteger(workerPid) && workerPid > 0);
+  assert.equal(shim.pid, workerPid, "pid getter 必须等于 ack 携带的 worker 子进程 PID");
   shim.kill("SIGKILL");
   await waitFor(() => {
     try {
-      process.kill(fixturePid, 0);
+      process.kill(workerPid, 0);
       return false;
     } catch (err) {
       return err?.code === "ESRCH";
@@ -215,7 +294,7 @@ test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outco
   assert.equal(events.filter((e) => e.kind === "error").length, 0, "正常往返不得产生 error");
 });
 
-test("W335-3 (#335): exit/close 事件序——message 先于 exit，exit 先于 close，close 携带 code", async () => {
+test("W335-3 (#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）", async () => {
   const shim = spawnFakeHelper(makeLaunchConfig("normal"));
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
@@ -224,7 +303,14 @@ test("W335-3 (#335): exit/close 事件序——message 先于 exit，exit 先于
   shim.stdin?.end();
   await waitFor(() => events.some((e) => e.kind === "close"));
   const kinds = kindsOf(events);
-  assert.deepEqual(kinds, ["message", "exit", "close"], `事件序必须为 message→exit→close，实际：${JSON.stringify(kinds)}`);
+  // #335 保真度修复（run 50344030248）：交付门拓扑下 helper 于交付确认（标记出现）即退——
+  // worker 应答经继承 stdout 送达，可晚于 helper exit；旧断言 message→exit→close 是不保真
+  // 拓扑（fixture 驻留不退）的产物。shim 契约实际保证的不变量：① 三事件恰各一次；
+  // ② exit 先于 close（close＝helper exit＋stdout EOF，结构保证）；③ message 先于 close
+  // （worker 应答后才退出，close 等其 stdout EOF）；④ message 与 exit 并发无序（不 assert）。
+  assert.deepEqual([...kinds].sort(), ["close", "exit", "message"], `三事件必须恰各一次，实际：${JSON.stringify(kinds)}`);
+  assert.ok(kinds.indexOf("exit") < kinds.indexOf("close"), `exit 必须先于 close，实际：${JSON.stringify(kinds)}`);
+  assert.ok(kinds.indexOf("message") < kinds.indexOf("close"), `message 必须先于 close，实际：${JSON.stringify(kinds)}`);
   assert.equal(events.find((e) => e.kind === "exit").code, 0);
   assert.equal(events.find((e) => e.kind === "close").code, 0);
 });
@@ -262,14 +348,14 @@ test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helpe
   const shim = spawnFakeHelper(makeLaunchConfig("normal", { pidFile }));
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
-  const fixturePid = shim.pid;
+  const workerPid = shim.pid; // #335 保真：ack pid＝worker 子进程 PID
   shim.kill("SIGKILL");
   await waitFor(() => events.some((e) => e.kind === "close"));
   assert.equal(events.filter((e) => e.kind === "error").length, 0, "ack 已达时 kill 不得再产生 error");
   assert.ok(events.some((e) => e.kind === "exit") && events.some((e) => e.kind === "close"));
   await waitFor(() => {
     try {
-      process.kill(fixturePid, 0);
+      process.kill(workerPid, 0);
       return false;
     } catch (err) {
       return err?.code === "ESRCH";
@@ -552,12 +638,12 @@ test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 p
   const events = collectEvents(shim);
   try {
     await waitFor(() => shim.pid !== null);
-    const fixturePid = Number(readFileSync(pidFile, "utf8"));
-    assert.equal(shim.pid, fixturePid, "首个 ack 后 pid getter 必须为 helper 报告的 worker PID");
+    const workerPid = Number(readFileSync(pidFile, "utf8")); // #335 保真：ack pid＝worker 子进程 PID
+    assert.equal(shim.pid, workerPid, "首个 ack 后 pid getter 必须为 helper 报告的 worker PID");
 
     // 伪造 ack 在首 ack 后 ~60ms 落达；越过其窗口后观察零覆盖
     await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.equal(shim.pid, fixturePid, "伪造 ack 不得覆盖 pid getter（首 ack 即锁）");
+    assert.equal(shim.pid, workerPid, "伪造 ack 不得覆盖 pid getter（首 ack 即锁）");
     assert.notEqual(shim.pid, decoyPid, "pid getter 不得被伪造 ack 劫持为诱饵 PID");
 
     // 伪造行之后协议流仍可用（伪造 ack 仅按诊断行忽略，不破坏 stdout/stdin 通道）
@@ -565,12 +651,12 @@ test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 p
     await waitFor(() => events.some((e) => e.kind === "message"));
     assert.deepEqual(events.find((e) => e.kind === "message").msg, { id: 14, outcome: "S DIRECT" });
 
-    // kill 目标仍为首个 ack 的 pid：fixture（首 ack worker）必须死，诱饵（伪造 pid）必须活
+    // kill 目标仍为首个 ack 的 pid：worker 子进程（首 ack）必须死，诱饵（伪造 pid）必须活
     shim.kill("SIGKILL");
     await waitFor(
       () => {
         try {
-          process.kill(fixturePid, 0);
+          process.kill(workerPid, 0);
           return false;
         } catch (err) {
           return err?.code === "ESRCH";
@@ -639,6 +725,59 @@ test("W335-15 (#335): worker stdio 形态——请求行含原始 U+2028/U+2029 
       worker.kill("SIGKILL");
     } catch {}
   }
+});
+
+test("W335-16 (#335): 管道级交付门锁定——大帧（64KB+30B，超管道缓冲）＋helper ack 后退：全量送达应答＋标记路径及时释放（驻留<300ms）", async () => {
+  // 根因锁定（win32 CI run 50344030248，P2 LCG 3000 行格 108.5ms/outcome-null 签名）：
+  // Node ChildProcess 在子进程退出瞬间关闭父侧 child.stdin 写流（丢弃未决写队列＋关写端）。
+  // helper「ack 后即退」必然早于 worker 首次读（node 启动 ~75ms+）→ 任何大于管道缓冲的请求帧
+  // 超出缓冲的部分在 helper 退出瞬间被截断——worker 收半帧 fail-closed，父侧退化为 EVAL_FAILED。
+  // 交付门（launch-and-delivery-gated-exit）：父侧 send write 回调（＝帧全部字节推入内核管道；
+  // 内核缓冲字节在写端关闭后仍可被 worker 读取——截断实验反证）后写交付标记；helper ack 后
+  // 有界轮询（5ms/3s 上限）见标记即退。正确性不依赖管道缓冲值。
+  //
+  // 本格＝管道级锁定（保真 fixture：helper ack 后交付门退＋worker 子进程继承 stdio 应答）：
+  // ① 大帧全量送达并应答（截断锁——无交付门时本断言红：半帧 JSON.parse 失败无应答）；
+  // ② helper 驻留及时（<300ms 量级）——证明标记路径释放，而非 3s 上限退出的误伤
+  //    （父侧标记写回归时本断言红：helper 等满上限 ~3s）。
+  // 帧尺寸：65566B＝64KB+30B——超 darwin 64KB 管道缓冲（实测恰 65536B 入缓冲）；win32 缓冲
+  // 值未知但 CI 证据 ∈ [2.5KB, 109KB)，4KB/64KB 常见默认值下同样超出。
+  const shim = spawnFakeHelper(makeLaunchConfig("normal"));
+  const events = collectEvents(shim);
+  let exitAt = null;
+  shim.on("exit", () => {
+    if (exitAt === null) exitAt = Date.now();
+  });
+  await waitFor(() => shim.pid !== null);
+
+  // 构造恰 65566B 单行请求帧（script 字段填充至边界尺寸）
+  const baseReq = { id: 16, script: "", url: "https://a.invalid/", host: "a.invalid" };
+  const overhead = Buffer.byteLength(JSON.stringify(baseReq) + "\n");
+  const padLen = 65566 - overhead;
+  assert.ok(padLen > 0, "前提：填充长度必须为正");
+  const frameReq = { ...baseReq, script: "x".repeat(padLen) };
+  const frameBytes = Buffer.byteLength(JSON.stringify(frameReq) + "\n");
+  assert.equal(frameBytes, 65566, "前提：请求帧必须恰为 64KB+30B（超 darwin 64KB 管道缓冲 30B）");
+
+  const tSend = Date.now();
+  shim.send(frameReq);
+  await waitFor(() => events.some((e) => e.kind === "message"), 10000);
+  assert.deepEqual(
+    events.find((e) => e.kind === "message").msg,
+    { id: 16, outcome: "S DIRECT" },
+    "大帧（64KB+30B，超管道缓冲）必须全量送达并应答——截断锁定",
+  );
+  await waitFor(() => exitAt !== null, 10000);
+  assert.ok(
+    exitAt - tSend < 300,
+    `helper 驻留（交付门）必须及时：<300ms 量级（标记路径释放，非 3s 上限误伤）；实际 ${exitAt - tSend}ms`,
+  );
+
+  // 终态收敛＋零 error（helper 已交付门退；kill 收尾 worker 子进程）
+  shim.kill("SIGKILL");
+  await waitFor(() => events.some((e) => e.kind === "close"), 10000);
+  assert.equal(events.filter((e) => e.kind === "error").length, 0, "交付门路径不得产生 error");
+  assert.equal(events.find((e) => e.kind === "close").code, 0);
 });
 
 // ─── 3. win32-only 真实 helper 单元（#335 win32 专属，Server/真机 CI 跑格）──────────────────

@@ -3,17 +3,22 @@
 // 由演化基线：scripts/spike/windows-wp-d0/launcher.cpp（WP-D0 #357 阶段 0 探针，687 行）。
 // 生产差异（WP-D-335-PLAN.md §D2/§D3 绑定契约）：
 //   - 配置不再走 argv/落盘，改 env FLEETSEEK_WPD_CONFIG = base64(UTF-8 JSON)：
-//       {"mode":"launch"|"wait","exe":"<绝对路径>","argv":[...],"profileName":"fsk<unixMs>r<rand>","timeoutMs":<仅 wait>}
+//       {"mode":"launch"|"wait","exe":"<绝对路径>","argv":[...],"profileName":"fsk<unixMs>r<rand>","timeoutMs":<仅 wait>,
+//        "deliveryMarker":<可选，launch 模式交付门标记文件绝对路径——#335 交付门，见下>}
 //   - stdout 零字节（stdout 是 worker 协议流，helper 一个字节都不写）；控制面全在 stderr，
 //     最后一条必须是单行 JSON ack（诊断行前缀 [windows-sandbox-helper]，非 JSON，JS 只认 JSON 行）。
 //   - Job 句柄 DuplicateHandle 置 inheritable 并放入 PROC_THREAD_ATTRIBUTE_HANDLE_LIST
 //     （handle list = [stdin, stdout, stderr, job]）→ worker 成为 Job 句柄最后持有者：
 //     worker 退出 → 句柄随进程销毁 → Job 即散（防任何残留）；KILL_ON_JOB_CLOSE 为兜底。
-//   - helper launch 模式不驻留（写 ack 即退，无包装壳红线）；wait 模式只用于能力探针与测试。
+//   - helper launch 模式为 launch-and-delivery-gated-exit（#335 交付门，精化自「写 ack 即退」）：
+//     写 ack 后等待父侧「请求帧全部推入内核管道」交付标记（5ms 轮询、3s 上限），见标记删标记
+//     再退；无 deliveryMarker 配置保持旧行为（ack 后即退）。动机与判据见 awaitDeliveryMarker 注释。
+//     wait 模式只用于能力探针与测试。
 //
 // 红线（不得为过验收放宽）：
 //   - 零 capability、零 restricted SID（SECURITY_CAPABILITIES 仅 AppContainerSid）。
-//   - 无包装壳：child.pid 语义由父侧 shim 对齐 worker PID；helper 自身绝不驻留于请求路径。
+//   - 无包装壳：child.pid 语义由父侧 shim 对齐 worker PID；helper 不转发任何运行期字节
+//     （stdio 句柄直通 worker，helper 不在字节路径）、无可交互循环、交付门驻留有界 ≤3s。
 //   - 句柄白名单：worker 只继承 [stdin, stdout, stderr, job] 四个句柄（PROC_THREAD_ATTRIBUTE_HANDLE_LIST）。
 //   - Job 句柄归属 worker：helper 在 CreateProcessW 后释放自己的 job 副本，launch ack 后关闭自身 job 句柄。
 //   - Job flags = 0x00002008（JOB_OBJECT_LIMIT_ACTIVE_PROCESS|JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE）、
@@ -521,6 +526,10 @@ struct WpdConfig {
   std::vector<std::wstring> argv;     // worker 参数（不含 argv[0]；命令行首 token 为 exe）
   std::wstring profileName;           // fsk<unixMs>r<rand>（OS 约束：≤64 字符且仅 [-\_. A-Za-z0-9]）
   long long timeoutMs = 0;            // 仅 wait 模式；1..3600000
+  // #335 交付门（launch-and-delivery-gated-exit）：父侧「请求帧全部推入内核管道」标记文件
+  // 绝对路径。可选：缺省/空＝旧行为（ack 后即退，向后兼容旧父侧）；非空＝launch 模式
+  // ack 后进入有界交付门（见 awaitDeliveryMarker）。wait 模式忽略。
+  std::wstring deliveryMarker;
 };
 
 // UTF-8（严格，拒绝非法序列与内嵌 NUL）→ 宽字符串。
@@ -603,6 +612,20 @@ static bool extractConfig(const std::shared_ptr<JValue>& root, WpdConfig& out, s
     return false;
   }
   out.profileName = v->str;
+
+  // deliveryMarker（可选；#335 交付门）：存在即严格校验（非字符串/NUL/相对路径一律 stage=config
+  // 拒绝，与其余路径字段同口径）；缺省或空串＝未启用交付门（旧行为）。
+  v = jsonFind(root, L"deliveryMarker");
+  out.deliveryMarker.clear();
+  if (v && v->type != JValue::T_NULL) {
+    if (v->type != JValue::T_STRING) { err = L"config: 'deliveryMarker' must be a string"; return false; }
+    if (hasNul(v->str)) { err = L"config: 'deliveryMarker' must not contain NUL"; return false; }
+    if (!v->str.empty() && !isAbsolutePathW(v->str)) {
+      err = L"config: 'deliveryMarker' must be an absolute path";
+      return false;
+    }
+    out.deliveryMarker = v->str;
+  }
 
   if (out.mode == L"wait") {
     v = jsonFind(root, L"timeoutMs");
@@ -829,6 +852,80 @@ static void cleanupStaleProfiles(const std::wstring& currentProfileName, Control
   }
 }
 
+// FILETIME（100ns，1601 纪元）→ 是否早于 nowMs 龄期 ageMs。stale 标记清理用。
+static bool fileTimeOlderThanMs(const FILETIME& ft, __int64 nowMs, __int64 ageMs) {
+  __int64 t = ((__int64)ft.dwHighDateTime << 32) | ft.dwLowDateTime; // 100ns since 1601
+  __int64 fileUnixMs = (t - 116444736000000000LL) / 10000LL;
+  return nowMs - fileUnixMs > ageMs;
+}
+
+// #335 交付门配套：%TEMP% 下残留交付标记（fleetseek-335-dlv-*）的 stale 清理。
+// 正常路径：helper 见标记即删（awaitDeliveryMarker）。残留形态：标记在 helper 上限退出之后才由
+// 父侧写入（病态慢速排空 >3s），或父侧写标记时 helper 已因上限退出——1 小时窗口清扫兜底
+// （与 stale profile 同窗 kStaleAgeMs）。best-effort：全部失败静默忽略；本次标记必然新鲜
+// （父侧在 ack 前后才写），绝不误删。
+static void cleanupStaleDeliveryMarkers(__int64 nowMs, ControlPlane& cp) {
+  std::wstring temp = getEnvW(L"TEMP");
+  if (temp.empty()) temp = getEnvW(L"TMP");
+  if (temp.empty()) return; // 无 TEMP：跳过（best-effort）
+  std::wstring pattern = temp + L"\\fleetseek-335-dlv-*";
+  WIN32_FIND_DATAW fd;
+  ZeroMemory(&fd, sizeof(fd));
+  HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
+  if (h == INVALID_HANDLE_VALUE) return;
+  int deleted = 0;
+  do {
+    std::wstring name = fd.cFileName;
+    if (name == L"." || name == L"..") continue;
+    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+    if (!fileTimeOlderThanMs(fd.ftLastWriteTime, nowMs, kStaleAgeMs)) continue;
+    if (DeleteFileW((temp + L"\\" + name).c_str())) deleted++;
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+  if (deleted > 0) {
+    cp.diag("[windows-sandbox-helper] stale delivery marker cleanup: deleted=" + std::to_string(deleted));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #335 交付门（launch-and-delivery-gated-exit；契约 PLAN §D1/OSB-006 修订注 [Refs #335]）。
+//
+// 根因（win32 CI run 50344030248，P2 LCG 3000 行格 108.5ms/outcome-null 签名）：
+// Node ChildProcess 在子进程退出瞬间关闭父侧 child.stdin 写流——丢弃未决写队列并关闭写端。
+// helper「写 ack 即退」必然早于 worker 首次读（node 启动 ~75ms+），于是任何大于管道缓冲的
+// 请求帧，其超出缓冲的部分在 helper 退出瞬间随父侧队列丢弃——worker 收到半帧 fail-closed，
+// 父侧退化为 EVAL_FAILED（「PAC 脚本求值失败」）。小帧（≤缓冲）整帧入内核管道，不受影响。
+//
+// 交付门的确定性判据：父侧 write 回调＝请求帧全部字节推入内核管道；内核缓冲中的字节在写端
+// 关闭后仍可被 worker 读取（截断实验反证：worker 确实取到了写端关闭后的缓冲数据）。因此
+// 父侧在 write 回调写交付标记；helper 见标记即可安全退出（剩余字节已在内核，worker 经继承
+// 读端取全帧）。正确性不依赖管道缓冲值（darwin 64KB 实测；win32 值未知但 CI 证据 ∈ [2.5KB,
+// 109KB)——交付门对两者皆成立）。
+//
+// 有界性：5ms 轮询、3s 上限。上限到达（worker 坏路径/父侧磁盘错误致标记缺失）同样退出——
+// 请求退化为 EVAL_FAILED，与 worker 坏路径同型（裁决接受）。helper 仍不转发任何运行期字节
+// （stdio 句柄直通 worker）、无可交互循环——不构成包装壳红线保持。
+// ---------------------------------------------------------------------------
+static const __int64 kDeliveryGatePollMs = 5;
+static const __int64 kDeliveryGateCapMs = 3000;
+
+static void awaitDeliveryMarker(const std::wstring& markerPath, ControlPlane& cp) {
+  if (markerPath.empty()) return; // 无标记配置：旧行为（ack 后即退，向后兼容旧父侧）
+  const __int64 deadline = nowUnixMs() + kDeliveryGateCapMs;
+  for (;;) {
+    if (GetFileAttributesW(markerPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+      DeleteFileW(markerPath.c_str()); // best-effort；残留兜底＝stale 标记清扫
+      cp.diag("[windows-sandbox-helper] delivery marker seen, gated exit");
+      return;
+    }
+    if (nowUnixMs() >= deadline) {
+      cp.diag("[windows-sandbox-helper] delivery marker cap reached (3000ms), gated exit without marker");
+      return;
+    }
+    Sleep((DWORD)kDeliveryGatePollMs);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // DuplicateHandle 辅助：同进程复制并置 inheritable。
 // ---------------------------------------------------------------------------
@@ -920,6 +1017,8 @@ int wmain(int argc, wchar_t** argv) {
 
   // ---- 3) stale profile 清理（best-effort；绝不删本次 profile）----
   cleanupStaleProfiles(cfg.profileName, cp);
+  // #335 交付门配套：残留交付标记 stale 清扫（best-effort；本次标记必然新鲜，绝不误删）
+  cleanupStaleDeliveryMarkers(nowUnixMs(), cp);
 
   // ---- 4) AppContainer profile（零 capability、零 restricted SID）----
   PSID sid = nullptr;
@@ -1153,12 +1252,13 @@ int wmain(int argc, wchar_t** argv) {
 
   // ---- 10) 双模式分叉 ----
   if (!waitMode) {
-    // launch 模式：写 ack 即退（helper 不驻留——无包装壳红线）。
-    // 随后关闭自身 job 句柄：worker 仍持有继承的 job 句柄 → KILL_ON_JOB_CLOSE 不触发
-    // （设计意图：Job 随 worker 退出而散）；helper 退出后 worker 是 Job 句柄最后持有者。
+    // launch 模式：写 ack → 关闭自身 job/进程句柄（时点不变：Job 句柄 ack 后即关，worker 仍持
+    // 继承副本 → KILL_ON_JOB_CLOSE 不触发；helper 退出后 worker 是 Job 句柄最后持有者）→
+    // 交付门决定退出时点（#335 launch-and-delivery-gated-exit：有界 ≤3s；无标记配置即退）。
     cp.ackLaunchOk(pi.dwProcessId, sidStr);
     CloseHandle(job);
     CloseHandle(pi.hProcess);
+    awaitDeliveryMarker(cfg.deliveryMarker, cp);
     return 0;
   }
 
