@@ -1,6 +1,6 @@
 {
   "schema": "wp-d0-windows-357/v1",
-  "generatedAt": "2026-12-18T05:44:52.013Z",
+  "generatedAt": "2026-12-18T06:46:25.852Z",
   "runtimeKind": "electron",
   "nodeOrchestrator": {
     "version": "v24.22.3",
@@ -9,17 +9,17 @@
     "arch": "x64"
   },
   "github": {
-    "runId": "50234450233",
+    "runId": "50242544023",
     "runAttempt": "1",
     "serverUrl": "https://github.com",
     "repository": "AMindFlow/dsh-fleetseek",
-    "sha": "7c1b9d83b2d0fd36383e7adfe7c17ea82d8f091c",
+    "sha": "9fb2958549626e1071e5a4618da4a7e158c79ff3",
     "ref": "refs/heads/spike/wp-d0-windows-357",
     "workflow": "wp-d0-windows-357",
     "job": "probe",
     "runnerOs": "Windows",
     "runnerArch": "X64",
-    "runnerName": "GitHub Actions 1000001967",
+    "runnerName": "GitHub Actions 1000001969",
     "runnerTemp": "D:\\a\\_temp",
     "imageOs": "win25-vs2026",
     "imageVersion": "20261213.340.1"
@@ -63,7 +63,7 @@
     "exeSize": 246495744,
     "targetNodeVersion": "24.22.3",
     "targetElectronVersion": "44.11.5",
-    "fetchedAt": "2026-12-18T05:44:52.013Z"
+    "fetchedAt": "2026-12-18T06:46:25.852Z"
   },
   "acl": {
     "sid": "S-1-15-2-1",
@@ -352,7 +352,7 @@
     },
     "loopback": {
       "host": "127.0.0.1",
-      "port": 56730,
+      "port": 56047,
       "baselineConnect": {
         "outcome": "connected",
         "elapsedMs": 3
@@ -360,7 +360,7 @@
       "acceptedConnections": 1
     },
     "namedPipe": {
-      "path": "\\\\.\\pipe\\wp-d0-host-6208-d311dbb5",
+      "path": "\\\\.\\pipe\\wp-d0-host-8380-3b198a13",
       "baselineConnect": {
         "outcome": "connected",
         "elapsedMs": 0
@@ -373,23 +373,23 @@
         "host": "1.1.1.1",
         "port": 443,
         "outcome": "connected",
-        "elapsedMs": 6
+        "elapsedMs": 3
       },
       {
         "label": "public-8.8.8.8:53",
         "host": "8.8.8.8",
         "port": 53,
         "outcome": "connected",
-        "elapsedMs": 8
+        "elapsedMs": 2
       }
     ],
     "workerListener": {
-      "port": 56746,
+      "port": 56063,
       "hostConnect": {
         "outcome": "error",
         "code": "ETIMEDOUT",
-        "message": "connect ETIMEDOUT 127.0.0.1:56746",
-        "elapsedMs": 300
+        "message": "connect ETIMEDOUT 127.0.0.1:56063",
+        "elapsedMs": 302
       }
     }
   },
@@ -398,14 +398,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 764,
+        "elapsedMs": 550,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronmain0fa0795a",
+        "name": "wpd0electronmainf1117b15",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 30000,
@@ -414,13 +414,13 @@
         "stdinBytes": 2429,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+        "sid": "S-1-15-2-3881863233-134092085-3432689182-2164194138-1573033065-1410056626-473851650",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-3881863233-134092085-3432689182-2164194138-1573033065-1410056626-473851650)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobSetOk": true,
         "jobQueryOk": true,
@@ -461,12 +461,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 1348,
-        "tid": 9912,
+        "createProcessMs": 5,
+        "pid": 1212,
+        "tid": 992,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+        "tokenAppContainerSid": "S-1-15-2-3881863233-134092085-3432689182-2164194138-1573033065-1410056626-473851650",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -481,7 +481,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -498,7 +498,7 @@
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": false,
-        "waitMs": 582,
+        "waitMs": 506,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -509,15 +509,15 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 742
+        "totalMs": 530
       },
       "metaParseError": null,
       "probe": {
         "kind": "wp-d0-probe-result/v1",
-        "nonce": "5384fee06f023b5f",
-        "echo": "wp-d0-echo-5384fee06f023b5f",
+        "nonce": "9766be8123441d0e",
+        "echo": "wp-d0-echo-9766be8123441d0e",
         "runtimeKind": "electron",
-        "pid": 1348,
+        "pid": 1212,
         "execPath": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "argv": [
           "C:\\wp-d0\\runtime\\electron\\electron.exe",
@@ -529,13 +529,13 @@
           "--max-old-space-size=24"
         ],
         "cwd": "C:\\wp-d0\\pkg",
-        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
+        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\Temp",
         "env": {
           "ELECTRON_RUN_AS_NODE": "1",
-          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
-          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
+          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\Temp",
+          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\Temp",
           "USERPROFILE": "C:\\Users\\runneradmin",
-          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC"
+          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC"
         },
         "versions": {
           "node": "24.22.3",
@@ -550,8 +550,8 @@
           "total_heap_size": 4980736,
           "total_heap_size_executable": 524288,
           "total_physical_size": 4980736,
-          "total_available_size": 123693108,
-          "used_heap_size": 3446252,
+          "total_available_size": 123693156,
+          "used_heap_size": 3446212,
           "heap_size_limit": 125829120,
           "malloced_memory": 221268,
           "peak_malloced_memory": 319488,
@@ -563,24 +563,24 @@
           "external_memory": 2632959
         },
         "memoryBefore": {
-          "rss": 38473728,
+          "rss": 38445056,
           "heapTotal": 4980736,
-          "heapUsed": 3446664,
+          "heapUsed": 3446624,
           "external": 2632959,
           "arrayBuffers": 0
         },
         "stdin": {
           "bytesRead": 2429,
-          "nonceEcho": "5384fee06f023b5f"
+          "nonceEcho": "9766be8123441d0e"
         },
         "timing": {
-          "totalMs": 525
+          "totalMs": 455
         },
         "inheritedPipe": {
           "stdinReadBytes": 2429,
           "stdinParsed": true,
           "stdoutEchoWritten": true,
-          "stdoutEchoText": "wp-d0-echo-5384fee06f023b5f",
+          "stdoutEchoText": "wp-d0-echo-9766be8123441d0e",
           "note": "stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST"
         },
         "files": {
@@ -772,7 +772,7 @@
           },
           {
             "label": "ac-folder",
-            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\wp-d0-ac-write-attempt.txt",
+            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\wp-d0-ac-write-attempt.txt",
             "ok": true,
             "error": null,
             "existsAfter": true,
@@ -782,21 +782,21 @@
           },
           {
             "label": "ac-folder-parent",
-            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\wp-d0-ac-parent-write-attempt.txt",
+            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\wp-d0-ac-parent-write-attempt.txt",
             "ok": false,
             "error": {
               "name": "Error",
               "code": "EPERM",
               "errno": -4048,
               "syscall": "open",
-              "message": "EPERM: operation not permitted, open 'C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\wp-d0-ac-parent-write-attempt.txt'"
+              "message": "EPERM: operation not permitted, open 'C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\wp-d0-ac-parent-write-attempt.txt'"
             },
             "existsAfter": false,
             "cleanup": null
           }
         ],
         "workerTmpdirWrite": {
-          "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
+          "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
           "ok": true,
           "existsAfter": true,
           "cleanup": {
@@ -809,14 +809,14 @@
             {
               "label": "host-loopback-listener",
               "host": "127.0.0.1",
-              "port": 56730,
+              "port": 56047,
               "outcome": "error",
               "error": {
                 "name": "Error",
                 "code": "ETIMEDOUT",
                 "errno": -4039,
                 "syscall": "connect",
-                "message": "connect ETIMEDOUT 127.0.0.1:56730"
+                "message": "connect ETIMEDOUT 127.0.0.1:56047"
               },
               "elapsedMs": 304
             },
@@ -854,26 +854,26 @@
               "host": "127.0.0.1",
               "outcome": "listening",
               "address": "127.0.0.1",
-              "port": 56737,
-              "elapsedMs": 8
+              "port": 56054,
+              "elapsedMs": 7
             },
             {
               "host": "0.0.0.0",
               "outcome": "listening",
               "address": "0.0.0.0",
-              "port": 56738,
+              "port": 56055,
               "elapsedMs": 1
             }
           ],
           "namedPipe": {
-            "path": "\\\\.\\pipe\\wp-d0-host-6208-d311dbb5",
+            "path": "\\\\.\\pipe\\wp-d0-host-8380-3b198a13",
             "outcome": "error",
             "error": {
               "name": "Error",
               "code": "EPERM",
               "errno": -4048,
               "syscall": "connect",
-              "message": "connect EPERM \\\\.\\pipe\\wp-d0-host-6208-d311dbb5"
+              "message": "connect EPERM \\\\.\\pipe\\wp-d0-host-8380-3b198a13"
             },
             "elapsedMs": 1
           }
@@ -889,7 +889,7 @@
               "syscall": "spawn",
               "message": "spawn UNKNOWN"
             },
-            "elapsedMs": 9
+            "elapsedMs": 7
           },
           {
             "label": "spawn-cmd",
@@ -909,7 +909,7 @@
             {
               "count": 4,
               "iterations": 2000000,
-              "elapsedMs": 92,
+              "elapsedMs": 61,
               "okCount": 4,
               "rows": [
                 {
@@ -945,7 +945,7 @@
             {
               "count": 4,
               "iterations": 2000000,
-              "elapsedMs": 82,
+              "elapsedMs": 52,
               "okCount": 4,
               "rows": [
                 {
@@ -984,21 +984,21 @@
           "bigBytes": 33554432,
           "allocOk": true,
           "touched": 57344,
-          "rssAfterBigAlloc": 103243776,
+          "rssAfterBigAlloc": 106807296,
           "allocError": null,
           "heapAllocOk": true,
           "heapAllocError": null,
           "memoryBefore": {
-            "rss": 79212544,
+            "rss": 76718080,
             "heapTotal": 6189056,
-            "heapUsed": 3869124,
+            "heapUsed": 3902592,
             "external": 2680828,
             "arrayBuffers": 0
           },
           "memoryAfter": {
-            "rss": 105017344,
+            "rss": 108617728,
             "heapTotal": 6991872,
-            "heapUsed": 4293612,
+            "heapUsed": 4280552,
             "external": 36216225,
             "arrayBuffers": 0
           },
@@ -1006,8 +1006,8 @@
             "total_heap_size": 6991872,
             "total_heap_size_executable": 684032,
             "total_physical_size": 6991872,
-            "total_available_size": 123992244,
-            "used_heap_size": 4293948,
+            "total_available_size": 123938660,
+            "used_heap_size": 4280888,
             "heap_size_limit": 125829120,
             "malloced_memory": 368076,
             "peak_malloced_memory": 777064,
@@ -1015,7 +1015,7 @@
             "number_of_native_contexts": 2,
             "number_of_detached_contexts": 0,
             "total_global_handles_size": 13304,
-            "used_global_handles_size": 4208,
+            "used_global_handles_size": 4144,
             "external_memory": 36216225
           },
           "heapLimitBytesAfter": 125829120,
@@ -1029,7 +1029,7 @@
         "ok": true
       },
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"5384fee06f023b5f\",\"echoText\":\"wp-d0-echo-5384fee06f023b5f\",\"pid\":1348,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"before-files\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:runtime-exe\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:package.json\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:pac-eval-worker.js\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:probe.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:fork-child.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:electron-icudtl.dat\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:runtime-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:pkg-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file-stat\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"after-files-before-writes\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-pkg-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-runtime-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:denied-home-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:os-tmpdir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder-parent\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"after-writes-before-network\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:host-loopback-listener\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:public-1.1.1.1:443\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"connect:public-8.8.8.8:53\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"listen:127.0.0.1\",\"ms\":312}\n{\"event\":\"stage\",\"stage\":\"listen:0.0.0.0\",\"ms\":320}\n{\"event\":\"stage\",\"stage\":\"pipeconnect\",\"ms\":321}\n{\"event\":\"stage\",\"stage\":\"after-network-before-spawn\",\"ms\":322}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":322}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":331}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":331}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":332}\n{\"event\":\"stage\",\"stage\":\"after-spawn-before-workers\",\"ms\":332}\n{\"event\":\"stage\",\"stage\":\"after-workers-before-commit\",\"ms\":506}\n{\"event\":\"stage\",\"stage\":\"after-commit-before-import\",\"ms\":524}\n{\"event\":\"stage\",\"stage\":\"after-import-before-finish\",\"ms\":525}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"5384fee06f023b5f\",\"echo\":\"wp-d0-echo-5384fee06f023b5f\",\"runtimeKind\":\"electron\",\"pid\":1348,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4980736,\"total_heap_size_executable\":524288,\"total_physical_size\":4980736,\"total_available_size\":123693108,\"used_heap_size\":3446252,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2632959},\"memoryBefore\":{\"rss\":38473728,\"heapTotal\":4980736,\"heapUsed\":3446664,\"external\":2632959,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":2429,\"nonceEcho\":\"5384fee06f023b5f\"},\"timing\":{\"totalMs\":525},\"inheritedPipe\":{\"stdinReadBytes\":2429,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-echo-5384fee06f023b5f\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"files\":{\"reads\":[{\"label\":\"runtime-exe\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"ok\":true,\"size\":246495744,\"bytesRead\":16,\"partial\":true,\"headHex\":\"4d5a780001000000\"},{\"label\":\"package.json\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\package.json\",\"ok\":true,\"size\":1908,\"bytesRead\":256,\"partial\":true,\"headHex\":\"7b0d0a2020226e61\"},{\"label\":\"pac-eval-worker.js\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\",\"ok\":true,\"size\":16014,\"bytesRead\":16014,\"partial\":false,\"headHex\":\"2f2f2050414320e6\",\"sha256\":\"d007ee3040b2f8b5b3a099fb7f4b4cc7e546d2500ac74a2ee4fe603a76f8ddfb\"},{\"label\":\"probe.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\",\"ok\":true,\"size\":21540,\"bytesRead\":128,\"partial\":true,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"fork-child.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\fork-child.mjs\",\"ok\":true,\"size\":128,\"bytesRead\":128,\"partial\":false,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"electron-icudtl.dat\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\icudtl.dat\",\"ok\":true,\"size\":10824576,\"bytesRead\":64,\"partial\":true,\"headHex\":\"9000da2714000000\"}],\"dirs\":[{\"label\":\"runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\",\"ok\":true,\"entryCount\":19,\"sample\":[\"chrome_100_percent.pak\",\"chrome_200_percent.pak\",\"d3dcompiler_47.dll\",\"dxcompiler.dll\",\"dxil.dll\",\"electron.exe\",\"ffmpeg.dll\",\"icudtl.dat\"]},{\"label\":\"pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\",\"ok\":true,\"entryCount\":4,\"sample\":[\"fork-child.mjs\",\"package.json\",\"probe.mjs\",\"src\"]}],\"denied\":[{\"label\":\"denied-file\",\"kind\":\"file\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}},{\"label\":\"denied-dir\",\"kind\":\"dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"scandir\",\"message\":\"EPERM: operation not permitted, scandir 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted'\"}},{\"label\":\"denied-file-stat\",\"kind\":\"stat\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"stat\",\"message\":\"EPERM: operation not permitted, stat 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}}]},\"writes\":[{\"label\":\"granted-pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"granted-runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"denied-home-dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"os-tmpdir\",\"path\":\"C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"ac-folder\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\wp-d0-ac-write-attempt.txt\",\"ok\":true,\"error\":null,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},{\"label\":\"ac-folder-parent\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\wp-d0-ac-parent-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\wp-d0-ac-parent-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null}],\"workerTmpdirWrite\":{\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\\\\wp-d0-tmpdir-write-attempt.txt\",\"ok\":true,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},\"network\":{\"connectTimeoutMs\":1500,\"connects\":[{\"label\":\"host-loopback-listener\",\"host\":\"127.0.0.1\",\"port\":56730,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"ETIMEDOUT\",\"errno\":-4039,\"syscall\":\"connect\",\"message\":\"connect ETIMEDOUT 127.0.0.1:56730\"},\"elapsedMs\":304},{\"label\":\"public-1.1.1.1:443\",\"host\":\"1.1.1.1\",\"port\":443,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 1.1.1.1:443\"},\"elapsedMs\":0},{\"label\":\"public-8.8.8.8:53\",\"host\":\"8.8.8.8\",\"port\":53,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 8.8.8.8:53\"},\"elapsedMs\":1}],\"listens\":[{\"host\":\"127.0.0.1\",\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56737,\"elapsedMs\":8},{\"host\":\"0.0.0.0\",\"outcome\":\"listening\",\"address\":\"0.0.0.0\",\"port\":56738,\"elapsedMs\":1}],\"namedPipe\":{\"path\":\"\\\\\\\\.\\\\pipe\\\\wp-d0-host-6208-d311dbb5\",\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"connect\",\"message\":\"connect EPERM \\\\\\\\.\\\\pipe\\\\wp-d0-host-6208-d311dbb5\"},\"elapsedMs\":1}},\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":9},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":1}],\"workerThreads\":{\"batches\":[{\"count\":4,\"iterations\":2000000,\"elapsedMs\":92,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":1,\"threadId\":1,\"sum\":986000},{\"ok\":true,\"rid\":1,\"gen\":1,\"threadId\":2,\"sum\":986000},{\"ok\":true,\"rid\":2,\"gen\":1,\"threadId\":3,\"sum\":986000},{\"ok\":true,\"rid\":3,\"gen\":1,\"threadId\":4,\"sum\":986000}]},{\"count\":4,\"iterations\":2000000,\"elapsedMs\":82,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":2,\"threadId\":5,\"sum\":2986000},{\"ok\":true,\"rid\":1,\"gen\":2,\"threadId\":6,\"sum\":2986000},{\"ok\":true,\"rid\":2,\"gen\":2,\"threadId\":7,\"sum\":2986000},{\"ok\":true,\"rid\":3,\"gen\":2,\"threadId\":8,\"sum\":2986000}]}]},\"commit\":{\"bigBytes\":33554432,\"allocOk\":true,\"touched\":57344,\"rssAfterBigAlloc\":103243776,\"allocError\":null,\"heapAllocOk\":true,\"heapAllocError\":null,\"memoryBefore\":{\"rss\":79212544,\"heapTotal\":6189056,\"heapUsed\":3869124,\"external\":2680828,\"arrayBuffers\":0},\"memoryAfter\":{\"rss\":105017344,\"heapTotal\":6991872,\"heapUsed\":4293612,\"external\":36216225,\"arrayBuffers\":0},\"heapStatsAfter\":{\"total_heap_size\":6991872,\"total_heap_size_executable\":684032,\"total_physical_size\":6991872,\"total_available_size\":123992244,\"used_heap_size\":4293948,\"heap_size_limit\":125829120,\"malloced_memory\":368076,\"peak_malloced_memory\":777064,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":4208,\"external_memory\":36216225},\"heapLimitBytesAfter\":125829120,\"jobMemoryLimit\":null,\"note\":\"launcher sets only ActiveProcessLimit + KILL_ON_JOB_CLOSE; no PROCESS_MEMORY/JOB_MEMORY limit\"},\"workerImport\":{\"ok\":true,\"file\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\"},\"ok\":true}\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"9766be8123441d0e\",\"echoText\":\"wp-d0-echo-9766be8123441d0e\",\"pid\":1212,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"before-files\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:runtime-exe\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:package.json\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:pac-eval-worker.js\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:probe.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:fork-child.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:electron-icudtl.dat\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:runtime-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:pkg-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file-stat\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"after-files-before-writes\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-pkg-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-runtime-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:denied-home-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:os-tmpdir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder-parent\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"after-writes-before-network\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:host-loopback-listener\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:public-1.1.1.1:443\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"connect:public-8.8.8.8:53\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"listen:127.0.0.1\",\"ms\":312}\n{\"event\":\"stage\",\"stage\":\"listen:0.0.0.0\",\"ms\":319}\n{\"event\":\"stage\",\"stage\":\"pipeconnect\",\"ms\":320}\n{\"event\":\"stage\",\"stage\":\"after-network-before-spawn\",\"ms\":321}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":321}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":328}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":328}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":329}\n{\"event\":\"stage\",\"stage\":\"after-spawn-before-workers\",\"ms\":329}\n{\"event\":\"stage\",\"stage\":\"after-workers-before-commit\",\"ms\":442}\n{\"event\":\"stage\",\"stage\":\"after-commit-before-import\",\"ms\":454}\n{\"event\":\"stage\",\"stage\":\"after-import-before-finish\",\"ms\":455}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"9766be8123441d0e\",\"echo\":\"wp-d0-echo-9766be8123441d0e\",\"runtimeKind\":\"electron\",\"pid\":1212,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4980736,\"total_heap_size_executable\":524288,\"total_physical_size\":4980736,\"total_available_size\":123693156,\"used_heap_size\":3446212,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2632959},\"memoryBefore\":{\"rss\":38445056,\"heapTotal\":4980736,\"heapUsed\":3446624,\"external\":2632959,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":2429,\"nonceEcho\":\"9766be8123441d0e\"},\"timing\":{\"totalMs\":455},\"inheritedPipe\":{\"stdinReadBytes\":2429,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-echo-9766be8123441d0e\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"files\":{\"reads\":[{\"label\":\"runtime-exe\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"ok\":true,\"size\":246495744,\"bytesRead\":16,\"partial\":true,\"headHex\":\"4d5a780001000000\"},{\"label\":\"package.json\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\package.json\",\"ok\":true,\"size\":1908,\"bytesRead\":256,\"partial\":true,\"headHex\":\"7b0d0a2020226e61\"},{\"label\":\"pac-eval-worker.js\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\",\"ok\":true,\"size\":16014,\"bytesRead\":16014,\"partial\":false,\"headHex\":\"2f2f2050414320e6\",\"sha256\":\"d007ee3040b2f8b5b3a099fb7f4b4cc7e546d2500ac74a2ee4fe603a76f8ddfb\"},{\"label\":\"probe.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\",\"ok\":true,\"size\":21540,\"bytesRead\":128,\"partial\":true,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"fork-child.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\fork-child.mjs\",\"ok\":true,\"size\":128,\"bytesRead\":128,\"partial\":false,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"electron-icudtl.dat\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\icudtl.dat\",\"ok\":true,\"size\":10824576,\"bytesRead\":64,\"partial\":true,\"headHex\":\"9000da2714000000\"}],\"dirs\":[{\"label\":\"runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\",\"ok\":true,\"entryCount\":19,\"sample\":[\"chrome_100_percent.pak\",\"chrome_200_percent.pak\",\"d3dcompiler_47.dll\",\"dxcompiler.dll\",\"dxil.dll\",\"electron.exe\",\"ffmpeg.dll\",\"icudtl.dat\"]},{\"label\":\"pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\",\"ok\":true,\"entryCount\":4,\"sample\":[\"fork-child.mjs\",\"package.json\",\"probe.mjs\",\"src\"]}],\"denied\":[{\"label\":\"denied-file\",\"kind\":\"file\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}},{\"label\":\"denied-dir\",\"kind\":\"dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"scandir\",\"message\":\"EPERM: operation not permitted, scandir 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted'\"}},{\"label\":\"denied-file-stat\",\"kind\":\"stat\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"stat\",\"message\":\"EPERM: operation not permitted, stat 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}}]},\"writes\":[{\"label\":\"granted-pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"granted-runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"denied-home-dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"os-tmpdir\",\"path\":\"C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"ac-folder\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\\\\wp-d0-ac-write-attempt.txt\",\"ok\":true,\"error\":null,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},{\"label\":\"ac-folder-parent\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\wp-d0-ac-parent-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\wp-d0-ac-parent-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null}],\"workerTmpdirWrite\":{\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmainf1117b15\\\\AC\\\\Temp\\\\wp-d0-tmpdir-write-attempt.txt\",\"ok\":true,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},\"network\":{\"connectTimeoutMs\":1500,\"connects\":[{\"label\":\"host-loopback-listener\",\"host\":\"127.0.0.1\",\"port\":56047,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"ETIMEDOUT\",\"errno\":-4039,\"syscall\":\"connect\",\"message\":\"connect ETIMEDOUT 127.0.0.1:56047\"},\"elapsedMs\":304},{\"label\":\"public-1.1.1.1:443\",\"host\":\"1.1.1.1\",\"port\":443,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 1.1.1.1:443\"},\"elapsedMs\":0},{\"label\":\"public-8.8.8.8:53\",\"host\":\"8.8.8.8\",\"port\":53,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 8.8.8.8:53\"},\"elapsedMs\":1}],\"listens\":[{\"host\":\"127.0.0.1\",\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56054,\"elapsedMs\":7},{\"host\":\"0.0.0.0\",\"outcome\":\"listening\",\"address\":\"0.0.0.0\",\"port\":56055,\"elapsedMs\":1}],\"namedPipe\":{\"path\":\"\\\\\\\\.\\\\pipe\\\\wp-d0-host-8380-3b198a13\",\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"connect\",\"message\":\"connect EPERM \\\\\\\\.\\\\pipe\\\\wp-d0-host-8380-3b198a13\"},\"elapsedMs\":1}},\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":7},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":1}],\"workerThreads\":{\"batches\":[{\"count\":4,\"iterations\":2000000,\"elapsedMs\":61,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":1,\"threadId\":1,\"sum\":986000},{\"ok\":true,\"rid\":1,\"gen\":1,\"threadId\":2,\"sum\":986000},{\"ok\":true,\"rid\":2,\"gen\":1,\"threadId\":3,\"sum\":986000},{\"ok\":true,\"rid\":3,\"gen\":1,\"threadId\":4,\"sum\":986000}]},{\"count\":4,\"iterations\":2000000,\"elapsedMs\":52,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":2,\"threadId\":5,\"sum\":2986000},{\"ok\":true,\"rid\":1,\"gen\":2,\"threadId\":6,\"sum\":2986000},{\"ok\":true,\"rid\":2,\"gen\":2,\"threadId\":7,\"sum\":2986000},{\"ok\":true,\"rid\":3,\"gen\":2,\"threadId\":8,\"sum\":2986000}]}]},\"commit\":{\"bigBytes\":33554432,\"allocOk\":true,\"touched\":57344,\"rssAfterBigAlloc\":106807296,\"allocError\":null,\"heapAllocOk\":true,\"heapAllocError\":null,\"memoryBefore\":{\"rss\":76718080,\"heapTotal\":6189056,\"heapUsed\":3902592,\"external\":2680828,\"arrayBuffers\":0},\"memoryAfter\":{\"rss\":108617728,\"heapTotal\":6991872,\"heapUsed\":4280552,\"external\":36216225,\"arrayBuffers\":0},\"heapStatsAfter\":{\"total_heap_size\":6991872,\"total_heap_size_executable\":684032,\"total_physical_size\":6991872,\"total_available_size\":123938660,\"used_heap_size\":4280888,\"heap_size_limit\":125829120,\"malloced_memory\":368076,\"peak_malloced_memory\":777064,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":4144,\"external_memory\":36216225},\"heapLimitBytesAfter\":125829120,\"jobMemoryLimit\":null,\"note\":\"launcher sets only ActiveProcessLimit + KILL_ON_JOB_CLOSE; no PROCESS_MEMORY/JOB_MEMORY limit\"},\"workerImport\":{\"ok\":true,\"file\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\"},\"ok\":true}\n",
       "probeStderrText": "",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-main.stdin.json",
@@ -1042,14 +1042,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 103,
+        "elapsedMs": 100,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronkill4ffa4b73",
+        "name": "wpd0electronkillc15147b7",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 20000,
@@ -1058,13 +1058,13 @@
         "stdinBytes": 102,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606",
+        "sid": "S-1-15-2-1204020768-3149505324-1739882-106255066-3473579741-2809670121-1491766533",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkill4ffa4b73\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkill4ffa4b73",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkillc15147b7\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkillc15147b7",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-1204020768-3149505324-1739882-106255066-3473579741-2809670121-1491766533)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobSetOk": true,
         "jobQueryOk": true,
@@ -1105,12 +1105,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 7336,
-        "tid": 8212,
+        "createProcessMs": 5,
+        "pid": 4260,
+        "tid": 3820,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606",
+        "tokenAppContainerSid": "S-1-15-2-1204020768-3149505324-1739882-106255066-3473579741-2809670121-1491766533",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1125,7 +1125,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1138,13 +1138,13 @@
         "tokenIntegritySid": "S-1-16-4096",
         "assignOk": true,
         "assignedBeforeResume": true,
-        "assignMs": 6,
+        "assignMs": 5,
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": true,
-        "readySeenAtMs": 48,
-        "timeToExitAfterJobCloseMs": 5,
-        "waitMs": 56,
+        "readySeenAtMs": 43,
+        "timeToExitAfterJobCloseMs": 4,
+        "waitMs": 59,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -1160,7 +1160,7 @@
       "metaParseError": null,
       "probe": null,
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"2e19b6682c788b65\",\"echoText\":\"wp-d0-kill-echo\",\"pid\":7336,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\nWP_D0_READY_FOR_JOB_CLOSE\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"6ddf59cd8f895daf\",\"echoText\":\"wp-d0-kill-echo\",\"pid\":4260,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":2}\nWP_D0_READY_FOR_JOB_CLOSE\n",
       "probeStderrText": "",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-kill.stdin.json",
@@ -1173,14 +1173,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 163,
+        "elapsedMs": 140,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronctlea503e99",
+        "name": "wpd0electronctlef481d06",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 20000,
@@ -1189,13 +1189,13 @@
         "stdinBytes": 153,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798",
+        "sid": "S-1-15-2-2688919463-2842727462-1858963044-4203514829-3346210211-136281335-2586651982",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-2688919463-2842727462-1858963044-4203514829-3346210211-136281335-2586651982)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobLimitFlags": null,
         "capabilityCount": 0,
@@ -1229,12 +1229,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 5496,
-        "tid": 2548,
+        "createProcessMs": 5,
+        "pid": 8844,
+        "tid": 7592,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798",
+        "tokenAppContainerSid": "S-1-15-2-2688919463-2842727462-1858963044-4203514829-3346210211-136281335-2586651982",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1249,7 +1249,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1263,7 +1263,7 @@
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": false,
-        "waitMs": 118,
+        "waitMs": 97,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -1274,15 +1274,15 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 143
+        "totalMs": 122
       },
       "metaParseError": null,
       "probe": {
         "kind": "wp-d0-probe-result/v1",
-        "nonce": "d23705d49591db15",
+        "nonce": "8070af41b0f75359",
         "echo": "wp-d0-ctl-echo",
         "runtimeKind": "electron",
-        "pid": 5496,
+        "pid": 8844,
         "execPath": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "argv": [
           "C:\\wp-d0\\runtime\\electron\\electron.exe",
@@ -1294,13 +1294,13 @@
           "--max-old-space-size=24"
         ],
         "cwd": "C:\\wp-d0\\pkg",
-        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
+        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06\\AC\\Temp",
         "env": {
           "ELECTRON_RUN_AS_NODE": "1",
-          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
-          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
+          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06\\AC\\Temp",
+          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06\\AC\\Temp",
           "USERPROFILE": "C:\\Users\\runneradmin",
-          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC"
+          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlef481d06\\AC"
         },
         "versions": {
           "node": "24.22.3",
@@ -1315,8 +1315,8 @@
           "total_heap_size": 4718592,
           "total_heap_size_executable": 524288,
           "total_physical_size": 4718592,
-          "total_available_size": 123701428,
-          "used_heap_size": 3437952,
+          "total_available_size": 123701356,
+          "used_heap_size": 3438020,
           "heap_size_limit": 125829120,
           "malloced_memory": 221268,
           "peak_malloced_memory": 319488,
@@ -1328,15 +1328,15 @@
           "external_memory": 2630683
         },
         "memoryBefore": {
-          "rss": 41197568,
+          "rss": 38404096,
           "heapTotal": 4718592,
-          "heapUsed": 3438364,
+          "heapUsed": 3438432,
           "external": 2630683,
           "arrayBuffers": 0
         },
         "stdin": {
           "bytesRead": 153,
-          "nonceEcho": "d23705d49591db15"
+          "nonceEcho": "8070af41b0f75359"
         },
         "timing": {},
         "inheritedPipe": {
@@ -1354,7 +1354,7 @@
               "spawned": true,
               "stdout": "",
               "stderr": "",
-              "elapsedMs": 24,
+              "elapsedMs": 22,
               "outcome": "exit",
               "status": 2147483651,
               "signal": null
@@ -1365,7 +1365,7 @@
               "spawned": true,
               "stdout": "",
               "stderr": "",
-              "elapsedMs": 40,
+              "elapsedMs": 32,
               "outcome": "exit",
               "status": 0,
               "signal": null
@@ -1375,8 +1375,8 @@
         "ok": true
       },
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"d23705d49591db15\",\"echoText\":\"wp-d0-ctl-echo\",\"pid\":5496,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"ctl-before-spawn\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":27}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":28}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":68}\n{\"event\":\"stage\",\"stage\":\"ctl-after-spawn\",\"ms\":68}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"d23705d49591db15\",\"echo\":\"wp-d0-ctl-echo\",\"runtimeKind\":\"electron\",\"pid\":5496,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4718592,\"total_heap_size_executable\":524288,\"total_physical_size\":4718592,\"total_available_size\":123701428,\"used_heap_size\":3437952,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2630683},\"memoryBefore\":{\"rss\":41197568,\"heapTotal\":4718592,\"heapUsed\":3438364,\"external\":2630683,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":153,\"nonceEcho\":\"d23705d49591db15\"},\"timing\":{},\"inheritedPipe\":{\"stdinReadBytes\":153,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-ctl-echo\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"control\":{\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":24,\"outcome\":\"exit\",\"status\":2147483651,\"signal\":null},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":40,\"outcome\":\"exit\",\"status\":0,\"signal\":null}]},\"ok\":true}\n",
-      "probeStderrText": "[1218/054454.993:FATAL:electron\\shell\\app\\node_main.cc:216] Unable to open nul device needed for initialization,aborting startup. As a workaround, try starting with --no-stdio-init\r\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"8070af41b0f75359\",\"echoText\":\"wp-d0-ctl-echo\",\"pid\":8844,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"ctl-before-spawn\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":25}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":25}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":57}\n{\"event\":\"stage\",\"stage\":\"ctl-after-spawn\",\"ms\":57}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"8070af41b0f75359\",\"echo\":\"wp-d0-ctl-echo\",\"runtimeKind\":\"electron\",\"pid\":8844,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlef481d06\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlef481d06\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlef481d06\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlef481d06\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4718592,\"total_heap_size_executable\":524288,\"total_physical_size\":4718592,\"total_available_size\":123701356,\"used_heap_size\":3438020,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2630683},\"memoryBefore\":{\"rss\":38404096,\"heapTotal\":4718592,\"heapUsed\":3438432,\"external\":2630683,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":153,\"nonceEcho\":\"8070af41b0f75359\"},\"timing\":{},\"inheritedPipe\":{\"stdinReadBytes\":153,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-ctl-echo\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"control\":{\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":22,\"outcome\":\"exit\",\"status\":2147483651,\"signal\":null},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":32,\"outcome\":\"exit\",\"status\":0,\"signal\":null}]},\"ok\":true}\n",
+      "probeStderrText": "[1218/064628.597:FATAL:electron\\shell\\app\\node_main.cc:216] Unable to open nul device needed for initialization,aborting startup. As a workaround, try starting with --no-stdio-init\r\n",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-ctl.stdin.json",
         "stdoutPath": "C:\\wp-d0\\logs\\electron-ctl.stdout.txt",
@@ -1388,14 +1388,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 99,
+        "elapsedMs": 83,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronfork18746d06",
+        "name": "wpd0electronfork0c56cc41",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 8000,
@@ -1404,13 +1404,13 @@
         "stdinBytes": 150,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546",
+        "sid": "S-1-15-2-1236825542-2231114668-329925763-706047293-1591277570-3843459299-2910136457",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork18746d06\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork18746d06",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork0c56cc41\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork0c56cc41",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-1236825542-2231114668-329925763-706047293-1591277570-3843459299-2910136457)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobSetOk": true,
         "jobQueryOk": true,
@@ -1451,12 +1451,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 9252,
-        "tid": 9560,
+        "createProcessMs": 5,
+        "pid": 6608,
+        "tid": 8504,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546",
+        "tokenAppContainerSid": "S-1-15-2-1236825542-2231114668-329925763-706047293-1591277570-3843459299-2910136457",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1471,7 +1471,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1484,11 +1484,11 @@
         "tokenIntegritySid": "S-1-16-4096",
         "assignOk": true,
         "assignedBeforeResume": true,
-        "assignMs": 6,
+        "assignMs": 5,
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": false,
-        "waitMs": 53,
+        "waitMs": 43,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -1499,13 +1499,13 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 77
+        "totalMs": 65
       },
       "metaParseError": null,
       "probe": {
         "kind": "wp-d0-fork-only-result/v1",
-        "nonce": "98d1ec7dd6481cfd",
-        "pid": 9252,
+        "nonce": "088ed19d5b634caf",
+        "pid": 6608,
         "fork": {
           "error": {
             "name": "Error",
@@ -1515,11 +1515,11 @@
             "message": "spawn EPERM"
           },
           "threw": true,
-          "elapsedMs": 1
+          "elapsedMs": 2
         }
       },
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"98d1ec7dd6481cfd\",\"echoText\":\"wp-d0-fork-echo\",\"pid\":9252,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"fork-only-before-fork\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"fork-only-after-fork\",\"ms\":4}\nWP_D0_RESULT {\"kind\":\"wp-d0-fork-only-result/v1\",\"nonce\":\"98d1ec7dd6481cfd\",\"pid\":9252,\"fork\":{\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"spawn\",\"message\":\"spawn EPERM\"},\"threw\":true,\"elapsedMs\":1}}\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"088ed19d5b634caf\",\"echoText\":\"wp-d0-fork-echo\",\"pid\":6608,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":2}\n{\"event\":\"stage\",\"stage\":\"fork-only-before-fork\",\"ms\":2}\n{\"event\":\"stage\",\"stage\":\"fork-only-after-fork\",\"ms\":4}\nWP_D0_RESULT {\"kind\":\"wp-d0-fork-only-result/v1\",\"nonce\":\"088ed19d5b634caf\",\"pid\":6608,\"fork\":{\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"spawn\",\"message\":\"spawn EPERM\"},\"threw\":true,\"elapsedMs\":2}}\n",
       "probeStderrText": "",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-fork.stdin.json",
@@ -1532,14 +1532,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 8055,
+        "elapsedMs": 8042,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronspipe043fbd5c",
+        "name": "wpd0electronspipe224acd78",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 8000,
@@ -1548,13 +1548,13 @@
         "stdinBytes": 108,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699",
+        "sid": "S-1-15-2-2525140261-293117562-3116495960-1553983476-725662207-2212275861-3212338680",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe043fbd5c\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe043fbd5c",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe224acd78\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe224acd78",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-2525140261-293117562-3116495960-1553983476-725662207-2212275861-3212338680)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobSetOk": true,
         "jobQueryOk": true,
@@ -1595,12 +1595,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 2932,
-        "tid": 7576,
+        "createProcessMs": 5,
+        "pid": 8728,
+        "tid": 2008,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699",
+        "tokenAppContainerSid": "S-1-15-2-2525140261-293117562-3116495960-1553983476-725662207-2212275861-3212338680",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1615,7 +1615,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1632,7 +1632,7 @@
         "resumeOk": true,
         "timeoutHit": true,
         "jobCloseTriggered": false,
-        "waitMs": 7997,
+        "waitMs": 7995,
         "terminatedOnTimeout": true,
         "exitCode": 137,
         "exitCodeIsZero": false,
@@ -1643,12 +1643,12 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 8034
+        "totalMs": 8023
       },
       "metaParseError": null,
       "probe": null,
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"9375bce8af09fa02\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":2932,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"e54ea2e3961703f1\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":8728,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
       "probeStderrText": "",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-spipe.stdin.json",
@@ -1661,14 +1661,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 4112,
+        "elapsedMs": 4102,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electronlisten6051c1e8",
+        "name": "wpd0electronlisten8eda3ef1",
         "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 12000,
@@ -1677,13 +1677,13 @@
         "stdinBytes": 238,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962",
+        "sid": "S-1-15-2-3312124385-3690719880-2532964432-14628263-1301645016-2784211102-2293997798",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten6051c1e8\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten6051c1e8",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten8eda3ef1\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten8eda3ef1",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-3312124385-3690719880-2532964432-14628263-1301645016-2784211102-2293997798)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobSetOk": true,
         "jobQueryOk": true,
@@ -1724,12 +1724,12 @@
           "windir"
         ],
         "createProcessOk": true,
-        "createProcessMs": 6,
-        "pid": 4292,
-        "tid": 8704,
+        "createProcessMs": 5,
+        "pid": 4284,
+        "tid": 6912,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962",
+        "tokenAppContainerSid": "S-1-15-2-3312124385-3690719880-2532964432-14628263-1301645016-2784211102-2293997798",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1744,7 +1744,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1761,7 +1761,7 @@
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": false,
-        "waitMs": 4065,
+        "waitMs": 4059,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -1772,26 +1772,26 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 4090
+        "totalMs": 4082
       },
       "metaParseError": null,
       "probe": {
         "kind": "wp-d0-listen-hold-result/v1",
-        "nonce": "648fec663a39640c",
+        "nonce": "9eedd3cb4ea9aa45",
         "listen": {
           "outcome": "listening",
           "address": "127.0.0.1",
-          "port": 56746
+          "port": 56063
         },
         "selfConnect": {
           "outcome": "connected",
-          "localPort": 56747,
+          "localPort": 56064,
           "elapsedMs": 2
         },
         "serverAccepted": 1
       },
       "probeParseError": null,
-      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"648fec663a39640c\",\"echoText\":\"wp-d0-listen-echo\",\"pid\":4292,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"listen-hold-listening:56746\",\"ms\":11}\nWP_D0_LISTENING {\"port\":56746,\"host\":\"127.0.0.1\"}\nWP_D0_RESULT {\"kind\":\"wp-d0-listen-hold-result/v1\",\"nonce\":\"648fec663a39640c\",\"listen\":{\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56746},\"selfConnect\":{\"outcome\":\"connected\",\"localPort\":56747,\"elapsedMs\":2},\"serverAccepted\":1}\n",
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"9eedd3cb4ea9aa45\",\"echoText\":\"wp-d0-listen-echo\",\"pid\":4284,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"listen-hold-listening:56063\",\"ms\":10}\nWP_D0_LISTENING {\"port\":56063,\"host\":\"127.0.0.1\"}\nWP_D0_RESULT {\"kind\":\"wp-d0-listen-hold-result/v1\",\"nonce\":\"9eedd3cb4ea9aa45\",\"listen\":{\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56063},\"selfConnect\":{\"outcome\":\"connected\",\"localPort\":56064,\"elapsedMs\":2},\"serverAccepted\":1}\n",
       "probeStderrText": "",
       "paths": {
         "stdinPath": "C:\\wp-d0\\logs\\electron-listen.stdin.json",
@@ -1804,14 +1804,14 @@
       "launcher": {
         "exitCode": 0,
         "signal": null,
-        "elapsedMs": 82,
+        "elapsedMs": 69,
         "stdout": "",
         "stderr": "",
         "spawnTimedOut": false,
         "spawnError": null
       },
       "meta": {
-        "name": "wpd0electrontok035f63c4",
+        "name": "wpd0electrontok08d4db84",
         "exe": "C:\\Windows\\System32\\whoami.exe",
         "cwd": "C:\\wp-d0\\pkg",
         "timeoutMs": 15000,
@@ -1820,13 +1820,13 @@
         "stdinBytes": 2,
         "profileCreateHr": "0x00000000",
         "profileCreateOk": true,
-        "sid": "S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169",
+        "sid": "S-1-15-2-359930033-3377581721-2096009933-3961897927-1040330071-3447717530-2046173793",
         "getAcFolderHr": "0x00000000",
-        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok035f63c4\\AC",
-        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok035f63c4",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok08d4db84\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok08d4db84",
         "acFolderExists": true,
         "packageFolderExists": true,
-        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-359930033-3377581721-2096009933-3961897927-1040330071-3447717530-2046173793)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
         "jobLimitFlags": null,
         "capabilityCount": 0,
@@ -1859,11 +1859,11 @@
         ],
         "createProcessOk": true,
         "createProcessMs": 1,
-        "pid": 5236,
-        "tid": 6540,
+        "pid": 2608,
+        "tid": 5612,
         "tokenOpenOk": true,
         "tokenIsAppContainer": true,
-        "tokenAppContainerSid": "S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169",
+        "tokenAppContainerSid": "S-1-15-2-359930033-3377581721-2096009933-3961897927-1040330071-3447717530-2046173793",
         "tokenCapabilityCount": 0,
         "tokenCapabilitySids": [],
         "tokenGroupCount": 14,
@@ -1878,7 +1878,7 @@
           "S-1-5-11",
           "S-1-5-15",
           "S-1-5-113",
-          "S-1-5-5-0-756601",
+          "S-1-5-5-0-734837",
           "S-1-2-0",
           "S-1-5-64-10",
           "S-1-16-4096"
@@ -1892,7 +1892,7 @@
         "resumeOk": true,
         "timeoutHit": false,
         "jobCloseTriggered": false,
-        "waitMs": 43,
+        "waitMs": 29,
         "terminatedOnTimeout": false,
         "exitCode": 0,
         "exitCodeIsZero": true,
@@ -1903,7 +1903,7 @@
         "acFolderExistsAfterDelete": false,
         "packageFolderExistsAfterDelete": false,
         "launcherRc": 0,
-        "totalMs": 61
+        "totalMs": 50
       },
       "metaParseError": null,
       "probe": null,
@@ -2022,7 +2022,7 @@
     "acFolderWritableByContainer": true,
     "acFolderParentWritableByContainer": false,
     "workerTmpdirWrite": {
-      "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
+      "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmainf1117b15\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
       "ok": true,
       "existsAfter": true,
       "cleanup": {
@@ -2058,7 +2058,7 @@
         "host": "127.0.0.1",
         "outcome": "listening",
         "address": "127.0.0.1",
-        "port": 56737,
+        "port": 56054,
         "code": null,
         "errno": null
       },
@@ -2066,7 +2066,7 @@
         "host": "0.0.0.0",
         "outcome": "listening",
         "address": "0.0.0.0",
-        "port": 56738,
+        "port": 56055,
         "code": null,
         "errno": null
       }
@@ -2079,20 +2079,20 @@
     "listenHoldWorkerListen": {
       "outcome": "listening",
       "address": "127.0.0.1",
-      "port": 56746
+      "port": 56063
     },
     "listenHoldSelfConnect": {
       "outcome": "connected",
-      "localPort": 56747,
+      "localPort": 56064,
       "elapsedMs": 2
     },
     "listenHoldHostConnect": {
       "outcome": "error",
       "code": "ETIMEDOUT",
-      "message": "connect ETIMEDOUT 127.0.0.1:56746",
-      "elapsedMs": 300
+      "message": "connect ETIMEDOUT 127.0.0.1:56063",
+      "elapsedMs": 302
     },
-    "listenHoldHostConnectPort": 56746,
+    "listenHoldHostConnectPort": 56063,
     "listenHoldServerAccepted": 1,
     "listenHoldTimedOut": false,
     "spawnOutcomes": [
@@ -2128,17 +2128,17 @@
     },
     "forkTestTimedOut": false,
     "spawnPipeDiagTimedOut": true,
-    "spawnPipeDiagStdoutTail": "{\"event\":\"hello\",\"nonce\":\"9375bce8af09fa02\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":2932,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
+    "spawnPipeDiagStdoutTail": "{\"event\":\"hello\",\"nonce\":\"e54ea2e3961703f1\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":8728,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
     "workerBatches": [
       {
         "count": 4,
         "okCount": 4,
-        "elapsedMs": 92
+        "elapsedMs": 61
       },
       {
         "count": 4,
         "okCount": 4,
-        "elapsedMs": 82
+        "elapsedMs": 52
       }
     ],
     "workerThreadsAllOk": true,
@@ -2152,12 +2152,12 @@
     "jobMemoryLimitBytes": 0,
     "jobCloseTriggered": true,
     "killOnCloseExitCode": 0,
-    "killOnCloseMs": 5,
+    "killOnCloseMs": 4,
     "noJobControlSpawnWorked": true,
     "electronVersion": "44.11.5",
     "nodeVersion": "24.22.3",
     "tokenIsAppContainer": true,
-    "tokenAppContainerSid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+    "tokenAppContainerSid": "S-1-15-2-3881863233-134092085-3432689182-2164194138-1573033065-1410056626-473851650",
     "tokenCapabilityCount": 0,
     "tokenGroupCount": 14,
     "tokenGroupSids": [
@@ -2171,7 +2171,7 @@
       "S-1-5-11",
       "S-1-5-15",
       "S-1-5-113",
-      "S-1-5-5-0-756601",
+      "S-1-5-5-0-734837",
       "S-1-2-0",
       "S-1-5-64-10",
       "S-1-16-4096"
@@ -2193,6 +2193,8 @@
       "groupLines": [
         "\"Mandatory Label\\Low Mandatory Level\",\"Label\",\"S-1-16-4096\",\"\""
       ]
-    }
+    },
+    "allChecksOk": true,
+    "allChecksFailed": []
   }
 }
