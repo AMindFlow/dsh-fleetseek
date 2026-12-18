@@ -909,7 +909,7 @@ test("W335-16 (#335): 管道级交付门锁定——大帧（64KB+30B，超管�
 // 证据链：/tmp/wpd335-w4probe-samespawn.mjs（spawnSync 同拓扑真机三遍红＋耗时 1590ms≈worker 死时）＋
 // /tmp/wpd335-w4probe.mjs（异步 w4probe 真机绿：worker 活过 helper 退出、1500ms 自然到期）＋POSIX 机制预验证。
 function spawnRealHelper(cfg, { timeoutMs = 10000 } = {}) {
-  return new Promise((resolve) => {
+  const promise = new Promise((resolve) => {
     const child = spawn(HELPER_PATH_X64, [], {
       windowsHide: true,
       env: { ...process.env, FLEETSEEK_WPD_CONFIG: encodeHelperConfig(cfg) },
@@ -943,6 +943,23 @@ function spawnRealHelper(cfg, { timeoutMs = 10000 } = {}) {
     };
     child.on("error", (err) => settle({ status: null, signal: null, error: err, stdout, stderr, timedOut }));
     child.on("exit", (code, signal) => settle({ status: code, signal, error: null, stdout, stderr, timedOut }));
+  });
+  // 结构性防呆（#335 run4 WH-W2 exit256 漏 await 教训）：调用方漏 await 直接读 res.status/res.stderr 时，
+  // Promise 本体无这些属性→静默 undefined→难排查的断言假红（undefined !== 1、181ms 瞬败）。Proxy 拦截
+  // 非 thenable 属性访问并抛清晰「漏 await」错；await/.then/.catch/.finally 走绑定原生方法（已本地验证
+  // 不破坏解析）。守卫为运行期——任何调用点（含未来新增）漏 await 都会在属性访问点即抛，杜绝该类回归
+  // （call-site assert 防不住「新调用点在旧同步 API 上写、未带 await」这类，正是本次根因）。
+  return new Proxy(promise, {
+    get(target, prop) {
+      if (prop === "then" || prop === "catch" || prop === "finally") {
+        const fn = Reflect.get(target, prop, target);
+        return typeof fn === "function" ? fn.bind(target) : fn;
+      }
+      if (typeof prop === "symbol") return Reflect.get(target, prop, target);
+      throw new Error(
+        `spawnRealHelper: 漏 await？直接读取 Promise 属性 "${String(prop)}"（应先 await）——改为 const res = await spawnRealHelper(...)`,
+      );
+    },
   });
 }
 
@@ -1014,7 +1031,7 @@ test(
     // worker exit 256 → ack exitCode 256（真值透传），helper exit 1（映射）
     // [Refs #335] exit256 假阳性锁定（低字节保留根因的另一表现）：256 & 0xFF = 0——
     // 无 0/1 映射时 helper 误 exit 0，D5 探针把假 exit 0 当成功＝假阳性形态。
-    const e256Res = spawnRealHelper({
+    const e256Res = await spawnRealHelper({
       mode: "wait",
       exe: process.execPath,
       argv: ["-e", "process.exit(256);"],
