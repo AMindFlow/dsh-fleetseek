@@ -526,6 +526,25 @@ int wmain(int argc, wchar_t** argv) {
     }
     {
       std::vector<BYTE> b;
+      if (queryToken(TokenPrivileges, b)) {
+        auto* tp = reinterpret_cast<TOKEN_PRIVILEGES*>(b.data());
+        fieldNum("tokenPrivilegeCount", (long long)tp->PrivilegeCount);
+        std::string arr = "[";
+        for (DWORD i = 0; i < tp->PrivilegeCount; i++) {
+          wchar_t pname[256]; DWORD pn = 256;
+          pname[0] = 0;
+          LookupPrivilegeNameW(nullptr, &tp->Privileges[i].Luid, pname, &pn);
+          if (i) arr += ",";
+          arr += J(toUtf8(pname));
+        }
+        arr += "]";
+        field("tokenPrivilegeNames", arr);
+      } else {
+        fieldNull("tokenPrivilegeCount");
+      }
+    }
+    {
+      std::vector<BYTE> b;
       if (queryToken(TokenIntegrityLevel, b)) {
         auto* ml = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(b.data());
         fieldStr("tokenIntegritySid", toUtf8(sidToStringW(ml->Label.Sid)));

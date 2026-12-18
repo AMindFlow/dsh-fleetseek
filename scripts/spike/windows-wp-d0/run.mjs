@@ -358,17 +358,18 @@ async function main() {
     log(`grant exit=${r.exitCode} args=${argsArr.join(" ")} stdout=${JSON.stringify(clip(r.stdout.trim(), 300))} stderr=${JSON.stringify(clip(r.stderr.trim(), 300))}`);
     if (r.exitCode !== 0) throw new Error(`icacls grant failed: ${argsArr.join(" ")} :: ${r.stderr}`);
   }
-  // Node 的 resolveMainPath→realpathSync 会 lstat 到卷根 C:\；C:\ 默认没有 ALL APPLICATION PACKAGES ACE。
-  // 按 OSB-006「worker 路径沿途」补一条 非继承 的卷根 RX，并在最后移除（不动卷根其他 ACE）。
-  const driveRootGrantNeeded = !acl.before.driveRoot.hasAllAppPackages;
-  if (driveRootGrantNeeded) grant([driveRoot, "/grant", "*S-1-15-2-1:(RX)"]);
-  acl.driveRootGrantNeeded = driveRootGrantNeeded;
+  // 发现：Node 的 resolveMainPath→realpathSync 会 lstat 到卷根 C:\；C:\ 默认没有 ALL APPLICATION PACKAGES ACE。
+  // 给 C:\ 卷根加 ACE 的 icacls 调用在 run 50228666390 上挂住 120s 超时（未落 ACE），所以本版不授权卷根，
+  // 改用 Node 自带 `--preserve-symlinks-main --preserve-symlinks` 跳过 realpath 的卷根 lstat。
+  // （实现版本需裁决「卷根 ACE」或「跳过 realpath」之一，见报告。）
+  acl.driveRootGrantNeeded = !acl.before.driveRoot.hasAllAppPackages;
+  acl.driveRootGrantSkipped = "icacls C:\\ /grant ... hung >120s (run 50228666390); using --preserve-symlinks-main/--preserve-symlinks";
   grant([root, "/grant", "*S-1-15-2-1:(RX)"]);
   grant([runtimeParent, "/grant", "*S-1-15-2-1:(RX)"]);
   grant([runtimeDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
   grant([pkgDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
   acl.grants = grantOps;
-  acl.after.driveRoot = snapshotAcl("after-driveRoot", driveRoot);
+  acl.after.driveRoot = acl.before.driveRoot;
   acl.after.root = snapshotAcl("after-root", root);
   acl.after.runtimeParent = snapshotAcl("after-runtimeParent", runtimeParent);
   acl.after.runtimeDir = snapshotAcl("after-runtimeDir", runtimeDir, true);
@@ -441,7 +442,7 @@ async function main() {
     workerFile: path.join(pkgDir, "src", "pac-eval-worker.js"),
   };
   const mainLaunch = await spawnLauncher("main", mainName, {
-    name: mainName, exe: runtimeExe, args: ["--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: mainName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
     env: mainEnv, stdinText: JSON.stringify(mainConfig), timeoutMs: 30000,
   });
   result.launches.main = mainLaunch;
@@ -450,7 +451,7 @@ async function main() {
   const killName = makeProfileName("kill");
   const killCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-kill-echo", mode: "ready-wait", runtimeKind };
   result.launches.killOnClose = await spawnLauncher("kill", killName, {
-    name: killName, exe: runtimeExe, args: ["--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: killName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
     env: mainEnv, stdinText: JSON.stringify(killCfg), timeoutMs: 20000, closeJobAfterReady: true,
   });
 
@@ -458,7 +459,7 @@ async function main() {
   const ctlName = makeProfileName("ctl");
   const ctlCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-ctl-echo", mode: "control-spawn", runtimeKind, forkChildPath: path.join(pkgDir, "fork-child.mjs") };
   result.launches.noJobControl = await spawnLauncher("ctl", ctlName, {
-    name: ctlName, exe: runtimeExe, args: ["--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
+    name: ctlName, exe: runtimeExe, args: ["--preserve-symlinks-main", "--preserve-symlinks", "--max-old-space-size=24", path.join(pkgDir, "probe.mjs")],
     env: mainEnv, stdinText: JSON.stringify(ctlCfg), timeoutMs: 20000, noJob: true,
   });
 
@@ -538,6 +539,8 @@ async function main() {
     tokenGroupCount: metaMain?.tokenGroupCount ?? null,
     tokenGroupSids: metaMain?.tokenGroupSids ?? null,
     tokenIntegritySid: metaMain?.tokenIntegritySid ?? null,
+    tokenPrivilegeCount: metaMain?.tokenPrivilegeCount ?? null,
+    tokenPrivilegeNames: metaMain?.tokenPrivilegeNames ?? null,
     tokenDiag: (() => {
       const tok = result.launches.tokenDiag?.probeStdoutText ?? "";
       const uniq = (arr) => Array.from(new Set(arr));
@@ -562,7 +565,6 @@ async function main() {
     cleanup([pkgDir, "/remove:g", "*S-1-15-2-1", "/T", "/C", "/Q"]);
     cleanup([root, "/remove:g", "*S-1-15-2-1"]);
     cleanup([runtimeParent, "/remove:g", "*S-1-15-2-1"]);
-    if (acl.driveRootGrantNeeded) cleanup([driveRoot, "/remove:g", "*S-1-15-2-1"]);
     acl.afterCleanup.driveRoot = snapshotAcl("afterCleanup-driveRoot", driveRoot);
     acl.afterCleanup.runtimeDir = snapshotAcl("afterCleanup-runtimeDir", runtimeDir, false);
     acl.afterCleanup.pkgDir = snapshotAcl("afterCleanup-pkgDir", pkgDir, false);
