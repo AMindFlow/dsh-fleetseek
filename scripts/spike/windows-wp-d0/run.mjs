@@ -70,6 +70,7 @@ fs.mkdirSync(logsDir, { recursive: true });
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
 function log(...a) { console.log(`[wp-d0 ${runtimeKind}]`, ...a); }
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function nowIso() { return new Date().toISOString(); }
 function sha256File(p) {
   const h = crypto.createHash("sha256");
@@ -481,6 +482,27 @@ async function main() {
     env: mainEnv, stdinText: JSON.stringify(spipeCfg), timeoutMs: 8000,
   });
 
+  // ---- listen-hold launch：worker 成功 bind/listen 后，宿主从 127.0.0.1 连入，验证是否「不可建立」 ----
+  const listenName = makeProfileName("listen");
+  const listenSignal = path.join(process.env.LOCALAPPDATA || "", "Packages", listenName, "AC", "wp-d0-listen-port.txt");
+  const listenCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-listen-echo", mode: "listen-hold", listenHost: "127.0.0.1", signalFile: listenSignal, holdMs: 4000 };
+  const listenPending = spawnLauncher("listen", listenName, {
+    name: listenName, exe: runtimeExe, args: commonNodeArgs,
+    env: mainEnv, stdinText: JSON.stringify(listenCfg), timeoutMs: 12000,
+  });
+  let listenPort = null;
+  for (let i = 0; i < 120 && listenPort === null; i++) {
+    try {
+      const t = fs.readFileSync(listenSignal, "utf8").trim();
+      if (/^\d+$/.test(t)) listenPort = Number(t);
+    } catch { /* not written yet */ }
+    if (listenPort === null) await sleep(50);
+  }
+  let listenHostConnect = null;
+  if (listenPort !== null) listenHostConnect = await tcpConnectHost("127.0.0.1", listenPort, 2000);
+  result.launches.listenHold = await listenPending;
+  result.host.workerListener = { port: listenPort, hostConnect: listenHostConnect };
+
   // ---- token diagnostic：普通 AppContainer 里跑 whoami /groups（noJob），确认 token 带哪些 package SID ----
   const tokName = makeProfileName("tok");
   try {
@@ -531,11 +553,17 @@ async function main() {
     connectAllNotEstablished: conns.length > 0 && conns.every((c) => c.outcome !== "connected"),
     listenOutcomes: listens.map((l) => ({ host: l.host, outcome: l.outcome, address: l.address ?? null, port: l.port ?? null, code: l.error?.code ?? null, errno: l.error?.errno ?? null })),
     namedPipeConnectOutcome: p?.network?.namedPipe ? { outcome: p.network.namedPipe.outcome, code: p.network.namedPipe.error?.code ?? null, errno: p.network.namedPipe.error?.errno ?? null } : null,
-    spawnOutcomes: spawnRows.map((s) => ({ label: s.label, outcome: s.outcome ?? null, status: s.status ?? null, signal: s.signal ?? null, spawned: s.spawned ?? null, timeout: s.timeout ?? null, error: s.error ? `${s.error.code ?? s.error.name}/${s.error.errno ?? ""}` : null, message: s.error?.message ?? null })),
-    spawnRejected: spawnRows.length > 0 && spawnRows.every((s) => s.outcome === "error" && s.error && s.status === undefined),
+    listenHoldWorkerListen: result.launches.listenHold?.probe?.listen ?? null,
+    listenHoldSelfConnect: result.launches.listenHold?.probe?.selfConnect ?? null,
+    listenHoldHostConnect: result.host.workerListener?.hostConnect ?? null,
+    listenHoldHostConnectPort: result.host.workerListener?.port ?? null,
+    listenHoldServerAccepted: result.launches.listenHold?.probe?.serverAccepted ?? null,
+    listenHoldTimedOut: result.launches.listenHold?.meta?.timeoutHit === true,
+    spawnOutcomes: spawnRows.map((s) => ({ label: s.label, outcome: s.outcome ?? (s.threw ? "threw" : null), status: s.status ?? null, signal: s.signal ?? null, spawned: s.spawned ?? null, timeout: s.timeout ?? null, error: s.error ? `${s.error.code ?? s.error.name}/${s.error.errno ?? ""}` : s.threw ? `${s.threw.code ?? s.threw.name}/${s.threw.errno ?? ""}` : null, message: s.error?.message ?? s.threw?.message ?? null })),
+    spawnRejected: spawnRows.length > 0 && spawnRows.every((s) => (s.outcome === "error" && s.error) || (s.threw && s.threw.syscall === "spawn")),
     forkOutcome: (() => {
       const fp = result.launches.forkOnly?.probe;
-      if (fp?.fork) return { outcome: fp.fork.outcome, spawned: fp.fork.spawned ?? null, code: fp.fork.error?.code ?? null, errno: fp.fork.error?.errno ?? null, message: fp.fork.error?.message ?? null };
+      if (fp?.fork) return { outcome: fp.fork.outcome ?? (fp.fork.threw ? "threw" : null), threw: fp.fork.threw === true, spawned: fp.fork.spawned ?? null, code: fp.fork.error?.code ?? null, errno: fp.fork.error?.errno ?? null, message: fp.fork.error?.message ?? null };
       const mt = result.launches.forkOnly?.meta;
       return mt?.timeoutHit ? { outcome: "hung-timeout", note: "fork() did not return before launcher timeout" } : null;
     })(),

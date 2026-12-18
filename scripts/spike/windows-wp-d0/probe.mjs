@@ -74,6 +74,33 @@ async function main() {
     process.exit(0);
   }
 
+  // ---- listen-hold：worker bind/listen 成功后由宿主尝试 inbound connect，验证「不可建立」效果 ----
+  if (conf.mode === "listen-hold") {
+    let srvAccepted = 0;
+    const srv = net.createServer((s) => { srvAccepted++; s.on("error", () => {}); s.end("wp-d0-inbound-ok\n"); });
+    let listenResult;
+    await new Promise((resolve) => {
+      srv.once("error", (e) => { listenResult = { outcome: "error", error: errShape(e) }; resolve(); });
+      srv.listen({ host: conf.listenHost || "127.0.0.1", port: 0, exclusive: true }, () => {
+        const a = srv.address();
+        listenResult = { outcome: "listening", address: a.address, port: a.port };
+        resolve();
+      });
+    });
+    if (listenResult.outcome !== "listening") {
+      writeOut("WP_D0_RESULT " + JSON.stringify({ kind: "wp-d0-listen-hold-result/v1", nonce: conf.nonce, listen: listenResult }) + "\n");
+      process.exit(1);
+    }
+    stage("listen-hold-listening:" + listenResult.port);
+    try { fs.writeFileSync(conf.signalFile, String(listenResult.port)); }
+    catch (e) { stage("listen-hold-signal-write-error:" + (e.code ?? e.name)); }
+    writeOut("WP_D0_LISTENING " + JSON.stringify({ port: listenResult.port, host: conf.listenHost }) + "\n");
+    const selfConnect = await tcpConnect("127.0.0.1", listenResult.port, 1500);
+    await new Promise((r) => setTimeout(r, conf.holdMs ?? 4000));
+    writeOut("WP_D0_RESULT " + JSON.stringify({ kind: "wp-d0-listen-hold-result/v1", nonce: conf.nonce, listen: listenResult, selfConnect, serverAccepted: srvAccepted }) + "\n");
+    process.exit(0);
+  }
+
   // ---- 基础身份 ----
   const result = {
     kind: "wp-d0-probe-result/v1",
