@@ -59,6 +59,7 @@
 | 8 | **50365584993**（诊断轮，tip 4d289e7） | job 红（预期：W335 未修仅打点） | **full-suite 摘闸生效**（GATED/INV 标签表，full-suite failure 不计 throw）；**SKIP 误判二次反转实锤**：`tests 22/pass 14/fail 3/skipped 5`＝WH-W1~W5 全 SKIP（产物未回提，设计内），上轮「WH 格 CI 绿」作废（§6.2）；**W335 打点定案**：CI 链路实测 ≤105ms（spawn+3/ack+56~82/send+57），冷启动慢假设证伪，message 断流锁定 fake-worker 段（第三诊断轮 worker 打点中） |
 | 9 | **50375828752**（轮4·暖机验证，tip eb3348e） | job 红（预期） | **暖机 8×node --version 无效**：W335-2/3/7 仍全红、断流签名同前（timing ≤105ms 照旧）——node.exe 映像缓存不治 worker 运行期迟滞；裁决转 c 窄域 retry（wpd2 实现中）；同窗 WH-W4 终裁假红定罪（§6.1⑥，测试台异步化 wpd1 实现中） |
 | 10 | **50378011217**（轮5）＋**50381902465**（轮6·撤打点 A/B）＋真机 run4/run5 | job 红（预期） | 轮5：retry 按设计工作（attempts=3＋逐次摘要）但 W335 三格 3×3 全红＝逐进程随机假说证伪；真机 run4＝p20f2：**WH-W4 转绿**＋W2 新红（L983 undefined!==1＝e256 调用点漏 await）＋W335-7 真机首红（三 attempts 同签名 first-line+96→echo 8s 静默）。轮6（撤打点版）：CI 三格仍全红＝relay 背压假说证伪；**full-suite 步同帧 W335-2/7 也红（spec 逐行核对）**＝「专用步环境差异」翼塌＋「full-suite 暖机绿」历史判读不牢。**真机 run5（4774b6c，log …203058Z）＝p21f1s0：WH-W1~W5 全绿（await 修复生效＋WH-W4 稳定）＝WH 矩阵真机首次全绿**；仅 W335-7 孤红（无打点仍红＝打点对真机也无罪）。剩余变量＝retry 包装×异步化节奏二选一（wpd2 终极定位）；打点全包已摘兑现 |
+| 11 | **50384670105**（verify 轮 2·SHA256SUMS 列序修正 a3c105f 后）＋真机 repro/keepalive 三连＋真机 tests-sandbox 首正式轮 | job 红（预期，W335-3/7） | **Verify sha 步首次 success**（built＝committed＝39a9ebd8 逐字；轮 50383339094 因 SHA256SUMS 列序反吃红已修）；**WH-W1~W5 CI 首次真跑全绿**（专用步 22tests/20pass/2fail，fail 仅 W335-3/7）＝WH 矩阵双环境收口。真机 repro 定罪三连＝§6.2 终裁链（chunked RED→forensics 无声硬杀→keepalive GREEN）。**真机 tests-sandbox 首正式轮＝p3f2s0：WS-W2 stage=config win32Error=87＋WS-W5 探针 true（OSB-004 默认拒绝表面红）——CI 全绿/真机两红＝新环境面红面，wpd1 定罪中（§6.3）** |
 
 ## 6. Win11 真机验收（进行中）
 
@@ -92,6 +93,12 @@
 
 **W335 三格终裁定罪链（三轮定案，2026-12-19）**：①逐进程随机迟滞假说——轮5 retry 3×3 全红证伪；②打点 relay 背压假说——轮6 撤打点仍红证伪（full-suite 步同帧 2/7 也红，「专用步环境差异」翼同塌）；③**终裁＝环境级 Job 硬杀**：真机 repro 一击 RED（first-half 抵达→second-half 永缺→stdout END 早于 timer）→ forensics 版实锤 worker **死于无声硬杀**（无 UNCAUGHT/rl-close/PROCESS-EXIT＝V8 零 handler＝OS 级 TerminateProcess，readline 假说证伪）→ fake-helper 审计无杀子逻辑（「fixture 杀子」假说证伪，方案 D 落空）→ **keepalive 因果实验一击 GREEN**（唯一变量＝fixture 续命，+160ms second-half 正常送达）——统一解：**真机 WindowsTerminal pseudoconsole Job／CI GHA Job 把 node 孙进程置入 KILL_ON_JOB_CLOSE 域，fixture（纯 node）退出即触发硬杀其 worker；真 helper 绿＝D2 Job 句柄传递护身（worker 持句柄 Job 不亡）——产品免疫、mock 无法用纯 JS 复制 D2**。darwin 无 Job 语义＝Mac 全绿；红密度＝应答跨度×机器速度（W335-7 分段 40ms 缝必跨＝确定性红；W335-2/3 单写竞态＝慢机红）。**修复＝覆盖归位（方案 C 精确版，非削减）**：W335-7 独有用例＝shim 解析器跨 chunk 重组（分段源改 fixture 自身分写，缝保留、覆盖零削弱）；跨进程存活由 WH-W4（真 helper＋真 Job 语义）承载——**跨进程存活覆盖不丢，解析器分帧覆盖不丢，mock 环境耦合消除**。
 **推论更新**：WH-W1~W5 双环境全绿收口（verify 轮 50384670105 首跑 20 pass/2 fail，fail 仅剩 W335-3/7）；产物 sha 校验通过（built＝committed＝39a9ebd8，SHA256SUMS 列序修正 a3c105f 后）。
+
+### 6.3 WS 真机红面（tests-sandbox 首正式轮 p3f2s0，2026-12-19，wpd1 定罪中）
+真机（26300 std user）首正式轮 **WS-W2/WS-W5 红、CI（26100 admin）同 binary 全绿**——新环境面红面，与 W335/WH 均不同根（无 fixture 竞态特征：WS-W2 失败于 helper 自身 stage=config；WS-W5 探针全程 1247ms 真读出 true）：
+- **WS-W2（逃逸五项）**：`helper failed: stage=config win32Error=87`（ERROR_INVALID_PARAMETER，76ms 速败）。WH-W2 launch 同机 config 成功——差异在 WS profile 入参（grantTargets 多目录/std TEMP 路径形态）。
+- **WS-W5（空授予面探针）**：`未授予 runtime 的探针必须 false（→OSB-004 默认拒绝）true !== false`——**安全语义表面红，最重**。候选：真机祖先链 ACL 残留 RX（此前 cells/人工铺路污染）／短用户名路径形态差异／D4 授面过宽。CI admin 绿是否掩盖权限差异待查。
+**纪律**：若属环境残留，须以 icacls 实录等证据定罪环境，不放宽断言不改测试。
 
 ## 7. 存量注记与残余观察
 
