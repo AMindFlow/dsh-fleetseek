@@ -51,10 +51,13 @@ $script:NodePin = "v24.22.3"
 # 50242544023). nodejs.org dist artifacts are immutable, so pinning is safe.
 $script:NodeZipSha256 = "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
 $script:NodeZipUrl = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip"
-$script:RepoUrl = "https://github.com/windflash/dsh-fleetseek.git"
+# Repo org migrated (2026-12): the previous owner's codeload zip URL
+# hard-404s with no redirect (real-machine setup DL-REPO-EXIT22 root
+# cause). Both repo URLs must stay on the current owner (AMindFlow).
+$script:RepoUrl = "https://github.com/AMindFlow/dsh-fleetseek.git"
 # codeload zip fallback (D7 allows "git clone or package download") for
 # machines without git installed.
-$script:RepoZipUrlPrefix = "https://codeload.github.com/windflash/dsh-fleetseek/zip/refs/heads/"
+$script:RepoZipUrlPrefix = "https://codeload.github.com/AMindFlow/dsh-fleetseek/zip/refs/heads/"
 $script:SidAllAppPackages = "*S-1-15-2-1"   # ALL APPLICATION PACKAGES, SID form avoids locale-name drift
 $script:SidValue = "S-1-15-2-1"             # same SID without the icacls "*" prefix, for .NET comparison
 $script:TestTimeoutMs = 60000
@@ -503,7 +506,7 @@ function Invoke-CellSetup {
         if ($null -eq $curl) { return @{ St = "FAIL"; Det = "NO-CURL" } }
         $zip = Join-Path $env:TEMP ("wpd335-node-" + $script:NodePin + ".zip")
         if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-        $r = Run-Native -Exe "curl.exe" -Arguments @("-fsSL", "--retry", "2", "-o", $zip, $script:NodeZipUrl) -Quiet
+        $r = Run-Native -Exe "curl.exe" -Arguments @("-fsSL", "--retry", "2", "--retry-all-errors", "-o", $zip, $script:NodeZipUrl) -Quiet
         if ($r.Code -ne 0) { return @{ St = "FAIL"; Det = ("DL-NODE-EXIT" + $r.Code) } }
         $hash = ""
         try { $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash } catch { $hash = "" }
@@ -578,7 +581,7 @@ function Invoke-CellSetup {
         if ($null -eq $curl) { return @{ St = "FAIL"; Det = "NO-GIT-NO-CURL" } }
         $zip = Join-Path $env:TEMP ("wpd335-repo-" + $Branch + ".zip")
         if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-        $r = Run-Native -Exe "curl.exe" -Arguments @("-fsSL", "--retry", "2", "-o", $zip, ($script:RepoZipUrlPrefix + $Branch)) -Quiet
+        $r = Run-Native -Exe "curl.exe" -Arguments @("-fsSL", "--retry", "2", "--retry-all-errors", "-o", $zip, ($script:RepoZipUrlPrefix + $Branch)) -Quiet
         if ($r.Code -ne 0) { return @{ St = "FAIL"; Det = ("DL-REPO-EXIT" + $r.Code) } }
         $xD = Join-Path $env:TEMP "wpd335-repo-x"
         if (Test-Path -LiteralPath $xD) { Remove-Item -LiteralPath $xD -Recurse -Force }
