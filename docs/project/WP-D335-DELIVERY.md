@@ -85,11 +85,13 @@
 
 | 格 | CI 26100（bootstrap 轮） | 真机 26300/std user | 判定 |
 |---|---|---|---|
-| WH-W2（exit 映射）＋exit256 格 | ⚪ SKIP（产物未回提） | 🟢（run3 pass=20 实证） | 修复仅真机单点实证；**CI 数据点须产物回提＋verify 轮补** |
-| W335-2/3/7（send message，fixture 链路无 helper） | 🔴 间歇性红（轮2 三红/轮3 两红/轮4 三红；打点＝两签名 entry 永缺／echo 断流，均 ≤105ms 后 worker 段迟滞；暖机 8× 无效） | 🟢 三连绿 | **CI 冷 runner 间歇竞态**（GHA node#2 迟滞，非源码非交付门）；窄域 retry 修复中 |
-| WH-W4（Job 句柄存活） | ⚪ SKIP | ~~🔴~~→**假红已终裁**（§6.1⑥） | **测试台 spawnSync 测量缺陷**（helper/job 继承/worker 全无罪）；异步化修复实施中 |
+| WH-W2（exit 映射）＋exit256 格 | 🟢 **verify 轮 50384670105 全绿**（产物回提后首跑；exit256 await 修复后） | 🟢 run5 全绿 | **双环境齐绿收口** |
+| W335-2/3/7（send message，fixture 链路无 helper） | 🔴→**终裁＝环境级 Job 硬杀 fixture 之子**（定罪链见下行） | 🔴（run4/run5 W335-7 确定性红） | 覆盖归位修复中（方案 C 精确版） |
+| WH-W4（Job 句柄存活） | 🟢 **verify 轮全绿** | 🟢 run4 起转绿 | **双环境齐绿收口**（异步化修复＋假红终裁 §6.1⑥） |
 | WS 矩阵（含 LCG 交付门） | 🟢 全绿（真跑非 SKIP） | 待正式轮 | CI 侧交付门复验✓ |
-**推论更新**：WH-W4 已终裁假红（§6.1⑥，异步化修复中）——产物回提＋verify 轮仍必要（WH-W1~W5 首个真 CI 数据点＋exit256 CI 实验），但不再承载「WH-W4 环境性定案」使命。
+
+**W335 三格终裁定罪链（三轮定案，2026-12-19）**：①逐进程随机迟滞假说——轮5 retry 3×3 全红证伪；②打点 relay 背压假说——轮6 撤打点仍红证伪（full-suite 步同帧 2/7 也红，「专用步环境差异」翼同塌）；③**终裁＝环境级 Job 硬杀**：真机 repro 一击 RED（first-half 抵达→second-half 永缺→stdout END 早于 timer）→ forensics 版实锤 worker **死于无声硬杀**（无 UNCAUGHT/rl-close/PROCESS-EXIT＝V8 零 handler＝OS 级 TerminateProcess，readline 假说证伪）→ fake-helper 审计无杀子逻辑（「fixture 杀子」假说证伪，方案 D 落空）→ **keepalive 因果实验一击 GREEN**（唯一变量＝fixture 续命，+160ms second-half 正常送达）——统一解：**真机 WindowsTerminal pseudoconsole Job／CI GHA Job 把 node 孙进程置入 KILL_ON_JOB_CLOSE 域，fixture（纯 node）退出即触发硬杀其 worker；真 helper 绿＝D2 Job 句柄传递护身（worker 持句柄 Job 不亡）——产品免疫、mock 无法用纯 JS 复制 D2**。darwin 无 Job 语义＝Mac 全绿；红密度＝应答跨度×机器速度（W335-7 分段 40ms 缝必跨＝确定性红；W335-2/3 单写竞态＝慢机红）。**修复＝覆盖归位（方案 C 精确版，非削减）**：W335-7 独有用例＝shim 解析器跨 chunk 重组（分段源改 fixture 自身分写，缝保留、覆盖零削弱）；跨进程存活由 WH-W4（真 helper＋真 Job 语义）承载——**跨进程存活覆盖不丢，解析器分帧覆盖不丢，mock 环境耦合消除**。
+**推论更新**：WH-W1~W5 双环境全绿收口（verify 轮 50384670105 首跑 20 pass/2 fail，fail 仅剩 W335-3/7）；产物 sha 校验通过（built＝committed＝39a9ebd8，SHA256SUMS 列序修正 a3c105f 后）。
 
 ## 7. 存量注记与残余观察
 
