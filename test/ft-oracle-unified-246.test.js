@@ -441,13 +441,14 @@ const GATE_MATRIX = [
   ["gemini×true（无能力）", "gemini", true, "reject"],
   ["deepseek-search×true（无能力）", "deepseek-search", true, "reject"],
   ["bing×true（免 key 恒拒）", "bing", true, "reject"],
+  ["parallel×true（免 key 恒拒）", "parallel", true, "reject"],
   ['非布尔脏值 "true"（字符串）', "tavily", "true", "reject"],
   ["非布尔脏值 1", "tavily", 1, "reject"],
   ["非布尔脏值 null", "tavily", null, "reject"],
 ];
 
 function gateSample(type, uv) {
-  const e = searchEntry("e1", type, type === "bing" ? {} : { credentialRef: "REF-1" });
+  const e = searchEntry("e1", type, constants.KEYLESS_TYPES.includes(type) ? {} : { credentialRef: "REF-1" });
   if (uv !== "__absent__") e.useForFetch = uv;
   return { entries: [e], useOfficialDeepSeekSearch: true };
 }
@@ -477,10 +478,10 @@ test("CFG-W-003 修订注 F6 两闸全等矩阵：读闸 normalizeConfig ↔ 写
     if (!read.ok) {
       assert.match(read.message, /useForFetch/, `${name}：读闸文案含字段定位`);
       assert.match(write.message, /useForFetch/, `${name}：写闸文案含字段定位`);
-      if (uv === true && type !== "bing") {
+      if (uv === true && !constants.KEYLESS_TYPES.includes(type)) {
         assert.match(read.message, new RegExp(type), "拒绝原因含可操作要素：供应商无提取能力（type 点名）");
       }
-      if (type === "bing") assert.match(read.message, /免\s*key/, "免 key 格文案含「免 key」要素");
+      if (constants.KEYLESS_TYPES.includes(type)) assert.match(read.message, /免\s*key/, "免 key 格文案含「免 key」要素");
     }
   }
 });

@@ -679,19 +679,19 @@ test("SET-005：切换官方开关不改动自定义列表的配置与位置", a
 
 // ═══════════════════════════════ CAT-001 首期类型目录 ═══════════════════════════════
 
-test("CAT-001：目录恰为七种类型，供应商归并正确，需要 key 的类型含凭据字段，Bing 不含", async (t) => {
+test("CAT-001：目录顺序和供应商归并正确，只有需要 key 的类型含凭据字段", async (t) => {
   const mod = await O.loadClient(t, "CAT-001");
   if (!mod) return;
   const panel = await O.openPanel(mod, O.makeHarness({ config: {} }));
   const catalog = panel.catalog();
 
-  assert.deepEqual([...catalog.map((x) => x.type)].sort(), [...C.TOOL_TYPES].sort(), "首期须提供且仅提供七种类型（CAT-001）");
+  assert.deepEqual(catalog.map((x) => x.type), C.TOOL_TYPES, "目录顺序必须与 CAT-001 一致");
   for (const item of catalog) {
     assert.equal(item.supplier, C.supplierOfToolType(item.type), `供应商归并：${item.type}`);
     assert.ok(typeof item.label === "string" && item.label.length > 0, `${item.type} 须有显示名`);
     assert.ok(Array.isArray(item.fields), `${item.type} 的 fields 必须是数组`);
     if (C.KEYLESS_TYPES.includes(item.type)) {
-      assert.ok(!item.fields.includes("credential"), "Bing RSS 免 key，不得显示凭据字段（CAT-001）");
+      assert.ok(!item.fields.includes("credential"), `${item.type} 免 key，不得显示凭据字段（CAT-001）`);
     } else {
       assert.ok(item.fields.includes("credential"), `${item.type} 需要 key，须显示凭据字段（CAT-001）`);
     }

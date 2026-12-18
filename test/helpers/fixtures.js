@@ -35,6 +35,7 @@ export function listFixtures(dir = FIXTURES_DIR, prefix = "") {
 }
 
 export const FIXTURE_NAMES = {
+  parallelSearch: "parallel/search.json",
   bingResults: "bing/rss-with-items.xml",
   bingEmpty: "bing/rss-empty.xml",
   bingNotRss: "bing/block-not-rss.html",

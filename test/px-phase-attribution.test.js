@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 
 import { createSearchChain } from "../src/search.js";
 import { createEntryTransport } from "../src/transport.js";
+import { parallelBackend } from "../src/backends/parallel.js";
 import { bingBackend } from "../src/backends/bing.js";
 import { exaBackend } from "../src/backends/exa.js";
 import { tavilyBackend } from "../src/backends/tavily.js";
@@ -105,7 +106,7 @@ function realBench(t, { entry, extraEntries = [], credentialRefs, extraConfig, s
   const chain = createSearchChain({
     getConfig: () => saved,
     backends: new Map([
-      bingBackend, exaBackend, tavilyBackend, braveBackend, openaiBackend,
+      parallelBackend, bingBackend, exaBackend, tavilyBackend, braveBackend, openaiBackend,
       createGeminiBackend(), deepseekSearchBackend, deepseekAgenticSearchBackend,
     ].map((backend) => [backend.type, {
       ...backend,
@@ -363,6 +364,7 @@ test("P1-1-a2（Exa 钉）：200 后正文读取失败 → 单腿零改道、归
 
 // #174/#176 钉固：四个先前缺席的同形适配实现必须明确装入矩阵（含 DeepSeek 两种模式）。
 const postConnectCases174 = [
+  { entry: { id: "p344", type: "parallel", name: "Parallel #344", enabled: true }, name: "Parallel" },
   { entry: { id: "o174", type: "openai", name: "OpenAI #174", enabled: true, credentialRef: "o174" }, name: "OpenAI" },
   { entry: { id: "g174", type: "gemini", name: "Gemini #174", enabled: true, credentialRef: "g174" }, name: "Gemini" },
   { entry: { id: "ds174", type: "deepseek-search", name: "DeepSeek Search #174", enabled: true, credentialRef: "ds174" }, name: "DeepSeek Search" },

@@ -17,8 +17,7 @@ export const OFFICIAL_ROUTE_ID = "deepseek-official";
 export const DEEPSEEK_ACCOUNT_ROUTE_ID = "deepseek-account";
 
 /**
- * CAT-001 九个类型 id（DeepSeek 两模式各占一个）。
- * #247（#221 DR-4，用户 2026-12-08 直令批准）：firecrawl 为第九搜索类型，追加于尾部——
+ * CAT-001 十个类型 id（DeepSeek 两模式各占一个）。
  * 渲染顺序=下拉序=本数组序（oracle A-044 钉序）；镜像面同步 test/helpers/contract.js、
  * src/client-entry.js TOOL_TYPES、src/settings/catalog.js TOOL_TYPES（三镜像同步义务）。
  */
@@ -32,6 +31,7 @@ export const TOOL_TYPES = Object.freeze([
   "deepseek-search",
   "deepseek-agentic-search",
   "firecrawl",
+  "parallel",
 ]);
 
 /** 类型 → 目录供应商（deepseek-* 归并到 deepseek）。 */
@@ -54,7 +54,7 @@ export const KEY_ENV_BY_TYPE = Object.freeze({
 });
 
 /** CFG-002：免 key 类型。 */
-export const KEYLESS_TYPES = Object.freeze(["bing"]);
+export const KEYLESS_TYPES = Object.freeze(["bing", "parallel"]);
 
 /**
  * CFG-002：允许读取的进程环境变量白名单。

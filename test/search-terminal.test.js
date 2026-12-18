@@ -15,6 +15,7 @@ import {
   CHAIN_CODES,
   SKIPPED_NO_KEY,
   KEY_ENV_BY_TYPE,
+  KEYLESS_TYPES,
   assertSearchResult,
   assertWebError,
   makeEntry,
@@ -260,6 +261,20 @@ test("FB-005/CFG-003：失败输出脱敏——明文 key、原始报错体不�
   assertNoRawBody(t, err, "FB-005 终态 WebError");
   assertNoSecrets(t, h.logCapture.entries, [K], "FB-005 日志");
   assertNoRawBody(t, h.logCapture.text(), "FB-005 日志");
+});
+
+test("#344 FB-005：免 key 访问受限或额度不足时不提示配置 key 或检查余额", async (t) => {
+  for (const type of KEYLESS_TYPES) {
+    const h = await chainHarness(t, CLAUSES, {
+      entries: [makeEntry({ id: "a", type, name: "甲" }), makeEntry({ id: "b", type, name: "乙" })],
+      steps: { a: [stepFail({ code: ENTRY_CODES.CREDENTIALS })], b: [stepFail({ code: ENTRY_CODES.QUOTA })] },
+    });
+    const err = await h.runToError(h.search({ query: DEFAULT_QUERY }));
+    const [access, quota] = err.details.attempts;
+    assert.match(access.reason, /访问受限/);
+    assert.match(quota.reason, /额度不足/);
+    assert.doesNotMatch(access.reason + quota.reason, /key|余额/i);
+  }
 });
 
 test("FB-005：错误须指出对应条目（attempts 含 entryId/entryType/entryName）以便核查配置", async (t) => {

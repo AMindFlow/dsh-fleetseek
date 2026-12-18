@@ -55,8 +55,8 @@ test("FT-007#1 搜索目录 TOOL_TYPES 九类型不扩 fetch 类型；fetch 类�
   // 是搜索类型扩容，红线原义不变——TOOL_TYPES 不得混入 fetch 类型。
   assert.deepEqual(
     [...constants.TOOL_TYPES].sort(),
-    ["openai", "tavily", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search", "firecrawl"].sort(),
-    "CAT-001 类型目录按修订注九类型（红线：不扩 fetch 类型）",
+    ["openai", "tavily", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search", "firecrawl", "parallel"].sort(),
+    "CAT-001 类型目录按修订注十类型（红线：不扩 fetch 类型）",
   );
   const fetchTypes = constants.FETCH_TOOL_TYPES ?? constants.FETCH_TYPES ?? constants.TAVILY_FETCH_TYPE?.type;
   assert.ok(fetchTypes, "fetch 侧类型常量缺失（等待实现，OQ-O8）");
