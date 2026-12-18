@@ -2,7 +2,7 @@
 
 > 来源：[#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)；绑定契约：[WP-D-335-PLAN.md](../../docs/project/WP-D-335-PLAN.md) §D2/§D3；可行性证据：[SPIKE-20261218-WP-D0-WINDOWS.md](../../docs/project/SPIKE-20261218-WP-D0-WINDOWS.md)（A5–A8）；裁决：[WP-D-DECISIONS-AND-EXPECTATIONS.md](../../docs/project/WP-D-DECISIONS-AND-EXPECTATIONS.md)。
 >
-> 本 helper 由宿主 JS（`src/windows-sandbox.js`，WP-D2 范围）以 `child_process.spawn` 直接 spawn：helper 在零 capability 的 AppContainer ＋ Job Object 里直接 `CreateProcessW` worker 本体（**无包装壳**），随后按模式写一行 JSON ack 到 stderr 并退出。worker 的 stdin/stdout/stderr ＝ helper 从自身 `GetStdHandle` 复制出的同一组继承句柄——父进程↔worker 的 IPC 通道就是这条继承管道（JSON-lines over stdio，OSB-006 §4 落地形态）。
+> 本 helper 由宿主 JS（`src/windows-sandbox.js`，WP-D2 范围）以 `child_process.spawn` 直接 spawn：helper 在零 capability 的 AppContainer ＋ Job Object 里直接 `CreateProcessW` worker 本体（**无包装壳**），随后按模式写一行 JSON ack 到 stderr；launch 模式经交付门有界退出（见下「无包装壳」条，[Refs #335]）。worker 的 stdin/stdout/stderr ＝ helper 从自身 `GetStdHandle` 复制出的同一组继承句柄——父进程↔worker 的 IPC 通道就是这条继承管道（JSON-lines over stdio，OSB-006 §4 落地形态）。
 
 ## 文件
 
@@ -18,7 +18,7 @@
 ## 运行时形态与红线
 
 - **零 capability、零 restricted SID**：`CreateAppContainerProfileW` 零 capability；`PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` 的 `SECURITY_CAPABILITIES` 仅含 `AppContainerSid`。
-- **无包装壳**：helper launch 模式写 ack 即 `ExitProcess(0)`，绝不驻留请求路径；`child.pid` 语义由父侧 shim 按 ack 的 worker PID 对齐。
+- **无包装壳**：helper launch 模式为 **launch-and-delivery-gated-exit**（[Refs #335]，精化自「写 ack 即 `ExitProcess(0)`」）：写 ack 后若有 `deliveryMarker` 配置，5ms 轮询该标记文件（3s 上限有界驻留），见标记删标记再 `ExitProcess(0)`；无标记配置保持旧行为（ack 后即退）。helper 仍不转发任何运行期字节（stdio 句柄直通 worker，不在字节路径）、无可交互循环——不构成包装壳红线保持。交付门根因与判据：win32 CI run 50344030248——Node 在子进程退出瞬间关闭父侧 child.stdin 写流（丢弃未决写队列＋关写端），helper「ack 后即退」必然早于 worker 首次读，大于管道缓冲的请求帧在途被截断；父侧 write 回调（帧全部入内核管道）后写标记，helper 见标记即安全退出。`child.pid` 语义由父侧 shim 按 ack 的 worker PID 对齐。
 - **句柄白名单**：worker 只继承 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` ＝ `[stdin, stdout, stderr, job]` 四件（`bInheritHandles=TRUE`；其余继承面为零）。
 - **Job 句柄归属 worker**（PLAN §D2 关键差异）：helper 的 Job 句柄 `DuplicateHandle` 置 inheritable 并放入 handle list → worker 成为 Job 句柄最后持有者。helper 在 `CreateProcessW` 返回后关闭自己的 job 副本；launch ack 后关闭自身 job 句柄——此时 worker 仍持有继承副本，`KILL_ON_JOB_CLOSE` **不**触发（设计意图）；worker 退出时其句柄随进程销毁 → Job 句柄计数归零 → Job 即散，防任何残留。worker 继承的 Job 句柄为**零访问「仅活句柄」**（m2 加固，2026-12-19 深审）：Job 保活与 `KILL_ON_JOB_CLOSE` 只依赖句柄存在/关闭、与访问权无关——worker 无法查询或修改 Job 限制（`ActiveProcessLimit`/`KILL_ON_JOB_CLOSE`），该能力仅存于 helper 进程内并随其退出消失。
 - **Job 形态**：`LimitFlags = 0x00002008`（`JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）、`ActiveProcessLimit = 1`、**绝不设任何内存限制**（`ProcessMemoryLimit`/`JobMemoryLimit` 保持 0；裁决 4：不新增原生 RSS，保留堆帽与墙钟）。
@@ -35,7 +35,8 @@
   "exe": "C:\\...\\node.exe",  // 必填：worker 可执行文件绝对路径（盘符根或 UNC）
   "argv": ["--preserve-symlinks-main", "..."],  // 必填：字符串数组（可空；命令行首 token 为 exe）
   "profileName": "fsk1734567890123r42",  // 必填：AppContainer profile 名
-  "timeoutMs": 2000            // 仅 wait 模式：1..3600000 整数；launch 模式忽略
+  "timeoutMs": 2000,           // 仅 wait 模式：1..3600000 整数；launch 模式忽略
+  "deliveryMarker": "C:\\Users\\...\\Temp\\fleetseek-335-dlv-fsk1734567890123r42"  // 可选：launch 模式交付门标记文件绝对路径（[Refs #335]）；缺省/空＝旧行为（ack 后即退）
 }
 ```
 
@@ -44,6 +45,7 @@
 - `mode` 仅 `launch`/`wait`；`exe` 非空、无 NUL、绝对路径；`argv` 仅字符串、无 NUL。
 - `profileName` 1..64 字符且仅 `[-_. A-Za-z0-9]`（与 `CreateAppContainerProfileW` 的 OS 约束一致，另拒绝路径分隔符 `\` `/` 防目录名逃逸）。约定格式 `fsk<unixMs>r<rand>`（宿主 JS 生成；stale 清理按该前缀回收）。
 - `timeoutMs`：wait 模式必填、纯整数、`1..3600000`；launch 模式存在则忽略。
+- `deliveryMarker`（可选；[Refs #335] 交付门）：存在即校验为非空字符串、无 NUL、绝对路径；缺省/空＝未启用交付门（launch ack 后即退，旧行为）。wait 模式忽略。
 - 多余键忽略（前向兼容）；重复键后见覆盖（与 `JSON.parse` 一致）。
 
 ## 控制面协议（stderr）与 ack schema
@@ -97,6 +99,8 @@ helper 每次启动早期枚举 `%LOCALAPPDATA%\Packages`，对**同时**满足�
 3. 名字 ≠ 本次 `profileName`（大小写不敏感；**绝不删本次 profile**）。
 
 动作：`DeleteAppContainerProfileW` ＋ 尽力递归删除其 Packages 目录（清 AC 残留；跳过 reparse point、深度封顶 32）。任何失败静默忽略；**绝不删除不匹配前缀的目录**。launch 模式 ack 前不删自己的 profile（worker 还在用）——worker 退出后的残留由后续启动的 stale 清理回收。
+
+**交付标记 stale 清扫（[Refs #335] 交付门配套）**：同一启动早期枚举 `%TEMP%` 下 `fleetseek-335-dlv-*` 文件，`ftLastWriteTime` 早于 1 小时（同 stale profile 窗口）者 `DeleteFileW`。正常路径下标记由 helper 见标记即删（交付门）；残留形态＝标记在 helper 上限退出后才由父侧写入（病态慢速排空 >3s）——1h 窗口兜底。best-effort，任何失败静默忽略；本次标记必然新鲜（父侧在 ack 前后才写），绝不误删。
 
 ## `--version` 诊断模式
 

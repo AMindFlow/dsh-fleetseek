@@ -18,7 +18,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { win32 as path } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -343,7 +343,9 @@ export function defaultWindowsProbe(probeData = {}) {
  * helper CreateProcessW worker（worker stdio＝helper 继承的同一组匿名管道句柄）后写 ack（stderr JSON 单行）
  * 并立即退出。shim 对外暴露与 ChildProcess 对齐的接缝：
  *   - pid getter：ack 行解析前 null，之后为 worker PID（transport watchdog/RSS 块在 win32 自然跳过）；
- *   - send(msg)：JSON.stringify(msg)+"\n" 写 helper stdin（经继承管道达 worker）；
+ *   - send(msg)：JSON.stringify(msg)+"\n" 写 helper stdin（经继承管道达 worker）；携带
+ *     deliveryMarker 时经 write 回调在「帧全部推入内核管道」后写交付标记（#335 交付门，
+ *     见 spawnWindowsSandboxWorker 注释）；
  *   - stdout 按行 JSON.parse：{id,outcome} → emit("message")；非 JSON 诊断行忽略；跨 chunk 半行拼接；
  *   - stderr 逐行找 ack（JSON.parse 失败即忽略该行的诊断前缀）；ok:false 记失败原因；
  *     **首 ack 即锁**：首个成功 ack（契约 §D3 全形态：ok:true＋mode:"launch"＋pid 正整数＋
@@ -355,14 +357,23 @@ export function defaultWindowsProbe(probeData = {}) {
  *   - kill(sig)：pid 已知 → process.kill(pid, sig)（win32 上 Node 语义＝TerminateProcess；
  *     进程已退 ESRCH 吞掉）＋关闭三条流；pid 未知 → 记录待 ack 后补杀，同时立即杀 helper 子进程。
  * 全程无未处理 rejection/error：三条流均挂 error 吞噬 handler，终态一律经 exit/close 表达。
+ *
+ * #335 交付门（launch-and-delivery-gated-exit；win32 CI run 50344030248 根因修复）：
+ * Node ChildProcess 在子进程退出瞬间关闭父侧 child.stdin 写流（丢弃未决写队列＋关写端），
+ * 而 helper「ack 后即退」必然早于 worker 首次读——大于管道缓冲的请求帧会在途被截断（worker
+ * 收半帧 fail-closed → 父侧 EVAL_FAILED）。交付门：helper ack 后有界轮询交付标记（≤3s）再退；
+ * 父侧 send 经 write 回调（＝请求帧全部字节推入内核管道；内核缓冲字节在写端关闭后仍可被
+ * worker 读取）写标记。deliveryMarker 缺省（旧父侧/测试工装）时 send 保持旧形态（无回调写标记），
+ * helper 无标记配置即 ack 后退——两侧向后兼容。标记写失败（磁盘错误）吞掉：无标记 → helper
+ * 上限退 → EVAL_FAILED，与 worker 坏路径同型（裁决接受）。
  */
-export function spawnWindowsSandboxWorker({ helperExe, launchConfig } = {}, deps = {}) {
+export function spawnWindowsSandboxWorker({ helperExe, launchConfig, deliveryMarker } = {}, deps = {}) {
   const spawnProcess = deps.spawnProcess ?? spawn;
-  return new WindowsSandboxWorkerShim(helperExe, launchConfig, spawnProcess);
+  return new WindowsSandboxWorkerShim(helperExe, launchConfig, deliveryMarker, spawnProcess);
 }
 
 class WindowsSandboxWorkerShim extends EventEmitter {
-  constructor(helperExe, launchConfig, spawnProcess) {
+  constructor(helperExe, launchConfig, deliveryMarker, spawnProcess) {
     super();
     this._workerPid = null;
     this._acked = false;
@@ -374,6 +385,9 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     this._helperExitCode = null;
     this._stdoutBuf = "";
     this._stderrBuf = "";
+    // #335 交付门标记路径（transport win32 build 生成，经 config 同步达 helper）；
+    // 缺省/空串/非 string 一律视为未启用（旧形态）。
+    this._deliveryMarker = typeof deliveryMarker === "string" && deliveryMarker.length > 0 ? deliveryMarker : null;
 
     // helper 由宿主 JS 直接 spawn（三管均由 libuv 在父侧创建）；worker env 经 helper 继承透传
     // （lpEnvironment=NULL），故 FLEETSEEK_PAC_STDIO_IPC/FLEETSEEK_WPD_CONFIG 在此注入。
@@ -556,7 +570,21 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     if (!stdin || stdin.destroyed || stdin.writableEnded || stdin.closed) {
       throw new Error("windows sandbox worker stdin unavailable");
     }
-    stdin.write(`${JSON.stringify(msg)}\n`);
+    const payload = `${JSON.stringify(msg)}\n`;
+    if (this._deliveryMarker) {
+      // #335 交付门：write 回调＝请求帧全部推入内核管道 → 写交付标记 → helper 见标记（或 3s
+      // 上限）退出。写失败（含 EPIPE/磁盘错误）吞掉：无标记 → helper 上限退 → EVAL_FAILED。
+      stdin.write(payload, (err) => {
+        if (err) return;
+        try {
+          writeFileSync(this._deliveryMarker, "delivered");
+        } catch {
+          /* 吞掉：上限退出兜底与 worker 坏路径同型 */
+        }
+      });
+      return;
+    }
+    stdin.write(payload);
   }
 
   /** 终止：pid 已知→直杀 worker（win32＝TerminateProcess）＋关流；pid 未知→待补杀＋立即杀 helper。 */

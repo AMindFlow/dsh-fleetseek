@@ -15,6 +15,7 @@
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { carriesPassthroughCode, readBoundedText, markPostConnectPhase } from "./constants.js";
@@ -326,11 +327,18 @@ export const PAC_SANDBOX_PLATFORMS = Object.freeze({
       if (typeof sandboxExecPath !== "string" || sandboxExecPath.length === 0) return null;
       const built = buildWindowsPacSandboxProfile({ execPath, workerPath, platformHelperExe: sandboxExecPath });
       if (!built) return null;
+      // #335 交付门（launch-and-delivery-gated-exit；run 50344030248 根因修复）：per-spawn 唯一
+      // 标记路径（profileName 已含时间戳＋随机段）。父侧 shim 在 send write 回调（请求帧全部
+      // 推入内核管道）后写标记；helper ack 后有界轮询（5ms/3s 上限）见标记即退。标记位于
+      // os.tmpdir()（＝%TEMP%，与 helper 侧 GetTempPathW/stale 清扫同域；路径经 config 显式
+      // 透传，helper 不做临时目录解析）。
+      const deliveryMarker = path.join(os.tmpdir(), `fleetseek-335-dlv-${built.profileName}`);
       const launchConfig = encodeHelperConfig({
         mode: "launch",
         exe: built.execRealpath,
         argv: built.workerArgv,
         profileName: built.profileName,
+        deliveryMarker,
       });
       return {
         platform: "win32",
@@ -347,6 +355,7 @@ export const PAC_SANDBOX_PLATFORMS = Object.freeze({
         win32: {
           helperExe: sandboxExecPath,
           launchConfig,
+          deliveryMarker,
           execRealpath: built.execRealpath,
           workerRealpath: built.workerRealpath,
         },
