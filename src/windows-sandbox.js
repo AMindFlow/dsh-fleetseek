@@ -346,6 +346,9 @@ export function defaultWindowsProbe(probeData = {}) {
  *   - send(msg)：JSON.stringify(msg)+"\n" 写 helper stdin（经继承管道达 worker）；
  *   - stdout 按行 JSON.parse：{id,outcome} → emit("message")；非 JSON 诊断行忽略；跨 chunk 半行拼接；
  *   - stderr 逐行找 ack（JSON.parse 失败即忽略该行的诊断前缀）；ok:false 记失败原因；
+ *     **首 ack 即锁**：首个成功 ack（契约 §D3 全形态：ok:true＋mode:"launch"＋pid 正整数＋
+ *     helper 字符串）之后的 ack 形态行一律忽略——防最坏前提下 worker 经继承 stderr 管道写
+ *     伪造 ack 劫持 _workerPid（kill() 误杀任意进程）；
  *   - helper 子进程终态：无 ack → 先 emit("error")，随后一律 emit("exit") → emit("close")（携带 code）。
  *     终态判据＝helper exit ＋ stdout EOF（node child "close" 语义：stdio 流全部消费完毕；
  *     launch 模式下 worker 持有继承的 stdout 写端，故 close 必晚于 worker 应答——实测验证）。
@@ -476,6 +479,11 @@ class WindowsSandboxWorkerShim extends EventEmitter {
   _maybeAck(line) {
     const trimmed = line.trim();
     if (trimmed.length === 0) return;
+    // 首 ack 即锁（深审加固，Refs #335）：首个成功 ack 之后，后续一切 ack 形态行一律忽略
+    // （仍走诊断行路径，零状态变更）。最坏前提（vm 已被绕穿、脚本拿到宿主 realm）下 worker
+    // 经继承的 stderr 管道可写伪造 ack——若不锁，_workerPid 可被劫持，后续 kill() 误杀任意
+    // 进程。pid 只认 helper 自身的首个 ack。
+    if (this._acked) return;
     let parsed;
     try {
       parsed = JSON.parse(trimmed);
@@ -483,7 +491,15 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       return; // 非 JSON 诊断行（前缀无关）一律忽略
     }
     if (!parsed || typeof parsed !== "object") return;
-    if (parsed.ok === true && typeof parsed.pid === "number" && parsed.pid > 0) {
+    // 接受条件＝契约 §D3 成功 ack 全形态：ok:true ＋ mode:"launch"（wait 形态 ack 只经探针
+    // spawnSync 消费，永不进 shim）＋ pid 正整数 ＋ helper 字符串（helper 版本标识）。
+    if (
+      parsed.ok === true &&
+      parsed.mode === "launch" &&
+      typeof parsed.pid === "number" &&
+      parsed.pid > 0 &&
+      typeof parsed.helper === "string"
+    ) {
       this._acked = true;
       this._workerPid = parsed.pid;
       // 待补杀（kill 先于 ack 到达）：ack 后立即对 worker PID 补杀。
