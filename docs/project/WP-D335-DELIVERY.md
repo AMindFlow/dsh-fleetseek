@@ -1,0 +1,95 @@
+# WP-D #335 交付记录 — Windows 实现版（OSB-006 AppContainer helper ＋ OSB-008 Windows 验收格）
+
+> 状态：**进行中**（CI 七轮 bootstrap 重建核验轮 run 50355988549；Win11 真机矩阵进行中）。
+> 集成分支 `feat/wp-d-integration-335`（PR #363 → main）；契约 PR #362（PLAN＋OSB 草案修订注）已先行合入 main=`8a26d84`。
+> [Refs #335] [Refs #153]
+
+## 1. 范围与四工作包
+
+| 包 | 内容 | 交付物 | 状态 |
+|---|---|---|---|
+| WP-D1 | AppContainer launcher helper（C++，双模式 launch/wait，env base64 配置，stderr JSON ack，无包装壳，Job KILL_ON_JOB_CLOSE 句柄随 handle list 入 worker，stale profile/交付标记清理，/Brepro 构建脚本） | `src/windows-sandbox/windows-sandbox-helper.cpp`＋`scripts/build-windows-helper.ps1` | 交付门版并入；真机 WH-W2/W4 缺陷归因中（§6） |
+| WP-D2 | win32 适配器 shim＋worker stdio JSON-lines 形态＋transport 分派＋交付门父侧 | `src/windows-sandbox.js`＋`src/transport.js`＋`test/windows-helper-335.test.js`＋`test/pac-sandbox.test.js` 触点 | 并入（1ab6792） |
+| WP-D3 | Server 2025 CI 主矩阵 workflow（Node 24.22.3 sha256 钉死，源码重建 vs SHA256SUMS 哈希闸，helper_mode verify/bootstrap 定版模式，全量套件逐格 RES） | `.github/workflows/wp-d-windows-335.yml` | 并入（8954c98） |
+| WP-D4 | Win11 真机验收 runner（9 格，RES 单行协议） | `scripts/acceptance/wp-d-win11/run-cell.ps1` | 并入（c7566c5 含 org 迁移修正） |
+
+## 2. 供应链定版口径（exe 哈希闸）
+
+- 随包预编译 x64 产物＋SHA256SUMS 入库（linux-sandbox 选项 A 同款口径）。
+- CI 每次构建步比对重建哈希：缺产物→首次定版指示态（fail 或 bootstrap 记 warning 传 artifact）；**存在但不等→红（供应链漂移口径，两种模式都不放宽）**。
+- `/Brepro` 决定论重建前提；首次定版回提流程：bootstrap 轮 CI 重建 → 人工核验 artifact → 回提 `src/windows-sandbox/helper-win32-x64.exe`＋SHA256SUMS → **verify 模式重跑闭环绿**。
+- 历史：e376910 首次定版（run 50340507100，sha256=9a012459…2e8e569b）→ helper.cpp 交付门变更（1ab6792）→ 旧产物失效摘除（256af7c）→ 七轮 bootstrap 重建（run 50355988549）→ 待回提＋八轮 verify。
+- `.gitattributes`（yml/ps1 的 eol 钉格）：#363 后独立小 PR 记账（roadmap）。
+
+## 3. 已修产品缺陷（真 CI 实测驱动，先红后绿）
+
+### 3.1 worker stdio 分帧 U+2028/U+2029 假切分（19c9e1c/d13c22b）
+- 根因：worker 行分割按 `/[\r\n\u2028\u2029]/` 类语义切分，而契约行终止符唯一 `\n`；字符串字面量含 U+2028 的合法 JSON 帧被假切 → 解析失败。
+- 修复：按 `\n` 单终止符分帧；W335-15 回归锁定格；T13-5 win32 门控（存量环境耦合反查注记见 §7）。
+
+### 3.2 大帧在途截断＝交付门（launch-and-delivery-gated-exit，1ab6792）
+- 现象：CI 六轮（run 50344030248）P2 LCG 3000 行格 108.5ms/outcome-null；其余小表格绿。
+- 根因链（结构性竞态，实证）：请求帧 > 管道缓冲 → helper「ack 后即退」必然早于 worker 首次读（node 启动 ~75ms+）→ **Node ChildProcess 在子进程退出瞬间关闭父侧 child.stdin 写流**（机制测定：helper EXIT @+72ms → stdin stream close @+72ms）→ 未决写队列丢弃 → worker 收半帧 fail-closed → EVAL_FAILED。win32 匿名管道缓冲 ∈[2.5KB,109KB) 未定价（修复不依赖缓冲值）。
+- 修复（三侧协同）：父侧 send 经 **write 回调**（＝帧全部字节推入内核管道）写 per-spawn 交付标记（`os.tmpdir()/fleetseek-335-dlv-<profileName>`）；helper launch ack 后 5ms 轮询标记、**3s 上限**，见标记删标记再退；无标记配置＝旧行为（双侧向后兼容）；%TEMP% stale 标记 1h 清扫；标记写失败吞错 → 上限退 → EVAL_FAILED（与 worker 坏路径同型，裁决接受）。
+- 契约精化：「launch-and-exit」→「launch-and-**delivery-gated-**exit」（PLAN §D1 字面处＋OSB-006 修订注第 3 条＋README）。红线保持：零 capability、helper 不转发运行期字节、不构成包装壳、Job 句柄关闭时点不变（ack 后即关，门在其后）、驻留有界 ≤3s。**拒绝过 grace-timeout 启发式方案**（无判据的等待＝掷骰子）。
+- 锁定：W335-16（64KB+30B 大帧全量送达＋标记驻留 <300ms）。**先红实证**：禁父侧标记写 → 驻留 2998ms 红；恢复 → 78.5ms 绿。
+
+### 3.3 fixture 保真度盲区（同包修复）
+- 旧 fixture helper 角色「ack 后驻留 echo」——从未覆盖「helper 退出、worker 经继承 stdio 应答」生产拓扑，导致 §3.2 缺陷在 darwin 全绿下漏网。
+- 修复：fixture 双角色化（helper spawn worker 子进程 inherit stdio＋ack pid＝worker 子 pid＋交付门镜像契约；worker 继承 stdio 应答）。**W335-1~15 全量重跑无连带回归**（17/17）。事件序断言纠偏（非放宽）：message/exit 并发无序是生产真实语义，锁定 shim 实际保证的不变量（三事件恰各一次、exit 先于 close、message 先于 close）；W335-1/6/14 对齐 ack pid＝worker 子进程 PID 语义。
+- 教训入册：**测试工装必须忠实生产拓扑的进程生命周期**；「工装驻留而产品退出」的偏差会系统性掩盖退出竞态。
+
+## 4. 环境与仓库事件
+
+- **org 迁移**：仓库由 windflash 迁移至 **AMindFlow**（org 更名无 301 重定向，codeload 硬 404）。runner 仓库地址随迁更正（c7566c5，真机 setup 格 DL-REPO-EXIT22 根因）；全仓 grep windflash 清零。
+- CI Node 24.22.3 zip sha256 钉死 e612af99…f7d9f；真机 LAN 中转后哈希对上。
+- 仓库不提交 package-lock.json（与 linux-sandbox.yml 同口径）：`npm ci` 无锁 usage error 属预期 → workflow/runner 走 `npm ci` 失败 fallback `npm install --no-audit --no-fund`。
+
+## 5. CI 迭代史（workflow wp-d-windows-335.yml，job windows-x64-main＝Server 2025 Datacenter）
+
+| 轮 | run | 结果 | 根因/事件 |
+|---|---|---|---|
+| 1–2 | — | D8003 | msvc 环境（vcvars 调用面） |
+| 3 | — | 编译错 | 源码语法（修复后 4 轮编译链接全过） |
+| 4 | 50340507100 | 🟢 编译链接 | 首次定版产物 e376910 回提 |
+| 5 | 50340908446 | 哈希闭环绿，3 格红 | U+2028 分帧缺陷（§3.1） |
+| 6 | 50344030248 | 1 格红＝LCG 格 | 大帧截断（§3.2）→ 交付门 |
+| 7 | 50355988549（dispatch）／50355992735（PR） | 红/取消 | **并发组互斥缺陷**：group 按 head_ref/ref_name 两事件算同名 → dispatch 被 PR 轮顶掉（cancelled）；PR 轮被首次定版 gate throw＋连锁遮蔽（聚合包未生效于该 tip）。修复＝并发组 dispatch 后缀隔离（wpd3 补丁中） |
+| 7b | — | 计划 | 聚合闸＋并发隔离＋WH-W2 修复并入后 bootstrap 重启：定版产物重建＋**矩阵首次真跑**（WH-W2 预期绿、WH-W4 观察点）＋全量套件盘点 |
+| 8 | — | 计划 | verify 模式闭环（定版回提后） |
+
+## 6. Win11 真机验收（进行中）
+
+环境：Windows 10 Pro 26H2 **build 26300.10251**（Insider 族预览内核，≠CI 26100），标准用户 `individual\devbee`（admin=False），无 git。人工铺路（LAN 中转＋哈希核验）替代受限网络路径。证据目录：`docs/project/evidence/wp-d-win11/`。
+
+| 格 | 结果（RES 逐字） | 证据 |
+|---|---|---|
+| env | `PASS det=win=Windows_10_Pro;build=26300.10251;node=MISSING;net=OK(200);admin=0;ver=26H2;user=individual\devbee`（×2 稳定） | env 截图 ×2 |
+| setup | 三连败逐字：`FAIL det=DL-NODE-EXIT1`（nodejs.org 直连卡死人工终止）→ `FAIL det=DL-REPO-EXIT22`（windflash 404＝org 迁移，修 c7566c5）→ `FAIL det=DL-REPO-EXIT23`（AMindFlow codeload ~116KB/s、~2.9MB 处 recv 断，重试含 --retry-all-errors 无效）。**环境网络限制，非产品缺陷**；人工铺路等效完成：node v24.22.3 zip 哈希对上钉死值、repo zip 哈希对上 codeload 同源、`npm ci→install` fallback 链 DEPS_EXIT=0（38 包） | setup-inprogress.png、setup-run3.png |
+| tests-helper（58a810f 旧 tip） | **`st=FAIL det=p19f2s0`**：WH-W2/WH-W4 两红，**两轮复跑稳定**；19 绿含 WH-W1（AppContainer 内 node 可执行→ACL 假设排除）。归因见 §6.1（含「CI 绿」误判反转） | tests-helper-run1.png、tests-helper-run2.png |
+| acl-grant-user | `st=PASS det=grant-ok;aclUnverified;cleaned`（icacls (OI)(CI)(RX) 授予+回收幂等，测试目录域） | acl-grant-user.png |
+| tests-sandbox / tests-dispatch / tests-full / acl-deny-protected / probe-sandbox | 待新 tip（交付门版）落真机后逐格正式跑 | — |
+
+### 6.1 WH-W2/WH-W4 真机红 ——「CI 绿」误判反转（重要教训）
+**原判「同字节 exe CI 绿、真机红＝OS 行为分歧」是错的。** 实地核查 run 50340908446/50344030248 jobs API：`Test windows-helper-335` 步 conclusion=**skipped**——workflow 测试步串行无 continue-on-error，`Test pac-sandbox portable subset`（LCG 格）先红 → GHA 默认 if:success() 连锁跳过其后全部矩阵步。**WH/WS 矩阵从未在 CI 真跑过**；六轮「1 格红」的记录遮蔽了「其后矩阵全 skipped」的事实。
+- 教训入册：**CI 报告要看步骤 conclusion 全表，failure 步之后的 skipped 不是绿**；已修（97a93dd：五测试步 continue-on-error＋Aggregate 聚合闸，job 红＝任一矩阵红）。
+- **WH-W2＝确定性产品缺陷**（与 OS 无关）：`mapWorkerExitCode` 低字节保留（`code & 0xFF`）非 0/1 映射 → worker exit 3 → helper exit 3≠1；顺带消除 exit 256→0 假阳性（D5 探针判据）。修复 0c69be5（0/1 映射，ack 真值透传不动）＝真机先红锁定，CI bootstrap 轮首次真跑给出 CI 侧红→绿复验。
+- **WH-W4＝开放**：helper exit 后 worker 即死（Job 句柄疑未随 handle list 入 worker → KILL_ON_JOB_CLOSE 误杀）。真机 2×2 鉴别实验（Zero/Same-access × Plain/AppContainer，PowerShell P/Invoke）进行中：b 版乱码已修（BOM），c 版四格同点 `UpdateProcThreadAttribute err=50`＝实验脚本自身 P/Invoke 缺陷（非产品变量），d 版排查中。CI bootstrap 轮将给出 26100/admin 数据点交叉判读。修复方向预授权：H1（零访问句柄被剥）→ jobDup 改 JOB_OBJECT_QUERY 真访问只读（保留 m2 意图等价形态）。
+- **红线纪律保持**：两格真机红＝真机验收未通过；修复后新 tip 逐字复跑；CI 结果不得代替真机格。
+
+## 7. 存量注记与残余观察
+
+- **T13-5**（存量环境耦合反查）：win32 门控处理，非 #335 引入。
+- **m6**：（占位，终稿补）
+- **m7（新）**：生产 worker stdio `on("end")→exit(0)` 存在与 fixture 同型「EOF 打断在途应答」潜在竞态——小响应因同步内核写安全（win32 实证绿）；**响应超管道缓冲（PAC 巨返回值）有丢失风险**。#335 范围外，另立评估。
+- libuv 1.52.1 `spawn(stdio:'pipe')` AppContainer 挂起＝已知残余（维护者裁决①，绕道＝helper 直通 stdio 形态）。
+- ACL 宿主侧一次性授予口径（裁决②）：runtime＋插件包根＋祖先 RX，不授卷根/用户目录，卸载回收；无权→OSB-004 默认拒绝。
+- AC 自有存储可写＝接受例外（裁决③）；不加 Windows RSS 源（裁决④）。
+
+## 8. 红线清单（全程保持）
+
+零 capability；helper 不驻留（交付门有界 ≤3s 为裁决精化）；child.pid＝worker 本体；无 LoopbackExempt；探测失败默认拒绝；不为过验收放宽；macOS/Linux 行为零变化（darwin 全量套件 2118/0 红复验 ×2）；未验格不得算通过；Win CI/mac 结果不得代替 Win11 真机格；发版必人工目视放行。
+
+## 9. 发版边界
+
+本记录覆盖至「合入 main 的备料」。**npm publish／GitHub Release／索引外发＝维护者人工目视放行后另行执行**（0.6.1 备料 PR 另列）。
