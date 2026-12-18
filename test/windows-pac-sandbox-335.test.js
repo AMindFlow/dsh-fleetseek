@@ -5,7 +5,7 @@
 //          listen 可成功但宿主回环连入不可达；spawn/fork 未建成子进程含 pipe 挂起 ≤2000ms 墙钟形态）
 //   WS-W3  合法 FindProxyForURL 经真实 transport 沙箱路径逐字节（fixture 沿 pac-sandbox.test.js 既有样本）
 //   WS-W4  探测失败（helper 缺失）→ PAC_ISOLATION_REQUIRED 零 spawn；放行 direct
-//   WS-W5  非法 ACL 环境（未授予的 runtime 拷贝）→ 探针 false（正控见 WS-W1，文件内顺序依赖已注明）
+//   WS-W5  自含未授隔离面（node＋worker 同临时目录，零授予）→ 探针 false；同面授予 → true（无 WS-W1 顺序依赖）
 //
 // #335 win32 专属：非 win32 整文件 SKIP（契约 §D6），理由注明「Server/真机 CI 跑格」。
 // 注：本文件不触碰 closeAll()——win32 CI 多测试文件并行，closeAll 的 ACL 回收会撤掉其他进程
@@ -384,31 +384,57 @@ test(
 // ─── WS-W5: 非法 ACL 环境 → 探针 false ─────────────────────────────────────────
 
 test(
-  "WS-W5 (#335 win32): 未授予的 runtime 拷贝（空授予面）→ 探针 false；正控＝WS-W1 已授真实面探针 true（文件内顺序依赖）",
+  "WS-W5 (#335 win32): 自含未授隔离面（node＋worker 同临时目录，零授予）→ 探针 false；同面授予 → true（无 WS-W1 顺序依赖）",
   { skip: WIN32_ONLY_SKIP },
   async () => {
-    // 隔离面：把 runtime 拷到临时目录（唯一路径，不与任何并行测试文件共享授予状态）；
-    // 空 grantTargets → 不授 → 容器读不到该 exe → CreateProcess/首读被拒 → 探针 false。
-    // 因果对照：WS-W1（先跑）以真实授予面探针 true——负向结果只能归因 ACL 缺失。
+    // OS 真相（真机/CI 双环境实证 2026-12-19，入册见交付记录 §6.3）：AC 过滤 gate 运行时 open，
+    // **不 gate** CreateProcess 的 exe 映像加载（映像映射以宿主用户令牌读；v24 snapshot/ICU 内嵌于
+    // 镜像亦随映射可读）。故单凭「未授予 runtime 拷贝」无法令探针 false——exe 映像总能加载；而原构造
+    // 的 probe import 包根 worker，包根已被 WS-W1/D4 授 RX → 可读 → 探针必 true。CI 全新环境同红同理：
+    // CI 的 WS-W1 亦先跑授了 runtime＋包根（文件内顺序污染），「未授」只剩 exe 映像本身，而映像不受
+    // gate——此为平台无关根因。
+    //
+    // 修法：隔离面必须自含全部运行时可读依赖——node.exe 与 worker 模块同置 tmpRt（probe import 指向
+    // tmpRt 内），零授予 → AC 运行时 open tmpRt/worker 被拒 → worker exit≠0 → 探针 false。这才是
+    // 「未授→false」在 OS 语义下可成立的构造（gate 点落在 worker 模块的运行时读）。
+    // 正控：同面授 tmpRt（S-1-15-2-1 (OI)(CI)(RX) 继承至 worker）→ 可读 → 探针 true。彻底摆脱 WS-W1
+    // 顺序依赖（顺序污染连根拔）。断言一字未放宽（未授→false／授→true），只把「空授予面」构造到
+    // gate 真卡得住的形态。生产 probe 语义无损：生产 runtime/包根本由宿主 D4 授予，probe 验证的
+    // 「授过≠误判」与「缺授/缺 helper≠放行」不变。
     const tmpRt = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-acl-"));
     try {
       const tmpNode = path.join(tmpRt, "node.exe");
       copyFileSync(process.execPath, tmpNode);
+      // 自含 worker 模块：其唯一 import 为内建 node:vm（零相对依赖），单文件拷入即可。
+      const tmpWorker = path.join(tmpRt, "pac-eval-worker.js");
+      copyFileSync(PAC_WORKER_FILE, tmpWorker);
       const built = buildWindowsPacSandboxProfile({
         execPath: tmpNode,
-        workerPath: PAC_WORKER_FILE,
+        workerPath: tmpWorker, // probe import 指向 tmpRt 内（不再包根）
         platformHelperExe: HELPER_PATH,
       });
       assert.ok(built);
+      // 负向：空授予面 → AC 运行时 open tmpRt/worker 被拒 → 探针必须 false（→ OSB-004 默认拒绝）。
       assert.equal(
         defaultWindowsProbe({
           sandboxExecPath: HELPER_PATH,
           execRealpath: built.execRealpath,
           workerRealpath: built.workerRealpath,
-          grantTargets: { inherit: [], traverse: [] }, // 空授予面：未授 → 探针必须 false
+          grantTargets: { inherit: [], traverse: [] },
         }),
         false,
-        "未授予 runtime 的探针必须 false（→ OSB-004 默认拒绝）",
+        "自含未授隔离面的探针必须 false（→ OSB-004 默认拒绝）",
+      );
+      // 正控：同面授 tmpRt → worker 模块继承 S-1-15-2-1 RX → 可读 → 探针必须 true（无 WS-W1 依赖）。
+      assert.equal(
+        defaultWindowsProbe({
+          sandboxExecPath: HELPER_PATH,
+          execRealpath: built.execRealpath,
+          workerRealpath: built.workerRealpath,
+          grantTargets: { inherit: [tmpRt], traverse: [] },
+        }),
+        true,
+        "自含隔离面授予后探针必须 true（正控与负向同面，无 WS-W1 依赖）",
       );
     } finally {
       rmSync(tmpRt, { recursive: true, force: true });
