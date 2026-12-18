@@ -49,6 +49,31 @@ async function main() {
     return;
   }
 
+  // ---- fork-only：单独隔离开的 fork 调用（Node 24.22.3/libuv 1.52.1 在 AppContainer 里
+  //      创 IPC 命名管会卡死；这里就是要记录它的真实形态，不拖住主探针） ----
+  if (conf.mode === "fork-only") {
+    stage("fork-only-before-fork");
+    let forkResult;
+    try { forkResult = await forkProbe(conf.forkChildPath); }
+    catch (e) { forkResult = { outcome: "threw", error: errShape(e) }; }
+    stage("fork-only-after-fork");
+    writeOut("WP_D0_RESULT " + JSON.stringify({ kind: "wp-d0-fork-only-result/v1", nonce: conf.nonce, pid: process.pid, fork: forkResult }) + "\n");
+    process.exit(0);
+  }
+
+  // ---- spawn-pipe-only：记录 stdio:'pipe' 的 spawn 是否卡在 libuv 命名管创建上 ----
+  if (conf.mode === "spawn-pipe-only") {
+    stage("spawn-pipe-only-before-call");
+    const cp = spawn(process.execPath, ["-e", "process.exit(0)"], { stdio: "pipe", windowsHide: true, env: process.env });
+    stage("spawn-pipe-only-after-call");
+    cp.on("error", (e) => stage("spawn-pipe-only-error:" + (e.code ?? e.name)));
+    cp.on("spawn", () => stage("spawn-pipe-only-spawned"));
+    cp.on("exit", (code) => stage("spawn-pipe-only-exit:" + code));
+    await new Promise((r) => setTimeout(r, 4000));
+    writeOut("WP_D0_RESULT " + JSON.stringify({ kind: "wp-d0-spawn-pipe-only-result/v1", nonce: conf.nonce, note: "returned to event loop" }) + "\n");
+    process.exit(0);
+  }
+
   // ---- 基础身份 ----
   const result = {
     kind: "wp-d0-probe-result/v1",
@@ -95,10 +120,8 @@ async function main() {
 
     if (conf.mode === "control-spawn") {
       stage("ctl-before-spawn");
-      result.control = { spawn: spawnProbe(conf) };
-      stage("ctl-after-spawn-before-fork");
-      result.control.fork = await forkProbe(conf.forkChildPath);
-      stage("ctl-after-fork");
+      result.control = { spawn: await spawnProbe(conf) };
+      stage("ctl-after-spawn");
       result.ok = true;
       finish(result, "control-spawn");
       return;
@@ -176,10 +199,10 @@ async function main() {
 
     stage("after-network-before-spawn");
     // ---- 进程创建：Job ActiveProcessLimit=1 预期拒绝 ----
-    result.spawn = spawnProbe(conf);
-    stage("after-spawn-before-fork");
-    result.fork = await forkProbe(conf.forkChildPath);
-    stage("after-fork-before-workers");
+    // 用 stdio:'inherit'：Node 24.22.3 的 libuv 1.52.1 在 AppContainer 里创建 pipe/ipc 命名管会死循环
+    // （nodejs/node#66374；libuv 1.53.0 修），所以 pipe 形态另见 spawnPipeDiag / forkOnly 两次启动。
+    result.spawn = await spawnProbe(conf);
+    stage("after-spawn-before-workers");
 
     // ---- worker_threads：V8/libuv 线程不应受 Job 影响 ----
     result.workerThreads = { batches: [] };
@@ -314,7 +337,7 @@ function spawnOne(c) {
     const t = Date.now();
     let child;
     try {
-      child = spawn(c.exe, c.args, { windowsHide: true, stdio: "pipe", env: process.env });
+      child = spawn(c.exe, c.args, { windowsHide: true, stdio: "inherit", env: process.env });
     } catch (e) {
       resolve({ label: c.label, exe: c.exe, threw: errShape(e), elapsedMs: Date.now() - t });
       return;

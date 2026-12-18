@@ -465,6 +465,22 @@ async function main() {
     env: mainEnv, stdinText: JSON.stringify(ctlCfg), timeoutMs: 20000, noJob: true,
   });
 
+  // ---- fork-only launch（Job 仍生效）：单独记录 fork 的真实形态（Node 24.22.3 在 AppContainer 里 IPC 管道可能卡死） ----
+  const forkName = makeProfileName("fork");
+  const forkCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-fork-echo", mode: "fork-only", runtimeKind, forkChildPath: path.join(pkgDir, "fork-child.mjs") };
+  result.launches.forkOnly = await spawnLauncher("fork", forkName, {
+    name: forkName, exe: runtimeExe, args: commonNodeArgs,
+    env: mainEnv, stdinText: JSON.stringify(forkCfg), timeoutMs: 8000,
+  });
+
+  // ---- spawn-pipe-only launch（Job 仍生效）：复现 stdio:'pipe' spawn 在 libuv 命名管上的卡死 ----
+  const spipeName = makeProfileName("spipe");
+  const spipeCfg = { nonce: crypto.randomBytes(8).toString("hex"), echoText: "wp-d0-spipe-echo", mode: "spawn-pipe-only", runtimeKind };
+  result.launches.spawnPipeDiag = await spawnLauncher("spipe", spipeName, {
+    name: spipeName, exe: runtimeExe, args: commonNodeArgs,
+    env: mainEnv, stdinText: JSON.stringify(spipeCfg), timeoutMs: 8000,
+  });
+
   // ---- token diagnostic：普通 AppContainer 里跑 whoami /groups（noJob），确认 token 带哪些 package SID ----
   const tokName = makeProfileName("tok");
   try {
@@ -517,7 +533,15 @@ async function main() {
     namedPipeConnectOutcome: p?.network?.namedPipe ? { outcome: p.network.namedPipe.outcome, code: p.network.namedPipe.error?.code ?? null, errno: p.network.namedPipe.error?.errno ?? null } : null,
     spawnOutcomes: spawnRows.map((s) => ({ label: s.label, outcome: s.outcome ?? null, status: s.status ?? null, signal: s.signal ?? null, spawned: s.spawned ?? null, timeout: s.timeout ?? null, error: s.error ? `${s.error.code ?? s.error.name}/${s.error.errno ?? ""}` : null, message: s.error?.message ?? null })),
     spawnRejected: spawnRows.length > 0 && spawnRows.every((s) => s.outcome === "error" && s.error && s.status === undefined),
-    forkOutcome: p?.fork ? { outcome: p.fork.outcome, spawned: p.fork.spawned ?? null, code: p.fork.error?.code ?? null, errno: p.fork.error?.errno ?? null, message: p.fork.error?.message ?? null } : null,
+    forkOutcome: (() => {
+      const fp = result.launches.forkOnly?.probe;
+      if (fp?.fork) return { outcome: fp.fork.outcome, spawned: fp.fork.spawned ?? null, code: fp.fork.error?.code ?? null, errno: fp.fork.error?.errno ?? null, message: fp.fork.error?.message ?? null };
+      const mt = result.launches.forkOnly?.meta;
+      return mt?.timeoutHit ? { outcome: "hung-timeout", note: "fork() did not return before launcher timeout" } : null;
+    })(),
+    forkTestTimedOut: result.launches.forkOnly?.meta?.timeoutHit === true,
+    spawnPipeDiagTimedOut: result.launches.spawnPipeDiag?.meta?.timeoutHit === true,
+    spawnPipeDiagStdoutTail: (result.launches.spawnPipeDiag?.probeStdoutText ?? "").slice(-300),
     workerBatches: wt.map((b) => ({ count: b.count, okCount: b.okCount, elapsedMs: b.elapsedMs })),
     workerThreadsAllOk: wt.length > 0 && wt.every((b) => b.okCount === b.count),
     heapLimitBytes: p?.heapLimitBytes ?? null,
@@ -532,7 +556,6 @@ async function main() {
     killOnCloseExitCode: result.launches.killOnClose.meta?.exitCode ?? null,
     killOnCloseMs: result.launches.killOnClose.meta?.timeToExitAfterJobCloseMs ?? null,
     noJobControlSpawnWorked: (result.launches.noJobControl.probe?.control?.spawn ?? []).some((s) => s.error == null && s.status === 0),
-    noJobControlForkWorked: result.launches.noJobControl.probe?.control?.fork?.outcome === "exit" && result.launches.noJobControl.probe?.control?.fork?.code === 0,
     electronVersion: p?.versions?.electron ?? null,
     nodeVersion: p?.versions?.node ?? null,
     tokenIsAppContainer: metaMain?.tokenIsAppContainer ?? null,
