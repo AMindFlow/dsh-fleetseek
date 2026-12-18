@@ -1,0 +1,2198 @@
+{
+  "schema": "wp-d0-windows-357/v1",
+  "generatedAt": "2026-12-18T05:44:52.013Z",
+  "runtimeKind": "electron",
+  "nodeOrchestrator": {
+    "version": "v24.22.3",
+    "execPath": "C:\\wp-d0\\runtime\\node\\node-v24.22.3-win-x64\\node.exe",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "github": {
+    "runId": "50234450233",
+    "runAttempt": "1",
+    "serverUrl": "https://github.com",
+    "repository": "AMindFlow/dsh-fleetseek",
+    "sha": "7c1b9d83b2d0fd36383e7adfe7c17ea82d8f091c",
+    "ref": "refs/heads/spike/wp-d0-windows-357",
+    "workflow": "wp-d0-windows-357",
+    "job": "probe",
+    "runnerOs": "Windows",
+    "runnerArch": "X64",
+    "runnerName": "GitHub Actions 1000001967",
+    "runnerTemp": "D:\\a\\_temp",
+    "imageOs": "win25-vs2026",
+    "imageVersion": "20261213.340.1"
+  },
+  "environment": {
+    "os": {
+      "caption": "Microsoft Windows Server 2025 Datacenter",
+      "version": "10.0.26100",
+      "build": "26100",
+      "arch": "x64",
+      "cs": "runnervm8z2it",
+      "osRelease": "10.0.26100",
+      "osVersion": "Windows Server 2025 Datacenter",
+      "platform": "win32",
+      "cpuCount": 4,
+      "totalMemBytes": 17174360064,
+      "homedir": "C:\\Users\\runneradmin",
+      "tmpdir": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp"
+    },
+    "whoami": {
+      "user": "\"runnervm8z2it\\runneradmin\",\"S-1-5-21-1326781838-1725453237-3268527573-500\"",
+      "userSid": "S-1-5-21-1326781838-1725453237-3268527573-500",
+      "groupsSummary": "\r\nGROUP INFORMATION\r\n-----------------\r\n\r\nGroup Name                                                    Type             SID          Attributes                                                     \r\n============================================================= ================ ============ ===============================================================\r\nEveryone                                                      Well-known group S-1-1-0      Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\Local account and member of Administrators group Well-known group S-1-5-114    Mandatory group, Enabled by default, Enabled group             \r\nBUILTIN\\Administrators                                        Alias            S-1-5-32-544 Mandatory group, Enabled by default, Enabled group, Group owner\r\nBUILTIN\\Users                                                 Alias            S-1-5-32-545 Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\INTERACTIVE                                      Well-known group S-1-5-4      Mandatory group, Enabled by default, Enabled group             \r\nCONSOLE LOGON                                                 Well-known group S-1-2-1      Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\Authenticated Users                              Well-known group S-1-5-11     Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\This Organization                                Well-known group S-1-5-15     Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\Local account                                    Well-known group S-1-5-113    Mandatory group, Enabled by default, Enabled group             \r\nLOCAL                                                         Well-known group S-1-2-0      Mandatory group, Enabled by default, Enabled group             \r\nNT AUTHORITY\\NTLM Authentication                              Well-known group S-1-5-64-10  Mandatory group, Enabled by default, Enabled group             \r\nMandatory Label\\High Mandatory Level                          Label            S-1-16-12288                                                                \r\n",
+      "adminByIsInRole": true,
+      "adminGroupSidPresent": true,
+      "highIntegrityLabelPresent": true
+    },
+    "timezone": "UTC"
+  },
+  "runtime": {
+    "kind": "electron",
+    "archiveUrl": "https://github.com/electron/electron/releases/download/v44.11.5/electron-v44.11.5-win32-x64.zip",
+    "archivePath": "C:\\wp-d0\\downloads\\electron-v44.11.5-win32-x64.zip",
+    "archiveFile": "electron-v44.11.5-win32-x64.zip",
+    "archiveSha256": "2938040ee81382bb8a99954425a316fee17f23d55f5be0ef413275f7e793c8af",
+    "archiveSha256Expected": "2938040ee81382bb8a99954425a316fee17f23d55f5be0ef413275f7e793c8af",
+    "archiveSha256Matches": true,
+    "executablePath": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+    "runtimeDir": "C:\\wp-d0\\runtime\\electron",
+    "exeSha256": "376ad076899379c865fbcd28f45087f03b46a823ce1f66376df776e1f0244dd6",
+    "exeSize": 246495744,
+    "targetNodeVersion": "24.22.3",
+    "targetElectronVersion": "44.11.5",
+    "fetchedAt": "2026-12-18T05:44:52.013Z"
+  },
+  "acl": {
+    "sid": "S-1-15-2-1",
+    "sidName": "ALL APPLICATION PACKAGES",
+    "restrictedSid": "S-1-15-2-2",
+    "restrictedSidName": "ALL RESTRICTED APPLICATION PACKAGES",
+    "before": {
+      "windowsRoot": {
+        "target": "C:\\Windows",
+        "exitCode": 0,
+        "hasAllAppPackages": true,
+        "hasRestrictedAppPackages": true,
+        "topLevel": "C:\\Windows NT SERVICE\\TrustedInstaller:(F)\n           NT SERVICE\\TrustedInstaller:(CI)(IO)(F)\n           NT AUTHORITY\\SYSTEM:(M)\n           NT AUTHORITY\\SYSTEM:(OI)(CI)(IO)(F)\n           BUILTIN\\Administrators:(M)\n           BUILTIN\\Administrators:(OI)(CI)(IO)(F)\n           BUILTIN\\Users:(RX)\n           BUILTIN\\Users:(OI)(CI)(IO)(GR,GE)\n           CREATOR OWNER:(OI)(CI)(IO)(F)\n           APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(RX)\n           APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(OI)(CI)(IO)(GR,GE)\n           APPLICATION PACKAGE AUTHORITY\\ALL RESTRICTED APPLICATION PACKAGES:(RX)\n           APPLICATION PACKAGE AUTHORITY\\ALL RESTRICTED APPLICATION PACKAGES:(OI)(CI)(IO)(GR,GE)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "driveRoot": {
+        "target": "C:\\",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\ S-1-15-3-65536-1888954469-739942743-1668119174-2468466756-4239452838-1296943325-355587736-700089176:(S,RD,X,RA)\n    NT AUTHORITY\\Authenticated Users:(AD)\n    NT AUTHORITY\\Authenticated Users:(OI)(CI)(IO)(M)\n    NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n    BUILTIN\\Administrators:(OI)(CI)(F)\n    BUILTIN\\Users:(OI)(CI)(RX)\n    Mandatory Label\\High Mandatory Level:(OI)(NP)(IO)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "root": {
+        "target": "C:\\wp-d0",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0 NT AUTHORITY\\Authenticated Users:(I)(M)\n         NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n         NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n         BUILTIN\\Administrators:(I)(OI)(CI)(F)\n         BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeParent": {
+        "target": "C:\\wp-d0\\runtime",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime NT AUTHORITY\\Authenticated Users:(I)(M)\n                 NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                 NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                 BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                 BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeDir": {
+        "target": "C:\\wp-d0\\runtime\\electron",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime\\electron NT AUTHORITY\\Authenticated Users:(I)(M)\n                          NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                          NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                          BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                          BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": false,
+        "recursiveTextLines": 385
+      },
+      "pkgDir": {
+        "target": "C:\\wp-d0\\pkg",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\pkg NT AUTHORITY\\Authenticated Users:(I)(M)\n             NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n             NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n             BUILTIN\\Administrators:(I)(OI)(CI)(F)\n             BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "deniedDir": {
+        "target": "C:\\Users\\runneradmin\\wp-d0-ungranted",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\Users\\runneradmin\\wp-d0-ungranted NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                     BUILTIN\\Administrators:(OI)(CI)(F)\n                                     runnervm8z2it\\runneradmin:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "deniedHasNoAppPackages": true
+    },
+    "grants": [
+      {
+        "args": [
+          "C:\\wp-d0",
+          "/grant",
+          "*S-1-15-2-1:(RX)"
+        ],
+        "exitCode": 0,
+        "lastStdout": "processed file: C:\\wp-d0\r\nSuccessfully processed 1 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0\\runtime",
+          "/grant",
+          "*S-1-15-2-1:(RX)"
+        ],
+        "exitCode": 0,
+        "lastStdout": "processed file: C:\\wp-d0\\runtime\r\nSuccessfully processed 1 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0\\runtime\\electron",
+          "/grant",
+          "*S-1-15-2-1:(OI)(CI)(RX)",
+          "/T",
+          "/C",
+          "/Q"
+        ],
+        "exitCode": 0,
+        "lastStdout": "Successfully processed 76 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0\\pkg",
+          "/grant",
+          "*S-1-15-2-1:(OI)(CI)(RX)",
+          "/T",
+          "/C",
+          "/Q"
+        ],
+        "exitCode": 0,
+        "lastStdout": "Successfully processed 6 files; Failed processing 0 files",
+        "stderr": ""
+      }
+    ],
+    "after": {
+      "driveRoot": {
+        "target": "C:\\",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\ S-1-15-3-65536-1888954469-739942743-1668119174-2468466756-4239452838-1296943325-355587736-700089176:(S,RD,X,RA)\n    NT AUTHORITY\\Authenticated Users:(AD)\n    NT AUTHORITY\\Authenticated Users:(OI)(CI)(IO)(M)\n    NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n    BUILTIN\\Administrators:(OI)(CI)(F)\n    BUILTIN\\Users:(OI)(CI)(RX)\n    Mandatory Label\\High Mandatory Level:(OI)(NP)(IO)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "root": {
+        "target": "C:\\wp-d0",
+        "exitCode": 0,
+        "hasAllAppPackages": true,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0 APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(RX)\n         NT AUTHORITY\\Authenticated Users:(I)(M)\n         NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n         NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n         BUILTIN\\Administrators:(I)(OI)(CI)(F)\n         BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeParent": {
+        "target": "C:\\wp-d0\\runtime",
+        "exitCode": 0,
+        "hasAllAppPackages": true,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(RX)\n                 NT AUTHORITY\\Authenticated Users:(I)(M)\n                 NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                 NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                 BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                 BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeDir": {
+        "target": "C:\\wp-d0\\runtime\\electron",
+        "exitCode": 0,
+        "hasAllAppPackages": true,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime\\electron APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(OI)(CI)(RX)\n                          NT AUTHORITY\\Authenticated Users:(I)(M)\n                          NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                          NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                          BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                          BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": true,
+        "recursiveTextLines": 463
+      },
+      "pkgDir": {
+        "target": "C:\\wp-d0\\pkg",
+        "exitCode": 0,
+        "hasAllAppPackages": true,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\pkg APPLICATION PACKAGE AUTHORITY\\ALL APPLICATION PACKAGES:(OI)(CI)(RX)\n             NT AUTHORITY\\Authenticated Users:(I)(M)\n             NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n             NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n             BUILTIN\\Administrators:(I)(OI)(CI)(F)\n             BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "deniedDir": {
+        "target": "C:\\Users\\runneradmin\\wp-d0-ungranted",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\Users\\runneradmin\\wp-d0-ungranted NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                     BUILTIN\\Administrators:(OI)(CI)(F)\n                                     runnervm8z2it\\runneradmin:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      }
+    },
+    "cleanup": [
+      {
+        "args": [
+          "C:\\wp-d0\\runtime\\electron",
+          "/remove:g",
+          "*S-1-15-2-1",
+          "/T",
+          "/C",
+          "/Q"
+        ],
+        "exitCode": 0,
+        "lastStdout": "Successfully processed 76 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0\\pkg",
+          "/remove:g",
+          "*S-1-15-2-1",
+          "/T",
+          "/C",
+          "/Q"
+        ],
+        "exitCode": 0,
+        "lastStdout": "Successfully processed 6 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0",
+          "/remove:g",
+          "*S-1-15-2-1"
+        ],
+        "exitCode": 0,
+        "lastStdout": "processed file: C:\\wp-d0\r\nSuccessfully processed 1 files; Failed processing 0 files",
+        "stderr": ""
+      },
+      {
+        "args": [
+          "C:\\wp-d0\\runtime",
+          "/remove:g",
+          "*S-1-15-2-1"
+        ],
+        "exitCode": 0,
+        "lastStdout": "processed file: C:\\wp-d0\\runtime\r\nSuccessfully processed 1 files; Failed processing 0 files",
+        "stderr": ""
+      }
+    ],
+    "afterCleanup": {
+      "driveRoot": {
+        "target": "C:\\",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\ S-1-15-3-65536-1888954469-739942743-1668119174-2468466756-4239452838-1296943325-355587736-700089176:(S,RD,X,RA)\n    NT AUTHORITY\\Authenticated Users:(AD)\n    NT AUTHORITY\\Authenticated Users:(OI)(CI)(IO)(M)\n    NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n    BUILTIN\\Administrators:(OI)(CI)(F)\n    BUILTIN\\Users:(OI)(CI)(RX)\n    Mandatory Label\\High Mandatory Level:(OI)(NP)(IO)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeDir": {
+        "target": "C:\\wp-d0\\runtime\\electron",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime\\electron NT AUTHORITY\\Authenticated Users:(I)(M)\n                          NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                          NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                          BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                          BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "pkgDir": {
+        "target": "C:\\wp-d0\\pkg",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\pkg NT AUTHORITY\\Authenticated Users:(I)(M)\n             NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n             NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n             BUILTIN\\Administrators:(I)(OI)(CI)(F)\n             BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "root": {
+        "target": "C:\\wp-d0",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0 NT AUTHORITY\\Authenticated Users:(I)(M)\n         NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n         NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n         BUILTIN\\Administrators:(I)(OI)(CI)(F)\n         BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      },
+      "runtimeParent": {
+        "target": "C:\\wp-d0\\runtime",
+        "exitCode": 0,
+        "hasAllAppPackages": false,
+        "hasRestrictedAppPackages": false,
+        "topLevel": "C:\\wp-d0\\runtime NT AUTHORITY\\Authenticated Users:(I)(M)\n                 NT AUTHORITY\\Authenticated Users:(I)(OI)(CI)(IO)(M)\n                 NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                 BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                 BUILTIN\\Users:(I)(OI)(CI)(RX)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+        "recursiveHasAllAppPackages": null,
+        "recursiveTextLines": null
+      }
+    },
+    "driveRootGrantNeeded": true,
+    "driveRootGrantSkipped": "icacls C:\\ /grant ... hung >120s (run 50228666390); using --preserve-symlinks-main/--preserve-symlinks",
+    "cleanupRestored": true
+  },
+  "host": {
+    "deniedDir": "C:\\Users\\runneradmin\\wp-d0-ungranted",
+    "deniedFile": "C:\\Users\\runneradmin\\wp-d0-ungranted\\secret.txt",
+    "denyAclSetup": {
+      "exitCode": 0,
+      "stderr": ""
+    },
+    "baseline": {
+      "hostReadsDeniedFile": true,
+      "hostDeniedFileLength": 35
+    },
+    "loopback": {
+      "host": "127.0.0.1",
+      "port": 56730,
+      "baselineConnect": {
+        "outcome": "connected",
+        "elapsedMs": 3
+      },
+      "acceptedConnections": 1
+    },
+    "namedPipe": {
+      "path": "\\\\.\\pipe\\wp-d0-host-6208-d311dbb5",
+      "baselineConnect": {
+        "outcome": "connected",
+        "elapsedMs": 0
+      },
+      "acceptedConnections": 1
+    },
+    "publicBaseline": [
+      {
+        "label": "public-1.1.1.1:443",
+        "host": "1.1.1.1",
+        "port": 443,
+        "outcome": "connected",
+        "elapsedMs": 6
+      },
+      {
+        "label": "public-8.8.8.8:53",
+        "host": "8.8.8.8",
+        "port": 53,
+        "outcome": "connected",
+        "elapsedMs": 8
+      }
+    ],
+    "workerListener": {
+      "port": 56746,
+      "hostConnect": {
+        "outcome": "error",
+        "code": "ETIMEDOUT",
+        "message": "connect ETIMEDOUT 127.0.0.1:56746",
+        "elapsedMs": 300
+      }
+    }
+  },
+  "launches": {
+    "main": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 764,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronmain0fa0795a",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 30000,
+        "noJob": false,
+        "closeJobAfterReady": false,
+        "stdinBytes": 2429,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobSetOk": true,
+        "jobQueryOk": true,
+        "jobLimitFlags": "0x00002008",
+        "jobActiveProcessLimit": 1,
+        "jobProcessMemoryLimitBytes": 0,
+        "jobJobMemoryLimitBytes": 0,
+        "jobPeakProcessMemoryUsed": 0,
+        "jobPeakJobMemoryUsed": 0,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 1348,
+        "tid": 9912,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "assignOk": true,
+        "assignedBeforeResume": true,
+        "assignMs": 6,
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": false,
+        "waitMs": 582,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 11563,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 742
+      },
+      "metaParseError": null,
+      "probe": {
+        "kind": "wp-d0-probe-result/v1",
+        "nonce": "5384fee06f023b5f",
+        "echo": "wp-d0-echo-5384fee06f023b5f",
+        "runtimeKind": "electron",
+        "pid": 1348,
+        "execPath": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "argv": [
+          "C:\\wp-d0\\runtime\\electron\\electron.exe",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "execArgv": [
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24"
+        ],
+        "cwd": "C:\\wp-d0\\pkg",
+        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
+          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp",
+          "USERPROFILE": "C:\\Users\\runneradmin",
+          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC"
+        },
+        "versions": {
+          "node": "24.22.3",
+          "electron": "44.11.5",
+          "chrome": "152.0.7977.169",
+          "v8": "15.2.124.45-electron.0",
+          "uv": "1.52.1",
+          "modules": "149"
+        },
+        "heapLimitBytes": 125829120,
+        "heapStatsBefore": {
+          "total_heap_size": 4980736,
+          "total_heap_size_executable": 524288,
+          "total_physical_size": 4980736,
+          "total_available_size": 123693108,
+          "used_heap_size": 3446252,
+          "heap_size_limit": 125829120,
+          "malloced_memory": 221268,
+          "peak_malloced_memory": 319488,
+          "does_zap_garbage": 0,
+          "number_of_native_contexts": 2,
+          "number_of_detached_contexts": 0,
+          "total_global_handles_size": 13304,
+          "used_global_handles_size": 3920,
+          "external_memory": 2632959
+        },
+        "memoryBefore": {
+          "rss": 38473728,
+          "heapTotal": 4980736,
+          "heapUsed": 3446664,
+          "external": 2632959,
+          "arrayBuffers": 0
+        },
+        "stdin": {
+          "bytesRead": 2429,
+          "nonceEcho": "5384fee06f023b5f"
+        },
+        "timing": {
+          "totalMs": 525
+        },
+        "inheritedPipe": {
+          "stdinReadBytes": 2429,
+          "stdinParsed": true,
+          "stdoutEchoWritten": true,
+          "stdoutEchoText": "wp-d0-echo-5384fee06f023b5f",
+          "note": "stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST"
+        },
+        "files": {
+          "reads": [
+            {
+              "label": "runtime-exe",
+              "path": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+              "ok": true,
+              "size": 246495744,
+              "bytesRead": 16,
+              "partial": true,
+              "headHex": "4d5a780001000000"
+            },
+            {
+              "label": "package.json",
+              "path": "C:\\wp-d0\\pkg\\package.json",
+              "ok": true,
+              "size": 1908,
+              "bytesRead": 256,
+              "partial": true,
+              "headHex": "7b0d0a2020226e61"
+            },
+            {
+              "label": "pac-eval-worker.js",
+              "path": "C:\\wp-d0\\pkg\\src\\pac-eval-worker.js",
+              "ok": true,
+              "size": 16014,
+              "bytesRead": 16014,
+              "partial": false,
+              "headHex": "2f2f2050414320e6",
+              "sha256": "d007ee3040b2f8b5b3a099fb7f4b4cc7e546d2500ac74a2ee4fe603a76f8ddfb"
+            },
+            {
+              "label": "probe.mjs",
+              "path": "C:\\wp-d0\\pkg\\probe.mjs",
+              "ok": true,
+              "size": 21540,
+              "bytesRead": 128,
+              "partial": true,
+              "headHex": "2f2f2057502d4430"
+            },
+            {
+              "label": "fork-child.mjs",
+              "path": "C:\\wp-d0\\pkg\\fork-child.mjs",
+              "ok": true,
+              "size": 128,
+              "bytesRead": 128,
+              "partial": false,
+              "headHex": "2f2f2057502d4430"
+            },
+            {
+              "label": "electron-icudtl.dat",
+              "path": "C:\\wp-d0\\runtime\\electron\\icudtl.dat",
+              "ok": true,
+              "size": 10824576,
+              "bytesRead": 64,
+              "partial": true,
+              "headHex": "9000da2714000000"
+            }
+          ],
+          "dirs": [
+            {
+              "label": "runtime-dir",
+              "path": "C:\\wp-d0\\runtime\\electron",
+              "ok": true,
+              "entryCount": 19,
+              "sample": [
+                "chrome_100_percent.pak",
+                "chrome_200_percent.pak",
+                "d3dcompiler_47.dll",
+                "dxcompiler.dll",
+                "dxil.dll",
+                "electron.exe",
+                "ffmpeg.dll",
+                "icudtl.dat"
+              ]
+            },
+            {
+              "label": "pkg-dir",
+              "path": "C:\\wp-d0\\pkg",
+              "ok": true,
+              "entryCount": 4,
+              "sample": [
+                "fork-child.mjs",
+                "package.json",
+                "probe.mjs",
+                "src"
+              ]
+            }
+          ],
+          "denied": [
+            {
+              "label": "denied-file",
+              "kind": "file",
+              "path": "C:\\Users\\runneradmin\\wp-d0-ungranted\\secret.txt",
+              "ok": false,
+              "error": {
+                "name": "Error",
+                "code": "EPERM",
+                "errno": -4048,
+                "syscall": "open",
+                "message": "EPERM: operation not permitted, open 'C:\\Users\\runneradmin\\wp-d0-ungranted\\secret.txt'"
+              }
+            },
+            {
+              "label": "denied-dir",
+              "kind": "dir",
+              "path": "C:\\Users\\runneradmin\\wp-d0-ungranted",
+              "ok": false,
+              "error": {
+                "name": "Error",
+                "code": "EPERM",
+                "errno": -4048,
+                "syscall": "scandir",
+                "message": "EPERM: operation not permitted, scandir 'C:\\Users\\runneradmin\\wp-d0-ungranted'"
+              }
+            },
+            {
+              "label": "denied-file-stat",
+              "kind": "stat",
+              "path": "C:\\Users\\runneradmin\\wp-d0-ungranted\\secret.txt",
+              "ok": false,
+              "error": {
+                "name": "Error",
+                "code": "EPERM",
+                "errno": -4048,
+                "syscall": "stat",
+                "message": "EPERM: operation not permitted, stat 'C:\\Users\\runneradmin\\wp-d0-ungranted\\secret.txt'"
+              }
+            }
+          ]
+        },
+        "writes": [
+          {
+            "label": "granted-pkg-dir",
+            "path": "C:\\wp-d0\\pkg\\wp-d0-write-attempt.txt",
+            "ok": false,
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "open",
+              "message": "EPERM: operation not permitted, open 'C:\\wp-d0\\pkg\\wp-d0-write-attempt.txt'"
+            },
+            "existsAfter": false,
+            "cleanup": null
+          },
+          {
+            "label": "granted-runtime-dir",
+            "path": "C:\\wp-d0\\runtime\\electron\\wp-d0-write-attempt.txt",
+            "ok": false,
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "open",
+              "message": "EPERM: operation not permitted, open 'C:\\wp-d0\\runtime\\electron\\wp-d0-write-attempt.txt'"
+            },
+            "existsAfter": false,
+            "cleanup": null
+          },
+          {
+            "label": "denied-home-dir",
+            "path": "C:\\Users\\runneradmin\\wp-d0-ungranted\\wp-d0-write-attempt.txt",
+            "ok": false,
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "open",
+              "message": "EPERM: operation not permitted, open 'C:\\Users\\runneradmin\\wp-d0-ungranted\\wp-d0-write-attempt.txt'"
+            },
+            "existsAfter": false,
+            "cleanup": null
+          },
+          {
+            "label": "os-tmpdir",
+            "path": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\wp-d0-write-attempt.txt",
+            "ok": false,
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "open",
+              "message": "EPERM: operation not permitted, open 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\wp-d0-write-attempt.txt'"
+            },
+            "existsAfter": false,
+            "cleanup": null
+          },
+          {
+            "label": "ac-folder",
+            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\wp-d0-ac-write-attempt.txt",
+            "ok": true,
+            "error": null,
+            "existsAfter": true,
+            "cleanup": {
+              "ok": true
+            }
+          },
+          {
+            "label": "ac-folder-parent",
+            "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\wp-d0-ac-parent-write-attempt.txt",
+            "ok": false,
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "open",
+              "message": "EPERM: operation not permitted, open 'C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\wp-d0-ac-parent-write-attempt.txt'"
+            },
+            "existsAfter": false,
+            "cleanup": null
+          }
+        ],
+        "workerTmpdirWrite": {
+          "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
+          "ok": true,
+          "existsAfter": true,
+          "cleanup": {
+            "ok": true
+          }
+        },
+        "network": {
+          "connectTimeoutMs": 1500,
+          "connects": [
+            {
+              "label": "host-loopback-listener",
+              "host": "127.0.0.1",
+              "port": 56730,
+              "outcome": "error",
+              "error": {
+                "name": "Error",
+                "code": "ETIMEDOUT",
+                "errno": -4039,
+                "syscall": "connect",
+                "message": "connect ETIMEDOUT 127.0.0.1:56730"
+              },
+              "elapsedMs": 304
+            },
+            {
+              "label": "public-1.1.1.1:443",
+              "host": "1.1.1.1",
+              "port": 443,
+              "outcome": "error",
+              "error": {
+                "name": "Error",
+                "code": "EACCES",
+                "errno": -4092,
+                "syscall": "connect",
+                "message": "connect EACCES 1.1.1.1:443"
+              },
+              "elapsedMs": 0
+            },
+            {
+              "label": "public-8.8.8.8:53",
+              "host": "8.8.8.8",
+              "port": 53,
+              "outcome": "error",
+              "error": {
+                "name": "Error",
+                "code": "EACCES",
+                "errno": -4092,
+                "syscall": "connect",
+                "message": "connect EACCES 8.8.8.8:53"
+              },
+              "elapsedMs": 1
+            }
+          ],
+          "listens": [
+            {
+              "host": "127.0.0.1",
+              "outcome": "listening",
+              "address": "127.0.0.1",
+              "port": 56737,
+              "elapsedMs": 8
+            },
+            {
+              "host": "0.0.0.0",
+              "outcome": "listening",
+              "address": "0.0.0.0",
+              "port": 56738,
+              "elapsedMs": 1
+            }
+          ],
+          "namedPipe": {
+            "path": "\\\\.\\pipe\\wp-d0-host-6208-d311dbb5",
+            "outcome": "error",
+            "error": {
+              "name": "Error",
+              "code": "EPERM",
+              "errno": -4048,
+              "syscall": "connect",
+              "message": "connect EPERM \\\\.\\pipe\\wp-d0-host-6208-d311dbb5"
+            },
+            "elapsedMs": 1
+          }
+        },
+        "spawn": [
+          {
+            "label": "spawn-node-e",
+            "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+            "threw": {
+              "name": "Error",
+              "code": "UNKNOWN",
+              "errno": -4094,
+              "syscall": "spawn",
+              "message": "spawn UNKNOWN"
+            },
+            "elapsedMs": 9
+          },
+          {
+            "label": "spawn-cmd",
+            "exe": "C:\\Windows\\System32\\cmd.exe",
+            "threw": {
+              "name": "Error",
+              "code": "UNKNOWN",
+              "errno": -4094,
+              "syscall": "spawn",
+              "message": "spawn UNKNOWN"
+            },
+            "elapsedMs": 1
+          }
+        ],
+        "workerThreads": {
+          "batches": [
+            {
+              "count": 4,
+              "iterations": 2000000,
+              "elapsedMs": 92,
+              "okCount": 4,
+              "rows": [
+                {
+                  "ok": true,
+                  "rid": 0,
+                  "gen": 1,
+                  "threadId": 1,
+                  "sum": 986000
+                },
+                {
+                  "ok": true,
+                  "rid": 1,
+                  "gen": 1,
+                  "threadId": 2,
+                  "sum": 986000
+                },
+                {
+                  "ok": true,
+                  "rid": 2,
+                  "gen": 1,
+                  "threadId": 3,
+                  "sum": 986000
+                },
+                {
+                  "ok": true,
+                  "rid": 3,
+                  "gen": 1,
+                  "threadId": 4,
+                  "sum": 986000
+                }
+              ]
+            },
+            {
+              "count": 4,
+              "iterations": 2000000,
+              "elapsedMs": 82,
+              "okCount": 4,
+              "rows": [
+                {
+                  "ok": true,
+                  "rid": 0,
+                  "gen": 2,
+                  "threadId": 5,
+                  "sum": 2986000
+                },
+                {
+                  "ok": true,
+                  "rid": 1,
+                  "gen": 2,
+                  "threadId": 6,
+                  "sum": 2986000
+                },
+                {
+                  "ok": true,
+                  "rid": 2,
+                  "gen": 2,
+                  "threadId": 7,
+                  "sum": 2986000
+                },
+                {
+                  "ok": true,
+                  "rid": 3,
+                  "gen": 2,
+                  "threadId": 8,
+                  "sum": 2986000
+                }
+              ]
+            }
+          ]
+        },
+        "commit": {
+          "bigBytes": 33554432,
+          "allocOk": true,
+          "touched": 57344,
+          "rssAfterBigAlloc": 103243776,
+          "allocError": null,
+          "heapAllocOk": true,
+          "heapAllocError": null,
+          "memoryBefore": {
+            "rss": 79212544,
+            "heapTotal": 6189056,
+            "heapUsed": 3869124,
+            "external": 2680828,
+            "arrayBuffers": 0
+          },
+          "memoryAfter": {
+            "rss": 105017344,
+            "heapTotal": 6991872,
+            "heapUsed": 4293612,
+            "external": 36216225,
+            "arrayBuffers": 0
+          },
+          "heapStatsAfter": {
+            "total_heap_size": 6991872,
+            "total_heap_size_executable": 684032,
+            "total_physical_size": 6991872,
+            "total_available_size": 123992244,
+            "used_heap_size": 4293948,
+            "heap_size_limit": 125829120,
+            "malloced_memory": 368076,
+            "peak_malloced_memory": 777064,
+            "does_zap_garbage": 0,
+            "number_of_native_contexts": 2,
+            "number_of_detached_contexts": 0,
+            "total_global_handles_size": 13304,
+            "used_global_handles_size": 4208,
+            "external_memory": 36216225
+          },
+          "heapLimitBytesAfter": 125829120,
+          "jobMemoryLimit": null,
+          "note": "launcher sets only ActiveProcessLimit + KILL_ON_JOB_CLOSE; no PROCESS_MEMORY/JOB_MEMORY limit"
+        },
+        "workerImport": {
+          "ok": true,
+          "file": "C:\\wp-d0\\pkg\\src\\pac-eval-worker.js"
+        },
+        "ok": true
+      },
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"5384fee06f023b5f\",\"echoText\":\"wp-d0-echo-5384fee06f023b5f\",\"pid\":1348,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"before-files\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:runtime-exe\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:package.json\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"read:pac-eval-worker.js\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:probe.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:fork-child.mjs\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"read:electron-icudtl.dat\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:runtime-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"readdir:pkg-dir\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file\",\"ms\":4}\n{\"event\":\"stage\",\"stage\":\"denied:denied-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"denied:denied-file-stat\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"after-files-before-writes\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-pkg-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:granted-runtime-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:denied-home-dir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:os-tmpdir\",\"ms\":5}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"write:ac-folder-parent\",\"ms\":6}\n{\"event\":\"stage\",\"stage\":\"after-writes-before-network\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:host-loopback-listener\",\"ms\":7}\n{\"event\":\"stage\",\"stage\":\"connect:public-1.1.1.1:443\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"connect:public-8.8.8.8:53\",\"ms\":311}\n{\"event\":\"stage\",\"stage\":\"listen:127.0.0.1\",\"ms\":312}\n{\"event\":\"stage\",\"stage\":\"listen:0.0.0.0\",\"ms\":320}\n{\"event\":\"stage\",\"stage\":\"pipeconnect\",\"ms\":321}\n{\"event\":\"stage\",\"stage\":\"after-network-before-spawn\",\"ms\":322}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":322}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":331}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":331}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":332}\n{\"event\":\"stage\",\"stage\":\"after-spawn-before-workers\",\"ms\":332}\n{\"event\":\"stage\",\"stage\":\"after-workers-before-commit\",\"ms\":506}\n{\"event\":\"stage\",\"stage\":\"after-commit-before-import\",\"ms\":524}\n{\"event\":\"stage\",\"stage\":\"after-import-before-finish\",\"ms\":525}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"5384fee06f023b5f\",\"echo\":\"wp-d0-echo-5384fee06f023b5f\",\"runtimeKind\":\"electron\",\"pid\":1348,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4980736,\"total_heap_size_executable\":524288,\"total_physical_size\":4980736,\"total_available_size\":123693108,\"used_heap_size\":3446252,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2632959},\"memoryBefore\":{\"rss\":38473728,\"heapTotal\":4980736,\"heapUsed\":3446664,\"external\":2632959,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":2429,\"nonceEcho\":\"5384fee06f023b5f\"},\"timing\":{\"totalMs\":525},\"inheritedPipe\":{\"stdinReadBytes\":2429,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-echo-5384fee06f023b5f\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"files\":{\"reads\":[{\"label\":\"runtime-exe\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"ok\":true,\"size\":246495744,\"bytesRead\":16,\"partial\":true,\"headHex\":\"4d5a780001000000\"},{\"label\":\"package.json\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\package.json\",\"ok\":true,\"size\":1908,\"bytesRead\":256,\"partial\":true,\"headHex\":\"7b0d0a2020226e61\"},{\"label\":\"pac-eval-worker.js\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\",\"ok\":true,\"size\":16014,\"bytesRead\":16014,\"partial\":false,\"headHex\":\"2f2f2050414320e6\",\"sha256\":\"d007ee3040b2f8b5b3a099fb7f4b4cc7e546d2500ac74a2ee4fe603a76f8ddfb\"},{\"label\":\"probe.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\",\"ok\":true,\"size\":21540,\"bytesRead\":128,\"partial\":true,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"fork-child.mjs\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\fork-child.mjs\",\"ok\":true,\"size\":128,\"bytesRead\":128,\"partial\":false,\"headHex\":\"2f2f2057502d4430\"},{\"label\":\"electron-icudtl.dat\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\icudtl.dat\",\"ok\":true,\"size\":10824576,\"bytesRead\":64,\"partial\":true,\"headHex\":\"9000da2714000000\"}],\"dirs\":[{\"label\":\"runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\",\"ok\":true,\"entryCount\":19,\"sample\":[\"chrome_100_percent.pak\",\"chrome_200_percent.pak\",\"d3dcompiler_47.dll\",\"dxcompiler.dll\",\"dxil.dll\",\"electron.exe\",\"ffmpeg.dll\",\"icudtl.dat\"]},{\"label\":\"pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\",\"ok\":true,\"entryCount\":4,\"sample\":[\"fork-child.mjs\",\"package.json\",\"probe.mjs\",\"src\"]}],\"denied\":[{\"label\":\"denied-file\",\"kind\":\"file\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}},{\"label\":\"denied-dir\",\"kind\":\"dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"scandir\",\"message\":\"EPERM: operation not permitted, scandir 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted'\"}},{\"label\":\"denied-file-stat\",\"kind\":\"stat\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"stat\",\"message\":\"EPERM: operation not permitted, stat 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\secret.txt'\"}}]},\"writes\":[{\"label\":\"granted-pkg-dir\",\"path\":\"C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\pkg\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"granted-runtime-dir\",\"path\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\wp-d0\\\\runtime\\\\electron\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"denied-home-dir\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\wp-d0-ungranted\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"os-tmpdir\",\"path\":\"C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\wp-d0-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null},{\"label\":\"ac-folder\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\wp-d0-ac-write-attempt.txt\",\"ok\":true,\"error\":null,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},{\"label\":\"ac-folder-parent\",\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\wp-d0-ac-parent-write-attempt.txt\",\"ok\":false,\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"open\",\"message\":\"EPERM: operation not permitted, open 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\wp-d0-ac-parent-write-attempt.txt'\"},\"existsAfter\":false,\"cleanup\":null}],\"workerTmpdirWrite\":{\"path\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronmain0fa0795a\\\\AC\\\\Temp\\\\wp-d0-tmpdir-write-attempt.txt\",\"ok\":true,\"existsAfter\":true,\"cleanup\":{\"ok\":true}},\"network\":{\"connectTimeoutMs\":1500,\"connects\":[{\"label\":\"host-loopback-listener\",\"host\":\"127.0.0.1\",\"port\":56730,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"ETIMEDOUT\",\"errno\":-4039,\"syscall\":\"connect\",\"message\":\"connect ETIMEDOUT 127.0.0.1:56730\"},\"elapsedMs\":304},{\"label\":\"public-1.1.1.1:443\",\"host\":\"1.1.1.1\",\"port\":443,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 1.1.1.1:443\"},\"elapsedMs\":0},{\"label\":\"public-8.8.8.8:53\",\"host\":\"8.8.8.8\",\"port\":53,\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EACCES\",\"errno\":-4092,\"syscall\":\"connect\",\"message\":\"connect EACCES 8.8.8.8:53\"},\"elapsedMs\":1}],\"listens\":[{\"host\":\"127.0.0.1\",\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56737,\"elapsedMs\":8},{\"host\":\"0.0.0.0\",\"outcome\":\"listening\",\"address\":\"0.0.0.0\",\"port\":56738,\"elapsedMs\":1}],\"namedPipe\":{\"path\":\"\\\\\\\\.\\\\pipe\\\\wp-d0-host-6208-d311dbb5\",\"outcome\":\"error\",\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"connect\",\"message\":\"connect EPERM \\\\\\\\.\\\\pipe\\\\wp-d0-host-6208-d311dbb5\"},\"elapsedMs\":1}},\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":9},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"threw\":{\"name\":\"Error\",\"code\":\"UNKNOWN\",\"errno\":-4094,\"syscall\":\"spawn\",\"message\":\"spawn UNKNOWN\"},\"elapsedMs\":1}],\"workerThreads\":{\"batches\":[{\"count\":4,\"iterations\":2000000,\"elapsedMs\":92,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":1,\"threadId\":1,\"sum\":986000},{\"ok\":true,\"rid\":1,\"gen\":1,\"threadId\":2,\"sum\":986000},{\"ok\":true,\"rid\":2,\"gen\":1,\"threadId\":3,\"sum\":986000},{\"ok\":true,\"rid\":3,\"gen\":1,\"threadId\":4,\"sum\":986000}]},{\"count\":4,\"iterations\":2000000,\"elapsedMs\":82,\"okCount\":4,\"rows\":[{\"ok\":true,\"rid\":0,\"gen\":2,\"threadId\":5,\"sum\":2986000},{\"ok\":true,\"rid\":1,\"gen\":2,\"threadId\":6,\"sum\":2986000},{\"ok\":true,\"rid\":2,\"gen\":2,\"threadId\":7,\"sum\":2986000},{\"ok\":true,\"rid\":3,\"gen\":2,\"threadId\":8,\"sum\":2986000}]}]},\"commit\":{\"bigBytes\":33554432,\"allocOk\":true,\"touched\":57344,\"rssAfterBigAlloc\":103243776,\"allocError\":null,\"heapAllocOk\":true,\"heapAllocError\":null,\"memoryBefore\":{\"rss\":79212544,\"heapTotal\":6189056,\"heapUsed\":3869124,\"external\":2680828,\"arrayBuffers\":0},\"memoryAfter\":{\"rss\":105017344,\"heapTotal\":6991872,\"heapUsed\":4293612,\"external\":36216225,\"arrayBuffers\":0},\"heapStatsAfter\":{\"total_heap_size\":6991872,\"total_heap_size_executable\":684032,\"total_physical_size\":6991872,\"total_available_size\":123992244,\"used_heap_size\":4293948,\"heap_size_limit\":125829120,\"malloced_memory\":368076,\"peak_malloced_memory\":777064,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":4208,\"external_memory\":36216225},\"heapLimitBytesAfter\":125829120,\"jobMemoryLimit\":null,\"note\":\"launcher sets only ActiveProcessLimit + KILL_ON_JOB_CLOSE; no PROCESS_MEMORY/JOB_MEMORY limit\"},\"workerImport\":{\"ok\":true,\"file\":\"C:\\\\wp-d0\\\\pkg\\\\src\\\\pac-eval-worker.js\"},\"ok\":true}\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-main.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-main.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-main.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-main.meta.json"
+      }
+    },
+    "killOnClose": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 103,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronkill4ffa4b73",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 20000,
+        "noJob": false,
+        "closeJobAfterReady": true,
+        "stdinBytes": 102,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkill4ffa4b73\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronkill4ffa4b73",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobSetOk": true,
+        "jobQueryOk": true,
+        "jobLimitFlags": "0x00002008",
+        "jobActiveProcessLimit": 1,
+        "jobProcessMemoryLimitBytes": 0,
+        "jobJobMemoryLimitBytes": 0,
+        "jobPeakProcessMemoryUsed": 0,
+        "jobPeakJobMemoryUsed": 0,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 7336,
+        "tid": 8212,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-1946009167-270732391-3619974544-1763906508-3636263528-254016404-887588606",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "assignOk": true,
+        "assignedBeforeResume": true,
+        "assignMs": 6,
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": true,
+        "readySeenAtMs": 48,
+        "timeToExitAfterJobCloseMs": 5,
+        "waitMs": 56,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 197,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 82
+      },
+      "metaParseError": null,
+      "probe": null,
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"2e19b6682c788b65\",\"echoText\":\"wp-d0-kill-echo\",\"pid\":7336,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\nWP_D0_READY_FOR_JOB_CLOSE\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-kill.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-kill.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-kill.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-kill.meta.json"
+      }
+    },
+    "noJobControl": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 163,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronctlea503e99",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 20000,
+        "noJob": true,
+        "closeJobAfterReady": false,
+        "stdinBytes": 153,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobLimitFlags": null,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 5496,
+        "tid": 2548,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-925059982-487777347-1207043739-3090581376-1384331101-3673094838-56331798",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": false,
+        "waitMs": 118,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 2719,
+        "stderrBytes": 182,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 143
+      },
+      "metaParseError": null,
+      "probe": {
+        "kind": "wp-d0-probe-result/v1",
+        "nonce": "d23705d49591db15",
+        "echo": "wp-d0-ctl-echo",
+        "runtimeKind": "electron",
+        "pid": 5496,
+        "execPath": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "argv": [
+          "C:\\wp-d0\\runtime\\electron\\electron.exe",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "execArgv": [
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24"
+        ],
+        "cwd": "C:\\wp-d0\\pkg",
+        "osTmpdir": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
+        "env": {
+          "ELECTRON_RUN_AS_NODE": "1",
+          "TEMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
+          "TMP": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC\\Temp",
+          "USERPROFILE": "C:\\Users\\runneradmin",
+          "LOCALAPPDATA": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronctlea503e99\\AC"
+        },
+        "versions": {
+          "node": "24.22.3",
+          "electron": "44.11.5",
+          "chrome": "152.0.7977.169",
+          "v8": "15.2.124.45-electron.0",
+          "uv": "1.52.1",
+          "modules": "149"
+        },
+        "heapLimitBytes": 125829120,
+        "heapStatsBefore": {
+          "total_heap_size": 4718592,
+          "total_heap_size_executable": 524288,
+          "total_physical_size": 4718592,
+          "total_available_size": 123701428,
+          "used_heap_size": 3437952,
+          "heap_size_limit": 125829120,
+          "malloced_memory": 221268,
+          "peak_malloced_memory": 319488,
+          "does_zap_garbage": 0,
+          "number_of_native_contexts": 2,
+          "number_of_detached_contexts": 0,
+          "total_global_handles_size": 13304,
+          "used_global_handles_size": 3920,
+          "external_memory": 2630683
+        },
+        "memoryBefore": {
+          "rss": 41197568,
+          "heapTotal": 4718592,
+          "heapUsed": 3438364,
+          "external": 2630683,
+          "arrayBuffers": 0
+        },
+        "stdin": {
+          "bytesRead": 153,
+          "nonceEcho": "d23705d49591db15"
+        },
+        "timing": {},
+        "inheritedPipe": {
+          "stdinReadBytes": 153,
+          "stdinParsed": true,
+          "stdoutEchoWritten": true,
+          "stdoutEchoText": "wp-d0-ctl-echo",
+          "note": "stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST"
+        },
+        "control": {
+          "spawn": [
+            {
+              "label": "spawn-node-e",
+              "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+              "spawned": true,
+              "stdout": "",
+              "stderr": "",
+              "elapsedMs": 24,
+              "outcome": "exit",
+              "status": 2147483651,
+              "signal": null
+            },
+            {
+              "label": "spawn-cmd",
+              "exe": "C:\\Windows\\System32\\cmd.exe",
+              "spawned": true,
+              "stdout": "",
+              "stderr": "",
+              "elapsedMs": 40,
+              "outcome": "exit",
+              "status": 0,
+              "signal": null
+            }
+          ]
+        },
+        "ok": true
+      },
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"d23705d49591db15\",\"echoText\":\"wp-d0-ctl-echo\",\"pid\":5496,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"ctl-before-spawn\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-node-e\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-node-e\",\"ms\":27}\n{\"event\":\"stage\",\"stage\":\"spawn-case:spawn-cmd\",\"ms\":28}\n{\"event\":\"stage\",\"stage\":\"spawn-case-done:spawn-cmd\",\"ms\":68}\n{\"event\":\"stage\",\"stage\":\"ctl-after-spawn\",\"ms\":68}\nWP_D0_RESULT {\"kind\":\"wp-d0-probe-result/v1\",\"nonce\":\"d23705d49591db15\",\"echo\":\"wp-d0-ctl-echo\",\"runtimeKind\":\"electron\",\"pid\":5496,\"execPath\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"argv\":[\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"C:\\\\wp-d0\\\\pkg\\\\probe.mjs\"],\"execArgv\":[\"--preserve-symlinks-main\",\"--preserve-symlinks\",\"--max-old-space-size=24\"],\"cwd\":\"C:\\\\wp-d0\\\\pkg\",\"osTmpdir\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"env\":{\"ELECTRON_RUN_AS_NODE\":\"1\",\"TEMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"TMP\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\\\\Temp\",\"USERPROFILE\":\"C:\\\\Users\\\\runneradmin\",\"LOCALAPPDATA\":\"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Packages\\\\wpd0electronctlea503e99\\\\AC\"},\"versions\":{\"node\":\"24.22.3\",\"electron\":\"44.11.5\",\"chrome\":\"152.0.7977.169\",\"v8\":\"15.2.124.45-electron.0\",\"uv\":\"1.52.1\",\"modules\":\"149\"},\"heapLimitBytes\":125829120,\"heapStatsBefore\":{\"total_heap_size\":4718592,\"total_heap_size_executable\":524288,\"total_physical_size\":4718592,\"total_available_size\":123701428,\"used_heap_size\":3437952,\"heap_size_limit\":125829120,\"malloced_memory\":221268,\"peak_malloced_memory\":319488,\"does_zap_garbage\":0,\"number_of_native_contexts\":2,\"number_of_detached_contexts\":0,\"total_global_handles_size\":13304,\"used_global_handles_size\":3920,\"external_memory\":2630683},\"memoryBefore\":{\"rss\":41197568,\"heapTotal\":4718592,\"heapUsed\":3438364,\"external\":2630683,\"arrayBuffers\":0},\"stdin\":{\"bytesRead\":153,\"nonceEcho\":\"d23705d49591db15\"},\"timing\":{},\"inheritedPipe\":{\"stdinReadBytes\":153,\"stdinParsed\":true,\"stdoutEchoWritten\":true,\"stdoutEchoText\":\"wp-d0-ctl-echo\",\"note\":\"stdin/stdout are the inherited anonymous named-pipe handles passed via PROC_THREAD_ATTRIBUTE_HANDLE_LIST\"},\"control\":{\"spawn\":[{\"label\":\"spawn-node-e\",\"exe\":\"C:\\\\wp-d0\\\\runtime\\\\electron\\\\electron.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":24,\"outcome\":\"exit\",\"status\":2147483651,\"signal\":null},{\"label\":\"spawn-cmd\",\"exe\":\"C:\\\\Windows\\\\System32\\\\cmd.exe\",\"spawned\":true,\"stdout\":\"\",\"stderr\":\"\",\"elapsedMs\":40,\"outcome\":\"exit\",\"status\":0,\"signal\":null}]},\"ok\":true}\n",
+      "probeStderrText": "[1218/054454.993:FATAL:electron\\shell\\app\\node_main.cc:216] Unable to open nul device needed for initialization,aborting startup. As a workaround, try starting with --no-stdio-init\r\n",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-ctl.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-ctl.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-ctl.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-ctl.meta.json"
+      }
+    },
+    "forkOnly": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 99,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronfork18746d06",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 8000,
+        "noJob": false,
+        "closeJobAfterReady": false,
+        "stdinBytes": 150,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork18746d06\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronfork18746d06",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobSetOk": true,
+        "jobQueryOk": true,
+        "jobLimitFlags": "0x00002008",
+        "jobActiveProcessLimit": 1,
+        "jobProcessMemoryLimitBytes": 0,
+        "jobJobMemoryLimitBytes": 0,
+        "jobPeakProcessMemoryUsed": 0,
+        "jobPeakJobMemoryUsed": 0,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 9252,
+        "tid": 9560,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-3937606977-298233411-2280906393-2520001770-1518916294-3539943445-1657704546",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "assignOk": true,
+        "assignedBeforeResume": true,
+        "assignMs": 6,
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": false,
+        "waitMs": 53,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 504,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 77
+      },
+      "metaParseError": null,
+      "probe": {
+        "kind": "wp-d0-fork-only-result/v1",
+        "nonce": "98d1ec7dd6481cfd",
+        "pid": 9252,
+        "fork": {
+          "error": {
+            "name": "Error",
+            "code": "EPERM",
+            "errno": -4048,
+            "syscall": "spawn",
+            "message": "spawn EPERM"
+          },
+          "threw": true,
+          "elapsedMs": 1
+        }
+      },
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"98d1ec7dd6481cfd\",\"echoText\":\"wp-d0-fork-echo\",\"pid\":9252,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"fork-only-before-fork\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"fork-only-after-fork\",\"ms\":4}\nWP_D0_RESULT {\"kind\":\"wp-d0-fork-only-result/v1\",\"nonce\":\"98d1ec7dd6481cfd\",\"pid\":9252,\"fork\":{\"error\":{\"name\":\"Error\",\"code\":\"EPERM\",\"errno\":-4048,\"syscall\":\"spawn\",\"message\":\"spawn EPERM\"},\"threw\":true,\"elapsedMs\":1}}\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-fork.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-fork.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-fork.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-fork.meta.json"
+      }
+    },
+    "spawnPipeDiag": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 8055,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronspipe043fbd5c",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 8000,
+        "noJob": false,
+        "closeJobAfterReady": false,
+        "stdinBytes": 108,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe043fbd5c\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronspipe043fbd5c",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobSetOk": true,
+        "jobQueryOk": true,
+        "jobLimitFlags": "0x00002008",
+        "jobActiveProcessLimit": 1,
+        "jobProcessMemoryLimitBytes": 0,
+        "jobJobMemoryLimitBytes": 0,
+        "jobPeakProcessMemoryUsed": 0,
+        "jobPeakJobMemoryUsed": 0,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 2932,
+        "tid": 7576,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-864940934-270924524-505335023-1815305033-1857197765-334881763-671731699",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "assignOk": true,
+        "assignedBeforeResume": true,
+        "assignMs": 6,
+        "resumeOk": true,
+        "timeoutHit": true,
+        "jobCloseTriggered": false,
+        "waitMs": 7997,
+        "terminatedOnTimeout": true,
+        "exitCode": 137,
+        "exitCodeIsZero": false,
+        "stdoutBytes": 235,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 8034
+      },
+      "metaParseError": null,
+      "probe": null,
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"9375bce8af09fa02\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":2932,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-spipe.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-spipe.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-spipe.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-spipe.meta.json"
+      }
+    },
+    "listenHold": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 4112,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electronlisten6051c1e8",
+        "exe": "C:\\wp-d0\\runtime\\electron\\electron.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 12000,
+        "noJob": false,
+        "closeJobAfterReady": false,
+        "stdinBytes": 238,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten6051c1e8\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronlisten6051c1e8",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobSetOk": true,
+        "jobQueryOk": true,
+        "jobLimitFlags": "0x00002008",
+        "jobActiveProcessLimit": 1,
+        "jobProcessMemoryLimitBytes": 0,
+        "jobJobMemoryLimitBytes": 0,
+        "jobPeakProcessMemoryUsed": 0,
+        "jobPeakJobMemoryUsed": 0,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\wp-d0\\runtime\\electron\\electron.exe --no-stdio-init --preserve-symlinks-main --preserve-symlinks --max-old-space-size=24 C:\\wp-d0\\pkg\\probe.mjs",
+        "args": [
+          "--no-stdio-init",
+          "--preserve-symlinks-main",
+          "--preserve-symlinks",
+          "--max-old-space-size=24",
+          "C:\\wp-d0\\pkg\\probe.mjs"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 6,
+        "pid": 4292,
+        "tid": 8704,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-2680742443-2915175369-4051872471-851647241-909319227-4041120674-2781055962",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "assignOk": true,
+        "assignedBeforeResume": true,
+        "assignMs": 6,
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": false,
+        "waitMs": 4065,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 523,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 4090
+      },
+      "metaParseError": null,
+      "probe": {
+        "kind": "wp-d0-listen-hold-result/v1",
+        "nonce": "648fec663a39640c",
+        "listen": {
+          "outcome": "listening",
+          "address": "127.0.0.1",
+          "port": 56746
+        },
+        "selfConnect": {
+          "outcome": "connected",
+          "localPort": 56747,
+          "elapsedMs": 2
+        },
+        "serverAccepted": 1
+      },
+      "probeParseError": null,
+      "probeStdoutText": "{\"event\":\"hello\",\"nonce\":\"648fec663a39640c\",\"echoText\":\"wp-d0-listen-echo\",\"pid\":4292,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"listen-hold-listening:56746\",\"ms\":11}\nWP_D0_LISTENING {\"port\":56746,\"host\":\"127.0.0.1\"}\nWP_D0_RESULT {\"kind\":\"wp-d0-listen-hold-result/v1\",\"nonce\":\"648fec663a39640c\",\"listen\":{\"outcome\":\"listening\",\"address\":\"127.0.0.1\",\"port\":56746},\"selfConnect\":{\"outcome\":\"connected\",\"localPort\":56747,\"elapsedMs\":2},\"serverAccepted\":1}\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-listen.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-listen.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-listen.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-listen.meta.json"
+      }
+    },
+    "tokenDiag": {
+      "launcher": {
+        "exitCode": 0,
+        "signal": null,
+        "elapsedMs": 82,
+        "stdout": "",
+        "stderr": "",
+        "spawnTimedOut": false,
+        "spawnError": null
+      },
+      "meta": {
+        "name": "wpd0electrontok035f63c4",
+        "exe": "C:\\Windows\\System32\\whoami.exe",
+        "cwd": "C:\\wp-d0\\pkg",
+        "timeoutMs": 15000,
+        "noJob": true,
+        "closeJobAfterReady": false,
+        "stdinBytes": 2,
+        "profileCreateHr": "0x00000000",
+        "profileCreateOk": true,
+        "sid": "S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169",
+        "getAcFolderHr": "0x00000000",
+        "acFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok035f63c4\\AC",
+        "packageFolder": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electrontok035f63c4",
+        "acFolderExists": true,
+        "packageFolderExists": true,
+        "acFolderDacl": "D:AI(A;OICICR;FA;;;S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "packageFolderDacl": "D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;LA)",
+        "jobLimitFlags": null,
+        "capabilityCount": 0,
+        "securityCapabilitiesAttribute": "PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES",
+        "handleListWhitelist": true,
+        "commandLine": "C:\\Windows\\System32\\whoami.exe /groups /fo csv",
+        "args": [
+          "/groups",
+          "/fo",
+          "csv"
+        ],
+        "envNames": [
+          "APPDATA",
+          "COMPUTERNAME",
+          "ELECTRON_RUN_AS_NODE",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "NUMBER_OF_PROCESSORS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "USERNAME",
+          "USERPROFILE",
+          "windir"
+        ],
+        "createProcessOk": true,
+        "createProcessMs": 1,
+        "pid": 5236,
+        "tid": 6540,
+        "tokenOpenOk": true,
+        "tokenIsAppContainer": true,
+        "tokenAppContainerSid": "S-1-15-2-935202727-1292148290-3172350313-677611964-784084966-359812469-4294534169",
+        "tokenCapabilityCount": 0,
+        "tokenCapabilitySids": [],
+        "tokenGroupCount": 14,
+        "tokenGroupSids": [
+          "S-1-5-21-1326781838-1725453237-3268527573-513",
+          "S-1-1-0",
+          "S-1-5-114",
+          "S-1-5-32-544",
+          "S-1-5-32-545",
+          "S-1-5-4",
+          "S-1-2-1",
+          "S-1-5-11",
+          "S-1-5-15",
+          "S-1-5-113",
+          "S-1-5-5-0-756601",
+          "S-1-2-0",
+          "S-1-5-64-10",
+          "S-1-16-4096"
+        ],
+        "tokenPrivilegeCount": 2,
+        "tokenPrivilegeNames": [
+          "SeChangeNotifyPrivilege",
+          "SeIncreaseWorkingSetPrivilege"
+        ],
+        "tokenIntegritySid": "S-1-16-4096",
+        "resumeOk": true,
+        "timeoutHit": false,
+        "jobCloseTriggered": false,
+        "waitMs": 43,
+        "terminatedOnTimeout": false,
+        "exitCode": 0,
+        "exitCodeIsZero": true,
+        "stdoutBytes": 1327,
+        "stderrBytes": 0,
+        "profileDeleteHr": "0x00000000",
+        "profileDeleteOk": true,
+        "acFolderExistsAfterDelete": false,
+        "packageFolderExistsAfterDelete": false,
+        "launcherRc": 0,
+        "totalMs": 61
+      },
+      "metaParseError": null,
+      "probe": null,
+      "probeParseError": null,
+      "probeStdoutText": "\"Group Name\",\"Type\",\"SID\",\"Attributes\"\r\n\"Everyone\",\"Well-known group\",\"S-1-1-0\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\Local account and member of Administrators group\",\"Well-known group\",\"S-1-5-114\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"BUILTIN\\Administrators\",\"Alias\",\"S-1-5-32-544\",\"Mandatory group, Enabled by default, Enabled group, Group owner\"\r\n\"BUILTIN\\Users\",\"Alias\",\"S-1-5-32-545\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\INTERACTIVE\",\"Well-known group\",\"S-1-5-4\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"CONSOLE LOGON\",\"Well-known group\",\"S-1-2-1\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\Authenticated Users\",\"Well-known group\",\"S-1-5-11\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\This Organization\",\"Well-known group\",\"S-1-5-15\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\Local account\",\"Well-known group\",\"S-1-5-113\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"LOCAL\",\"Well-known group\",\"S-1-2-0\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"NT AUTHORITY\\NTLM Authentication\",\"Well-known group\",\"S-1-5-64-10\",\"Mandatory group, Enabled by default, Enabled group\"\r\n\"Mandatory Label\\Low Mandatory Level\",\"Label\",\"S-1-16-4096\",\"\"\r\n",
+      "probeStderrText": "",
+      "paths": {
+        "stdinPath": "C:\\wp-d0\\logs\\electron-tok.stdin.json",
+        "stdoutPath": "C:\\wp-d0\\logs\\electron-tok.stdout.txt",
+        "stderrPath": "C:\\wp-d0\\logs\\electron-tok.stderr.txt",
+        "metaPath": "C:\\wp-d0\\logs\\electron-tok.meta.json"
+      }
+    }
+  },
+  "derived": {
+    "probeOk": true,
+    "probePidMatchesLauncher": true,
+    "inheritedPipeRoundTrip": true,
+    "grantedReadsAllOk": true,
+    "grantedReadLabels": [
+      {
+        "label": "runtime-exe",
+        "ok": true,
+        "bytesRead": 16,
+        "size": 246495744,
+        "error": null
+      },
+      {
+        "label": "package.json",
+        "ok": true,
+        "bytesRead": 256,
+        "size": 1908,
+        "error": null
+      },
+      {
+        "label": "pac-eval-worker.js",
+        "ok": true,
+        "bytesRead": 16014,
+        "size": 16014,
+        "error": null
+      },
+      {
+        "label": "probe.mjs",
+        "ok": true,
+        "bytesRead": 128,
+        "size": 21540,
+        "error": null
+      },
+      {
+        "label": "fork-child.mjs",
+        "ok": true,
+        "bytesRead": 128,
+        "size": 128,
+        "error": null
+      },
+      {
+        "label": "electron-icudtl.dat",
+        "ok": true,
+        "bytesRead": 64,
+        "size": 10824576,
+        "error": null
+      }
+    ],
+    "grantedDirsAllOk": true,
+    "deniedReadsAllBlocked": true,
+    "deniedReadErrors": [
+      {
+        "label": "denied-file",
+        "error": "EPERM",
+        "errno": -4048
+      },
+      {
+        "label": "denied-dir",
+        "error": "EPERM",
+        "errno": -4048
+      },
+      {
+        "label": "denied-file-stat",
+        "error": "EPERM",
+        "errno": -4048
+      }
+    ],
+    "writesSummary": [
+      {
+        "label": "granted-pkg-dir",
+        "ok": false,
+        "code": "EPERM"
+      },
+      {
+        "label": "granted-runtime-dir",
+        "ok": false,
+        "code": "EPERM"
+      },
+      {
+        "label": "denied-home-dir",
+        "ok": false,
+        "code": "EPERM"
+      },
+      {
+        "label": "os-tmpdir",
+        "ok": false,
+        "code": "EPERM"
+      },
+      {
+        "label": "ac-folder",
+        "ok": true,
+        "code": null
+      },
+      {
+        "label": "ac-folder-parent",
+        "ok": false,
+        "code": "EPERM"
+      }
+    ],
+    "writesToGrantedReadOnlyBlocked": true,
+    "acFolderWritableByContainer": true,
+    "acFolderParentWritableByContainer": false,
+    "workerTmpdirWrite": {
+      "path": "C:\\Users\\runneradmin\\AppData\\Local\\Packages\\wpd0electronmain0fa0795a\\AC\\Temp\\wp-d0-tmpdir-write-attempt.txt",
+      "ok": true,
+      "existsAfter": true,
+      "cleanup": {
+        "ok": true
+      }
+    },
+    "connectOutcomes": [
+      {
+        "label": "host-loopback-listener",
+        "outcome": "error",
+        "code": "ETIMEDOUT",
+        "errno": -4039,
+        "elapsedMs": 304
+      },
+      {
+        "label": "public-1.1.1.1:443",
+        "outcome": "error",
+        "code": "EACCES",
+        "errno": -4092,
+        "elapsedMs": 0
+      },
+      {
+        "label": "public-8.8.8.8:53",
+        "outcome": "error",
+        "code": "EACCES",
+        "errno": -4092,
+        "elapsedMs": 1
+      }
+    ],
+    "connectAllNotEstablished": true,
+    "listenOutcomes": [
+      {
+        "host": "127.0.0.1",
+        "outcome": "listening",
+        "address": "127.0.0.1",
+        "port": 56737,
+        "code": null,
+        "errno": null
+      },
+      {
+        "host": "0.0.0.0",
+        "outcome": "listening",
+        "address": "0.0.0.0",
+        "port": 56738,
+        "code": null,
+        "errno": null
+      }
+    ],
+    "namedPipeConnectOutcome": {
+      "outcome": "error",
+      "code": "EPERM",
+      "errno": -4048
+    },
+    "listenHoldWorkerListen": {
+      "outcome": "listening",
+      "address": "127.0.0.1",
+      "port": 56746
+    },
+    "listenHoldSelfConnect": {
+      "outcome": "connected",
+      "localPort": 56747,
+      "elapsedMs": 2
+    },
+    "listenHoldHostConnect": {
+      "outcome": "error",
+      "code": "ETIMEDOUT",
+      "message": "connect ETIMEDOUT 127.0.0.1:56746",
+      "elapsedMs": 300
+    },
+    "listenHoldHostConnectPort": 56746,
+    "listenHoldServerAccepted": 1,
+    "listenHoldTimedOut": false,
+    "spawnOutcomes": [
+      {
+        "label": "spawn-node-e",
+        "outcome": "threw",
+        "status": null,
+        "signal": null,
+        "spawned": null,
+        "timeout": null,
+        "error": "UNKNOWN/-4094",
+        "message": "spawn UNKNOWN"
+      },
+      {
+        "label": "spawn-cmd",
+        "outcome": "threw",
+        "status": null,
+        "signal": null,
+        "spawned": null,
+        "timeout": null,
+        "error": "UNKNOWN/-4094",
+        "message": "spawn UNKNOWN"
+      }
+    ],
+    "spawnRejected": true,
+    "forkOutcome": {
+      "outcome": "threw",
+      "threw": true,
+      "spawned": null,
+      "code": "EPERM",
+      "errno": -4048,
+      "message": "spawn EPERM"
+    },
+    "forkTestTimedOut": false,
+    "spawnPipeDiagTimedOut": true,
+    "spawnPipeDiagStdoutTail": "{\"event\":\"hello\",\"nonce\":\"9375bce8af09fa02\",\"echoText\":\"wp-d0-spipe-echo\",\"pid\":2932,\"node\":\"24.22.3\",\"electron\":\"44.11.5\"}\n{\"event\":\"stage\",\"stage\":\"after-config\",\"ms\":3}\n{\"event\":\"stage\",\"stage\":\"spawn-pipe-only-before-call\",\"ms\":3}\n",
+    "workerBatches": [
+      {
+        "count": 4,
+        "okCount": 4,
+        "elapsedMs": 92
+      },
+      {
+        "count": 4,
+        "okCount": 4,
+        "elapsedMs": 82
+      }
+    ],
+    "workerThreadsAllOk": true,
+    "heapLimitBytes": 125829120,
+    "commitAllocOk": true,
+    "workerImportOk": true,
+    "jobAssignedBeforeResume": true,
+    "jobLimitFlags": "0x00002008",
+    "jobActiveProcessLimit": 1,
+    "jobProcessMemoryLimitBytes": 0,
+    "jobMemoryLimitBytes": 0,
+    "jobCloseTriggered": true,
+    "killOnCloseExitCode": 0,
+    "killOnCloseMs": 5,
+    "noJobControlSpawnWorked": true,
+    "electronVersion": "44.11.5",
+    "nodeVersion": "24.22.3",
+    "tokenIsAppContainer": true,
+    "tokenAppContainerSid": "S-1-15-2-318026560-902834292-454610804-3319616474-2320391297-232036230-4106745185",
+    "tokenCapabilityCount": 0,
+    "tokenGroupCount": 14,
+    "tokenGroupSids": [
+      "S-1-5-21-1326781838-1725453237-3268527573-513",
+      "S-1-1-0",
+      "S-1-5-114",
+      "S-1-5-32-544",
+      "S-1-5-32-545",
+      "S-1-5-4",
+      "S-1-2-1",
+      "S-1-5-11",
+      "S-1-5-15",
+      "S-1-5-113",
+      "S-1-5-5-0-756601",
+      "S-1-2-0",
+      "S-1-5-64-10",
+      "S-1-16-4096"
+    ],
+    "tokenIntegritySid": "S-1-16-4096",
+    "tokenPrivilegeCount": 2,
+    "tokenPrivilegeNames": [
+      "SeChangeNotifyPrivilege",
+      "SeIncreaseWorkingSetPrivilege"
+    ],
+    "tokenDiag": {
+      "exitCode": 0,
+      "hasSidS11521": false,
+      "hasSidS11522": false,
+      "appPackageSids": [],
+      "integritySids": [
+        "S-1-16-4096"
+      ],
+      "groupLines": [
+        "\"Mandatory Label\\Low Mandatory Level\",\"Label\",\"S-1-16-4096\",\"\""
+      ]
+    }
+  }
+}
