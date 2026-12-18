@@ -61,6 +61,7 @@
 | 10 | **50378011217**（轮5）＋**50381902465**（轮6·撤打点 A/B）＋真机 run4/run5 | job 红（预期） | 轮5：retry 按设计工作（attempts=3＋逐次摘要）但 W335 三格 3×3 全红＝逐进程随机假说证伪；真机 run4＝p20f2：**WH-W4 转绿**＋W2 新红（L983 undefined!==1＝e256 调用点漏 await）＋W335-7 真机首红（三 attempts 同签名 first-line+96→echo 8s 静默）。轮6（撤打点版）：CI 三格仍全红＝relay 背压假说证伪；**full-suite 步同帧 W335-2/7 也红（spec 逐行核对）**＝「专用步环境差异」翼塌＋「full-suite 暖机绿」历史判读不牢。**真机 run5（4774b6c，log …203058Z）＝p21f1s0：WH-W1~W5 全绿（await 修复生效＋WH-W4 稳定）＝WH 矩阵真机首次全绿**；仅 W335-7 孤红（无打点仍红＝打点对真机也无罪）。剩余变量＝retry 包装×异步化节奏二选一（wpd2 终极定位）；打点全包已摘兑现 |
 | 11 | **50384670105**（verify 轮 2·SHA256SUMS 列序修正 a3c105f 后）＋真机 repro/keepalive 三连＋真机 tests-sandbox 首正式轮 | job 红（预期，W335-3/7） | **Verify sha 步首次 success**（built＝committed＝39a9ebd8 逐字；轮 50383339094 因 SHA256SUMS 列序反吃红已修）；**WH-W1~W5 CI 首次真跑全绿**（专用步 22tests/20pass/2fail，fail 仅 W335-3/7）＝WH 矩阵双环境收口。真机 repro 定罪三连＝§6.2 终裁链（chunked RED→forensics 无声硬杀→keepalive GREEN）。**真机 tests-sandbox 首正式轮＝p3f2s0：WS-W2 stage=config win32Error=87＋WS-W5 探针 true（OSB-004 默认拒绝表面红）——CI 全绿/真机两红＝新环境面红面，wpd1 定罪中（§6.3）** |
 | 12 | **50391376417**（轮7·detached 修复 850fa0e/d024474 后）＋真机 run7＋**50397614954**（bootstrap·L429 修复 8ffd997 后） | 轮7 job 红（预期，仅 WS-W2/W5） | **W335-1~16 全绿（detached 修复 CI GHA Job 生效）＋WH-W1~W5 全绿＋W335-D 六格全绿＝W335/WH 矩阵双环境彻底收口**；真机 run7 tests-helper **22/22**（log …212421Z，截图 tests-helper-run7-22of22.png 已档）＝同收口。闸面仅剩 WS-W2/W5＝§6.3 定罪（其中 WS-W2 修复 8ffd997 已 cherry-pick）。bootstrap 轮：新 helper 重建 hash **83f80e64**（旧 39a9ebd8），但 sha 步 else 分支不分 bootstrap 直接 throw→artifact 未上传（workflow 与注释语义缺口，wpd3-ci 修复中）；full-suite 步 ✖ 行＝UI 存量红面（#127/#135/#185/#209 等，§7 口径，continue-on-error 非闸） |
+| 13 | **50397614954/50399233112**（bootstrap 两轮）＋**50400455299**（轮8·verify 新产物）＋真机 tests-dispatch/WS-W5 单跑/终验两格 | 轮8 job 红（预期，仅 WS-W2 新形态） | **workflow bootstrap「产物存在但哈希不等」分支修复 a22219e（wpd3-ci）→ bootstrap2 全链路如设计（sha warn＋artifact 上传＋矩阵全跑）**；双 bootstrap 轮重建哈希逐字一致＝/Brepro 确定性成立→人工核验回提 **3620ed0**（sha256 83f80e64，228352B PE64）→轮8 sha 🟢。**WS-W5 CI/真机双转绿**（e122d9a cherry-pick ab6ddb5；真机单跑 pass＝顺序依赖已除）；**WS-W2 转形态**：87 速败消失→`escape probe id:1 timeout` 25s＝config 已过（L429 修复生效）但 **AC worker 首条 stdio 往返无应答＝裁决① libuv AC stdio 残余首个真实落点格**（WH/probe 从未覆盖 AC×stdio 往返组合），wpd1 诊断中（§6.4）。真机终验补三格：**tests-dispatch p23f0s2**、**acl-deny-protected REJECTED**（Windows\Temp 显式授 87 拒＝OSB-004 保护面实锤）、**probe-sandbox p9f0s0**（OSB-004 默认拒绝 9 格）；截图四张已档 |
 
 ## 6. Win11 真机验收（进行中）
 
@@ -108,9 +109,15 @@
 - `ws-w5-probe-internals.mjs` 真机：③「未授」tmpNode 探针 **status=0/exitCode=0（AC 真执行）**；①a tmpNode 仅 SYSTEM/Admin/devbee 三条 (I)(F)——**无 AC token SID**；①c 包根带 `ALL APPLICATION PACKAGES:(I)(OI)(CI)(RX)`（WS-W1 前置格授予）；④正控 true＝判据码无罪（`status===0` 无归错路径，helper 无裸跑回退）。
 - **主嫌疑（待 ①d 定罪）**：`copyFileSync(execPath)` 保留源 DACL，而 WS-W1 前置格已把 runtime 目录授 RX → 拷贝出生自带授面＝**测试文件内顺序污染**（WS-W5 的"未授予拷贝"其实从已授 runtime 复制）——若 ①d 证实（node 安装目录带 ALL APP PACKAGES RX），修法＝WS-W5 隔离面改从未授予源取 runtime（还原隔离语义＝修测试缺陷，**非放宽断言**）。
 
+**①d 终裁（已收口 e122d9a→ab6ddb5，CI/真机双绿）**：DACL 继承论也被 ①d 证伪——node 安装目录确带 `ALL APPLICATION PACKAGES:(OI)(CI)(RX)`（D4 授面），但 tmpNode 实际 ACE 仅继承自 Temp 的三条 (I)(F) **无 AC 面**（copyFileSync 不保留源 DACL）。真根因更深一层：**AC 过滤 gate 运行时 open，不 gate CreateProcess 的 exe 映像加载**（映像映射以宿主用户令牌读；v24 snapshot/ICU 内嵌镜像随映射可读）——「未授予 runtime 拷贝」的 exe 永远可执行；而原构造 probe import 包根 worker＝已被 WS-W1/D4 授 RX→必 true；CI 全新环境同理（WS-W1 先跑授 runtime＋包根＝文件内顺序污染）。修复＝**隔离面自含**：node.exe＋worker 模块（唯一 import＝内建 node:vm）同置 tmpRt、probe import 指向 tmpRt 内——零授予→AC 运行时 open 被拒→false；同面授予→true。**断言一字未放宽，WS-W1 顺序依赖连根拔**。真机首验单跑 pass（无前置）；轮8 CI ✔ 1247ms。附带收获：v2 诊断脚本 profileName 非 ASCII 被 helper 拒＝D3 校验有效性顺带钉死。
+
+### 6.4 WS-W2 第三形态：AC×stdio 往返残余（轮8 起，wpd1 诊断中）
+L429 修复（8ffd997→产物 83f80e64 回提 3620ed0）后 WS-W2 从 87 速败变 **25s `escape probe id:1 timeout`**（test L225 逃逸码看门狗）＝config 解析已过、worker 已起（helper ack ok），但 **AC 内 worker 对继承 stdin 的首条 JSON-lines 请求无应答**。定性候选＝**裁决①残余（libuv 1.52.1 AC stdio 挂起）的首个真实落点格**：helper launch 形态绕开的是 spawn 调用侧 pipe 挂起；WH 矩阵测非 AC stdio、WS-W1/probe 走 wait 单请求——**「真 AC 进程 × stdio 事件循环往返」组合此前无任何格覆盖**。诊断中（最小实验：helper launch 真 AC worker＋宿主写 stdin 看应答，对照非 AC 直起）。若坐实→**single-shot 形态候选**（PAC 求值本质一问一答：请求进 argv/env、结果写 stdout、worker 即退＝AC 内零 stdin 读）——超 WP-D2 现契约的设计变更，**须维护者裁决，勿先动码**。
+
 ## 7. 存量注记与残余观察
 
 - **T13-5**（存量环境耦合反查）：win32 门控处理，非 #335 引入。
+- **G1/G4 全量红（win32-only，非闸）**：真机 tests-full p2059f4s55 之两红＝`G1 静态源扫（ft-oracle-* URL 字面量）`＋`G4 全进程守卫（--import fetch-offline-guard 自派生）`——CI win32 与真机同红、darwin 基线绿＝win32 环境性存量红（ft-oracle 家族，§7 T13-5 同口径），非 #335 引入，continue-on-error 非闸；0.6.1 后另立单修。真机 full 无 UI 存量红面（CI 上 #127/#135 族在真机全绿＝CI 环境特有）。
 - **m6**：（占位，终稿补）
 - **m7（新）**：生产 worker stdio `on("end")→exit(0)` 存在与 fixture 同型「EOF 打断在途应答」潜在竞态——小响应因同步内核写安全（win32 实证绿）；**响应超管道缓冲（PAC 巨返回值）有丢失风险**。#335 范围外，另立评估。
 - libuv 1.52.1 `spawn(stdio:'pipe')` AppContainer 挂起＝已知残余（维护者裁决①，绕道＝helper 直通 stdio 形态）。
