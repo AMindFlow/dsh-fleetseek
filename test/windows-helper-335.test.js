@@ -857,6 +857,21 @@ test(
     assert.equal(threeAcks.length, 1);
     assert.equal(threeAcks[0].exitCode, 3);
 
+    // worker exit 256 → ack exitCode 256（真值透传），helper exit 1（映射）
+    // [Refs #335] exit256 假阳性锁定（低字节保留根因的另一表现）：256 & 0xFF = 0——
+    // 无 0/1 映射时 helper 误 exit 0，D5 探针把假 exit 0 当成功＝假阳性形态。
+    const e256Res = spawnRealHelper({
+      mode: "wait",
+      exe: process.execPath,
+      argv: ["-e", "process.exit(256);"],
+      profileName: `fsk335wh2dr${Date.now().toString(16)}`,
+      timeoutMs: 2000,
+    });
+    assert.equal(e256Res.status, 1, `wait(exit 256) helper 必须 exit 1（映射）：${e256Res.stderr}`);
+    const e256Acks = parseAckLines(e256Res.stderr).filter((x) => x.ok === true);
+    assert.equal(e256Acks.length, 1);
+    assert.equal(e256Acks[0].exitCode, 256, "ack exitCode 必须透传真值 256（非低字节 0）");
+
     // 超时：worker 常驻 → helper 超时杀 worker ＋ 失败 ack（stage=timeout）
     const hangRes = spawnRealHelper(
       {
