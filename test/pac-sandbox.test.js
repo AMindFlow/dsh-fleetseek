@@ -55,6 +55,24 @@ const LEAK_HOST = "pac-sandbox-leak.invalid:1";
 const MISMATCH_PROXY = "1.2.3.4:8080";
 const BEHAVIOR_PROXY = "1.2.7.9:8080";
 
+// #335（Refs #335）win32 门控：win32 沙箱态经生产 helper＋父侧 stdio shim 求值
+// （runPacWorker 的 win32 分支不走 deps.spawnProcess 注入面），下列用例的注入面断言/看门狗
+// 前提在真实 win32 不成立——整格门控（显式理由，不允许无声跳过）。机制验收由 darwin/linux
+// 承载（本文件在 darwin/linux 零变化、全跑），win32 侧由 windows-helper-335（协议层/适配单元）
+// 与 windows-pac-sandbox-335（真机格：逃逸五项/合法 PAC 逐字节/探测失败→OSB-004）覆盖。
+const WIN32_SPAWN_INJECTION_SKIP =
+  process.platform === "win32"
+    ? "#335 win32 沙箱形态经生产 helper＋stdio shim（deps.spawnProcess 注入面不在 win32 分支）；机制验收由 darwin/linux 承载，win32 由 windows-helper-335/windows-pac-sandbox-335 覆盖"
+    : false;
+const WIN32_RSS_WATCHDOG_SKIP =
+  process.platform === "win32"
+    ? "#335 win32 无 ps → RSS 看门狗 rssDisabled 自禁用（维护者裁决 4：不新增原生 RSS 数据源，保留堆帽/墙钟/Job）；RSS 强杀验收由 darwin/linux 承载"
+    : false;
+const WIN32_NO_ADAPTER_PREMISE_SKIP =
+  process.platform === "win32"
+    ? "#335 后 win32 有生产适配器，『win32=无适配器平台代表』前提在真实 win32 失效；无适配器形态由未知平台格（L3/Z5 同型）与 windows-pac-sandbox-335 覆盖"
+    : false;
+
 // ─── reference-only：现宿主实现原文（src/transport.js 修复前 L139-157 逐字转写）─────────────────
 // 仅作测试侧计算数据表 expected 的基准；运行时（src/）不得复制此实现，沙箱助手必须是沙箱 realm 自身。
 
@@ -776,7 +794,7 @@ test("T5-4 worker 自救：直接 spawn worker 文件（ipc）不发任务直接
   assert.ok(res.elapsedMs < 1000, `worker 自救退出应在 1000ms 内完成，实际 ${res.elapsedMs}ms`);
 });
 
-test("T5-5 结果缓存：deps.spawnProcess 计数，同 transport 同 URL 两次 fetch 只 spawn 一次且 PAC 只下载一次", async (t) => {
+test("T5-5 结果缓存：deps.spawnProcess 计数，同 transport 同 URL 两次 fetch 只 spawn 一次且 PAC 只下载一次", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let spawnCount = 0;
@@ -801,7 +819,7 @@ test("T5-5 结果缓存：deps.spawnProcess 计数，同 transport 同 URL 两�
   assert.equal(routes[0].proxyUrl, `http://${BEHAVIOR_PROXY}`);
 });
 
-test("T5-6 求值中 closeAll() → 在飞 promise 以运行出错落定、子进程退出、无悬挂", async (t) => {
+test("T5-6 求值中 closeAll() → 在飞 promise 以运行出错落定、子进程退出、无悬挂", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let onSpawned;
@@ -1057,7 +1075,7 @@ test("T8-2 边界（拒绝）：4097 字符指令（DIRECT 填充至 4097）→ 
   assert.equal(fetchFn.count(TARGET), 0, "指令被拒绝后不得向目标出站");
 });
 
-test("T8-3 缓存存解析结果：同 URL 两次 fetch 只 spawn 一次 worker 且第二次 route 与首次一致", async (t) => {
+test("T8-3 缓存存解析结果：同 URL 两次 fetch 只 spawn 一次 worker 且第二次 route 与首次一致", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let spawnCount = 0;
@@ -1208,7 +1226,7 @@ function isAbnormalOomExit(exitInfo) {
   );
 }
 
-test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 TransportError(PAC_EVAL_FAILED) 落定且耗时 < 8s", async (t) => {
+test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 TransportError(PAC_EVAL_FAILED) 落定且耗时 < 8s", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let capturedArgs = null;
@@ -1256,7 +1274,7 @@ test("T10-1 堆帽 24 MiB：无限分配内存恶意脚本 → V8 OOM 快速以 
   assert.equal(fetchFn.count(TARGET), 0, "求值失败后不得向目标出站");
 });
 
-test("T10-2 全局在飞闸：两个独立 transport 并发求值 PAC → worker spawn-to-close 区间不相交（串行化）", async (t) => {
+test("T10-2 全局在飞闸：两个独立 transport 并发求值 PAC → worker spawn-to-close 区间不相交（串行化）", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   const pacA = "https://syn-pac-t10-a.invalid/a.pac?v=1";
@@ -1325,7 +1343,7 @@ function createControlledSpawn() {
   return { children, spawnProcess };
 }
 
-test("T10-3 abort 排队者：transport1 占住槽位时 transport2 abort → AbortError 落定且槽位不泄漏（transport3 正常求值）", async (t) => {
+test("T10-3 abort 排队者：transport1 占住槽位时 transport2 abort → AbortError 落定且槽位不泄漏（transport3 正常求值）", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   const { children, spawnProcess } = createControlledSpawn();
@@ -1391,7 +1409,7 @@ test("T10-3 abort 排队者：transport1 占住槽位时 transport2 abort → Ab
   assert.equal(routeOf(bag3.fetchFn).kind, "direct");
 });
 
-test("T10-3b 排队中 closeAll() → 等待者以运行出错落定、不影响他条在飞 worker、槽位不泄漏", async (t) => {
+test("T10-3b 排队中 closeAll() → 等待者以运行出错落定、不影响他条在飞 worker、槽位不泄漏", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   const { children, spawnProcess } = createControlledSpawn();
@@ -1541,7 +1559,7 @@ test("T12-2 typeof 探测钉：外部内存入口全为 undefined 才 DIRECT，�
   assert.equal(route.viaPac, true);
 });
 
-test("T12-3 RSS 看门狗端到端：有限分配 >144MiB 子进程（1s 内自然完成）→ 被 SIGKILL 截杀并落定 PAC_EVAL_FAILED（< 8s）", async (t) => {
+test("T12-3 RSS 看门狗端到端：有限分配 >144MiB 子进程（1s 内自然完成）→ 被 SIGKILL 截杀并落定 PAC_EVAL_FAILED（< 8s）", { skip: WIN32_RSS_WATCHDOG_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let settleExit;
@@ -1597,7 +1615,7 @@ test("T12-3 RSS 看门狗端到端：有限分配 >144MiB 子进程（1s 内自�
   assert.equal(fetchFn.count(TARGET), 0, "RSS 超限失败后不得向目标出站");
 });
 
-test("T12-4 语义回归：常规路由与助手重定义照常，repeat/JSON.parse 30MiB 成功且 while(true) 受 24MiB 堆帽 OOM 落定", async (t) => {
+test("T12-4 语义回归：常规路由与助手重定义照常，repeat/JSON.parse 30MiB 成功且 while(true) 受 24MiB 堆帽 OOM 落定", { skip: WIN32_SPAWN_INJECTION_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
 
@@ -1886,7 +1904,7 @@ test("T13-2 能力探测缓存（OSB-001）：连续多次未命中缓存求值�
   assert.equal(probeCount, 1, `能力探测结果必须跨多次求值缓存，只探测 1 次，实际 ${probeCount} 次`);
 });
 
-test("T13-3 非 darwin 无适配器平台回退（OSB-001）：跳过探测并直 spawn process.execPath", async (t) => {
+test("T13-3 非 darwin 无适配器平台回退（OSB-001）：跳过探测并直 spawn process.execPath", { skip: WIN32_NO_ADAPTER_PREMISE_SKIP }, async (t) => {
   const mod = await load(t);
   if (!mod) return;
   let probeCount = 0;
