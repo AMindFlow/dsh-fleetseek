@@ -122,6 +122,25 @@ static bool writeFileW(const std::wstring& path, const std::wstring& data) {
   return writeFile(path, toUtf8(data));
 }
 
+static std::wstring sidToStringW(PSID sid) {
+  LPWSTR tmp = nullptr;
+  std::wstring out;
+  if (sid && ConvertSidToStringSidW(sid, &tmp)) {
+    out = tmp;
+    LocalFree(tmp);
+  }
+  return out;
+}
+
+static void appendSidArray(std::string& arr, DWORD count, SID_AND_ATTRIBUTES* items) {
+  arr += "[";
+  for (DWORD i = 0; i < count; i++) {
+    if (i) arr += ",";
+    arr += J(toUtf8(sidToStringW(items[i].Sid)));
+  }
+  arr += "]";
+}
+
 static std::string hex32(unsigned long v) {
   char b[24];
   snprintf(b, sizeof(b), "0x%08lX", v);
@@ -454,6 +473,70 @@ int wmain(int argc, wchar_t** argv) {
   }
   fieldNum("pid", (long long)pi.dwProcessId);
   fieldNum("tid", (long long)pi.dwThreadId);
+
+  // ---- token 自省：权威确认子进程确为 AppContainer（而非只加了 Low IL）----
+  HANDLE token = nullptr;
+  if (OpenProcessToken(pi.hProcess, TOKEN_QUERY, &token)) {
+    fieldBool("tokenOpenOk", true);
+    auto queryToken = [&](TOKEN_INFORMATION_CLASS cls, std::vector<BYTE>& out) -> bool {
+      DWORD size = 0;
+      GetTokenInformation(token, cls, nullptr, 0, &size);
+      if (size == 0) return false;
+      out.resize(size);
+      return GetTokenInformation(token, cls, out.data(), (DWORD)out.size(), &size) != 0;
+    };
+    {
+      DWORD isAC = 0, len = 0;
+      BOOL ok = GetTokenInformation(token, TokenIsAppContainer, &isAC, sizeof(isAC), &len);
+      fieldBool("tokenIsAppContainer", ok && isAC != 0);
+    }
+    {
+      std::vector<BYTE> b;
+      if (queryToken(TokenAppContainerSid, b)) {
+        auto* info = reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(b.data());
+        if (info->TokenAppContainer) fieldStr("tokenAppContainerSid", toUtf8(sidToStringW(info->TokenAppContainer)));
+        else fieldNull("tokenAppContainerSid");
+      } else {
+        fieldNull("tokenAppContainerSid");
+      }
+    }
+    {
+      std::vector<BYTE> b;
+      if (queryToken(TokenCapabilities, b)) {
+        auto* tg = reinterpret_cast<TOKEN_GROUPS*>(b.data());
+        fieldNum("tokenCapabilityCount", (long long)tg->GroupCount);
+        std::string arr;
+        appendSidArray(arr, tg->GroupCount, reinterpret_cast<SID_AND_ATTRIBUTES*>(tg->Groups));
+        field("tokenCapabilitySids", arr);
+      } else {
+        fieldNull("tokenCapabilityCount");
+      }
+    }
+    {
+      std::vector<BYTE> b;
+      if (queryToken(TokenGroups, b)) {
+        auto* tg = reinterpret_cast<TOKEN_GROUPS*>(b.data());
+        fieldNum("tokenGroupCount", (long long)tg->GroupCount);
+        std::string arr;
+        appendSidArray(arr, tg->GroupCount, reinterpret_cast<SID_AND_ATTRIBUTES*>(tg->Groups));
+        field("tokenGroupSids", arr);
+      } else {
+        fieldNull("tokenGroupCount");
+      }
+    }
+    {
+      std::vector<BYTE> b;
+      if (queryToken(TokenIntegrityLevel, b)) {
+        auto* ml = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(b.data());
+        fieldStr("tokenIntegritySid", toUtf8(sidToStringW(ml->Label.Sid)));
+      } else {
+        fieldNull("tokenIntegritySid");
+      }
+    }
+    CloseHandle(token);
+  } else {
+    fieldBool("tokenOpenOk", false);
+  }
 
   // 父进程里的子进程端副本可关掉；随后读端自然 EOF。
   CloseHandle(inR); inR = nullptr;

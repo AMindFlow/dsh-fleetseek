@@ -340,8 +340,10 @@ async function main() {
 
   // ---- ACL before / grant / after ----
   const runtimeParent = path.dirname(runtimeDir);
+  const driveRoot = path.parse(runtimeDir).root; // "C:\\"
   const acl = result.acl = { sid: "S-1-15-2-1", sidName: "ALL APPLICATION PACKAGES", restrictedSid: "S-1-15-2-2", restrictedSidName: "ALL RESTRICTED APPLICATION PACKAGES", before: {}, grants: [], after: {}, cleanup: [], afterCleanup: {} };
   acl.before.windowsRoot = snapshotAcl("before-windowsRoot", winRoot);
+  acl.before.driveRoot = snapshotAcl("before-driveRoot", driveRoot);
   acl.before.root = snapshotAcl("before-root", root);
   acl.before.runtimeParent = snapshotAcl("before-runtimeParent", runtimeParent);
   acl.before.runtimeDir = snapshotAcl("before-runtimeDir", runtimeDir, true);
@@ -356,11 +358,17 @@ async function main() {
     log(`grant exit=${r.exitCode} args=${argsArr.join(" ")} stdout=${JSON.stringify(clip(r.stdout.trim(), 300))} stderr=${JSON.stringify(clip(r.stderr.trim(), 300))}`);
     if (r.exitCode !== 0) throw new Error(`icacls grant failed: ${argsArr.join(" ")} :: ${r.stderr}`);
   }
+  // Node 的 resolveMainPath→realpathSync 会 lstat 到卷根 C:\；C:\ 默认没有 ALL APPLICATION PACKAGES ACE。
+  // 按 OSB-006「worker 路径沿途」补一条 非继承 的卷根 RX，并在最后移除（不动卷根其他 ACE）。
+  const driveRootGrantNeeded = !acl.before.driveRoot.hasAllAppPackages;
+  if (driveRootGrantNeeded) grant([driveRoot, "/grant", "*S-1-15-2-1:(RX)"]);
+  acl.driveRootGrantNeeded = driveRootGrantNeeded;
   grant([root, "/grant", "*S-1-15-2-1:(RX)"]);
   grant([runtimeParent, "/grant", "*S-1-15-2-1:(RX)"]);
   grant([runtimeDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
   grant([pkgDir, "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/C", "/Q"]);
   acl.grants = grantOps;
+  acl.after.driveRoot = snapshotAcl("after-driveRoot", driveRoot);
   acl.after.root = snapshotAcl("after-root", root);
   acl.after.runtimeParent = snapshotAcl("after-runtimeParent", runtimeParent);
   acl.after.runtimeDir = snapshotAcl("after-runtimeDir", runtimeDir, true);
@@ -524,6 +532,12 @@ async function main() {
     noJobControlForkWorked: result.launches.noJobControl.probe?.control?.fork?.outcome === "exit" && result.launches.noJobControl.probe?.control?.fork?.code === 0,
     electronVersion: p?.versions?.electron ?? null,
     nodeVersion: p?.versions?.node ?? null,
+    tokenIsAppContainer: metaMain?.tokenIsAppContainer ?? null,
+    tokenAppContainerSid: metaMain?.tokenAppContainerSid ?? null,
+    tokenCapabilityCount: metaMain?.tokenCapabilityCount ?? null,
+    tokenGroupCount: metaMain?.tokenGroupCount ?? null,
+    tokenGroupSids: metaMain?.tokenGroupSids ?? null,
+    tokenIntegritySid: metaMain?.tokenIntegritySid ?? null,
     tokenDiag: (() => {
       const tok = result.launches.tokenDiag?.probeStdoutText ?? "";
       const uniq = (arr) => Array.from(new Set(arr));
@@ -548,6 +562,8 @@ async function main() {
     cleanup([pkgDir, "/remove:g", "*S-1-15-2-1", "/T", "/C", "/Q"]);
     cleanup([root, "/remove:g", "*S-1-15-2-1"]);
     cleanup([runtimeParent, "/remove:g", "*S-1-15-2-1"]);
+    if (acl.driveRootGrantNeeded) cleanup([driveRoot, "/remove:g", "*S-1-15-2-1"]);
+    acl.afterCleanup.driveRoot = snapshotAcl("afterCleanup-driveRoot", driveRoot);
     acl.afterCleanup.runtimeDir = snapshotAcl("afterCleanup-runtimeDir", runtimeDir, false);
     acl.afterCleanup.pkgDir = snapshotAcl("afterCleanup-pkgDir", pkgDir, false);
     acl.afterCleanup.root = snapshotAcl("afterCleanup-root", root);
