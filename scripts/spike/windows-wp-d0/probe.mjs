@@ -205,6 +205,20 @@ async function main() {
       result.writes.push({ label: w.label, path: w.path, ok, error, existsAfter, cleanup });
     }
 
+    // OS 把 AppContainer 的 LOCALAPPDATA/TEMP 重定向到 %LOCALAPPDATA%\Packages\<name>\AC(\Temp)；
+    // 单独测 worker 自己看到的 os.tmpdir() 是否可写（宿主侧 os.tmpdir 的另一条 write 已测）。
+    {
+      const wp = path.join(os.tmpdir(), "wp-d0-tmpdir-write-attempt.txt");
+      let w;
+      try {
+        fs.writeFileSync(wp, "wp-d0-write\n");
+        w = { path: wp, ok: true, existsAfter: fs.existsSync(wp) };
+        try { fs.unlinkSync(wp); w.cleanup = { ok: true }; } catch (e) { w.cleanup = { ok: false, error: errShape(e) }; }
+      } catch (e) {
+        w = { path: wp, ok: false, error: errShape(e) };
+      }
+      result.workerTmpdirWrite = w;
+    }
     stage("after-writes-before-network");
     // ---- 网络 ----
     const connectTimeoutMs = conf.connectTimeoutMs ?? 1500;

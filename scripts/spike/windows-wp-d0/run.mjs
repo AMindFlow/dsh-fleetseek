@@ -549,6 +549,7 @@ async function main() {
     writesToGrantedReadOnlyBlocked: !!(wBy["granted-pkg-dir"] && wBy["granted-pkg-dir"].ok === false && wBy["granted-runtime-dir"] && wBy["granted-runtime-dir"].ok === false),
     acFolderWritableByContainer: wBy["ac-folder"] ? wBy["ac-folder"].ok === true : null,
     acFolderParentWritableByContainer: wBy["ac-folder-parent"] ? wBy["ac-folder-parent"].ok === true : null,
+    workerTmpdirWrite: p?.workerTmpdirWrite ?? null,
     connectOutcomes: conns.map((c) => ({ label: c.label, outcome: c.outcome, code: c.error?.code ?? null, errno: c.error?.errno ?? null, elapsedMs: c.elapsedMs ?? null })),
     connectAllNotEstablished: conns.length > 0 && conns.every((c) => c.outcome !== "connected"),
     listenOutcomes: listens.map((l) => ({ host: l.host, outcome: l.outcome, address: l.address ?? null, port: l.port ?? null, code: l.error?.code ?? null, errno: l.error?.errno ?? null })),
