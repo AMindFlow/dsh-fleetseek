@@ -17,8 +17,12 @@
 #
 # 编译形态沿用 .github/workflows/wp-d0-windows-357.yml 已验证的调用：
 # vswhere 定位 VS → vcvars64.bat 导入 Developer Command Prompt 环境 → cmd /c 内 cl 编译。
-# 含空格路径（如 vcvars 所在的 Program Files）按 yml 形态加引号；/Fo//Fe/源路径亦加引号
-# （cmd 将中段引号原样传给 cl，cl 的 CRT 参数解析剥去分组引号）。
+# CI 实证（PR #335 集成分支 run 50335017463，windows-latest）：内联 cmd /c 形态下
+# cmd 的引号剥离把源文件参数吞掉（cl D8003 missing source filename，exit 2）。
+# 故改用临时 .bat 回退方案：vcvars 与 cl 为 bat 内各自独立的命令行，无跨 cmd 引号
+# 嵌套；含空格路径（如 vcvars 所在的 Program Files）在 bat 内一律整参数双引号。
+# vcvars 保留 >nul（同 yml 形态，仅抑制环境横幅；失败由 errorlevel 捕获）；
+# cl 输出不重定向（完整保留进 CI 日志）。
 
 [CmdletBinding()]
 param(
@@ -62,27 +66,32 @@ $objDir = Join-Path $env:TEMP ('wpd-helper-obj-' + [guid]::NewGuid().ToString('N
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 
 try {
-  # 导入 Developer Command Prompt 环境后编译（wp-d0-windows-357.yml 已验证形态）。
+  # 导入 Developer Command Prompt 环境后编译：临时 .bat 回退方案（见文件头 CI 实证注）。
   # 旗标（任务契约固定）：/nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00
   #   /MT   静态链接 CRT（产物不依赖 VC redist，与 Linux static helper 同口径）
   #   /utf-8 源文件按 UTF-8 解释（源码含中文注释）
   #   /Brepro 链接期剥离时间戳等易变字段 → 决定论重建（CI sha256 校验前提）
   # 链接库：userenv.lib（CreateAppContainerProfileW/DeleteAppContainerProfileW）
   #         advapi32.lib（ConvertSidToStringSidW/FreeSid）；kernel32 由默认链接提供。
-  $clArgs = @(
-    '/nologo', '/EHsc', '/O2', '/MT', '/utf-8', '/W3',
-    '/D', 'NDEBUG',
-    '/D', 'WINVER=0x0A00',
-    '/D', '_WIN32_WINNT=0x0A00',
-    ('"/Fo:{0}\windows-sandbox-helper.obj"' -f $objDir),
-    ('"/Fe:{0}"' -f $exeOut),
-    '/link', '/Brepro', 'userenv.lib', 'advapi32.lib',
-    ('"{0}"' -f $src)
-  ) -join ' '
-  $cmd = "`"$vcvars`" >nul && cl $clArgs"
-  cmd /c $cmd
-  if ($LASTEXITCODE -ne 0) { throw "cl failed with exit code $LASTEXITCODE" }
+  # bat 文件名含 $PID＋随机数（叠加 objDir 的 GUID），并发运行不碰撞。
+  $batName = 'wpd-helper-build-' + $PID + '-' + (Get-Random -Maximum 1000000) + '.bat'
+  $batPath = Join-Path $objDir $batName
+  $batLines = @(
+    '@echo off',
+    ('call "{0}" >nul' -f $vcvars),
+    'if errorlevel 1 exit /b 1',
+    ('cl /nologo /EHsc /O2 /MT /utf-8 /W3 /D NDEBUG /D WINVER=0x0A00 /D _WIN32_WINNT=0x0A00 "/Fo:{0}\windows-sandbox-helper.obj" "/Fe:{1}" /link /Brepro userenv.lib advapi32.lib "{2}"' -f $objDir, $exeOut, $src),
+    'exit /b %ERRORLEVEL%'
+  )
+  # UTF-8 无 BOM 写盘（cmd 与 PS 5.1/7 兼容；bat 内容为纯 ASCII 命令＋runner 路径）。
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($batPath, (($batLines -join "`r`n") + "`r`n"), $utf8NoBom)
+  # cmd /c call <bat>：bat 路径作为 PowerShell 单一参数传递（含空格时自动加引号），
+  # 不引入嵌套引号；bat 内 exit /b %ERRORLEVEL% 将 cl 退出码经 cmd /c 传回。
+  cmd /c call $batPath
+  if ($LASTEXITCODE -ne 0) { throw "build failed: vcvars/cl exit code $LASTEXITCODE (see cl output above)" }
 } finally {
+  # 清理临时 obj 目录与其中的 .bat（best-effort）。
   Remove-Item -LiteralPath $objDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
