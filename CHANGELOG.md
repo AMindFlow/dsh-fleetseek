@@ -6,11 +6,11 @@
 
 主题＝**Windows 远程 PAC 求值进入 OS 级沙箱**（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)，WP-D1–D4；工程口径与验收见交付记录 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。
 
-> DRAFT：本节是备料包回填草稿（分支 `prep/0.6.1-335`）；版本未发布——发布面值（候选 tgz 哈希、测试面值、真机 RES 实况）按交付记录终稿在发版时补齐。
+> DRAFT：本节是 0.6.1 备料定稿（分支 `prep/0.6.1-335`，从 main `57175ea` 重切——#335 经 PR #363 squash 合入；版本面值 0.6.1 已在本分支 bump）；版本未发布——发布面值（候选 tgz 哈希、测试面值、四渠道记录）按交付记录终稿在发版时补齐。勿 push、勿外发——候维护者发版裁决统一处置。
 
 ### 新增
 
-- **Windows x64：远程 PAC 求值进入 OS 级 AppContainer 沙箱（探测通过即自动启用）**：随包分发的 AppContainer helper（零 capability：文件只读放行宿主授予的路径、禁止建网、禁止创建子进程）包裹 PAC 求值 worker；helper 遵循 D1–D5 契约（launch-and-delivery-gated-exit、launch/wait 双模式、stderr JSON 单行 ack、Job kill-on-close 句柄随 worker、交付门驻留有界 ≤3 s）。宿主侧 `ensureWindowsPacSandboxAcl` 对运行时目录＋插件包根授予 `ALL APPLICATION PACKAGES`（`S-1-15-2-1`）RX（不授卷根/用户目录；卸载/停用回收；无权授予→探测失败→OSB-004 默认拒绝）。能力探测以 **helper 退出 `status === 0` 为唯一过格严格门**（wait 模式，2000 ms 墙钟）。随包产物 `src/windows-sandbox/helper-win32-x64.exe` sha256 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`（见 `src/windows-sandbox/SHA256SUMS`；CI 由仓内源码重建并比哈希，存在但不等＝红，两种模式不放宽）。探测失败/不支持的 Windows 架构仍落 OSB-004 默认拒绝（不下载、不求值），与 0.6.0 一致；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，不会关闭或绕开可用的沙箱。**macOS/Linux 行为零变化**。
+- **Windows x64：远程 PAC 求值进入 OS 级 AppContainer 沙箱（探测通过即自动启用）**：随包分发的 AppContainer helper（零 capability：文件只读放行宿主授予的路径、禁止建网、禁止创建子进程）包裹 PAC 求值 worker；helper 遵循 D1–D5 契约（launch-and-delivery-gated-exit、launch/wait 双模式、stderr JSON 单行 ack、Job kill-on-close 句柄随 worker、交付门驻留有界 ≤3 s）。宿主侧 `ensureWindowsPacSandboxAcl` 对运行时目录＋插件包根授予 `ALL APPLICATION PACKAGES`（`S-1-15-2-1`）RX（不授卷根/用户目录；卸载/停用回收；无权授予→探测失败→OSB-004 默认拒绝）。能力探测以 **helper 退出 `status === 0` 为唯一过格严格门**（wait 模式，2000 ms 墙钟）。随包产物 `src/windows-sandbox/helper-win32-x64.exe` sha256 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`（见 `src/windows-sandbox/SHA256SUMS`；CI 由仓内源码重建并比哈希——**verify 轮**（PR/push 触发恒为此口径）产物存在但哈希不等＝红；**bootstrap 重建核验轮**（仅手动 dispatch）记哈希＋传 artifact 不拦，人工核验回提后必须以 verify 重跑闭环）。探测失败/不支持的 Windows 架构仍落 OSB-004 默认拒绝（不下载、不求值），与 0.6.0 一致；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，不会关闭或绕开可用的沙箱。**macOS/Linux 行为零变化**。
 
 ### 修复（真 CI/真机实测驱动，先红后绿在案）
 
