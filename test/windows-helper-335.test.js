@@ -529,26 +529,28 @@ for (const helperExited of [true, false]) {
   });
 }
 
-test("W335-5e (#335): kill 后收到失败 ack 时取消 stderr 排空定时器，保留失败诊断", async () => {
-  const child = new EventEmitter();
-  child.stdin = new PassThrough();
-  child.stdout = new PassThrough();
-  child.stderr = new PassThrough();
-  const shim = spawnFakeHelper(makeLaunchConfig("no-ack"), () => child);
-  const events = collectEvents(shim);
-  try {
-    child.emit("exit", 1);
-    shim.kill("SIGKILL");
-    child.stderr.write(`${JSON.stringify({ ok: false, stage: "create-process", win32Error: 5 })}\n`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(shim.stderr.destroyed, false, "有效的失败 ack 已到达，无需强制关流");
-    child.emit("close", 1);
-    assert.deepEqual(kindsOf(events), ["error", "exit", "close"]);
-    assert.match(events[0].err.message, /stage=create-process win32Error=5/);
-  } finally {
-    child.emit("close", 1);
-  }
-});
+for (const killBeforeAck of [false, true]) {
+  test(`W335-5${killBeforeAck ? "f" : "e"} (#335): ${killBeforeAck ? "kill 后失败 ack 不得取消有界 stderr 排空" : "未 kill 时失败 ack 不强制关流"}，保留失败诊断`, async () => {
+    const child = new EventEmitter();
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const shim = spawnFakeHelper(makeLaunchConfig("no-ack"), () => child);
+    const events = collectEvents(shim);
+    try {
+      child.emit("exit", 1);
+      if (killBeforeAck) shim.kill("SIGKILL");
+      child.stderr.write(`${JSON.stringify({ ok: false, stage: "create-process", win32Error: 5 })}\n`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(shim.stderr.destroyed, killBeforeAck, "仅已请求 kill 时须在排空窗口后强制关流，失败 ack 不得取消该窗口");
+      child.emit("close", 1);
+      assert.deepEqual(kindsOf(events), ["error", "exit", "close"]);
+      assert.match(events[0].err.message, /stage=create-process win32Error=5/);
+    } finally {
+      child.emit("close", 1);
+    }
+  });
+}
 
 test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helper 终态经 close 收敛", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-6.txt`);

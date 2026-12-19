@@ -554,7 +554,7 @@ async function verifyIsolatedCleanup({ modules, workerPath, helperExe, unload })
 
   function hasAppPackagesAcl(target) {
     const out = execFileSync("icacls", [target], { encoding: "utf8", windowsHide: true });
-    return /all application packages|S-1-15-2-1/i.test(out);
+    return /all application packages|所有应用程序包|S-1-15-2-1/i.test(out);
   }
 
   // 预飞检查必须先于真实 probe（probe 会写 ACL）：仅允许本次新建的 tmpRt 整树授予。

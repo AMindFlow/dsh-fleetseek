@@ -592,8 +592,10 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       return;
     }
     if (parsed.ok === false) {
-      clearTimeout(this._ackDrainTimer);
-      this._ackDrainTimer = null;
+      if (this._pendingKillSig === null) {
+        clearTimeout(this._ackDrainTimer);
+        this._ackDrainTimer = null;
+      }
       this._ackFailure = {
         stage: typeof parsed.stage === "string" ? parsed.stage : "unknown",
         win32Error: parsed.win32Error,
