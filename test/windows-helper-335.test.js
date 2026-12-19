@@ -12,10 +12,12 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { PassThrough } from "node:stream";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   WINDOWS_ALL_APP_PACKAGES_SID,
   buildWindowsPacSandboxProfile,
@@ -54,8 +56,8 @@ const WIN32_ONLY_SKIP =
 //     子进程 pid，对齐真实 helper）＋ 交付门（cfg.deliveryMarker 存在时 ack 后轮询标记 5ms/
 //     3s 上限，见标记删标记退出；缺省即退——旧行为）＋ 退出；
 //   - fake-worker.mjs（worker 角色）：继承 stdio 上行协议面——readline 分帧、echo {id,outcome}；
-//     正常/double-ack 模式应答后存活（stdin EOF 退出），保留 kill 路径格（W335-1/6/14）对
-//     kill 目标的判别力；chunked/half-close 保留原 fixture 的退出时序。
+//     正常模式应答后退出、double-ack 模式应答后存活以保留 W335-14 对 kill 目标的判别力；
+//     busy 忽略 stdin EOF 以锁定 W335-5b 补杀；chunked/half-close 保留原 fixture 的退出时序。
 const FIXTURE_DIR = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-helper-"));
 const FIXTURE_PATH = path.join(FIXTURE_DIR, "fake-helper.mjs");
 writeFileSync(
@@ -75,7 +77,8 @@ writeFileSync(
     "// #335（真机判决 2026-12-19 detached-test）：detached:true —— Windows 环境级 Job（WT pseudoconsole/GHA）",
     "// KILL_ON_JOB_CLOSE 会在 fixture 门退时硬杀 worker；detached（CREATE_NEW_PROCESS_GROUP）破环境 Job，使 worker",
     "// 存活过门退（同构真 helper 的 D2 Job 句柄护身）。darwin setsid 新会话组，process.kill 直杀不受影响。",
-    "const worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: \"inherit\", detached: true });",
+    "const stderrOnly = mode === \"no-ack-worker\";",
+    "const worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: stderrOnly ? [\"ignore\", \"ignore\", \"inherit\"] : \"inherit\", detached: true });",
     "const ackPid = worker ? worker.pid : process.pid;",
     "",
     "// #335 交付门（忠实 helper.cpp awaitDeliveryMarker 契约）：cfg.deliveryMarker 存在 → ack 后",
@@ -116,13 +119,21 @@ writeFileSync(
     "      startDeliveryGate();",
     "    }, 800);",
     "  } else {",
-    "    process.stderr.write(ack + \"\\n\");",
+    "    process.stderr.write(ack + \"\\n\", () => {",
+    "      if (cfg.ackFile) fs.writeFileSync(cfg.ackFile, ack);",
+    "    });",
     "    startDeliveryGate();",
     "  }",
     "}",
     "",
     "if (mode === \"no-ack\") {",
     "  process.exit(0); // 无 ack：立即退出（配置类失败形态；无 worker 子进程、无交付门）",
+    "}",
+    "if (stderrOnly) {",
+    "  fs.writeFileSync(cfg.pidFile, String(worker.pid));",
+    "  if (cfg.exitWithoutAck) process.exit(0);",
+    "  await new Promise((resolve) => setTimeout(resolve, 15000));",
+    "  process.exit(0);",
     "}",
     "writeAck();",
     "",
@@ -148,7 +159,10 @@ writeFileSync(
     "process.stdout.on(\"error\", () => {});",
     "process.stdin.on(\"error\", () => {});",
     "",
-    "if (mode === \"half-close\" || mode === \"half-close-partial\") {",
+    "if (mode === \"busy\" || mode === \"no-ack-worker\") {",
+    "  // Busy worker deliberately ignores stdin EOF; only a real kill stops it promptly.",
+    "  setTimeout(() => process.exit(0), 15000);",
+    "} else if (mode === \"half-close\" || mode === \"half-close-partial\") {",
     "  // stdout 半关闭时序（helper 侧驱动，无需 stdin 请求）：写完整行/半行 → end → 60ms 后退出",
     "  setTimeout(() => {",
     "    if (mode === \"half-close\") {",
@@ -180,8 +194,11 @@ writeFileSync(
     "      }, 40);",
     "      return;",
     "    }",
-    "    // 与真实 worker 同形：应答后经 flush 回调退出",
-    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\", () => process.exit(0));",
+    "    process.stdout.write(JSON.stringify({ id: req.id, outcome: \"S DIRECT\" }) + \"\\n\", () => {",
+    "      // double-ack 特意模拟应答后仍存活的 worker，保证 W335-14 真正检验 kill 目标。",
+    "      if (mode === \"double-ack\") setTimeout(() => process.exit(0), 15000);",
+    "      else process.exit(0);",
+    "    });",
     "  });",
     "  rl.on(\"close\", () => {",
     "    if (!sawLine) process.exit(0);",
@@ -214,14 +231,14 @@ function makeLaunchConfig(fixtureMode, extra = {}) {
 }
 
 /** 以注入 spawnProcess 运行 fixture 的 shim（helperExe 占位，真实可执行体＝node+fixture）。 */
-function spawnFakeHelper(launchConfig) {
+function spawnFakeHelper(launchConfig, spawnProcess = (cmd, args, opts) => spawn(process.execPath, [cmd, ...args], opts)) {
   // #335 保真：解码 config 取 deliveryMarker 注入 shim（生产父侧形态——transport build 把标记
   // 同时放入 config 与 spec.win32；shim 在 send write 回调写标记 → helper 交付门见标记退出）。
   const cfg = JSON.parse(Buffer.from(launchConfig, "base64").toString("utf8"));
   return spawnWindowsSandboxWorker(
     { helperExe: FIXTURE_PATH, launchConfig, deliveryMarker: cfg.deliveryMarker },
     {
-      spawnProcess: (cmd, args, opts) => spawn(process.execPath, [cmd, ...args], opts),
+      spawnProcess,
     },
   );
 }
@@ -248,6 +265,27 @@ function waitFor(predicate, timeoutMs = 5000, intervalMs = 10) {
     };
     tick();
   });
+}
+
+/** Linux 容器 PID 1 可能不 reap 孤儿进程；Z/X 已退出，不应被 kill(pid, 0) 误判为存活。 */
+function isProcessGone(pid) {
+  try {
+    process.kill(pid, 0);
+  } catch (err) {
+    if (err?.code === "ESRCH") return true;
+    throw err;
+  }
+  if (process.platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const state = stat[stat.lastIndexOf(")") + 2];
+      return state === "Z" || state === "X";
+    } catch (err) {
+      if (err?.code === "ENOENT") return true;
+      throw err;
+    }
+  }
+  return false;
 }
 
 function collectEvents(shim) {
@@ -312,14 +350,7 @@ test("W335-1 (#335): shim ack/pid getter——ack 前 null，ack 后为 worker �
   assert.ok(Number.isInteger(workerPid) && workerPid > 0);
   assert.equal(shim.pid, workerPid, "pid getter 必须等于 ack 携带的 worker 子进程 PID");
   shim.kill("SIGKILL");
-  await waitFor(() => {
-    try {
-      process.kill(workerPid, 0);
-      return false;
-    } catch (err) {
-      return err?.code === "ESRCH";
-    }
-  });
+  await waitFor(() => isProcessGone(workerPid));
 });
 
 test("W335-2 (#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message", () => withEnvStallRetry("W335-2", async () => {
@@ -372,11 +403,12 @@ test("W335-5 (#335): kill 先于 ack——待补杀记录＋立即杀 helper 子
   const shim = spawnFakeHelper(makeLaunchConfig("slow-ack")); // ack 延迟 800ms
   const events = collectEvents(shim);
   assert.equal(shim.pid, null);
-  shim.kill("SIGKILL"); // ack 未达：pendingKill＋child.kill＋关流
+  shim.kill("SIGKILL"); // ack 未达：pendingKill＋child.kill；stderr 继续消费在途 ack 供补杀。
   assert.equal(shim.stdin?.writableEnded, true, "kill 必须关闭 stdin（end）");
   assert.equal(shim.stdout?.destroyed, true, "kill 必须销毁 stdout");
-  assert.equal(shim.stderr?.destroyed, true, "kill 必须销毁 stderr");
+  assert.equal(shim.stderr?.destroyed, false, "ack 未达时须保留 stderr 以消费在途 ack");
   await waitFor(() => events.some((e) => e.kind === "close"));
+  assert.equal(shim.stderr?.destroyed, true, "无 ack 时终态也必须销毁 stderr");
   const kinds = kindsOf(events);
   assert.ok(kinds.includes("error"), "helper 被杀且无 ack → 必须 error");
   assert.ok(kinds.indexOf("error") < kinds.indexOf("exit"));
@@ -384,9 +416,156 @@ test("W335-5 (#335): kill 先于 ack——待补杀记录＋立即杀 helper 子
   assert.equal(shim.pid, null, "kill 先于 ack 时 pid 不得被填充");
 });
 
+test("W335-5b (#335): kill 先于已缓冲的 ack——补杀忽略 stdin EOF 的 worker，helper 和全部流收敛", async () => {
+  const ackFile = path.join(FIXTURE_DIR, "ack-5b.json");
+  let child;
+  const shim = spawnFakeHelper(makeLaunchConfig("busy", { ackFile }), (cmd, args, opts) => {
+    child = spawn(process.execPath, [cmd, ...args], opts);
+    return child;
+  });
+  const events = collectEvents(shim);
+  // 暂停 data 投递，但 helper 的真实 ack 已写入管道（写回调落 ackFile）。
+  shim.stderr.pause();
+  let workerPid;
+  try {
+    workerPid = await waitFor(() => JSON.parse(readFileSync(ackFile, "utf8")).pid);
+    assert.equal(shim.pid, null, "ack 已写入管道，但尚未交给 shim");
+    assert.equal(isProcessGone(workerPid), false, "前提：worker 仍存活且忽略 stdin EOF");
+    assert.equal(isProcessGone(child.pid), false, "前提：helper 尚在等待交付标记");
+    shim.kill("SIGKILL");
+    shim.stderr.resume();
+    await waitFor(() => events.some((e) => e.kind === "close"));
+    assert.equal(shim.pid, workerPid, "kill 前已写出的 ack 必须仍可被解析");
+    await waitFor(() => isProcessGone(workerPid), 3000, 20);
+    assert.equal(isProcessGone(child.pid), true, "helper 也必须退出");
+    assert.equal(shim.stderr.destroyed, true, "补杀后 stderr 必须关闭");
+    assert.equal(events.filter((e) => e.kind === "error").length, 0);
+  } finally {
+    shim.kill("SIGKILL");
+    if (workerPid && !isProcessGone(workerPid)) process.kill(workerPid, "SIGKILL");
+    if (!isProcessGone(child.pid)) child.kill("SIGKILL");
+  }
+});
+
+// #335 RC：无 ack 的 helper 已退，但 worker 继承了 stderr 写端，close 不能无限等待 EOF。
+for (const exitWithoutAck of [false, true]) {
+  test(`W335-5c (#335): helper ${exitWithoutAck ? "exit 后 kill" : "kill 后 exit"}，未获 ack 且 stderr 仍被 worker 持有时有界收敛`, async () => {
+    const pidFile = path.join(FIXTURE_DIR, `pid-5c-${exitWithoutAck}`);
+    const deliveryMarker = path.join(FIXTURE_DIR, `delivery-5c-${exitWithoutAck}`);
+    let child;
+    let finishWrite;
+    let helperExited = false;
+    const shim = spawnFakeHelper(makeLaunchConfig("no-ack-worker", { pidFile, deliveryMarker, exitWithoutAck }), (cmd, args, opts) => {
+      child = spawn(process.execPath, [cmd, ...args], opts);
+      // worker 不读取 stdin；控制成功写回调的投递时序，同时保留真实的 stderr 继承管道。
+      child.stdin.write = (_payload, callback) => { finishWrite = callback; return true; };
+      child.on("exit", () => { helperExited = true; });
+      return child;
+    });
+    const events = collectEvents(shim);
+    let workerPid;
+    try {
+      shim.send({ id: 5 });
+      assert.equal(typeof finishWrite, "function");
+      workerPid = await waitFor(() => Number(readFileSync(pidFile, "utf8")));
+      if (exitWithoutAck) await waitFor(() => helperExited);
+      assert.equal(helperExited, exitWithoutAck);
+      assert.equal(shim.pid, null);
+      assert.equal(isProcessGone(workerPid), false, "前提：未获 ack 的 worker 持有 stderr 写端");
+      assert.equal(shim.stderr.destroyed, false);
+      writeFileSync(deliveryMarker, "delivered");
+
+      const startedAt = Date.now();
+      shim.kill("SIGKILL");
+      await waitFor(() => events.some((e) => e.kind === "close"), 1000);
+      assert.ok(Date.now() - startedAt < 1000, "不得等待存活 worker 的 stderr EOF");
+      assert.equal(isProcessGone(workerPid), false, "前提：close 发生时 worker 尚存活");
+      assert.deepEqual(kindsOf(events), ["error", "exit", "close"]);
+      assert.equal(shim.stderr.destroyed, true);
+      assert.equal(existsSync(deliveryMarker), false, "交付标记须随终态回收");
+      finishWrite();
+      assert.equal(existsSync(deliveryMarker), false, "迟到的成功写回调不得重新创建交付标记");
+    } finally {
+      if (workerPid && !isProcessGone(workerPid)) process.kill(workerPid, "SIGKILL");
+      if (!helperExited) child.kill("SIGKILL");
+      await waitFor(() => events.some((e) => e.kind === "close"));
+      rmSync(deliveryMarker, { force: true });
+    }
+  });
+}
+
+// #335 RC：延迟的成功写回调不得在 helper exit 后或 terminal 发出期间补写已回收标记。
+for (const helperExited of [true, false]) {
+  test(`W335-5d (#335): ${helperExited ? "helper exit 后" : "spawn 失败 terminal 中"}迟到的 stdin 写回调不落交付标记`, () => {
+    const deliveryMarker = path.join(FIXTURE_DIR, `delivery-5d-${helperExited}`);
+    const child = new EventEmitter();
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const callbacks = [];
+    child.stdin.write = (_payload, callback) => { callbacks.push(callback); return true; };
+    const shim = spawnFakeHelper(makeLaunchConfig("no-ack", { deliveryMarker }), () => child);
+    collectEvents(shim);
+    shim.send({ id: 1 });
+    shim.send({ id: 2 });
+    try {
+      if (helperExited) {
+        child.emit("exit", 0);
+        callbacks[0]();
+        assert.equal(existsSync(deliveryMarker), false, "helper 已退但 close 未发出时不得落标记");
+      } else {
+        child.emit("error", new Error("spawn failed"));
+      }
+      writeFileSync(deliveryMarker, "delivered");
+      shim.on("exit", () => callbacks[1]());
+      child.emit("close", 0);
+      assert.equal(existsSync(deliveryMarker), false, "terminal 回收后、close 发出前不得补写标记");
+    } finally {
+      rmSync(deliveryMarker, { force: true });
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+  });
+}
+
+test("W335-5e (#335): kill 后收到失败 ack 时取消 stderr 排空定时器，保留失败诊断", async () => {
+  const child = new EventEmitter();
+  child.stdin = new PassThrough();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  const shim = spawnFakeHelper(makeLaunchConfig("no-ack"), () => child);
+  const events = collectEvents(shim);
+  try {
+    child.emit("exit", 1);
+    shim.kill("SIGKILL");
+    child.stderr.write(`${JSON.stringify({ ok: false, stage: "create-process", win32Error: 5 })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(shim.stderr.destroyed, false, "有效的失败 ack 已到达，无需强制关流");
+    child.emit("close", 1);
+    assert.deepEqual(kindsOf(events), ["error", "exit", "close"]);
+    assert.match(events[0].err.message, /stage=create-process win32Error=5/);
+  } finally {
+    child.emit("close", 1);
+  }
+});
+
 test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helper 终态经 close 收敛", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-6.txt`);
-  const shim = spawnFakeHelper(makeLaunchConfig("normal", { pidFile }));
+  const deliveryMarker = path.join(FIXTURE_DIR, "delivery-6");
+  let child;
+  const killCalls = [];
+  const shim = spawnFakeHelper(makeLaunchConfig("normal", { pidFile, deliveryMarker }), (cmd, args, opts) => {
+    child = spawn(process.execPath, [cmd, ...args], opts);
+    const kill = child.kill.bind(child);
+    child.kill = (sig) => {
+      killCalls.push(sig);
+      return kill(sig);
+    };
+    // 模拟 helper 退出时尚未清理的交付标记；exit 先于 close，因此终态必须回收。
+    child.on("exit", () => writeFileSync(deliveryMarker, "delivered"));
+    return child;
+  });
   const events = collectEvents(shim);
   await waitFor(() => shim.pid !== null);
   const workerPid = shim.pid; // #335 保真：ack pid＝worker 子进程 PID
@@ -394,14 +573,12 @@ test("W335-6 (#335): kill 后 ack 已达——process.kill 直杀 worker，helpe
   await waitFor(() => events.some((e) => e.kind === "close"));
   assert.equal(events.filter((e) => e.kind === "error").length, 0, "ack 已达时 kill 不得再产生 error");
   assert.ok(events.some((e) => e.kind === "exit") && events.some((e) => e.kind === "close"));
-  await waitFor(() => {
-    try {
-      process.kill(workerPid, 0);
-      return false;
-    } catch (err) {
-      return err?.code === "ESRCH";
-    }
-  }, 3000, 20, "kill 后 worker 进程必须已终止");
+  await waitFor(() => isProcessGone(workerPid), 3000, 20, "kill 后 worker 进程必须已终止");
+  assert.deepEqual(
+    { killCalls, markerExists: existsSync(deliveryMarker) },
+    { killCalls: ["SIGKILL"], markerExists: false },
+    "ack 已达而 helper 尚在交付门时，必须立即 kill helper，且终态回收遗留的交付标记",
+  );
 });
 
 test("W335-7 (#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略", () => withEnvStallRetry("W335-7", async () => {
@@ -549,6 +726,125 @@ test("W335-10b (#335): buildWindowsPacSandboxProfile——控制字符/realpath 
   );
 });
 
+test("W335-10c (#335): ACL 最小权限面——用户目录及其祖先/中间目录不授 RX，卷根和用户目录不授继承权限", () => {
+  const userHomeDir = "C:\\Users\\devbee";
+  const runtime = "C:\\Users\\DevBee\\AppData\\Local\\Programs\\DeepSeek Harness";
+  const pkg = "C:\\Users\\devbee\\.dsh\\profiles\\desktop\\node_modules\\dsh-fleetseek";
+  const build = (execPath, workerPath, home = userHomeDir) => buildWindowsPacSandboxProfile({
+    execPath,
+    workerPath,
+    userHomeDir: home,
+    realpathFn: (p) => p,
+    existsFn: () => true,
+  });
+
+  const installed = build(`${runtime}\\DeepSeek Harness.exe`, `${pkg}\\src\\pac-eval-worker.js`, "c:\\USERS\\devbee\\");
+  assert.deepEqual(installed?.grantTargets, { inherit: [runtime, pkg], traverse: [] });
+  const elsewhere = build("C:\\opt\\node-v24\\bin\\node.exe", "C:\\repo\\dsh-fleetseek\\src\\w.js");
+  assert.deepEqual(elsewhere?.grantTargets, {
+    inherit: ["C:\\opt\\node-v24\\bin", "C:\\repo\\dsh-fleetseek"],
+    traverse: ["C:\\opt\\node-v24", "C:\\opt", "C:\\repo"],
+  });
+  // 相同前缀的兄弟目录不属于用户目录，仍按普通路径授非继承祖先权限。
+  const sibling = build("C:\\Users\\devbee2\\runtime\\node.exe", `${pkg}\\src\\w.js`);
+  assert.deepEqual(sibling?.grantTargets.traverse, ["C:\\Users\\devbee2"]);
+
+  const safeExec = "C:\\opt\\node\\node.exe";
+  const safeWorker = "C:\\repo\\pkg\\src\\w.js";
+  for (const root of ["C:\\", "\\\\server\\share\\", "C:\\Users\\DEVbee\\", "C:\\Users\\"]) {
+    assert.equal(build(`${root}node.exe`, safeWorker), null, `runtime 目录不得继承授予 ${root}`);
+    assert.equal(build(safeExec, `${root}src\\w.js`), null, `包根不得继承授予 ${root}`);
+  }
+
+  const unc = build("\\\\server\\share\\Users\\dev\\runtime\\node.exe", safeWorker, "\\\\SERVER\\SHARE\\Users\\dev");
+  assert.deepEqual(unc?.grantTargets.traverse, ["C:\\repo"], "UNC 用户目录也不得授祖先 RX");
+});
+
+test("W335-10c (#335): USERPROFILE 短路径/联接点及 realpath 目标同时参与最小权限判断", () => {
+  const userHomeDir = "C:\\Users\\DEV~1";
+  const realHome = "D:\\Homes\\dev";
+  const safeExec = "C:\\opt\\node\\node.exe";
+  const safeWorker = "C:\\repo\\pkg\\src\\w.js";
+  const build = (execPath, workerPath, realpathFn = (p) => p === userHomeDir ? realHome : p, home = userHomeDir) =>
+    buildWindowsPacSandboxProfile({ execPath, workerPath, userHomeDir: home, realpathFn });
+  const runtime = `${realHome}\\AppData\\Runtime`;
+  const pkg = `${realHome}\\plugins\\fleetseek`;
+  for (const home of [userHomeDir, `  ${userHomeDir}  `]) {
+    const installed = build(`${runtime}\\node.exe`, `${pkg}\\src\\w.js`, undefined, home);
+    assert.deepEqual(installed?.grantTargets, { inherit: [runtime, pkg], traverse: [] });
+    for (const root of [userHomeDir, "C:\\Users", realHome, "D:\\Homes"]) {
+      assert.equal(build(`${root}\\node.exe`, safeWorker, undefined, home), null, `runtime 不得继承授予 ${root}`);
+      assert.equal(build(safeExec, `${root}\\src\\w.js`, undefined, home), null, `包根不得继承授予 ${root}`);
+    }
+  }
+  const fallback = build(`${userHomeDir}\\node.exe`, safeWorker, (p) => {
+    if (p === userHomeDir) throw new Error("mock realpath unavailable");
+    return p;
+  });
+  assert.equal(fallback, null, "realpath 不可用时仍须保护原始 USERPROFILE");
+});
+
+test("W335-10c (#335): extended 路径的 drive/UNC 用户目录排除及共享根保护", () => {
+  const safeExec = "C:\\opt\\node\\node.exe";
+  const safeWorker = "C:\\repo\\pkg\\src\\w.js";
+  const build = (execPath, workerPath, userHomeDir) => buildWindowsPacSandboxProfile({
+    execPath, workerPath, userHomeDir, realpathFn: (p) => p,
+  });
+  const driveHome = "C:\\Users\\dev";
+  const extendedDrive = "\\\\?\\C:\\Users\\dev";
+  const uncHome = "\\\\server\\share\\Users\\dev";
+  const extendedUnc = "\\\\?\\uNc\\server\\share\\Users\\dev";
+  for (const [home, extendedHome] of [[driveHome, extendedDrive], [uncHome, extendedUnc]]) {
+    for (const [root, sameHome] of [[home, extendedHome], [extendedHome, home]]) {
+      assert.equal(build(`${root}\\node.exe`, safeWorker, sameHome), null);
+      assert.equal(build(safeExec, `${root}\\src\\w.js`, sameHome), null);
+      const runtime = `${root}\\AppData\\Runtime`;
+      const pkg = `${root}\\plugins\\fleetseek`;
+      assert.deepEqual(build(`${runtime}\\node.exe`, `${pkg}\\src\\w.js`, sameHome)?.grantTargets,
+        { inherit: [runtime, pkg], traverse: [] });
+    }
+  }
+  for (const root of ["\\\\?\\C:\\", "\\\\?\\UNC\\server\\share\\", "\\\\?\\uNc\\server\\share\\"]) {
+    assert.equal(build(`${root}node.exe`, safeWorker, driveHome), null);
+    assert.equal(build(safeExec, `${root}src\\w.js`, driveHome), null);
+  }
+  const unrelatedUnc = build("\\\\?\\UNC\\server\\share\\tools\\node\\node.exe", safeWorker, driveHome);
+  assert.deepEqual(unrelatedUnc?.grantTargets.traverse, ["\\\\?\\UNC\\server\\share\\tools", "C:\\repo"]);
+});
+
+test("W335-10c (#335): USERPROFILE 缺省/空白回退 homedir，显式空白参数安全处理", (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  const profile = process.env.USERPROFILE;
+  const build = (opts) => buildWindowsPacSandboxProfile({
+    execPath: "D:\\Homes\\dev\\node.exe", workerPath: "C:\\repo\\pkg\\src\\w.js", realpathFn: (p) => p, ...opts,
+  });
+  try {
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    t.mock.method(os, "homedir", () => "D:\\Homes\\dev");
+    for (const userprofile of [undefined, "   ", " \t "]) {
+      if (userprofile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = userprofile;
+      assert.equal(build(), null, "无有效 USERPROFILE 时 homedir 仍不得继承授予");
+    }
+    const explicitWhitespace = build({ execPath: "C:\\opt\\node\\node.exe", userHomeDir: "   " });
+    assert.ok(explicitWhitespace);
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+    if (profile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = profile;
+  }
+});
+
+test("W335-10c (#335): 大小写与 extended 前缀差异不重复授权、继承祖先不入 traverse", () => {
+  const build = (execPath, workerPath) => buildWindowsPacSandboxProfile({ execPath, workerPath, realpathFn: (p) => p });
+  const same = build("c:\\opt\\pkg\\node.exe", "C:\\OPT\\PKG\\src\\w.js");
+  assert.deepEqual(same?.grantTargets, { inherit: ["c:\\opt\\pkg"], traverse: ["c:\\opt"] });
+  const nested = build("c:\\opt\\pkg\\node\\node.exe", "C:\\OPT\\PKG\\src\\w.js");
+  assert.deepEqual(nested?.grantTargets, { inherit: ["c:\\opt\\pkg\\node", "C:\\OPT\\PKG"], traverse: ["c:\\opt"] });
+  const extended = build("\\\\?\\C:\\opt\\pkg\\node.exe", "c:\\OPT\\PKG\\src\\w.js");
+  assert.deepEqual(extended?.grantTargets, { inherit: ["\\\\?\\C:\\opt\\pkg"], traverse: ["\\\\?\\C:\\opt"] });
+});
+
 test("W335-11 (#335): resolveWindowsSandboxHelperPath——仅 x64 有产物，arm64/其余架构 null", () => {
   const x64 = resolveWindowsSandboxHelperPath("x64");
   assert.equal(typeof x64, "string");
@@ -669,6 +965,74 @@ test("W335-13 (#335): ACL 授予/回收——icacls 注入面、幂等跳过、�
   ]);
 });
 
+test("W335-13b (#335): ACL 回收部分失败——仅移除回收成功的目标，失败目标下次仍可重试", () => {
+  const first = "C:\\rt-335-revoke-first";
+  const second = "C:\\rt-335-revoke-second";
+  const calls = [];
+  const okRunner = (args) => {
+    calls.push(args);
+    return { status: 0, stdout: "", stderr: "" };
+  };
+  ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [first, second] }, icaclsRunner: okRunner });
+  calls.length = 0;
+  try {
+    const summary = revokeWindowsPacSandboxAclIfGranted({
+      icaclsRunner: (args) => args[0] === second
+        ? { status: 1, stdout: "", stderr: "Access is denied." }
+        : okRunner(args),
+    });
+    assert.deepEqual(summary.granted, [first]);
+    assert.deepEqual(summary.failed.map(({ path }) => path), [second]);
+    assert.deepEqual(calls, [[first, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID]]);
+    calls.length = 0;
+    const retry = revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: okRunner });
+    assert.deepEqual(retry.granted, [second]);
+    assert.deepEqual(calls, [[second, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID]]);
+    assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: okRunner }).granted, []);
+    assert.equal(calls.length, 1, "全部成功回收后不得再尝试");
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: okRunner });
+  }
+});
+
+test("W335-13c (#335): 已有 zh-CN ALL APPLICATION PACKAGES ACE 必须跳过且不回收", () => {
+  const dir = "C:\\rt-335-zh-cn";
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    return { status: 0, stdout: "APPLICATION PACKAGE AUTHORITY\\所有应用程序包:(OI)(CI)(RX)", stderr: "" };
+  };
+  try {
+    assert.deepEqual(ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dir] }, icaclsRunner }),
+      { granted: [], skipped: [dir], failed: [] });
+    assert.deepEqual(calls, [[dir]], "不得覆盖已有的本地化 ACE");
+    assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
+    assert.deepEqual(calls, [[dir]], "不得回收预存在的本地化 ACE");
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner });
+  }
+});
+
+test("W335-13d (#335): 已授 ACL 回收集按大小写与 extended 前缀去重，保留原始路径", () => {
+  const dir = "C:\\rt-335-Cased";
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    return { status: 0, stdout: "", stderr: "" };
+  };
+  try {
+    for (const alias of [dir, dir.toLowerCase(), `\\\\?\\${dir}`]) {
+      assert.deepEqual(ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [alias] }, icaclsRunner }).granted, [alias]);
+    }
+    calls.length = 0;
+    assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, [dir]);
+    assert.deepEqual(calls, [[dir, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID]]);
+    assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner });
+  }
+});
+
 test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-14.txt`);
   // 诱饵进程：伪造 ack 的 pid 指向它——若 shim 被劫持误杀伪造 pid，本进程死亡（测试红）；
@@ -693,21 +1057,15 @@ test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 p
     assert.deepEqual(events.find((e) => e.kind === "message").msg, { id: 14, outcome: "S DIRECT" });
 
     // kill 目标仍为首个 ack 的 pid：worker 子进程（首 ack）必须死，诱饵（伪造 pid）必须活
+    assert.equal(isProcessGone(workerPid), false, "kill 前首个 ack 的 worker 必须仍存活");
     shim.kill("SIGKILL");
     await waitFor(
-      () => {
-        try {
-          process.kill(workerPid, 0);
-          return false;
-        } catch (err) {
-          return err?.code === "ESRCH";
-        }
-      },
+      () => isProcessGone(workerPid),
       3000,
       20,
       "kill 必须命中首个 ack 的 worker PID",
     );
-    assert.doesNotThrow(() => process.kill(decoyPid, 0), "kill 不得命中伪造 ack 的 pid（诱饵进程必须存活）");
+    assert.equal(isProcessGone(decoyPid), false, "kill 不得命中伪造 ack 的 pid（诱饵进程必须存活）");
     assert.equal(events.filter((e) => e.kind === "error").length, 0, "伪造 ack 不得产生 error 事件");
     await waitFor(() => events.some((e) => e.kind === "close"));
   } finally {
@@ -765,6 +1123,62 @@ test("W335-15 (#335): worker stdio 形态——请求行含原始 U+2028/U+2029 
     try {
       worker.kill("SIGKILL");
     } catch {}
+  }
+});
+
+test("W335-15b (#335): worker stdio 形态——收到请求行后 stdin EOF 不得打断在途 stdout 应答", async () => {
+  const preload = path.join(FIXTURE_DIR, "delay-stdout.mjs");
+  // 模拟管道背压：延迟实际写入及其回调。只延迟回调而让数据立即进入管道可能掩盖截断。
+  writeFileSync(preload, [
+    "const write = process.stdout.write.bind(process.stdout);",
+    "process.stdout.write = (...args) => {",
+    "  setTimeout(() => write(...args), 50);",
+    "  return true;",
+    "};",
+  ].join("\n"));
+  const worker = spawn(process.execPath, ["--import", pathToFileURL(preload).href, PAC_WORKER_FILE], {
+    stdio: ["pipe", "pipe", "ignore"],
+    env: { ...process.env, FLEETSEEK_PAC_STDIO_IPC: "1" },
+  });
+  try {
+    let output = "";
+    let terminal;
+    worker.stdout.setEncoding("utf8");
+    worker.stdout.on("data", (chunk) => { output += chunk; });
+    worker.on("close", (code, signal) => { terminal = { code, signal }; });
+    const request = {
+      id: 15,
+      script: "function FindProxyForURL() { return 'DIRECT'; }",
+      url: "https://x.invalid/",
+      host: "x.invalid",
+    };
+    worker.stdin.write(`${JSON.stringify(request)}\n`);
+    worker.stdin.end();
+    await waitFor(() => terminal, 8000);
+    assert.deepEqual(terminal, { code: 0, signal: null });
+    assert.equal(output, `${JSON.stringify({ id: 15, outcome: "SDIRECT" })}\n`, "stdin EOF 不得使未完成的 stdout 写入丢失");
+  } finally {
+    worker.kill("SIGKILL");
+  }
+});
+
+test("W335-15c (#335): worker stdio 形态——无请求即 stdin EOF 仍须及时退出", async () => {
+  const worker = spawn(process.execPath, [PAC_WORKER_FILE], {
+    stdio: ["pipe", "pipe", "ignore"],
+    env: { ...process.env, FLEETSEEK_PAC_STDIO_IPC: "1" },
+  });
+  try {
+    let terminal;
+    let output = "";
+    worker.stdout.setEncoding("utf8");
+    worker.stdout.on("data", (chunk) => { output += chunk; });
+    worker.on("close", (code, signal) => { terminal = { code, signal }; });
+    worker.stdin.end();
+    await waitFor(() => terminal, 3000);
+    assert.deepEqual(terminal, { code: 0, signal: null });
+    assert.equal(output, "");
+  } finally {
+    worker.kill("SIGKILL");
   }
 });
 

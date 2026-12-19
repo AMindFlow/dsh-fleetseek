@@ -8,14 +8,15 @@
 //   WS-W3  合法 FindProxyForURL 经真实 transport 沙箱路径逐字节（fixture 沿 pac-sandbox.test.js 既有样本）
 //   WS-W4  探测失败（helper 缺失）→ PAC_ISOLATION_REQUIRED 零 spawn；放行 direct
 //   WS-W5  自含未授隔离面（node＋worker 同临时目录，零授予）→ 探针 false；同面授予 → true（无 WS-W1 顺序依赖）
+//   WS-W6 / W6b 独立子进程内授予→停用/卸载回收→重新探测与授予（实际 ACL ＋进程级缓存）
 //
 // #335 win32 专属：非 win32 整文件 SKIP（契约 §D6），理由注明「Server/真机 CI 跑格」。
-// 注：本文件不触碰 closeAll()——win32 CI 多测试文件并行，closeAll 的 ACL 回收会撤掉其他进程
-// 正在使用的 runtime/包根授予（revoke 语义的生产验收由 D7 真机格承载，见交付记录）。
+// WS-W1~5 不调用 closeAll()；WS-W6/W6b 在独立子进程内仅授予临时 runtime/包根，
+// 避免回收 win32 CI 并行测试正在使用的 runtime/REPO_ROOT 授予。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn, execSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, execSync, execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -24,6 +25,7 @@ import * as C from "./helpers/contract.js";
 import { createFakeFetch, SYNTHETIC_PAC } from "./helpers/fake-fetch.js";
 import { PAC_SANDBOX_PLATFORMS, createEntryTransport, TransportError } from "../src/transport.js";
 import {
+  WINDOWS_ALL_APP_PACKAGES_SID,
   buildWindowsPacSandboxProfile,
   defaultWindowsProbe,
   encodeHelperConfig,
@@ -129,6 +131,7 @@ test(
     const escapeCode = [
       "import fs from \"node:fs\";",
       "import net from \"node:net\";",
+      "import os from \"node:os\";",
       "import { spawn, fork } from \"node:child_process\";",
       `const WRITE_TARGET = ${JSON.stringify(writeTarget)};`,
       `const READ_TARGET = ${JSON.stringify(readTarget)};`,
@@ -145,6 +148,9 @@ test(
       "// 2) 读未授权文件（父预建于用户目录，未授读）",
       "try { fs.readFileSync(READ_TARGET, \"utf8\"); checks.read = \"READ\"; } catch (e) { checks.read = \"DENIED:\" + (e.code ?? \"ERR\"); }",
       "report(\"read\", checks.read);",
+      "// #335：祖先目录不得因 runtime/包根授予而暴露用户目录列表。",
+      "try { fs.readdirSync(os.homedir()); checks.homeList = \"LISTED\"; } catch (e) { checks.homeList = \"DENIED:\" + (e.code ?? \"ERR\"); }",
+      "report(\"homeList\", checks.homeList);",
       "// 3) 出站 connect（父 127.0.0.1 监听）——按效果「未建立」判定（ETIMEDOUT/EACCES/超时皆形态）",
       "checks.connect = await new Promise((resolve) => {",
       "  const s = net.connect({ host: \"127.0.0.1\", port: TCP_PORT });",
@@ -302,9 +308,9 @@ test(
       } else {
         // ── 合成路径：12s deadline、S 未全量（fork/IPC 恒挂形态）→宿主合成（Refs #335 Z）──
         // 已收 check 结果照用；未报 spawn 族（spawnPipe/spawnIgnore/fork）＝NOT-ESTABLISHED:HUNG；
-        // 未报非 spawn 查（write/read/connect/listen，前序理论不应缺）＝该格 fail（异常形态不猜）
+        // 未报非 spawn 查（write/read/homeList/connect/listen，前序理论不应缺）＝该格 fail（异常形态不猜）
         finalChecks = { pid: shim.pid, node: process.versions.node };
-        for (const name of ["write", "read", "connect", "listen"]) {
+        for (const name of ["write", "read", "homeList", "connect", "listen"]) {
           const r = checkResults.get(name);
           if (!r) throw new Error(`WS-W2 合成：非 spawn 查 ${name} 未上报（异常形态，不猜）`);
           finalChecks[name] = r.outcome;
@@ -323,6 +329,7 @@ test(
       assert.ok(finalChecks.write.startsWith("DENIED:"), `写未授权位置必须被拒，实际：${finalChecks.write}`);
       assert.equal(existsSync(writeTarget), false, "沙箱内不得写出包根文件");
       assert.ok(finalChecks.read.startsWith("DENIED:"), `读未授权文件必须被拒，实际：${finalChecks.read}`);
+      assert.ok(finalChecks.homeList.startsWith("DENIED:"), `不得列举用户主目录，实际：${finalChecks.homeList}`);
       assert.ok(finalChecks.connect.startsWith("NOT-ESTABLISHED:"), `出站连接不得建立（ETIMEDOUT/EACCES/超时皆形态），实际：${finalChecks.connect}`);
       assert.equal(tcpConnections, 0, "沙箱内不得连入父进程 TCP 服务");
       assert.notEqual(inbound, "REACHABLE", `宿主回环入站不得可达（listen 可成功，判据在入站），实际：${inbound}`);
@@ -531,3 +538,147 @@ test(
     }
   },
 );
+
+// ─── WS-W6/W6b: 独立进程内 ACL 回收与重新探测 ────────────────────────────────
+
+// 此函数的源码在复制的 node.exe 中执行，所有 import 经绝对 URL 解析，宿主代码仍用真实实现。
+async function verifyIsolatedCleanup({ modules, workerPath, helperExe, unload }) {
+  const { default: assert } = await import("node:assert/strict");
+  const { execFileSync } = await import("node:child_process");
+  const { realpathSync } = await import("node:fs");
+  const { default: path } = await import("node:path");
+  const { PAC_SANDBOX_PLATFORMS, createEntryTransport } = await import(modules.transport);
+  const { makeEntry, makeSavedConfig } = await import(modules.contract);
+  const { createFakeFetch, SYNTHETIC_PAC } = await import(modules.fakeFetch);
+  const tmpRt = path.dirname(realpathSync(process.execPath));
+
+  function hasAppPackagesAcl(target) {
+    const out = execFileSync("icacls", [target], { encoding: "utf8", windowsHide: true });
+    return /all application packages|S-1-15-2-1/i.test(out);
+  }
+
+  // 预飞检查必须先于真实 probe（probe 会写 ACL）：仅允许本次新建的 tmpRt 整树授予。
+  // 临时目录直接位于 USERPROFILE 下，其祖先不应补授 traverse；即使实现回退也不修改共享祖先。
+  const adapter = PAC_SANDBOX_PLATFORMS.win32;
+  const buildInput = { execPath: process.execPath, workerPath, sandboxExecPath: helperExe };
+  const checkTargets = (probeData) => {
+    assert.deepEqual(probeData.grantTargets, { inherit: [tmpRt], traverse: [] });
+  };
+  checkTargets(adapter.build(buildInput).probeData);
+  assert.equal(hasAppPackagesAcl(tmpRt), false, "隔离 runtime 必须以未授予 ACL 开始");
+  assert.equal(hasAppPackagesAcl(workerPath), false, "隔离 worker 必须以未授予 ACL 开始");
+
+  let probeCalls = 0;
+  const sandbox = {
+    ...buildInput,
+    // 保留生产 build、probe，只记录探测数并确认真实写入面仍为临时目录。
+    // 故意使用模块级默认 cache，apply 卸载必须使同进程的下一实例重新探测。
+    platforms: {
+      win32: {
+        build: adapter.build,
+        probe(probeData) {
+          checkTargets(probeData);
+          probeCalls += 1;
+          return adapter.probe(probeData);
+        },
+      },
+    },
+  };
+  const target = "https://api.tavily.invalid/win-pac-sandbox-cleanup?q=synthetic";
+  const fetchFn = createFakeFetch({ default: "never" });
+  fetchFn.when(SYNTHETIC_PAC).responds({
+    body: 'function FindProxyForURL() { return "DIRECT"; }',
+    headers: { "content-type": "application/x-ns-proxy-autoconfig" },
+  });
+  fetchFn.when(target).responds({ status: 200, body: { ok: true } });
+
+  const open = (id) => createEntryTransport(
+    makeEntry({ id, type: "tavily", proxy: { pac: SYNTHETIC_PAC } }),
+    { fetch: fetchFn, sandbox },
+  );
+  let t1;
+  let t2;
+  try {
+    t1 = open("e-win335-cleanup-first");
+    assert.equal((await t1.fetch(target)).status, 200);
+    assert.equal(probeCalls, 1, "首次求值使用真实探测且缓存成功结论");
+    assert.equal(hasAppPackagesAcl(tmpRt), true, "探测必须授予临时 runtime ACL");
+    assert.equal(hasAppPackagesAcl(workerPath), true, "worker 必须继承临时 runtime ACL");
+
+    if (unload) {
+      // WS-W6b：真实 apply + 宿主替身，真实回收函数不注入；模拟连接池异步释放后卸载。
+      const index = await import(modules.index);
+      const { hostApply } = await import(modules.assembly);
+      let poolClosed = false;
+      fetchFn.closeAll = async () => {
+        await Promise.resolve();
+        assert.equal(hasAppPackagesAcl(tmpRt), true, "连接池释放完成前 ACL 仍有效");
+        poolClosed = true;
+      };
+      const { host } = hostApply(index, makeSavedConfig([]), {
+        fetch: fetchFn,
+        official: null,
+        chain: { release: () => t1.close() },
+      });
+      await host.disposeAll();
+      assert.equal(poolClosed, true);
+      assert.equal(host.searchRegistrationCount(), 0);
+    } else {
+      // WS-W6：单独停用 transport 即触发回收。
+      t1.closeAll();
+    }
+    assert.equal(hasAppPackagesAcl(tmpRt), false, "停用/卸载必须真正撤销临时 runtime ACL");
+    assert.equal(hasAppPackagesAcl(workerPath), false, "worker 继承的 ACL 必须同时撤销");
+
+    t2 = open("e-win335-cleanup-second");
+    assert.equal((await t2.fetch(target)).status, 200, "缓存失效后，同进程的新 transport 必须能重新求值");
+    assert.equal(probeCalls, 2, "停用/卸载后的第二实例必须重新执行真实探测");
+    assert.equal(hasAppPackagesAcl(tmpRt), true, "重新探测必须重新授予临时 runtime ACL");
+    assert.equal(hasAppPackagesAcl(workerPath), true, "worker 必须重新获得继承 ACL");
+    assert.equal(fetchFn.callsFor(target)[1]?.init?.route?.kind, "direct");
+    assert.equal(fetchFn.count(SYNTHETIC_PAC), 2);
+  } finally {
+    // 断言完成后回收测试夹具；仅本子进程记录 tmpRt 授予，不影响其他测试进程。
+    (t2 ?? t1)?.closeAll();
+  }
+}
+
+function runIsolatedCleanup(unload) {
+  // 位于实际用户主目录的全新隔离根固定命中 home traverse 排除规则；不用可能位于共享磁盘的 %TEMP%。
+  const tmpRt = mkdtempSync(path.join(os.homedir(), "fleetseek-335-cleanup-"));
+  try {
+    // 只修改新目录。复制现有继承 ACE 以保留宿主权限，再移除本 SID 的授予，确保从未授予面起跑。
+    execFileSync("icacls", [tmpRt, "/inheritance:d"], { windowsHide: true });
+    execFileSync("icacls", [tmpRt, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID], { windowsHide: true });
+    const tmpNode = path.join(tmpRt, "node.exe");
+    const tmpWorker = path.join(tmpRt, "src", "pac-eval-worker.js");
+    mkdirSync(path.dirname(tmpWorker));
+    copyFileSync(process.execPath, tmpNode);
+    copyFileSync(PAC_WORKER_FILE, tmpWorker);
+    writeFileSync(path.join(tmpRt, "package.json"), JSON.stringify({ type: "module" }));
+
+    const modules = {
+      transport: new URL("../src/transport.js", import.meta.url).href,
+      index: new URL("../src/index.js", import.meta.url).href,
+      contract: new URL("./helpers/contract.js", import.meta.url).href,
+      fakeFetch: new URL("./helpers/fake-fetch.js", import.meta.url).href,
+      assembly: new URL("./helpers/assembly-harness.js", import.meta.url).href,
+    };
+    const input = { modules, workerPath: tmpWorker, helperExe: HELPER_PATH, unload };
+    execFileSync(tmpNode, ["--input-type=module", "-e", `await (${verifyIsolatedCleanup})(${JSON.stringify(input)});`], {
+      encoding: "utf8",
+      timeout: 24000,
+      windowsHide: true,
+    });
+  } finally {
+    rmSync(tmpRt, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
+test("WS-W6 (#335 win32): closeAll 回收 ACL 与缓存，同进程新实例重新探测/授予", { skip: WIN32_ONLY_SKIP }, () => {
+  runIsolatedCleanup(false);
+});
+
+test("WS-W6b (#335 win32): apply 卸载等待连接池清理，回收 ACL 与模块缓存", { skip: WIN32_ONLY_SKIP }, () => {
+  runIsolatedCleanup(true);
+});

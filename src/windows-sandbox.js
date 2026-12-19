@@ -18,8 +18,9 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import os from "node:os";
 import { win32 as path } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -32,8 +33,8 @@ const WINDOWS_SANDBOX_PROBE_TIMEOUT_MS = 2000;
 const WINDOWS_SANDBOX_PROBE_SPAWN_TIMEOUT_MS = 2500;
 /** ALL APPLICATION PACKAGES SID（契约 §D4：一律 *S-1-15-2-1 防本地化名差异；导出供测试引用）。 */
 export const WINDOWS_ALL_APP_PACKAGES_SID = "*S-1-15-2-1";
-/** icacls 输出中代表该 SID 的两种形态（本地化名或 SID 字面）。 */
-const ACL_MARKER_NAMES = ["All Application Packages", "S-1-15-2-1"];
+/** icacls 输出中代表该 SID 的形态（本地化名或 SID 字面）。 */
+const ACL_MARKER_NAMES = ["All Application Packages", "所有应用程序包", "S-1-15-2-1"];
 /** shim 流缓冲上限（防御性：worker 应答有界 ≤4096 指令＋id；helper 诊断行有界）。 */
 const SHIM_STREAM_BUFFER_LIMIT = 1 << 20;
 
@@ -55,20 +56,38 @@ export function resolveWindowsSandboxHelperPath(arch = process.arch) {
   return fileURLToPath(HELPER_URL_BY_ARCH[arch]);
 }
 
+/** 比较时将 extended-length drive/UNC 路径还原为普通 Win32 路径。 */
+function stripWinExtendedPrefix(p) {
+  if (/^\\\\\?\\UNC\\/i.test(p)) return `\\\\${p.slice(8)}`;
+  if (p.startsWith("\\\\?\\")) return p.slice(4);
+  return p;
+}
+
+/** Win32 相对路径比较忽略大小写，且按目录边界区分同前缀的兄弟目录。 */
+function isWinPathWithin(dir, parent) {
+  const relative = path.relative(
+    stripWinExtendedPrefix(path.normalize(parent)),
+    stripWinExtendedPrefix(path.normalize(dir)),
+  );
+  return relative === "" || (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith("..\\"));
+}
+
 /**
  * 祖先目录链收集（到盘根为止，**不含卷根**；契约 §D4/裁决 2）。
  * win32 语义：C:\ 与 UNC 共享根一律不入授予集（--preserve-symlinks-main --preserve-symlinks
  * 跳过 realpath 的卷根 lstat；真实安装路径祖先链是否需补授由真机验证）。
  */
-function collectWinAncestorDirs(dir) {
+function collectWinAncestorDirs(dir, userHomes) {
   const result = [];
   let current = path.resolve(dir);
   for (;;) {
     const parent = path.dirname(current);
     if (parent === current) break; // current 已是根（C:\ 等不动点）
-    const parentIsRoot = path.dirname(parent) === parent || path.parse(parent).root === parent;
+    const normalized = path.resolve(stripWinExtendedPrefix(parent));
     current = parent;
-    if (parentIsRoot) break; // 卷根/共享根不入授予集
+    if (path.dirname(normalized) === normalized) break; // 卷根/共享根不入授予集
+    // BYPASS_TRAVERSE_CHECKING 可直接访问显式继承授权目标，无需暴露用户目录及其祖先/中间目录。
+    if (userHomes.some((home) => isWinPathWithin(parent, home) || isWinPathWithin(home, parent))) continue;
     result.push(parent);
   }
   return result;
@@ -87,7 +106,7 @@ function makeHelperProfileName() {
  * grantTargets：
  *   - inherit：runtime 目录＝dirname(execRealpath) 与插件包根＝dirname(dirname(workerRealpath))，
  *     icacls 授予 *(OI)(CI)(RX)*（整目录继承，覆盖 exe/dll/resources/app.asar/icudtl.dat）；
- *   - traverse：上述两路径的祖先链目录（到盘根不含卷根），仅目录级 *(RX)* 非继承（traverse-only）。
+ *   - traverse：上述两路径的祖先链目录（不含卷根、用户目录及其祖先/中间目录），仅目录级 *(RX)* 非继承。
  * workerArgv：electron 形态（execRealpath basename ≠ node.exe，大小写不敏感）前置 --no-stdio-init
  * （spike 实测 FATAL NUL）＋公共 --preserve-symlinks-main --preserve-symlinks ＋堆帽＋worker 实路径。
  */
@@ -97,6 +116,9 @@ export function buildWindowsPacSandboxProfile({
   realpathFn = realpathSync,
   existsFn = existsSync,
   platformHelperExe,
+  userHomeDir = process.platform === "win32"
+    ? (typeof process.env.USERPROFILE === "string" && process.env.USERPROFILE.trim()) || os.homedir()
+    : null,
 } = {}) {
   if (hasUnsafeWinPathChars(execPath) || hasUnsafeWinPathChars(workerPath)) return null;
   let execRealpath;
@@ -119,21 +141,43 @@ export function buildWindowsPacSandboxProfile({
   ) {
     return null;
   }
+  const rawHome = typeof userHomeDir === "string" ? userHomeDir.trim() : userHomeDir;
+  const userHomePaths = [rawHome];
+  if (!hasUnsafeWinPathChars(rawHome)) {
+    try {
+      userHomePaths.push(realpathFn(rawHome));
+    } catch {
+      // realpath 不可用时原始用户目录继续参与保护。
+    }
+  }
+  const userHomes = [];
+  for (const home of userHomePaths) {
+    if (hasUnsafeWinPathChars(home)) continue;
+    const unprefixed = stripWinExtendedPrefix(path.normalize(home));
+    if (!path.isAbsolute(unprefixed) || path.parse(unprefixed).root.length <= 1) continue;
+    const normalized = path.resolve(unprefixed);
+    if (path.dirname(normalized) !== normalized) userHomes.push(normalized);
+  }
 
   const inherit = [];
   const inheritSeen = new Set();
   for (const dir of [execDirRealpath, packageRootRealpath]) {
-    if (!inheritSeen.has(dir)) {
-      inheritSeen.add(dir);
+    const normalized = path.resolve(stripWinExtendedPrefix(path.normalize(dir)));
+    // 继承授权不得暴露整个卷根/共享根、用户目录或用户目录的祖先。
+    if (path.dirname(normalized) === normalized || userHomes.some((home) => isWinPathWithin(home, normalized))) return null;
+    const key = normalized.toLowerCase();
+    if (!inheritSeen.has(key)) {
+      inheritSeen.add(key);
       inherit.push(dir);
     }
   }
   const traverseSeen = new Set(inheritSeen);
   const traverse = [];
   for (const dir of [execDirRealpath, packageRootRealpath]) {
-    for (const anc of collectWinAncestorDirs(dir)) {
-      if (!traverseSeen.has(anc)) {
-        traverseSeen.add(anc);
+    for (const anc of collectWinAncestorDirs(dir, userHomes)) {
+      const key = path.resolve(stripWinExtendedPrefix(anc)).toLowerCase();
+      if (!traverseSeen.has(key)) {
+        traverseSeen.add(key);
         traverse.push(anc);
       }
     }
@@ -179,17 +223,17 @@ function defaultIcaclsRunner(args) {
 function icaclsOutputHasSid(res) {
   if (!res || res.error) return false;
   // 大小写不敏感：英文 Windows 的 icacls 输出为全大写 ALL APPLICATION PACKAGES，
-  // 契约标记「All Application Packages」与 SID 字面两种形态均须命中。
+  // 英文、中文显示名与 SID 字面均须命中。
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`.toLowerCase();
   return ACL_MARKER_NAMES.some((marker) => out.includes(marker.toLowerCase()));
 }
 
 /** 本进程生命周期内实际授予成功的目录集（closeAll 回收依据；契约 §D4「回收：closeAll()」）。 */
-const grantedAclTargets = new Set();
+const grantedAclTargets = new Map();
 
 /**
  * 授予 ALL APPLICATION PACKAGES RX（裁决 2 落地）。幂等：先 `icacls <dir>` 读现状，
- * 输出含 All Application Packages 或 S-1-15-2-1 即跳过。
+ * 输出含 All Application Packages 的显示名或 S-1-15-2-1 即跳过。
  * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
  * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
  * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
@@ -212,7 +256,8 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
       const grantRes = icaclsRunner([dir, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:${flags}`]);
       if (grantRes && !grantRes.error && grantRes.status === 0) {
         summary.granted.push(dir);
-        grantedAclTargets.add(dir);
+        const key = path.resolve(stripWinExtendedPrefix(path.normalize(dir))).toLowerCase();
+        if (!grantedAclTargets.has(key)) grantedAclTargets.set(key, dir);
       } else {
         summary.failed.push({ path: dir, reason: icaclsFailureReason(grantRes) });
       }
@@ -256,15 +301,16 @@ export function revokeWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
 
 /**
  * closeAll 回收入口（契约 §D4「卸载/停用统一清理口」）：仅回收本进程实际授予（granted）的目录，
- * skipped（预存在）与 failed 不动；未授予过 → 零成本 no-op。幂等；任何失败都不抛。
+ * skipped（预存在）不动；回收失败保留记录供下次重试；未授予过 → 零成本 no-op。幂等；任何失败都不抛。
  */
 export function revokeWindowsPacSandboxAclIfGranted({ icaclsRunner = defaultIcaclsRunner } = {}) {
   if (grantedAclTargets.size === 0) {
     return { granted: [], skipped: [], failed: [] };
   }
-  const targets = { inherit: [...grantedAclTargets], traverse: [] };
-  grantedAclTargets.clear();
-  return revokeWindowsPacSandboxAcl({ grantTargets: targets, icaclsRunner });
+  const targets = { inherit: [...grantedAclTargets.values()], traverse: [] };
+  const summary = revokeWindowsPacSandboxAcl({ grantTargets: targets, icaclsRunner });
+  for (const dir of summary.granted) grantedAclTargets.delete(path.resolve(stripWinExtendedPrefix(path.normalize(dir))).toLowerCase());
+  return summary;
 }
 
 /**
@@ -355,7 +401,7 @@ export function defaultWindowsProbe(probeData = {}) {
  *     终态判据＝helper exit ＋ stdout EOF（node child "close" 语义：stdio 流全部消费完毕；
  *     launch 模式下 worker 持有继承的 stdout 写端，故 close 必晚于 worker 应答——实测验证）。
  *   - kill(sig)：pid 已知 → process.kill(pid, sig)（win32 上 Node 语义＝TerminateProcess；
- *     进程已退 ESRCH 吞掉）＋关闭三条流；pid 未知 → 记录待 ack 后补杀，同时立即杀 helper 子进程。
+ *     进程已退 ESRCH 吞掉）＋关闭三条流；pid 未知 → 保留 stderr 待 ack 后补杀。helper 尚存活时立即杀。
  * 全程无未处理 rejection/error：三条流均挂 error 吞噬 handler，终态一律经 exit/close 表达。
  *
  * #335 交付门（launch-and-delivery-gated-exit；win32 CI run 50344030248 根因修复）：
@@ -379,10 +425,13 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     this._acked = false;
     this._ackFailure = null;
     this._pendingKillSig = null;
+    this._ackDrainTimer = null;
+    this._closing = false;
     this._errorEmitted = false;
     this._exitEmitted = false;
     this._closeEmitted = false;
     this._helperExitCode = null;
+    this._helperExited = false;
     this._stdoutBuf = "";
     this._stderrBuf = "";
     // #335 交付门标记路径（transport win32 build 生成，经 config 同步达 helper）；
@@ -446,8 +495,10 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     });
     child.on("exit", (code) => {
       this._helperExitCode = code;
+      this._helperExited = true;
       // 终态判定延迟到 child "close"（node 语义：全部 stdio 流消费完毕）——
       // 此时 ack/诊断行必已全部送达，避免 exit 早于 stderr 数据消费的竞态。
+      if (this._pendingKillSig !== null && !this._acked) this._scheduleAckDrainClose();
     });
     child.on("close", (code) => {
       this._emitTerminal(code);
@@ -462,6 +513,15 @@ class WindowsSandboxWorkerShim extends EventEmitter {
 
   _emitTerminal(code) {
     if (this._closeEmitted) return;
+    this._closing = true;
+    clearTimeout(this._ackDrainTimer);
+    this._ackDrainTimer = null;
+    this._closeStreams({ includeStderr: true });
+    if (this._deliveryMarker) {
+      try {
+        rmSync(this._deliveryMarker, { force: true });
+      } catch {}
+    }
     // 无 ack（含 ack 失败）→ 先 error（契约 §D3：读不到 ack 即 error 终态），随后一律 exit → close。
     if (!this._acked && !this._errorEmitted) {
       const detail = this._ackFailure
@@ -515,6 +575,8 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       typeof parsed.helper === "string"
     ) {
       this._acked = true;
+      clearTimeout(this._ackDrainTimer);
+      this._ackDrainTimer = null;
       this._workerPid = parsed.pid;
       // 待补杀（kill 先于 ack 到达）：ack 后立即对 worker PID 补杀。
       if (this._pendingKillSig !== null) {
@@ -525,10 +587,13 @@ class WindowsSandboxWorkerShim extends EventEmitter {
         } catch {
           /* ESRCH 等吞掉：终态由 close 表达 */
         }
+        this._closeStreams({ includeStderr: true });
       }
       return;
     }
     if (parsed.ok === false) {
+      clearTimeout(this._ackDrainTimer);
+      this._ackDrainTimer = null;
       this._ackFailure = {
         stage: typeof parsed.stage === "string" ? parsed.stage : "unknown",
         win32Error: parsed.win32Error,
@@ -575,7 +640,7 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       // #335 交付门：write 回调＝请求帧全部推入内核管道 → 写交付标记 → helper 见标记（或 3s
       // 上限）退出。写失败（含 EPIPE/磁盘错误）吞掉：无标记 → helper 上限退 → EVAL_FAILED。
       stdin.write(payload, (err) => {
-        if (err) return;
+        if (err || this._closing || this._closeEmitted || this._helperExited) return;
         try {
           writeFileSync(this._deliveryMarker, "delivered");
         } catch {
@@ -587,7 +652,7 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     stdin.write(payload);
   }
 
-  /** 终止：pid 已知→直杀 worker（win32＝TerminateProcess）＋关流；pid 未知→待补杀＋立即杀 helper。 */
+  /** 终止：pid 已知→直杀 worker＋关流；pid 未知→待补杀；helper 尚存活则同时终止。 */
   kill(sig = "SIGKILL") {
     if (this._workerPid !== null) {
       try {
@@ -596,16 +661,31 @@ class WindowsSandboxWorkerShim extends EventEmitter {
         /* ESRCH（进程已退）/EPERM 等吞掉：终态由 close 表达 */
       }
     } else {
-      // ack 未达：记录待补杀；同时立即杀 helper 子进程（helper 退出 → 流 EOF → error/exit/close 终态）。
+      // ack 未达：记录待补杀；保留 stderr 消费 helper 已写出的 ack，才能补杀 worker。
       this._pendingKillSig = sig;
+    }
+    // helper 可能仍在等待交付标记，无论 worker PID 是否已知都应立即回收。
+    if (!this._helperExited) {
       try {
         this._child?.kill(sig);
       } catch {}
     }
-    this._closeStreams();
+    this._closeStreams({ includeStderr: this._workerPid !== null });
+    if (this._helperExited && this._workerPid === null && !this._acked) this._scheduleAckDrainClose();
   }
 
-  _closeStreams() {
+  _scheduleAckDrainClose() {
+    if (this._acked || this._closeEmitted || this._closing || this._ackDrainTimer !== null) return;
+    // helper 无 ack 退出后，worker 可能仍持有继承的 stderr 写端。给已缓冲 ack 留出消费窗口，
+    // 然后关闭 stderr，确保 child 的 close 和 PAC worker 槽位结算不依赖该 worker 退出。
+    this._ackDrainTimer = setTimeout(() => {
+      this._ackDrainTimer = null;
+      if (!this._acked && !this._closeEmitted) this._closeStreams({ includeStderr: true });
+    }, 50);
+    this._ackDrainTimer.unref();
+  }
+
+  _closeStreams({ includeStderr = true } = {}) {
     const child = this._child;
     try {
       child?.stdin?.end();
@@ -613,8 +693,10 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     try {
       child?.stdout?.destroy();
     } catch {}
-    try {
-      child?.stderr?.destroy();
-    } catch {}
+    if (includeStderr) {
+      try {
+        child?.stderr?.destroy();
+      } catch {}
+    }
   }
 }
