@@ -1,0 +1,359 @@
+# WP-D #335 — Windows CI（Server SKU 主矩阵）。
+#
+# 用途：
+#   落地 #335 / docs/project/WP-D-335-PLAN.md §D6 CI 契约：npm ci → WP-D1 的
+#   scripts/build-windows-helper.ps1（MSVC cl）源码重建 helper → 与提交产物
+#   src/windows-sandbox/SHA256SUMS 做 sha256 比对 → 跑 win32 测试矩阵。
+#   本文件是 WP-D3 唯一 write scope；不动既有 workflow（契约 §D6）。
+#
+# Runner SKU：
+#   windows-latest 当前解析为 Windows Server 2025 Datacenter（10.0.26100 build 26100，
+#   ImageOS win25-vs2026，ImageVersion 20261213.340.1）——证据见
+#   docs/project/SPIKE-20261218-WP-D0-WINDOWS.md runner 登记（run 50242544023），
+#   与 WP-D0 spike 同一 Server SKU；计划 §D6 亦写明 windows-latest。
+#   不钉 windows-2025 label：其 GH 托管可用性未在仓内验证过，label 错误会在排队期
+#   直接判死 job；windows-latest 是 wp-d0-windows-357.yml 已验证基线。
+#
+# 矩阵范围（本版仅 windows-x64）：
+#   Win10 / LPAC / arm64 / Win11 真机不留占位——未验格如实留白（契约红线：缺格不得
+#   算通过）；Win11 真机与 LPAC 由 WP-D4 经 RDP/cua 抽查另行记录，不进本 workflow。
+#
+# 与 linux-sandbox.yml 双 job 口径的对应关系：
+#   - 本 job 的「源码重建 + sha256 比对」段＝release-build job 口径：与提交产物
+#     byte-for-byte 比对；不等＝/Brepro 决定论重建前提破坏＝供应链漂移＝fail；
+#     提交产物缺失＝首次定版指示态（上传 CI artifact windows-helper-x64 ＋ 明确
+#     指示提交后重跑，绝不静默通过）。
+#   - 本 job 的「全量套件体检」段＝compat job 口径：非闸（continue-on-error），
+#     首跑允许非零，独立失败清单随交付记录；compat 不要求哈希相等。
+#   - 本版单 job 因矩阵仅 windows-x64；未来扩格时新增格按 compat 口径不强制哈希
+#     相等（linux-sandbox 的 job 分离是先例）。
+#
+# 缺失容忍（并行工作包未合入前，本 PR 自身跑绿是验收）：
+#   - WP-D1（scripts/build-windows-helper.ps1 ＋ src/windows-sandbox/ 产物）：构建
+#     脚本缺失 → 构建与哈希校验步骤条件跳过（step 输出 built=false），job 不红。
+#   - WP-D2（test/windows-helper-335.test.js、test/windows-pac-sandbox-335.test.js）：
+#     测试文件缺失 → 对应步骤跳过（job 不红）；存在则跑。
+#   - 全量 Windows 套件为首次体检非闸：continue-on-error: true。
+#
+# 定版模式（workflow_dispatch input helper_mode，default verify）：
+#   - verify（正式轮；PR/push 触发恒为此口径）：提交产物缺失 → 首次定版 gate fail
+#     （供应链红线：正式轮必须已定版）；重建哈希 ≠ SHA256SUMS → 红（漂移）。
+#   - bootstrap（仅用于 helper 源码变更——如 WP-D1 helper.cpp 修改——导致旧定版产物
+#     失效后的重建核验轮）：提交产物缺失 → 不拦：warning annotation ＋ step summary ＋
+#     日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact windows-helper-x64 照传；首次
+#     定版 gate 步跳过；全量 win32 测试矩阵继续跑完。
+#   - 漂移红线仅约束 verify：verify 下产物存在但哈希不等 → 依旧 throw 红；bootstrap 下
+#     同一分支走 warn 路径（旧定版因源码变更失效——记录哈希＋上传 artifact，不拦；
+#     实证：run 50397614954 L429 修复轮）——人工核验回提后必须以 verify 模式重跑闭环。
+#   - 闭环要求：bootstrap 仅用于重建核验轮；主会话人工核验上传的 artifact 并回提至
+#     src/windows-sandbox/（helper-win32-x64.exe ＋ SHA256SUMS）后，必须以 verify
+#     模式重跑本 workflow 完成闭环。
+#   - 并发口径（修 run 50355988549 被同组 PR 轮 cancelled 缺陷）：concurrency 组名尾段
+#     隔离 dispatch 模式（helper_mode；非 dispatch 事件该输入为空 → 'none'）——手动轮
+#     （bootstrap/verify 互不顶）与 PR/push 轮组名必不同、互不取消；同事件同组仍互斥
+#     （同分支连续 push 顶旧 PR 轮、同分支同模式重复 dispatch 顶旧手动轮，原意图保持）。
+#
+# 测试矩阵聚合（修连锁遮蔽缺陷，实证：run 50340908446/50344030248）：
+#   此前任一测试步红会经 GHA 默认 if:success() 连锁跳过其后全部测试步，WH/WS 矩阵
+#   从未在 CI 真跑（六轮「helper 步绿」实为 skipped）。现五个测试步各带
+#   continue-on-error: true ＋ id：任一测试红不再遮蔽后续步——每个红面独立可见
+#   （各自红叉＋spec 输出）。末位「Aggregate test results」步（无 if 条件）读五步
+#   outcome 打表（盘点可见）：四个入闸步（pac-sandbox/windows-helper/windows-pac-
+#   sandbox/dispatch-333）任一 failure → 逐字列出失败步骤名并 throw（job 红＝任一
+#   入闸矩阵红）；全量套件步仅盘点不计 FAILED——run 50359801599 实证：首跑红
+#   53/2053 为 #209/#248/#262/#135/#205/#127/#192 既有钉格家族 win32 存量欠账，
+#   与 #335 无关，入闸会令 job 恒红遮蔽交付面真实状态；摘闸盘点，另立 issue 清偿，
+#   回闸条件：存量 53 格清零。
+#   口径注：verify 模式首次定版 gate／构建硬失败仍会连锁跳过测试与聚合步（红线
+#   不变——彼时 job 已红，无测试面可聚合）。
+
+name: wp-d-windows-335
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      helper_mode:
+        description: 'helper 定版模式：verify＝正式轮（提交产物缺失即首次定版 gate fail，供应链红线；哈希不等红）；bootstrap＝源码变更后的重建核验轮（产物缺失记 warning＋上传 artifact＋输出 BOOTSTRAP-BUILT-SHA256，不拦测试矩阵；哈希不等仍红）。人工核验回提后必须以 verify 重跑闭环。'
+        type: choice
+        options:
+          - verify
+          - bootstrap
+        default: verify
+
+permissions:
+  contents: read
+
+# 并发互斥口径（修 run 50355988549 连锁取消缺陷：原组名下 dispatch 与 PR/push 轮在
+# 同分支算出同名组，cancel-in-progress 互顶）：组名＝workflow 名＋ref/head_ref＋
+# dispatch 模式尾段（helper_mode；PR/push 事件该输入为空 → 'none'）。效果：手动轮
+# 与 PR/push 轮组名必不同（互不取消）；bootstrap 与 verify 手动轮尾段不同（互不顶）；
+# 同事件同组仍互斥——同分支连续 push 顶旧 PR 轮、同分支同模式重复 dispatch 顶旧
+# 手动轮（原意图保持）。
+concurrency:
+  group: wp-d-windows-335-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}-${{ github.event.inputs.helper_mode || 'none' }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64-main:
+    name: windows-x64-main (Server 2025 Datacenter SKU)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      # workflow_dispatch input helper_mode（verify|bootstrap）归一化：PR/push 触发或
+      # 未传时 github.event.inputs 为空 → 回落 verify（正式轮红线不变）。step if 条件
+      # 直接用 github.event.inputs.helper_mode（空串≠'bootstrap'，天然回落 verify 口径）。
+      HELPER_MODE: ${{ github.event.inputs.helper_mode || 'verify' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24.22.3：沿用 wp-d0-windows-357.yml 已验证的下载解包方式（curl --retry ＋
+      # SHASUMS256.txt sha256 校验 ＋ C:\Windows\System32\tar.exe 解压）。不用 setup-node：
+      # 仓内对钉扎 24.22.3 运行时的已验证模式（wp-d0、linux-sandbox）就是手动 sha256 校验
+      # 下载；ci.yml 的 setup-node 用于 ubuntu 主 CI（node 26），属不同口径。
+      - name: Fetch official Node 24.22.3 win-x64 archive, verify sha256
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p /c/wp-d3/downloads /c/wp-d3/runtime/node
+          curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d3/downloads/node-v24.22.3-win-x64.zip https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip
+          curl -fsSL --retry 3 --retry-delay 2 -o /c/wp-d3/downloads/SHASUMS256-node.txt https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
+          (cd /c/wp-d3/downloads && grep 'node-v24.22.3-win-x64.zip$' SHASUMS256-node.txt | sha256sum -c -)
+          /c/Windows/System32/tar.exe -xf /c/wp-d3/downloads/node-v24.22.3-win-x64.zip -C /c/wp-d3/runtime/node
+          /c/wp-d3/runtime/node/node-v24.22.3-win-x64/node.exe --version
+          echo 'C:\wp-d3\runtime\node\node-v24.22.3-win-x64' >> "$GITHUB_PATH"
+
+      # 仓库不提交锁文件（见 ci.yml 注释与 .gitignore）：npm ci 预期失败，回退
+      # npm install --no-audit --no-fund（与 linux-sandbox.yml 口径一致）；
+      # 未来若提交锁文件，npm ci 自动回到严格路径。
+      - name: Install dependencies (npm ci, fallback npm install — no lockfile in repo)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      # WP-D1 提供 scripts/build-windows-helper.ps1（并行分支，尚未合入）：
+      # 脚本不存在 → 跳过构建步骤（step 输出 built=false），下方哈希校验步骤同样
+      # 条件跳过，job 不红。MSVC 环境（vswhere/vcvars64，wp-d0-windows-357.yml 已
+      # 验证形态）按 D3 契约由构建脚本自行负责。
+      - name: Build helper from source (WP-D1 build-windows-helper.ps1; skip if not merged)
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'scripts/build-windows-helper.ps1')) {
+            Write-Host 'WP-D1 构建脚本未合入（scripts/build-windows-helper.ps1 不存在），跳过构建步骤；哈希校验步骤同样条件跳过'
+            Add-Content -Path $env:GITHUB_OUTPUT -Value 'built=false'
+            exit 0
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'built=true'
+          New-Item -ItemType Directory -Force -Path 'C:\wp-d3\ci-out' | Out-Null
+          powershell -File scripts/build-windows-helper.ps1 -OutDir 'C:\wp-d3\ci-out'
+          if ($LASTEXITCODE -ne 0) { throw "scripts/build-windows-helper.ps1 failed with exit code $LASTEXITCODE" }
+
+      # 哈希校验（仅构建真实发生时执行）：CI 重建 helper 的 sha256 与
+      # src/windows-sandbox/SHA256SUMS 中 helper-win32-x64.exe 行比对（release-build 口径）。
+      # - verify 模式产物缺失 → 首次定版指示态：置 missing=true，由下两步上传 artifact
+      #   windows-helper-x64 并以明确信息 fail（供应链红线：正式轮必须已定版）；
+      # - bootstrap 模式产物缺失 → 不拦（重建核验轮）：warning annotation ＋ step summary ＋
+      #   日志打印 BOOTSTRAP-BUILT-SHA256=<hash>；artifact 照传；首次定版 gate 步跳过；
+      #   测试矩阵继续跑完；
+      # - verify 模式产物存在但哈希不等 → fail（/Brepro 决定论重建前提，不等即供应链
+      #   漂移——红线不因模式变动）；bootstrap 模式同一分支 → warn 路径（旧定版因源码
+      #   变更失效：BOOTSTRAP-BUILT-SHA256 ＋ step summary ＋ built_path output，不
+      #   throw；artifact 照传、测试矩阵继续——实证：run 50397614954 L429 修复轮）。
+      - name: Verify built helper sha256 against committed SHA256SUMS
+        id: verify
+        if: steps.build.outputs.built == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $built = Get-ChildItem -Path 'C:\wp-d3\ci-out' -Recurse -Filter 'helper-win32-x64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $built) { throw 'helper-win32-x64.exe not found under C:\wp-d3\ci-out — WP-D1 build script produced no artifact (check -OutDir contract)' }
+          $builtHash = (Get-FileHash -Algorithm SHA256 -Path $built.FullName).Hash.ToLowerInvariant()
+          Write-Host "built helper: $($built.FullName)"
+          Write-Host "built  sha256: $builtHash"
+          $sumsPath = 'src/windows-sandbox/SHA256SUMS'
+          $committedExe = 'src/windows-sandbox/helper-win32-x64.exe'
+          if (-not ((Test-Path $sumsPath) -and (Test-Path $committedExe))) {
+            if ($env:HELPER_MODE -eq 'bootstrap') {
+              Write-Host "committed artifact missing ($committedExe / $sumsPath) — bootstrap 重建核验轮：记录重建哈希并上传 artifact，不拦测试矩阵"
+              Write-Host "BOOTSTRAP-BUILT-SHA256=$builtHash"
+              Write-Host "::warning title=WP-D bootstrap 重建核验轮::committed artifact missing (helper-win32-x64.exe / SHA256SUMS); rebuilt sha256=$builtHash uploaded as artifact windows-helper-x64; 人工核验回提至 src/windows-sandbox/ 后必须以 verify 模式重跑闭环"
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value @(
+                '## WP-D bootstrap 重建核验轮（helper_mode=bootstrap）'
+                ''
+                '- 提交产物：**缺失**（src/windows-sandbox/helper-win32-x64.exe ＋ SHA256SUMS）'
+                "- BOOTSTRAP-BUILT-SHA256: $builtHash"
+                '- CI artifact：**windows-helper-x64**（随本 run 上传）'
+                '- 闭环要求：主会话人工核验 artifact 并回提至 src/windows-sandbox/ 后，必须以 verify 模式重跑本 workflow'
+              )
+            } else {
+              Write-Host "committed artifact missing ($committedExe / $sumsPath) — 首次定版 state（verify 模式：供应链红线，正式轮必须已定版）"
+              if (Test-Path $sumsPath) {
+                Write-Host 'SHA256SUMS content:'
+                Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
+              }
+            }
+            Add-Content -Path $env:GITHUB_OUTPUT -Value 'missing=true'
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "built_path=$($built.FullName)"
+          } else {
+            $line = Select-String -Path $sumsPath -Pattern 'helper-win32-x64\.exe' | Select-Object -First 1
+            if (-not $line) { throw "no helper-win32-x64.exe line found in $sumsPath" }
+            $expected = ($line.Line.Trim() -split '\s+')[0].ToLowerInvariant()
+            $committedHash = (Get-FileHash -Algorithm SHA256 -Path $committedExe).Hash.ToLowerInvariant()
+            Write-Host "SHA256SUMS expects: $expected"
+            Write-Host "committed  sha256: $committedHash"
+            if ($committedHash -ne $expected) { throw "committed artifact does not match its own SHA256SUMS ($committedExe=$committedHash vs $expected) — repo integrity issue; fix before merging" }
+            if ($builtHash -ne $expected) {
+              if ($env:HELPER_MODE -eq 'bootstrap') {
+                Write-Host "committed artifact exists but rebuilt hash differs ($builtHash vs $expected) — bootstrap 重建核验轮：旧定版因源码变更失效，记录重建哈希并上传 artifact，不拦测试矩阵"
+                Write-Host "BOOTSTRAP-BUILT-SHA256=$builtHash"
+                Write-Host "::warning title=WP-D bootstrap 重建核验轮::rebuilt hash differs from committed SHA256SUMS (built=$builtHash, expected=$expected, committed=$committedHash); uploaded artifact windows-helper-x64; 人工核验回提至 src/windows-sandbox/ 后必须以 verify 模式重跑闭环"
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value @(
+                  '## WP-D bootstrap 重建核验轮（helper_mode=bootstrap）'
+                  ''
+                  '- 提交产物：**存在但重建哈希不等**（旧定版因源码变更失效）'
+                  "- rebuilt sha256: $builtHash"
+                  "- SHA256SUMS expects: $expected"
+                  "- committed exe sha256: $committedHash"
+                  '- CI artifact：**windows-helper-x64**（随本 run 上传）'
+                  '- 闭环要求：主会话人工核验 artifact 并回提至 src/windows-sandbox/ 后，必须以 verify 模式重跑本 workflow'
+                )
+                Add-Content -Path $env:GITHUB_OUTPUT -Value "built_path=$($built.FullName)"
+              } else {
+                throw "hash mismatch: CI-built helper ($builtHash) != committed SHA256SUMS ($expected) — /Brepro deterministic-rebuild premise broken; treat as supply-chain drift, do not merge until reconciled"
+              }
+            } else {
+              Write-Host 'hash OK: CI rebuild matches committed SHA256SUMS (release-build 口径)'
+            }
+          }
+
+      # artifact 上传：verify 模式＝首次定版路径（missing=true 时）；bootstrap 模式＝重建
+      # 核验轮主交付（built=true 即随 run 上传，供主会话人工核验回提）。
+      - name: Upload CI-built helper (artifact windows-helper-x64, 首次定版/bootstrap path)
+        if: steps.build.outputs.built == 'true' && (steps.verify.outputs.missing == 'true' || github.event.inputs.helper_mode == 'bootstrap')
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-helper-x64
+          path: ${{ steps.verify.outputs.built_path }}
+          if-no-files-found: error
+
+      # 首次定版 gate 仅 verify 口径执行（供应链红线：正式轮必须已定版）；bootstrap 重建
+      # 核验轮跳过此步，让全量测试矩阵继续（重建核验轮不拦）。
+      - name: 首次定版 gate — download artifact, commit to src/windows-sandbox/, re-run
+        if: steps.build.outputs.built == 'true' && steps.verify.outputs.missing == 'true' && github.event.inputs.helper_mode != 'bootstrap'
+        shell: pwsh
+        run: |
+          throw '首次定版: src/windows-sandbox/ 提交产物缺失（helper-win32-x64.exe + SHA256SUMS）。请下载本次 run 的 artifact windows-helper-x64，将其提交至 src/windows-sandbox/ 后重跑本 workflow 完成哈希校验（WP-D1 交付口径：随包预编译 x64 产物 + SHA256SUMS 入库；linux-sandbox 选项 A 同款供应链口径）。'
+
+      # 测试矩阵：构建/校验跳过时仍全跑；win32 测试在无 helper 时须自然 SKIP 不红
+      # （测试文件内部行为，WP-D2 契约）。每个失败面可操作输出：--test-reporter=spec
+      # （基础调用口径同 ci.yml：node --test --test-timeout=30000）。
+      # 五步各带 continue-on-error ＋ id：单一红面不再连锁遮蔽后续步，末位 Aggregate
+      # 步统一聚合 outcome（job 红＝任一矩阵红）。
+      - name: Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)
+        id: test-pac-sandbox
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec test/pac-sandbox.test.js
+
+      # WP-D2 提供 test/windows-helper-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
+      - name: Test windows-helper-335 (WP-D2; skip if not merged)
+        id: test-windows-helper-335
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          # #335 诊断定案：冷 runner node 多实例首启间歇迟滞（W335-2/3/7），暖机加固零语义改动 [Refs #335]
+          for i in 1 2 3 4 5 6 7 8; do node --version; done
+          if [ ! -f test/windows-helper-335.test.js ]; then
+            echo 'WP-D2 测试文件 test/windows-helper-335.test.js 未合入，跳过该格（存在则跑，缺失不红）'
+            exit 0
+          fi
+          node --test --test-timeout=30000 --test-reporter=spec test/windows-helper-335.test.js
+
+      # WP-D2 提供 test/windows-pac-sandbox-335.test.js（并行分支）：缺失则跳过不红，存在则跑。
+      - name: Test windows-pac-sandbox-335 (WP-D2; skip if not merged)
+        id: test-windows-pac-sandbox-335
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          if [ ! -f test/windows-pac-sandbox-335.test.js ]; then
+            echo 'WP-D2 测试文件 test/windows-pac-sandbox-335.test.js 未合入，跳过该格（存在则跑，缺失不红）'
+            exit 0
+          fi
+          node --test --test-timeout=30000 --test-reporter=spec test/windows-pac-sandbox-335.test.js
+
+      - name: Test pac-platform-dispatch-333 (win32 dispatch cells)
+        id: test-pac-platform-dispatch-333
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec test/pac-platform-dispatch-333.test.js
+
+      # 全量 Windows 套件：允许非零（continue-on-error），独立失败清单随交付记录。
+      # glob 由 node 自身处理（linux-sandbox.yml 在 node 24.22.3 上同形态已验证）。
+      # 摘闸盘点（run 50359801599 实证）：首跑红 53/2053——#209/#248/#262/#135/
+      # #205/#127/#192 既有钉格家族 win32 存量欠账，与 #335 无关；入闸会令 job 恒红、
+      # 遮蔽本次交付面的真实状态。故从 Aggregate throw 集合摘除：outcome 仍采集仍打表
+      # （盘点可见），不计 FAILED、不 throw；continue-on-error 保持。另立 issue 清偿，
+      # 回闸条件：存量 53 格清零。步骤名按现名保留。
+      - name: Full Windows suite first health-check (非闸, continue-on-error)
+        id: test-full-suite
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/wp-d3/runtime/node/node-v24.22.3-win-x64:$PATH"
+          node --test --test-timeout=30000 --test-reporter=spec "test/*.test.js"
+
+      # Aggregate test results：无 if 条件——五个测试步全部 continue-on-error 后，任一
+      # 测试红不再阻断本步（continue-on-error 的 failure 不破坏后续步的隐式
+      # success()）。读五步 outcome 打表（盘点可见）：四个入闸步（gated=true）任一
+      # failure → 逐字列出失败步骤名并 throw（job 红＝任一入闸矩阵红）；全量套件步
+      # gated=false 仅盘点不计 FAILED（run 50359801599 摘闸实证见其步注释；回闸条件：
+      # 存量 53 格清零）。步骤名/id 与上方五步一一对应，改名须同步。
+      - name: Aggregate test results
+        shell: pwsh
+        env:
+          AGG_OUTCOME_PAC_SANDBOX: ${{ steps.test-pac-sandbox.outcome }}
+          AGG_OUTCOME_WINDOWS_HELPER: ${{ steps.test-windows-helper-335.outcome }}
+          AGG_OUTCOME_WINDOWS_PAC_SANDBOX: ${{ steps.test-windows-pac-sandbox-335.outcome }}
+          AGG_OUTCOME_DISPATCH_333: ${{ steps.test-pac-platform-dispatch-333.outcome }}
+          AGG_OUTCOME_FULL_SUITE: ${{ steps.test-full-suite.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rows = @(
+            [pscustomobject]@{ id = 'test-pac-sandbox';               outcome = $env:AGG_OUTCOME_PAC_SANDBOX;          gated = $true;  name = 'Test pac-sandbox portable subset (win32 full run; no-helper → natural SKIP)' },
+            [pscustomobject]@{ id = 'test-windows-helper-335';        outcome = $env:AGG_OUTCOME_WINDOWS_HELPER;       gated = $true;  name = 'Test windows-helper-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-windows-pac-sandbox-335';   outcome = $env:AGG_OUTCOME_WINDOWS_PAC_SANDBOX;  gated = $true;  name = 'Test windows-pac-sandbox-335 (WP-D2; skip if not merged)' },
+            [pscustomobject]@{ id = 'test-pac-platform-dispatch-333'; outcome = $env:AGG_OUTCOME_DISPATCH_333;        gated = $true;  name = 'Test pac-platform-dispatch-333 (win32 dispatch cells)' },
+            [pscustomobject]@{ id = 'test-full-suite';                outcome = $env:AGG_OUTCOME_FULL_SUITE;          gated = $false; name = 'Full Windows suite first health-check (非闸, continue-on-error)' }
+          )
+          Write-Host '== per-step outcome (GATED=入闸 throw 集合；INV=仅盘点不计 FAILED) =='
+          foreach ($r in $rows) {
+            $gateLabel = if ($r.gated) { 'GATED' } else { 'INV' }
+            Write-Host ("{0,-32} {1,-10} {2,-6} {3}" -f $r.id, $r.outcome, $gateLabel, $r.name)
+          }
+          $gated = @($rows | Where-Object { $_.gated })
+          $failed = @($gated | Where-Object { $_.outcome -eq 'failure' })
+          if ($failed.Count -gt 0) {
+            foreach ($f in $failed) { Write-Host "::error title=测试矩阵红::FAILED step: $($f.name) (id=$($f.id))" }
+            $names = ($failed | ForEach-Object { $_.name }) -join ' | '
+            throw "Aggregate test results: $($failed.Count)/$($gated.Count) gated test step(s) failed — $names"
+          }
+          Write-Host 'Aggregate test results: no failing gated test step (full-suite inventory-only, see table above)'

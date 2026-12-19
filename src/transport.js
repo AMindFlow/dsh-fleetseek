@@ -15,10 +15,21 @@
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { carriesPassthroughCode, readBoundedText, markPostConnectPhase } from "./constants.js";
 import { buildLinuxPacSandboxProfile, defaultLinuxProbe, resolveLinuxSandboxHelperPath } from "./linux-sandbox.js";
+// #335（Refs #153/#335）：Windows AppContainer 沙箱适配（OSB-006/007）——helper 路径解析、
+// ACL 授予面构造、wait 模式探针、win32 stdio shim 与 closeAll ACL 回收入口。
+import {
+  buildWindowsPacSandboxProfile,
+  defaultWindowsProbe,
+  encodeHelperConfig,
+  resolveWindowsSandboxHelperPath,
+  revokeWindowsPacSandboxAclIfGranted,
+  spawnWindowsSandboxWorker as spawnWindowsSandboxWorkerProd,
+} from "./windows-sandbox.js";
 
 const PAC_CODES = Object.freeze({
   FETCH_FAILED: "PAC_FETCH_FAILED",
@@ -261,10 +272,11 @@ function defaultProbeSandbox({ sandboxExecPath, profile, execRealpath, workerPat
 
 /**
  * 逐平台 PAC worker OS 沙箱探测构造表（#333 / #334 / #153，OSB-007）。
- * 含 darwin（OSB-001/002）与 linux（OSB-005）；未落地平台（如 win32）无适配器，
- * 立即回落 direct 并进入 OSB-004 默认拒绝通道。
+ * 含 darwin（OSB-001/002）、linux（OSB-005）与 win32（OSB-006，#335 WP-D）；
+ * 未落地平台无适配器，立即回落 direct 并进入 OSB-004 默认拒绝通道。
+ * 导出仅供测试核查适配器存在性（运行时分派只经 resolveSandboxAdapter，零行为面）。
  */
-const PAC_SANDBOX_PLATFORMS = Object.freeze({
+export const PAC_SANDBOX_PLATFORMS = Object.freeze({
   darwin: Object.freeze({
     build({ execPath, workerPath, sandboxExecPath, cwd }) {
       const built = buildPacSandboxProfile({ execPath, workerPath, cwd });
@@ -302,6 +314,55 @@ const PAC_SANDBOX_PLATFORMS = Object.freeze({
     },
     probe: defaultLinuxProbe,
   }),
+  // #335（Refs #335）：win32 AppContainer 适配器（契约 §D5）。build 成功返回 helper 直 spawn
+  // 形态（args 空——配置经 env FLEETSEEK_WPD_CONFIG 注入）＋ launch 模式 config 与全部工件；
+  // probe＝defaultWindowsProbe（wait 模式探针）。win32 工件经 spec.win32 透传给 runPacWorker
+  // 构造父侧 stdio shim（契约 §D1）。darwin/linux 返回形状零变化。
+  win32: Object.freeze({
+    build({ execPath, workerPath, sandboxExecPath }) {
+      // win32 包裹形态（AppContainer helper + ACL + stdio shim）仅在 win32 宿主有意义；
+      // 非 win32 宿主（含测试模拟 platform:"win32"）一律 build null → 回落 direct → OSB-004 闸，
+      // 与 #335 前「win32 无适配器」行为逐字节一致（回归锁定：既有 win32 模拟格零断言改动）。
+      if (process.platform !== "win32") return null;
+      if (typeof sandboxExecPath !== "string" || sandboxExecPath.length === 0) return null;
+      const built = buildWindowsPacSandboxProfile({ execPath, workerPath, platformHelperExe: sandboxExecPath });
+      if (!built) return null;
+      // #335 交付门（launch-and-delivery-gated-exit；run 50344030248 根因修复）：per-spawn 唯一
+      // 标记路径（profileName 已含时间戳＋随机段）。父侧 shim 在 send write 回调（请求帧全部
+      // 推入内核管道）后写标记；helper ack 后有界轮询（5ms/3s 上限）见标记即退。标记位于
+      // os.tmpdir()（＝%TEMP%，与 helper 侧 GetTempPathW/stale 清扫同域；路径经 config 显式
+      // 透传，helper 不做临时目录解析）。
+      const deliveryMarker = path.join(os.tmpdir(), `fleetseek-335-dlv-${built.profileName}`);
+      const launchConfig = encodeHelperConfig({
+        mode: "launch",
+        exe: built.execRealpath,
+        argv: built.workerArgv,
+        profileName: built.profileName,
+        deliveryMarker,
+      });
+      return {
+        platform: "win32",
+        command: sandboxExecPath,
+        args: [],
+        probeData: {
+          sandboxExecPath,
+          execRealpath: built.execRealpath,
+          workerPath,
+          workerRealpath: built.workerRealpath,
+          grantTargets: built.grantTargets,
+          launchConfig,
+        },
+        win32: {
+          helperExe: sandboxExecPath,
+          launchConfig,
+          deliveryMarker,
+          execRealpath: built.execRealpath,
+          workerRealpath: built.workerRealpath,
+        },
+      };
+    },
+    probe: defaultWindowsProbe,
+  }),
 });
 
 function resolveSandboxAdapter(platform, sandboxOpt) {
@@ -328,11 +389,15 @@ function resolvePacWorkerSpawnSpec(sandboxOpt) {
   const platform = sandboxOpt?.platform ?? process.platform;
   const execPath = sandboxOpt?.execPath ?? process.execPath;
   const workerPath = sandboxOpt?.workerPath ?? PAC_WORKER_PATH;
+  // #335：sandboxExecPath 缺省三分支——linux→随包 Linux helper；win32→随包 Windows helper
+  // （仅 x64 有产物；其余架构 null → build null → direct → OSB-004）；其余→darwin sandbox-exec。
   const sandboxExecPath =
     sandboxOpt?.sandboxExecPath !== undefined
       ? sandboxOpt.sandboxExecPath
       : platform === "linux"
         ? resolveLinuxSandboxHelperPath()
+        : platform === "win32"
+          ? resolveWindowsSandboxHelperPath()
         : SANDBOX_EXEC_PATH;
   const cwd = sandboxOpt?.cwd ?? safeCwd();
   const cache = sandboxOpt?.cache ?? pacSandboxProbeCache;
@@ -377,11 +442,15 @@ function resolvePacWorkerSpawnSpec(sandboxOpt) {
 
   if (!supported) return direct;
 
-  return {
+  const spec = {
     command: built.command,
     args: built.args,
     sandboxed: true,
   };
+  // #335：win32 沙箱工件（helperExe/launchConfig/realpaths）随 spec 透传，供 runPacWorker
+  // 构造父侧 stdio shim；darwin/linux 无 win32 键，返回形状零变化。
+  if (built.win32) spec.win32 = built.win32;
+  return spec;
 }
 
 /**
@@ -659,7 +728,17 @@ function provableConnectPhase(err) {
 }
 
 export function createEntryTransport(entry, deps = {}) {
-  const { fetch: fetchFn, clock, log, spawnProcess = spawn, sandbox: sandboxOpt, allowUnsandboxedPac, handshakeTimeout } = deps;
+  const {
+    fetch: fetchFn,
+    clock,
+    log,
+    spawnProcess = spawn,
+    sandbox: sandboxOpt,
+    allowUnsandboxedPac,
+    handshakeTimeout,
+    // #335：win32 沙箱 shim 工厂注入面（testDeps.spawnWindowsSandboxWorker ?? 生产实现）。
+    spawnWindowsSandboxWorker: spawnWinShim = spawnWindowsSandboxWorkerProd,
+  } = deps;
   if (typeof fetchFn !== "function") throw new TypeError("createEntryTransport 需要注入 fetch");
   // #196（Refs #195/#196）：握手闸标记——仅 relaxed/strict 两个启用态在直连 route 上附着；
   // off / 未收键在 transport 层零附着（缺省读作 relaxed 的职责在 search 快照消费面），
@@ -773,13 +852,21 @@ export function createEntryTransport(entry, deps = {}) {
 
       try {
         const spawnSpec = resolvePacWorkerSpawnSpec(sandboxOpt);
-        child = spawnProcess(spawnSpec.command, spawnSpec.args, {
-          stdio: ["ignore", "ignore", "ignore", "ipc"],
-          env: { ELECTRON_RUN_AS_NODE: "1" },
-          cwd: undefined,
-          signal,
-          killSignal: "SIGKILL",
-        });
+        if (spawnSpec.win32) {
+          // #335（Refs #335）：win32 沙箱态——helper launch-and-exit ＋ 继承管道 JSON-lines ＋
+          // 父侧 shim（契约 §D1）。shim 的 pid 初值 null（watchdog/RSS 块在 win32 自然跳过），
+          // send/message/kill/exit/close 语义与 ChildProcess 对齐，下游 wall 时钟/abort/单槽/
+          // OSB-004 全部自然复用，零 win32 专属旁路逻辑。
+          child = spawnWinShim(spawnSpec.win32);
+        } else {
+          child = spawnProcess(spawnSpec.command, spawnSpec.args, {
+            stdio: ["ignore", "ignore", "ignore", "ipc"],
+            env: { ELECTRON_RUN_AS_NODE: "1" },
+            cwd: undefined,
+            signal,
+            killSignal: "SIGKILL",
+          });
+        }
       } catch (err) {
         if (isAbort(err, signal)) {
           finish(abortError());
@@ -1121,6 +1208,15 @@ export function createEntryTransport(entry, deps = {}) {
       pacResultCache.clear();
       for (const worker of [...activePacWorkers]) worker.close();
       for (const waiter of [...pendingPacWaiters]) waiter.close();
+      // #335：win32 停用回收——本进程探针实际授予的 ACL best-effort 回收（契约 §D4；幂等，
+      // 非 win32 或未授予过时零成本 no-op）。icacls 为 spawnSync 同步执行：单目录毫秒级、
+      // 上限＝已授予目录数之和，在 closeAll 语义容忍内；revoke 内部永不抛（失败 best-effort
+      // 仅记录于返回值，不阻塞停用——权限问题已由探针→OSB-004 路径显式暴露）。
+      if (process.platform === "win32") {
+        try {
+          revokeWindowsPacSandboxAclIfGranted();
+        } catch {}
+      }
     },
   };
   Object.defineProperty(transport, "outboundCount", {

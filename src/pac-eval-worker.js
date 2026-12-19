@@ -24,6 +24,15 @@
 //      "R" -> 调用期抛错或超时；"T" -> 返回值非 string；"L" -> 返回指令超 4096 字符上限；
 //      "S" + directive -> 长度 ≤ 4096 的指令文本。
 //  - stdio 由父进程设为 ignore，本 worker 不向 stdout/stderr 写入任何脚本或 URL 内容。
+//  - #335（Refs #153/#335，WP-D 契约 §D1）：win32 沙箱态新增 stdio JSON-lines 协议形态。
+//    Windows 纯 JS 无法注入 libuv IPC 命名管道握手（spike 已证容器新建对象访问检查拒绝宿主
+//    命名管道，句柄必须继承），故 win32 沙箱态的 worker 协议＝继承 stdio 管道上的 JSON-lines：
+//    父（经 helper CreateProcessW 继承的匿名管道）→ worker 一行 JSON 请求 {id,script,url,host}
+//    写 worker stdin；worker → 父 一行 JSON {id,outcome} 写 worker stdout 后退出（flush 后 exit(0)）。
+//    形态开关：env FLEETSEEK_PAC_STDIO_IPC=1 且 process.channel 缺席 → stdio JSON-lines；
+//    否则一律现行 Node IPC（process.channel 存在即走原路径；env 开关存在但 channel 存在仍以
+//    channel 优先）。stdin EOF（父/helper gone）→ exit(0)，等价 disconnect 自救语义。
+//    win32 直 spawn 态（OSB-004 放行）与 darwin/linux 保持 Node IPC 零变化。
 
 import vm from "node:vm";
 
@@ -242,27 +251,89 @@ function evaluatePacInVm(script, targetUrl, host) {
   return "R";
 }
 
-// 父进程正常断开 IPC（或意外退出导致通道关闭）时自救退出，避免孤儿常驻。
-process.on("disconnect", () => process.exit(0));
+// #335：win32 沙箱态协议形态开关（契约 §D1）——process.channel 存在（darwin/linux 直 spawn 与
+// 沙箱包裹形态、win32 直 spawn 态）一律走现行 Node IPC；仅 channel 缺席且 env 开关显式为 "1"
+// （win32 沙箱态：helper 继承管道注入）才进入 stdio JSON-lines 形态。
+const usesStdioJsonLinesIpc = !process.channel && process.env.FLEETSEEK_PAC_STDIO_IPC === "1";
 
-let handled = false;
-process.on("message", (msg) => {
-  if (handled) return;
-  handled = true;
-  const id = msg && typeof msg === "object" ? msg.id : undefined;
-  let outcome = "R";
-  try {
-    outcome = evaluatePacInVm(msg?.script ?? "", msg?.url ?? "", msg?.host ?? "");
-  } catch {
-    outcome = "R";
-  }
-  if (typeof process.send === "function") {
+if (usesStdioJsonLinesIpc) {
+  // ── win32 沙箱态：stdio JSON-lines（单发即退）────────────────────────────────────
+  // stdin/stdout 为 helper 从自身 GetStdHandle 复制出的继承匿名管道（OSB-006 §4 IPC 句柄落地
+  // 形态）。收一行 JSON 请求 → 现有 evaluatePacInVm → stdout 写一行 {id,outcome}，flush 后
+  // exit(0)。stdin EOF（父进程崩溃/卸载 → 管道写端随父销毁 → 本侧 EOF）→ exit(0) 自救
+  // （＝disconnect 自救的等价语义；Job kill-on-close 为兜底，契约 §D2）。
+  // 该形态不注册 process.on("disconnect")（无 IPC channel 可断）。
+  //
+  // 分帧＝手工按 "\n" 切分（协议唯一行终止符），不用 readline（win32 CI run 50340908446 教训）：
+  // readline 把 U+2028/U+2029 也当行终止符，而 JSON.stringify 按 JSON-superset 不转义二者——
+  // 请求行含原始 U+2028/U+2029（表驱动/真实 PAC 脚本字符串字面量内合法出现）时会被 readline
+  // 假性切分 → 首段 JSON.parse 失败 → worker 无应答退出 → 父侧 EVAL_FAILED。
+  let buf = "";
+  let handled = false;
+  const handleLine = (line) => {
+    if (handled) return;
+    handled = true;
+    let req;
     try {
-      process.send({ id, outcome }, () => process.exit(0));
-      return;
+      req = JSON.parse(line);
     } catch {
-      process.exit(0);
+      process.exit(0); // 畸形请求行：fail-closed（父侧 wall 时钟/close → EVAL_FAILED）
     }
-  }
-  process.exit(0);
-});
+    if (!req || typeof req !== "object") process.exit(0);
+    const id = req.id;
+    let outcome = "R";
+    try {
+      outcome = evaluatePacInVm(req.script ?? "", req.url ?? "", req.host ?? "");
+    } catch {
+      outcome = "R";
+    }
+    let payload;
+    try {
+      payload = JSON.stringify({ id, outcome });
+    } catch {
+      payload = JSON.stringify({ id, outcome: "R" });
+    }
+    // flush 后退出：stdout 为继承管道，write 回调保证行完整送达父侧 shim 后再 exit。
+    process.stdout.write(`${payload}\n`, () => process.exit(0));
+  };
+  // setEncoding("utf8")：StringDecoder 跨 chunk 安全解码多字节字符（原始 U+2028 等不得被
+  // chunk 边界截成乱码）。请求行恒以 "\n" 结尾（父侧 shim 协议），半行残尾在 EOF 时丢弃。
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    buf += chunk;
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx);
+      buf = buf.slice(idx + 1);
+      handleLine(line);
+    }
+  });
+  process.stdin.on("end", () => process.exit(0)); // stdin EOF → 自救退出（等价 disconnect 语义）
+  process.stdin.on("error", () => process.exit(0)); // stdin 不可读（部署错误）→ fail-closed 自救
+} else {
+  // ── 现行 Node IPC 形态（darwin/linux 与 win32 直 spawn 态；代码路径零变化）──────────
+  // 父进程正常断开 IPC（或意外退出导致通道关闭）时自救退出，避免孤儿常驻。
+  process.on("disconnect", () => process.exit(0));
+
+  let handled = false;
+  process.on("message", (msg) => {
+    if (handled) return;
+    handled = true;
+    const id = msg && typeof msg === "object" ? msg.id : undefined;
+    let outcome = "R";
+    try {
+      outcome = evaluatePacInVm(msg?.script ?? "", msg?.url ?? "", msg?.host ?? "");
+    } catch {
+      outcome = "R";
+    }
+    if (typeof process.send === "function") {
+      try {
+        process.send({ id, outcome }, () => process.exit(0));
+        return;
+      } catch {
+        process.exit(0);
+      }
+    }
+    process.exit(0);
+  });
+}

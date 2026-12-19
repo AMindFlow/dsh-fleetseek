@@ -43,7 +43,7 @@ Gemini 展示验证与其余适配器开发可以并行。Bing RSS 已用公开�
 | 阶段／工作包 | 前置 | 交付与验收 |
 | --- | --- | --- |
 | **WP-D0 阶段 0 探针** [#357](https://github.com/AMindFlow/dsh-fleetseek/issues/357) ✅ **已完成（2026-12-18，PR #359，main `80eb1c8`）** | 无（已交付） | 报告 [SPIKE-20261218-WP-D0-WINDOWS.md](SPIKE-20261218-WP-D0-WINDOWS.md)：A5–A7 部分成立、A8 未验证；SID 正名 `ALL APPLICATION PACKAGES=S-1-15-2-1`；bind/listen 可成功但宿主回环不可建；libuv 1.52.1 pipe 挂起；AC 自有目录可写。原始结果及运行 gate 已入库。 |
-| **WP-D Windows 实现版** [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)（blocked） | WP-D0 已完结；四项裁决已定（见[三平台验收速览](WP-D-DECISIONS-AND-EXPECTATIONS.md)）；**只差 Windows 11 实例**（含真实 DSH Windows 安装形态验证） | OSB-006/007/008 Windows 实现：AppContainer 零 capability＋Job Object＋最小读面；Windows Server CI 主矩阵＋Windows 11 真机抽查；验收预期按速览；未通过不放行。 |
-| **0.6.x 发版备料** | WP-D 合入并验收通过 | 版本面值／升级说明／release record；人工目视放行后按发布配方四路外发（仍受发布闸门约束）。 |
+| **WP-D Windows 实现版** [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335) 🟢 **验收全绿候终审合入（2026-12-19，PR #363）** | 实现＋双环境验收完成：CI 轮9 `50412665676` 逐格 32 格全✔（W335 16＋D 6＋WH 5＋WS 5）；真机 26H2（同内核族，Win11 行如实注记）tests-sandbox p5f0s0、dispatch p23f0s2、helper 22/22、acl-deny REJECTED、probe-sandbox p9f0s0；helper 83f80e64 /Brepro 人工核验回提；WS-W2 三形态定罪链＋Z 形态修复（e3c60a5）见交付记录 §6.4 | OSB-006/007/008 Windows 实现：AppContainer 零 capability＋Job Object＋最小读面；Windows Server CI 主矩阵＋真机抽查；验收预期按速览——**已达标**。 |
+| **0.6.x 发版备料** 🟢 **草稿就绪候人工目视放行** | 备料分支 `prep/0.6.1-335`（version 0.6.1＋CHANGELOG 0.6.1 段草稿＋升级说明，红线自查过，未 push 候 WP-D 合入 rebase） | 版本面值／升级说明／release record；人工目视放行后按发布配方四路外发（仍受发布闸门约束）。 |
 
 边界：Project #1 中 #153、#335 为 P0（#357 已 Done）；#344（Parallel 免 key 搜索）与 #216 留 P1 候选，不纳入本版。本轮只立探针，不写生产代码、不自行放宽 OSB-006 红线。[v0.6.0 发布记录](releases/v0.6.0.md) §4 的 Linux 平台残余未验项照旧留档，不扩成本版新范围。
