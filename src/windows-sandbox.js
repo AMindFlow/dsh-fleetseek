@@ -235,6 +235,8 @@ const grantedAclTargets = new Map();
  * 授予 ALL APPLICATION PACKAGES RX（裁决 2 落地）。幂等：先 `icacls <dir>` 读现状，
  * 输出含 All Application Packages 的显示名或 S-1-15-2-1 即跳过。
  * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
+ * 读取失败 fail-closed（0.6.1 RC 独立复核 P1，Refs #335）：读失败≠无 ACE，该目录零触碰仅记 failed，
+ * 防止误授予后卸载 /remove:g 连坐删除既有 ALL APPLICATION PACKAGES 授权。
  * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
  * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
  */
@@ -249,7 +251,16 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
     if (typeof dir !== "string" || dir.length === 0) continue;
     try {
       const readRes = icaclsRunner([dir]);
-      if (readRes && !readRes.error && readRes.status === 0 && icaclsOutputHasSid(readRes)) {
+      // 读取结果语义三分（0.6.1 RC 独立复核 P1，Refs #335）：
+      //   读成功且含 SID → skipped（幂等）；读成功不含 → grant（现逻辑）；
+      //   读失败（readRes.error 或 status≠0，含 readRes 为空的防御）→ fail-closed 零触碰，仅记 failed。
+      // 教训：读取执行失败 ≠ 无 ACE——icacls 无法区分授权归属，若读败仍授予，卸载时 /remove:g
+      // 会把目录上既有的 ALL APPLICATION PACKAGES ACE 连坐删除，单目录读败被放大成既有授权面破坏。
+      if (!readRes || readRes.error || readRes.status !== 0) {
+        summary.failed.push({ path: dir, reason: icaclsFailureReason(readRes) || "read failed" });
+        continue;
+      }
+      if (icaclsOutputHasSid(readRes)) {
         summary.skipped.push(dir); // 已含该 SID ACE（幂等跳过）
         continue;
       }

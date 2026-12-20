@@ -1035,6 +1035,50 @@ test("W335-13d (#335): 已授 ACL 回收集按大小写与 extended 前缀去重
   }
 });
 
+test("W335-13e (#335): icacls 读取失败须 fail-closed——零 grant 零记账仅记 failed", () => {
+  // 教训来源：0.6.1 RC 独立复核 P1（Refs #335）。读取失败 ≠ 无 ACE——icacls 无法区分授权归属，
+  // 若读败仍授予，卸载时 /remove:g 会把目录上既有的 ALL APPLICATION PACKAGES ACE 连坐删除。
+  // 语义三分：读成功含 SID→skipped／读成功不含→grant／读失败（error、status≠0、空结果）→零触碰仅记 failed。
+  const errDir = "C:\\rt-335e-readerr";
+  const failDir = "C:\\rt-335e-readfail";
+  const okDir = "C:\\rt-335e-grantok";
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    if (args.length === 1) {
+      if (args[0] === errDir) return { error: Object.assign(new Error("spawn icacls EBUSY"), { code: "EBUSY" }) };
+      if (args[0] === failDir) return { status: 1, stdout: "", stderr: "Unexpected error processing ACLs." };
+      return { status: 0, stdout: "BUILTIN\\Users:(RX)", stderr: "" }; // 正常目录：可读且无 ALL APPLICATION PACKAGES ACE
+    }
+    return { status: 0, stdout: "successfully processed", stderr: "" };
+  };
+  try {
+    const summary = ensureWindowsPacSandboxAcl({
+      grantTargets: { inherit: [errDir, failDir], traverse: [okDir] },
+      icaclsRunner,
+    });
+    // 两读败目录：granted/skipped 均不含（零触碰），failed 含二者且携可操作原因
+    assert.deepEqual(summary.granted, [okDir], "读取失败的目录不得被授予、不得进 granted 集");
+    assert.deepEqual(summary.skipped, []);
+    assert.deepEqual(summary.failed.map(({ path: p }) => p), [errDir, failDir], "读取失败目录须逐一记 failed");
+    assert.match(summary.failed[0].reason, /EBUSY/, "spawn 失败原因须透传");
+    assert.match(summary.failed[1].reason, /exit=1/, "非零退出原因须含状态码");
+    // 读败目录的 /grant 调用必须零次；正常可读目录仍走 grant（traverse 面 (RX) 非继承）
+    assert.deepEqual(
+      calls.filter((args) => args.includes("/grant")),
+      [[okDir, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:(RX)`]],
+      "读败目录零 grant 调用；仅读成功且无 SID 者授予",
+    );
+    // 记账口径：grantedAclTargets 不含读败目录——closeAll 回收集仅授予成功的正常目录
+    calls.length = 0;
+    const revoke = revokeWindowsPacSandboxAclIfGranted({ icaclsRunner });
+    assert.deepEqual(revoke.granted, [okDir], "grantedAclTargets 不得记账读失败的目录");
+    assert.deepEqual(calls, [[okDir, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID]]);
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }); // 兜底清账，防污染后续格的回收断言
+  }
+});
+
 test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-14.txt`);
   // 诱饵进程：伪造 ack 的 pid 指向它——若 shim 被劫持误杀伪造 pid，本进程死亡（测试红）；
