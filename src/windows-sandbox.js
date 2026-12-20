@@ -228,6 +228,40 @@ function icaclsOutputHasSid(res) {
   return ACL_MARKER_NAMES.some((marker) => out.includes(marker.toLowerCase()));
 }
 
+/**
+ * icacls 读输出「可辨认性」判定（0.6.1 RC 交叉复核 P1 收口，Refs #335）。
+ * status===0 只是进程退出语义，本函数回答「这次读到底拿到了什么」：命中任一现实不可辨认
+ * 指纹即与读失败同等 fail-closed（该目录零触碰、零授予、零记账）——
+ *   1) stdout 非空但全空白：真实 icacls 成功必打路径头行与 ACE 行，纯空白输出说明解析面
+ *      拿不到任何 ACL 事实（交叉复核缺口 b）。
+ *   2) stdout 含 U+FFFD：defaultIcaclsRunner 以 encoding:"utf8" 解码，CP936/GBK 本地化输出
+ *      的字节流被 UTF-8 解码必然呈替换字符——乱码即解码错位的确定性指纹，字节级证据链已断，
+ *      不得据此判「无 ACE」（交叉复核缺口 a，已用 CP936 字节复现 read→grant→remove 连坐风险链）。
+ *   3) ACE 行含非 ASCII 字符且 marker 未命中：部分中文 Windows 环境 icacls 以本地化 ACE 显示名
+ *      输出（如「所有用户」）——不含任何可辨认 marker 的本地化名，「marker 未命中」≠「无 ACE」；
+ *      继续 grant 等于把「读不出」当「确认不存在」，卸载 /remove:g 会连坐误删该目录既有
+ *      ALL APPLICATION PACKAGES ACE（交叉复核缺口 a 的乱码残留形态）。
+ * 语义边界（交叉复核裁决，非遗漏）：stdout 为空串维持既有「合法无 ACE→grant」路径（与既有
+ * fixture 形态兼容、由 W335-13/13b/13d 锁定）；status 0＋空 stdout 在真实 icacls 不存在
+ * （成功必打路径头），真实现实的不可辨认指纹＝全空白/含 \uFFFD/非 ASCII ACE 行三类，均已 fail-closed。
+ * 不含任何 ACE 行、纯 ASCII、非空的 status 0 输出仍是合法「无 ACE」，继续走 grant（现有正常路径，勿误伤）。
+ * @returns {string|null} 不可辨认原因；null 表示输出可辨认。
+ */
+function icaclsReadUnreadableReason(res) {
+  const stdout = typeof res?.stdout === "string" ? res.stdout : "";
+  // 指纹 1：非空但全空白（空串按上方裁决维持既有 grant 路径）
+  if (stdout.length > 0 && stdout.trim() === "") return "stdout-blank (全空白读输出)";
+  // 指纹 2：CP936/GBK 字节被 UTF-8 解码的确定性指纹
+  if (stdout.includes("\uFFFD")) return "stdout-utf8-replacement (CP936/GBK 字节被 UTF-8 解码为 U+FFFD)";
+  // 指纹 3：ACE 行（以空白缩进且含 ":(" 权限段）呈本地化非 ASCII 显示名且无任何可辨认 marker
+  const aceLines = stdout.split("\n").filter((line) => /^\s/.test(line) && line.includes(":("));
+  // 非 ASCII 判定只看 >0x7F（\r 等控制符不算），避免把 CRLF 结尾的英文 ACE 行误伤成本地化指纹。
+  if (aceLines.length > 0 && aceLines.some((line) => /[^\x00-\x7F]/.test(line)) && !icaclsOutputHasSid(res)) {
+    return "ace-names-localized (ACE 行含非 ASCII 本地化显示名且无可辨认 marker)";
+  }
+  return null;
+}
+
 /** 本进程生命周期内实际授予成功的目录集（closeAll 回收依据；契约 §D4「回收：closeAll()」）。 */
 const grantedAclTargets = new Map();
 
@@ -237,6 +271,8 @@ const grantedAclTargets = new Map();
  * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
  * 读取失败 fail-closed（0.6.1 RC 独立复核 P1，Refs #335）：读失败≠无 ACE，该目录零触碰仅记 failed，
  * 防止误授予后卸载 /remove:g 连坐删除既有 ALL APPLICATION PACKAGES 授权。
+ * 输出不可辨认（全空白/含 U+FFFD 乱码/非 ASCII ACE 名指纹）同属读失败（交叉复核 P1 收口，
+ * 见 icaclsReadUnreadableReason）。
  * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
  * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
  */
@@ -251,9 +287,10 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
     if (typeof dir !== "string" || dir.length === 0) continue;
     try {
       const readRes = icaclsRunner([dir]);
-      // 读取结果语义三分（0.6.1 RC 独立复核 P1，Refs #335）：
-      //   读成功且含 SID → skipped（幂等）；读成功不含 → grant（现逻辑）；
-      //   读失败（readRes.error 或 status≠0，含 readRes 为空的防御）→ fail-closed 零触碰，仅记 failed。
+      // 读取结果语义三分＋可辨认性判定（0.6.1 RC 独立复核 P1，Refs #335）：
+      //   读成功且含 SID → skipped（幂等）；读成功不含且输出可辨认 → grant（现逻辑）；
+      //   读失败（readRes.error 或 status≠0，含 readRes 为空的防御）或读成功但输出不可辨认
+      //   （icaclsReadUnreadableReason 三指纹）→ fail-closed 零触碰，仅记 failed。
       // 教训：读取执行失败 ≠ 无 ACE——icacls 无法区分授权归属，若读败仍授予，卸载时 /remove:g
       // 会把目录上既有的 ALL APPLICATION PACKAGES ACE 连坐删除，单目录读败被放大成既有授权面破坏。
       if (!readRes || readRes.error || readRes.status !== 0) {
@@ -262,6 +299,13 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
       }
       if (icaclsOutputHasSid(readRes)) {
         summary.skipped.push(dir); // 已含该 SID ACE（幂等跳过）
+        continue;
+      }
+      // 读成功但输出不可辨认（全空白/U+FFFD 乱码/本地化 ACE 名指纹）＝与读失败同等 fail-closed：
+      // 零触碰、零授予、零记账，仅记 failed（read-unreadable 语义，Refs #335 交叉复核）。
+      const unreadable = icaclsReadUnreadableReason(readRes);
+      if (unreadable) {
+        summary.failed.push({ path: dir, reason: `read-unreadable: ${unreadable}` });
         continue;
       }
       const grantRes = icaclsRunner([dir, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:${flags}`]);
@@ -282,8 +326,11 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
 function icaclsFailureReason(res) {
   if (!res) return "no-result";
   if (res.error) return res.error.code ?? res.error.message ?? "spawn-error";
-  const detail = String(res.stderr ?? res.stdout ?? "").trim().split("\n")[0];
-  return `exit=${res.status}${detail ? ` ${detail.slice(0, 200)}` : ""}`;
+  // 交叉复核 P1 收口（Refs #335）：?? 不兜底空串——stderr 为 "" 时曾直接丢掉 stdout 诊断，改 || 回退；
+  // status===null 即进程被 signal 杀死，reason 必须带 signal 留痕供排障。
+  const detail = String(res.stderr || res.stdout || "").trim().split("\n")[0];
+  const signal = res.status === null ? ` signal=${res.signal ?? "unknown"}` : "";
+  return `exit=${res.status}${signal}${detail ? ` ${detail.slice(0, 200)}` : ""}`;
 }
 
 /**
