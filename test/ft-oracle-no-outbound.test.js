@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { startStubEndpoint } from "./helpers/fetch-oracle.js";
 
 const TEST_DIR = new URL("./", import.meta.url);
@@ -16,7 +17,9 @@ const RESERVED_DOMAIN = /(^|\.)(invalid|test|localhost|example|example\.com|exam
 const looksDomain = (h) => /^[a-zA-Z][a-zA-Z0-9.-]*$/.test(h) && h.includes(".");
 
 test("G1 静态源扫：ft-oracle-* 测试与 helper 不得出现非保留域 URL 字面量与原始网络 import", () => {
-  const files = readdirSync(TEST_DIR.pathname).filter(
+  // #335 复核 P2：win32 下 URL.pathname 产出 "/C:/..." 前导斜杠路径，readdirSync 抛 ENOENT
+  // 使 G1/G4 恒红、零出站守卫实际没跑起来；fileURLToPath 复活（darwin 下两函数逐字等值）。
+  const files = readdirSync(fileURLToPath(TEST_DIR)).filter(
     (f) => (f.startsWith("ft-oracle-") && f.endsWith(".test.js")) || f === "fetch-oracle.js",
   );
   assert.ok(files.length >= 6, `ft-oracle-* 骨架文件数量异常：${files.join(",")}`);
@@ -77,8 +80,9 @@ test("G3 进程内哨兵自证：非回环 globalThis.fetch 被拒，回环放�
 // 守卫改由本测试自派生子进程验证——子进程以 --import 挂 fetch-offline-guard（非回环真实 fetch
 // 直接抛 ORACLE-GUARD），跑 provider oracle 文件（含官方兜底腿真实 fetch 面）必须全绿。
 test("G4 全进程守卫（--import fetch-offline-guard 自派生）：CI 级零真实出站", { timeout: 180_000 }, () => {
-  const root = new URL("../", import.meta.url).pathname;
-  const guard = new URL("../scripts/fetch-offline-guard.mjs", import.meta.url).pathname;
+  // #335 复核 P2：同上——win32 的 .pathname 前导斜杠曾使守卫子进程静默失效，fileURLToPath 复活
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const guard = fileURLToPath(new URL("../scripts/fetch-offline-guard.mjs", import.meta.url));
   const res = spawnSync(
     process.execPath,
     ["--import", guard, "--test", "--test-timeout=20000", "test/ft-oracle-provider.test.js"],
