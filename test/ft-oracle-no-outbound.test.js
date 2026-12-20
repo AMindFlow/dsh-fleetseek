@@ -19,10 +19,17 @@ const looksDomain = (h) => /^[a-zA-Z][a-zA-Z0-9.-]*$/.test(h) && h.includes(".")
 test("G1 静态源扫：ft-oracle-* 测试与 helper 不得出现非保留域 URL 字面量与原始网络 import", () => {
   // #335 复核 P2：win32 下 URL.pathname 产出 "/C:/..." 前导斜杠路径，readdirSync 抛 ENOENT
   // 使 G1/G4 恒红、零出站守卫实际没跑起来；fileURLToPath 复活（darwin 下两函数逐字等值）。
+  // 本轮修复（Refs #335 复核 P2）："helper"＝helpers/fetch-oracle.js（oracle 桩本体）单数特指，旧拼法
+  // 在顶层精确匹配 f === "fetch-oracle.js" 一直未命中，桩从未被真正扫到；现以子目录相对路径绝对拼接
+  // 显式入扫。helpers/ 其余 provider oracle fixture 携带与 src 一致的生产端点字面量属合法声明，不在
+  // G1 静态扫描意图内——其运行期零出站由 G4 --import fetch-offline-guard 进程级守卫锁定。
   const files = readdirSync(fileURLToPath(TEST_DIR)).filter(
-    (f) => (f.startsWith("ft-oracle-") && f.endsWith(".test.js")) || f === "fetch-oracle.js",
+    (f) => f.startsWith("ft-oracle-") && f.endsWith(".test.js"),
   );
-  assert.ok(files.length >= 6, `ft-oracle-* 骨架文件数量异常：${files.join(",")}`);
+  files.push("./helpers/fetch-oracle.js");
+  // 本轮实测结构：顶层 ft-oracle-* 测试 12 ＋ oracle 桩 1 ＝ 13；下限取实测结构值（旧下限 6 按新结构上调），
+  // 任何一格消失（骨架被删或桩拼法再退化）即红，防"扫描集悄悄变空/变小"。
+  assert.ok(files.length >= 13, `ft-oracle-* 骨架文件数量异常：${files.join(",")}`);
   for (const f of files) {
     const src = readFileSync(new URL(f, TEST_DIR), "utf8");
     for (const m of src.matchAll(/https?:\/\/([^\s"'`)\/?#]+)/g)) {
@@ -80,9 +87,13 @@ test("G3 进程内哨兵自证：非回环 globalThis.fetch 被拒，回环放�
 // 守卫改由本测试自派生子进程验证——子进程以 --import 挂 fetch-offline-guard（非回环真实 fetch
 // 直接抛 ORACLE-GUARD），跑 provider oracle 文件（含官方兜底腿真实 fetch 面）必须全绿。
 test("G4 全进程守卫（--import fetch-offline-guard 自派生）：CI 级零真实出站", { timeout: 180_000 }, () => {
-  // #335 复核 P2：同上——win32 的 .pathname 前导斜杠曾使守卫子进程静默失效，fileURLToPath 复活
+  // #335 复核 P2：win32 的 .pathname 前导斜杠曾使守卫子进程静默失效，fileURLToPath 复活；
+  // 本轮修复（Refs #335）：该修复在 win32 仍坏——--import 需要 ESM specifier，盘符路径 C:\... 被
+  // 当协议名解析抛 ERR_UNSUPPORTED_ESM_URL_SCHEME（Win11 真机 Node v24.22.3 实测：路径形态退出码 1，
+  // file:// 形态退出码 0）。guard 改 URL.href 的 file:// 形态（跨平台正确 specifier，darwin Node 同样支持）；
+  // root 保持 fileURLToPath 仅作 cwd 用。
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const guard = fileURLToPath(new URL("../scripts/fetch-offline-guard.mjs", import.meta.url));
+  const guard = new URL("../scripts/fetch-offline-guard.mjs", import.meta.url).href;
   const res = spawnSync(
     process.execPath,
     ["--import", guard, "--test", "--test-timeout=20000", "test/ft-oracle-provider.test.js"],
