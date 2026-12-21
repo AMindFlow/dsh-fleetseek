@@ -6,7 +6,7 @@
 
 主题＝**Windows 远程 PAC 求值进入 OS 级沙箱**（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)，WP-D1–D4；工程口径与验收见交付记录 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。
 
-> DRAFT：本分支已 rebase 到 `main` `7b1aaf3`，承接 `prep/0.6.1-335` 备料系列并纳入发布前的独立 0.6.1 RC 审阅修复；版本面值为 0.6.1，尚未发布。最终 tgz 哈希、平台矩阵、DSH Desktop 验收与发布执行记录仍待补齐，发版须维护者对最终快照人工目视放行。
+> 版本面值 0.6.1；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条）。平台矩阵（Linux/Windows CI＋winpc 真机全量与沙箱专项）与 DSH Desktop 安装形态验收已完成，发布执行记录见 [releases/v0.6.1.md](docs/project/releases/v0.6.1.md)。
 
 ### 新增
 

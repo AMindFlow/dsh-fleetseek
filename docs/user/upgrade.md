@@ -178,13 +178,11 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 ## 0.6.0 → 0.6.1（Windows 远程 PAC 求值进入 OS 级沙箱）
 
-> **DRAFT—待发布时补 tag/链接/包面值**：本分支基于 `main` `7b1aaf3`＋`prep/0.6.1-335` 备料系列，已纳入独立 0.6.1 RC 审阅修复；发布时按交付记录终稿转正并补 tag/链接与包文件数/体积面值。
-
 0.6.1 落地 #153 的 Windows 硬隔离（Refs [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335) / WP-D）：在 **Windows x64** 上，随 npm 包分发的 AppContainer helper 以 OS 级最小权限面包裹 PAC 求值 worker——零特权：文件只读放行宿主授予的运行时目录与插件包根，拒绝建网与创建子进程；能力探测通过时才启用，**Windows 不再需要打开「信任所有 PAC」才能求值远程 PAC**；探测失败或不支持的 Windows 架构仍按 0.6.0 的默认拒绝（不下载、不求值）。「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**；系统支持隔离时该开关不参与、远程 PAC 仍走沙箱。稳定性修复：含 U+2028/U+2029 特殊行分隔符的合法求值结果与脚本文本不再在传输中被错误切分而导致求值失败；超过系统管道缓冲的大求值请求不再在途被截断而失败（Windows helper 等待请求完整写入系统管道后再退出，驻留有界 ≤3 秒）；响应侧 `pac-eval-worker.js` 收到请求后等待 stdout flush 完成再退出，stdin EOF/error 不再截断在途应答（m7）。**macOS/Linux 沙箱与默认拒绝口径不变**；实际启动 worker 前补做隔离检查，防止下载期间探测失效后无隔离求值。设置面板、配置键与条目数据零变化。
 
 **Windows 读权限在能力探测时授予**：仅对运行时目录与插件包根授予「所有应用程序包」（`S-1-15-2-1`）继承读取/执行权限，对不涉及用户主目录的祖先目录授予非继承 RX；`%USERPROFILE%`（含 junction、8.3 短路径及扩展 `\\?\` 路径）、其祖先（如 `C:\Users`）和卷根/共享根一律不授予，用户主目录内的中间祖先目录也不补授 traverse。这是对获授目录的机器级授权；`closeAll()` 或插件卸载（`apply` disposer）回收本进程新增的 ACL 并使 Windows 探测缓存失效，回收失败保留记录供重试。无权授予且探测失败时，远程 PAC 默认拒绝（`PAC_ISOLATION_REQUIRED`）。
 
-**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验文件（包文件数/体积待合流后补）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
+**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验/源码文件（约 0.2 MB，包文件数 54→59）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
 
 ## 4. 回退
 
