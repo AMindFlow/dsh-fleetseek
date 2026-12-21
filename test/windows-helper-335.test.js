@@ -13,7 +13,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -1181,6 +1181,235 @@ test("W335-13i (#335): 本地化 ACE 名与 CP936→UTF-8 乱码（U+FFFD）两�
   assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
 });
 
+// ─── #335 GBK/CP936 读回回归锁定（Refs #335，fix/335-icacls-locale）───────────────
+// 缺陷终审（winpc 中文 Windows Server 2025 实机 byte 级坐实）：93be830 引入的 icacls 读回以
+// encoding:"utf8" 解码——非英文控制台（中文 CP936/GBK）的摘要行（「已成功处理 1 个文件; 处理 0 个
+// 文件时失败」）是 GBK 字节，utf8 解码必现 U+FFFD，指纹 2 据此把**正常中文输出**误判为不可读 →
+// fail-closed 拒授予 → AppContainer worker 读不了包根 → 探针 false → OSB-004 默认拒绝。
+// 修复裁决：defaultIcaclsRunner 改 encoding:null（Buffer 原样读出），消费侧统一 latin1 无损归一化
+// （字节↔字符一一对应、零信息丢失），指纹 2（U+FFFD）退役；指纹 1/3 原样保留。
+// fixture 纪律：以下均为**真实 CP936 字节**（node Buffer 无 gbk 编码名、iconv-lite 不在依赖，
+// 本机 python3 `'…'.encode('gbk')` 生成后内联字节数组——确保是 GBK 字节而非 JS 中文串）。
+const GBK_ZH_SUMMARY = Buffer.from([
+  // 「已成功处理 1 个文件; 处理 0 个文件时失败」的 CP936 字节（D2D1 B3C9 B9A6 B4A6 C0ED 20 31 …）
+  210, 209, 179, 201, 185, 166, 180, 166, 192, 237, 32, 49, 32, 184, 246, 206, 196, 188, 254, 59,
+  32, 180, 166, 192, 237, 32, 48, 32, 184, 246, 206, 196, 188, 254, 202, 177, 202, 167, 176, 220,
+]);
+// 「所有用户」的 CP936 字节（CBF9 D3D0 D3C3BBBB）——本地化 ACE 显示名，非 ACL_MARKER_NAMES。
+const GBK_ZH_ACE_NAME = Buffer.from([0xcb, 0xf9, 0xd3, 0xd0, 0xd3, 0xc3, 0xbb, 0xbb]);
+// 恒等编码：fixture 中的 ASCII 片段按字节原样入 Buffer（latin1 字节↔字符一一对应）。
+const winAscii = (s) => Buffer.from(s, "latin1");
+// winpc 实机同款读回形态：ASCII 路径头行 + ACE 行（调用方给字节）+ GBK 摘要行。
+function gbkReadBackBuf(aceBufs, summaryBuf = GBK_ZH_SUMMARY) {
+  return Buffer.concat([winAscii("C:\\wpd\\rcfull\r\n"), ...aceBufs, summaryBuf, winAscii("\r\n")]);
+}
+const ACE_ASCII = winAscii("    BUILTIN\\Administrators:(OI)(CI)(F)\r\n");
+const ACE_EN_PAC = winAscii("    NT AUTHORITY\\ALL APPLICATION PACKAGES:(OI)(CI)(RX)\r\n");
+const ACE_GBK_ZH = Buffer.concat([winAscii("    "), GBK_ZH_ACE_NAME, winAscii(":(OI)(CI)(RX)\r\n")]);
+
+function assertRealGbkFixture() {
+  // 前提锁：GBK 字节经 utf8 解码必现 U+FFFD（旧指纹 2 的触发面），经 latin1 无损解码零信息丢失。
+  assert.ok(GBK_ZH_SUMMARY.toString("utf8").includes("\uFFFD"), "fixture 必须是真实 GBK 字节（utf8 解码呈 U+FFFD）");
+  assert.ok(!GBK_ZH_SUMMARY.toString("latin1").includes("\uFFFD"), "latin1 无损解码不得出现 U+FFFD");
+  assert.equal(GBK_ZH_SUMMARY.toString("latin1").includes(" 1 "), true, "latin1 保留 ASCII 片段（字节级一一对应）");
+}
+
+test("W335-13j (#335 回归): GBK(CP936) Buffer 读回＋英文显示名 ACE——幂等 skipped，GBK 摘要行不得影响 marker 判定", () => {
+  // 矩阵格 a（Refs #335）：ACE 行含 ALL APPLICATION PACKAGES 英文显示名 → skipped。
+  // Buffer 形态在旧代码也绿——icaclsOutputHasSid 经模板串化拿 ASCII 字节不受 GBK 摘要影响，且
+  // marker 检查先于可辨认性检查；本格的锁定价值＝修复后该短路语义不回退（与格 b 构成互补）。
+  // utf8-string 形态（winpc 生产 pre-fix 输出形状）同格断言：marker 命中路径不受 U+FFFD 影响。
+  assertRealGbkFixture();
+  const dirBuf = "C:\\rt-335j-buf";
+  const dirStr = "C:\\rt-335j-utf8str";
+  const gbkBuf = gbkReadBackBuf([ACE_EN_PAC, ACE_ASCII]);
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    if (args.length === 1) {
+      return args[0] === dirBuf
+        ? { status: 0, stdout: gbkBuf, stderr: Buffer.alloc(0) }
+        : { status: 0, stdout: gbkBuf.toString("utf8"), stderr: "" };
+    }
+    return { status: 0, stdout: "successfully processed", stderr: "" };
+  };
+  const summary = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [dirBuf], traverse: [dirStr] },
+    icaclsRunner,
+  });
+  assert.deepEqual(summary.skipped, [dirBuf, dirStr], "GBK 摘要行不得影响『已含 SID → skipped』幂等判定");
+  assert.deepEqual(summary.granted, []);
+  assert.deepEqual(summary.failed, [], "正常中文输出不得记 failed");
+  assert.deepEqual(calls.filter((args) => args.includes("/grant")), [], "skipped 目录零 grant 调用");
+  assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
+});
+
+test("W335-13k (#335 回归): GBK(CP936) 读回＋无 marker 英文 ACE 必须授予——utf8 有损读回的 U+FFFD 误判指纹退役", () => {
+  // 矩阵格 b（Refs #335）＝winpc 实机定罪格：无 marker 的英文 ACE＋GBK 摘要行。
+  // 旧代码（encoding:"utf8"）：正常中文摘要被解码为 U+FFFD → 指纹 2「stdout-utf8-replacement」
+  //   误判不可读 → fail-closed 拒授予 → 沙箱整体失效（实机 reason 逐字：
+  //   read-unreadable: stdout-utf8-replacement (CP936/GBK 字节被 UTF-8 解码为 U+FFFD)）。
+  // 修复后：Buffer→latin1 无损归一化，GBK 摘要行非 ACE 行、无指纹命中 → 正常授予。
+  // 双形态：Buffer＝修复后 defaultIcaclsRunner（encoding:null）的真实产出形状；
+  //   utf8-string＝winpc pre-fix 生产形状，锁「字符串里出现 U+FFFD 不再触发 fail-closed」。
+  assertRealGbkFixture();
+  const dirBuf = "C:\\rt-335k-buf";
+  const dirStr = "C:\\rt-335k-utf8str";
+  const gbkBuf = gbkReadBackBuf([ACE_ASCII]);
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    if (args.length === 1) {
+      return args[0] === dirBuf
+        ? { status: 0, stdout: gbkBuf, stderr: Buffer.alloc(0) }
+        : { status: 0, stdout: gbkBuf.toString("utf8"), stderr: "" };
+    }
+    return { status: 0, stdout: "successfully processed", stderr: "" };
+  };
+  try {
+    const summary = ensureWindowsPacSandboxAcl({
+      grantTargets: { inherit: [dirBuf], traverse: [dirStr] },
+      icaclsRunner,
+    });
+    assert.deepEqual(summary.granted, [dirBuf, dirStr], "GBK 摘要行不得令正常读回误判不可读（两形态都必须授予）");
+    assert.deepEqual(summary.skipped, []);
+    assert.deepEqual(summary.failed, []);
+    assert.deepEqual(
+      calls.filter((args) => args.includes("/grant")),
+      [
+        [dirBuf, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:(OI)(CI)(RX)`],
+        [dirStr, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:(RX)`],
+      ],
+      "两形态各一次 grant（inherit (OI)(CI)(RX)／traverse (RX)）",
+    );
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }); // 清账防污染后续格的回收断言
+  }
+});
+
+test("W335-13l (#335 回归): GBK(CP936) 中文 ACE 名读回必须继续 fail-closed——无损 latin1 读回下指纹 3 护栏不丢", () => {
+  // 矩阵格 c（Refs #335）：ACE 行为 GBK 中文显示名（「所有用户」）且无 marker。
+  // GBK 中文名在 latin1 无损解码下仍是非 ASCII 字符（护栏效力与 utf8 时代等价），且 latin1 串中
+  // 不含 marker（GBK 字节 ≠ UTF-8 字节，「所有应用程序包」marker 不命中）→ 指纹 3 继续 fail-closed。
+  // 锁定的是「退役指纹 2 ≠ 放宽指纹 3」：Buffer 形态旧代码走 `typeof stdout === "string"` 落空、
+  // 解析面失明，此格旧实现在 encoding:null 语义下会被误授予——本用例即防「归一化遗漏 Buffer」回退。
+  assertRealGbkFixture();
+  const dir = "C:\\rt-335l-gbkace";
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    if (args.length === 1) return { status: 0, stdout: gbkReadBackBuf([ACE_ASCII, ACE_GBK_ZH]), stderr: Buffer.alloc(0) };
+    return { status: 0, stdout: "successfully processed", stderr: "" };
+  };
+  const summary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dir] }, icaclsRunner });
+  assert.deepEqual(summary.granted, [], "GBK 本地化 ACE 名（无 marker）不得被授予");
+  assert.deepEqual(summary.skipped, []);
+  assert.deepEqual(summary.failed.map(({ path: p }) => p), [dir]);
+  assert.match(summary.failed[0].reason, /ace-names-localized/, "Buffer 形态必须命中指纹 3（本地化 ACE 名护栏）");
+  assert.deepEqual(calls.filter((args) => args.includes("/grant")), [], "指纹 3 目录零 grant 调用");
+  assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, [], "指纹 3 目录不得记账");
+});
+
+test("W335-13m (#335 回归): 全空白 stdout 双形态（Buffer/字符串）均 fail-closed——指纹 1 不因 Buffer 形态失明", () => {
+  // 矩阵格 d（Refs #335）：status 0＋全空白。字符串形态由既有 W335-13h 锁定（本用例引用其语义，
+  // 不重复造轮）；Buffer 形态是 defaultIcaclsRunner encoding:null 后的真实形状——旧代码
+  // `typeof stdout === "string"` 落空即解析面失明，会被误授予，本格锁归一化覆盖指纹 1。
+  const dirBuf = "C:\\rt-335m-buf";
+  const dirStr = "C:\\rt-335m-str"; // 同 W335-13h 字符串语义的显式双形态断言
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    return args[0] === dirBuf
+      ? { status: 0, stdout: Buffer.from("   ", "latin1"), stderr: Buffer.alloc(0) }
+      : { status: 0, stdout: "   ", stderr: "" };
+  };
+  const summary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dirBuf], traverse: [dirStr] }, icaclsRunner });
+  assert.deepEqual(summary.granted, [], "全空白读回（两形态）不得被判为可辨认的『无 ACE』");
+  assert.deepEqual(summary.skipped, []);
+  assert.deepEqual(summary.failed.map(({ path: p }) => p), [dirBuf, dirStr]);
+  assert.match(summary.failed[0].reason, /stdout-blank/, "Buffer 形态必须命中指纹 1");
+  assert.deepEqual(calls.filter((args) => args.includes("/grant")), [], "空白读回目录零 grant 调用");
+  assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
+});
+
+test("W335-13n (#335 回归): 字符串 stdout 旧 mock 兼容——普通字符串原样使用，不得要求 Buffer", () => {
+  // 矩阵格 e（Refs #335）：既有测试 mock（W335-13/13b/13c/13e/13h/13i）全部传普通字符串——
+  // 消费侧归一化必须「string 原样、Buffer 则 latin1」双兼容。既有串形态判定不重复造轮
+  // （skipped 见 W335-13、zh-CN 名 skipped 见 W335-13c、读败串见 W335-13e、全空白串见 W335-13h、
+  // 本地化串名见 W335-13i）；本格补锁最基础的串形态正反双路，防归一化改造把 mock 面打挂。
+  const grantDir = "C:\\rt-335n-strgrant";
+  const skipDir = "C:\\rt-335n-strskip";
+  const calls = [];
+  const icaclsRunner = (args) => {
+    calls.push(args);
+    if (args.length === 1) {
+      return args[0] === skipDir
+        ? { status: 0, stdout: "C:\\dir\r\n    NT AUTHORITY\\ALL APPLICATION PACKAGES:(OI)(CI)(RX)\r\n", stderr: "" }
+        : { status: 0, stdout: "C:\\dir\r\n    BUILTIN\\Users:(RX)\r\n", stderr: "" };
+    }
+    return { status: 0, stdout: "successfully processed", stderr: "" };
+  };
+  try {
+    const summary = ensureWindowsPacSandboxAcl({
+      grantTargets: { inherit: [grantDir], traverse: [skipDir] },
+      icaclsRunner,
+    });
+    assert.deepEqual(summary.granted, [grantDir], "无 marker 的 ASCII 字符串读回仍走 grant");
+    assert.deepEqual(summary.skipped, [skipDir], "含 marker 的 ASCII 字符串读回仍 skipped");
+    assert.deepEqual(summary.failed, []);
+  } finally {
+    revokeWindowsPacSandboxAclIfGranted({ icaclsRunner });
+  }
+});
+
+test(
+  "W335-13o (#335 回归): defaultIcaclsRunner 无损读回端到端锁定——PATH 注入假 icacls 吐真实 GBK 字节",
+  {
+    skip:
+      process.platform === "win32"
+        ? "#335 win32：真实 System32\\icacls.exe 无法被 PATH 前插稳定遮蔽，无损读回真机格由 WS-W1（winpc 实机已坐实）覆盖"
+        : false,
+  },
+  () => {
+    // runner 形态锁定（Refs #335）：行为级等价锁「encoding:null 无损读回不回退」——
+    // node:test（本仓 Node 26）无 mock.module，直接改 process.env.PATH 让**真实** defaultIcaclsRunner
+    // （经 ensureWindowsPacSandboxAcl 默认参）spawn 到吐 GBK 字节的假 icacls：
+    //   旧 runner（encoding:"utf8"）→ stdout 串含 U+FFFD → 指纹 2 误判 → failed（先红）；
+    //   新 runner（encoding:null）→ Buffer → latin1 → 无指纹命中 → granted（后绿）。
+    // 摘要行由假 icacls 按字节原样吐出（cat fixture），fixture 与 winpc 实机同款。
+    const binDir = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-fake-icacls-"));
+    const fixtureDir = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-gbk-fix-"));
+    const fixtureFile = path.join(fixtureDir, "readback.bin");
+    writeFileSync(fixtureFile, gbkReadBackBuf([ACE_ASCII])); // 无 marker 英文 ACE + GBK 摘要行
+    const grantMarker = path.join(fixtureDir, "granted");
+    writeFileSync(
+      path.join(binDir, "icacls"),
+      [
+        "#!/bin/sh",
+        `if [ $# -eq 1 ]; then cat ${JSON.stringify(fixtureFile)}; exit 0; fi`,
+        `case "$*" in *"/grant"*) touch ${JSON.stringify(grantMarker)}; printf 'Successfully processed 1 files\\r\\n'; exit 0;; esac`,
+        "printf 'processed\\r\\n'; exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    chmodSync(path.join(binDir, "icacls"), 0o755);
+    const dir = path.join(fixtureDir, "target");
+    const savedPath = process.env.PATH;
+    process.env.PATH = `${binDir}:${savedPath}`;
+    try {
+      const summary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dir] } }); // 默认 runner＝真实 spawnSync
+      assert.deepEqual(summary.failed, [], `真实 runner 读回 GBK 输出不得误判不可读（got ${JSON.stringify(summary.failed)}）`);
+      assert.deepEqual(summary.granted, [dir], "GBK 摘要行＋无 marker ACE：无损读回下必须授予（U+FFFD 指纹已退役）");
+      assert.ok(existsSync(grantMarker), "grant 必须真实 spawn 到假 icacls（端到端链路前提）");
+    } finally {
+      process.env.PATH = savedPath;
+      revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) });
+      rmSync(binDir, { recursive: true, force: true });
+      rmSync(fixtureDir, { recursive: true, force: true });
+    }
+  },
+);
 test("W335-14 (#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid", async () => {
   const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-14.txt`);
   // 诱饵进程：伪造 ack 的 pid 指向它——若 shim 被劫持误杀伪造 pid，本进程死亡（测试红）；
