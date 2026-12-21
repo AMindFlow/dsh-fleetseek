@@ -217,42 +217,65 @@ export function encodeHelperConfig(cfg) {
 
 function defaultIcaclsRunner(args) {
   // 契约 §D4：spawnSync("icacls", args)（不依赖 PATH 之外的 shell）；任何失败都不抛。
-  return spawnSync("icacls", args, { encoding: "utf8", windowsHide: true });
+  // encoding:null＝无损读回（fix/335-icacls-locale，Refs #335 回归）：stdout/stderr 为 Buffer，
+  // 消费侧统一 latin1 归一化（icaclsText）。禁用 encoding:"utf8"——非英文 Windows 控制台
+  // （中文 CP936/GBK）的 icacls 输出经 utf8 有损解码必现 U+FFFD，winpc 实机坐实该解码错位
+  // 曾把正常中文输出误判不可读并 fail-closed 拒授予，令沙箱在非英文 Windows 整体失效。
+  return spawnSync("icacls", args, { encoding: null, windowsHide: true });
+}
+
+/**
+ * icacls 读回归一化（fix/335-icacls-locale，Refs #335 回归）：Buffer → latin1 字符串
+ * （字节↔字符一一对应、零信息丢失，任何控制台代码页都不损字节形态）；字符串原样使用
+ * （既有测试 mock 与普通调用方的串形态兼容）；其余（null/undefined）→ 空串。
+ * 消费侧（marker 判定/可辨认性判定/失败诊断）必须经此归一化，禁止直接模板串化 Buffer
+ * （模板串化＝utf8 有损解码，正是被退役的 U+FFFD 误判指纹的根源）。
+ */
+function icaclsText(value) {
+  if (typeof value === "string") return value;
+  if (Buffer.isBuffer(value)) return value.toString("latin1");
+  return "";
 }
 
 function icaclsOutputHasSid(res) {
   if (!res || res.error) return false;
   // 大小写不敏感：英文 Windows 的 icacls 输出为全大写 ALL APPLICATION PACKAGES，
-  // 英文、中文显示名与 SID 字面均须命中。
-  const out = `${res.stdout ?? ""}${res.stderr ?? ""}`.toLowerCase();
+  // 英文、中文显示名与 SID 字面均须命中（marker 均纯 ASCII 或 JS 中文串：latin1 归一化串中
+  // ASCII marker 照常命中；串形态 mock 的中文 marker 走字符串原样路径照常命中）。
+  const out = `${icaclsText(res.stdout)}${icaclsText(res.stderr)}`.toLowerCase();
   return ACL_MARKER_NAMES.some((marker) => out.includes(marker.toLowerCase()));
 }
 
 /**
- * icacls 读输出「可辨认性」判定（0.6.1 RC 交叉复核 P1 收口，Refs #335）。
+ * icacls 读输出「可辨认性」判定（0.6.1 RC 交叉复核 P1 收口；两指纹形态由 fix/335-icacls-locale
+ * 修复定性，Refs #335）。指纹编号保持稳定：1、3 存活，2 已退役（见下），与测试注释逐一可反查。
  * status===0 只是进程退出语义，本函数回答「这次读到底拿到了什么」：命中任一现实不可辨认
  * 指纹即与读失败同等 fail-closed（该目录零触碰、零授予、零记账）——
  *   1) stdout 非空但全空白：真实 icacls 成功必打路径头行与 ACE 行，纯空白输出说明解析面
  *      拿不到任何 ACL 事实（交叉复核缺口 b）。
- *   2) stdout 含 U+FFFD：defaultIcaclsRunner 以 encoding:"utf8" 解码，CP936/GBK 本地化输出
- *      的字节流被 UTF-8 解码必然呈替换字符——乱码即解码错位的确定性指纹，字节级证据链已断，
- *      不得据此判「无 ACE」（交叉复核缺口 a，已用 CP936 字节复现 read→grant→remove 连坐风险链）。
  *   3) ACE 行含非 ASCII 字符且 marker 未命中：部分中文 Windows 环境 icacls 以本地化 ACE 显示名
  *      输出（如「所有用户」）——不含任何可辨认 marker 的本地化名，「marker 未命中」≠「无 ACE」；
  *      继续 grant 等于把「读不出」当「确认不存在」，卸载 /remove:g 会连坐误删该目录既有
- *      ALL APPLICATION PACKAGES ACE（交叉复核缺口 a 的乱码残留形态）。
+ *      ALL APPLICATION PACKAGES ACE（交叉复核缺口 a 的本地化名形态）。GBK 中文 ACE 名在
+ *      latin1 无损读回下仍是非 ASCII 字符且不含 ASCII marker，本护栏效力与旧实现逐字节等价。
+ * 指纹 2「stdout 含 U+FFFD」退役理由（fix/335-icacls-locale，Refs #335 回归）：该指纹检测的是
+ * encoding:"utf8" 有损解码自身的伪影——CP936/GBK 摘要行（如「已成功处理 1 个文件; 处理 0 个
+ * 文件时失败」）经 UTF-8 解码必现 U+FFFD，winpc 中文 Windows Server 2025 实机坐实它把正常
+ * 中文输出误判不可读 → fail-closed 拒授予 → AppContainer worker 读不了包根 → 探针 false →
+ * OSB-004 默认拒绝。改 encoding:null＋latin1 无损读回后，字节流不可能解码出 U+FFFD：
+ * 该指纹既不成立也不再必要，据实退役（回归锁定 W335-13j~13o）。
  * 语义边界（交叉复核裁决，非遗漏）：stdout 为空串维持既有「合法无 ACE→grant」路径（与既有
  * fixture 形态兼容、由 W335-13/13b/13d 锁定）；status 0＋空 stdout 在真实 icacls 不存在
- * （成功必打路径头），真实现实的不可辨认指纹＝全空白/含 \uFFFD/非 ASCII ACE 行三类，均已 fail-closed。
+ * （成功必打路径头），真实现实的不可辨认指纹＝全空白/非 ASCII 本地化 ACE 行两类，均已 fail-closed。
  * 不含任何 ACE 行、纯 ASCII、非空的 status 0 输出仍是合法「无 ACE」，继续走 grant（现有正常路径，勿误伤）。
  * @returns {string|null} 不可辨认原因；null 表示输出可辨认。
  */
 function icaclsReadUnreadableReason(res) {
-  const stdout = typeof res?.stdout === "string" ? res.stdout : "";
+  // Buffer/字符串统一经 icaclsText 归一化（Refs #335：旧实现 typeof string 判定对 encoding:null
+  // 的 Buffer 读回失明，指纹 1/3 会被整体绕过——归一化是两指纹继续生效的前提）。
+  const stdout = icaclsText(res?.stdout);
   // 指纹 1：非空但全空白（空串按上方裁决维持既有 grant 路径）
   if (stdout.length > 0 && stdout.trim() === "") return "stdout-blank (全空白读输出)";
-  // 指纹 2：CP936/GBK 字节被 UTF-8 解码的确定性指纹
-  if (stdout.includes("\uFFFD")) return "stdout-utf8-replacement (CP936/GBK 字节被 UTF-8 解码为 U+FFFD)";
   // 指纹 3：ACE 行（以空白缩进且含 ":(" 权限段）呈本地化非 ASCII 显示名且无任何可辨认 marker
   const aceLines = stdout.split("\n").filter((line) => /^\s/.test(line) && line.includes(":("));
   // 非 ASCII 判定只看 >0x7F（\r 等控制符不算），避免把 CRLF 结尾的英文 ACE 行误伤成本地化指纹。
@@ -271,8 +294,8 @@ const grantedAclTargets = new Map();
  * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
  * 读取失败 fail-closed（0.6.1 RC 独立复核 P1，Refs #335）：读失败≠无 ACE，该目录零触碰仅记 failed，
  * 防止误授予后卸载 /remove:g 连坐删除既有 ALL APPLICATION PACKAGES 授权。
- * 输出不可辨认（全空白/含 U+FFFD 乱码/非 ASCII ACE 名指纹）同属读失败（交叉复核 P1 收口，
- * 见 icaclsReadUnreadableReason）。
+ * 输出不可辨认（全空白/非 ASCII 本地化 ACE 名两指纹，Refs #335 修复后口径）同属读失败
+ * （交叉复核 P1 收口，见 icaclsReadUnreadableReason；读回经 latin1 无损归一化，见 icaclsText）。
  * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
  * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
  */
@@ -290,7 +313,7 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
       // 读取结果语义三分＋可辨认性判定（0.6.1 RC 独立复核 P1，Refs #335）：
       //   读成功且含 SID → skipped（幂等）；读成功不含且输出可辨认 → grant（现逻辑）；
       //   读失败（readRes.error 或 status≠0，含 readRes 为空的防御）或读成功但输出不可辨认
-      //   （icaclsReadUnreadableReason 三指纹）→ fail-closed 零触碰，仅记 failed。
+      //   （icaclsReadUnreadableReason 两指纹）→ fail-closed 零触碰，仅记 failed。
       // 教训：读取执行失败 ≠ 无 ACE——icacls 无法区分授权归属，若读败仍授予，卸载时 /remove:g
       // 会把目录上既有的 ALL APPLICATION PACKAGES ACE 连坐删除，单目录读败被放大成既有授权面破坏。
       if (!readRes || readRes.error || readRes.status !== 0) {
@@ -301,7 +324,7 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
         summary.skipped.push(dir); // 已含该 SID ACE（幂等跳过）
         continue;
       }
-      // 读成功但输出不可辨认（全空白/U+FFFD 乱码/本地化 ACE 名指纹）＝与读失败同等 fail-closed：
+      // 读成功但输出不可辨认（全空白/本地化 ACE 名两指纹）＝与读失败同等 fail-closed：
       // 零触碰、零授予、零记账，仅记 failed（read-unreadable 语义，Refs #335 交叉复核）。
       const unreadable = icaclsReadUnreadableReason(readRes);
       if (unreadable) {
@@ -328,7 +351,11 @@ function icaclsFailureReason(res) {
   if (res.error) return res.error.code ?? res.error.message ?? "spawn-error";
   // 交叉复核 P1 收口（Refs #335）：?? 不兜底空串——stderr 为 "" 时曾直接丢掉 stdout 诊断，改 || 回退；
   // status===null 即进程被 signal 杀死，reason 必须带 signal 留痕供排障。
-  const detail = String(res.stderr || res.stdout || "").trim().split("\n")[0];
+  // 诊断行经 icaclsText 无损归一化（Refs #335 修复）：Buffer 读回不得再走模板串化的 utf8 有损解码；
+  // || 回退必须在**归一化后**判断——空 Buffer 是真值，直接 `res.stderr || res.stdout` 会让 encoding:null
+  // 形态下恒定的空 stderr Buffer 吞掉 stdout 诊断（|| 空串回退语义仅限字符串世界）。
+  const stderrText = icaclsText(res.stderr);
+  const detail = (stderrText.trim() ? stderrText : icaclsText(res.stdout)).trim().split("\n")[0];
   const signal = res.status === null ? ` signal=${res.signal ?? "unknown"}` : "";
   return `exit=${res.status}${signal}${detail ? ` ${detail.slice(0, 200)}` : ""}`;
 }
