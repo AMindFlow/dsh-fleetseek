@@ -1141,42 +1141,50 @@ test("W335-13h (#335): icacls 读 status=0 但 stdout 全空白须 fail-closed�
   assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
 });
 
-test("W335-13i (#335): 本地化 ACE 名与 CP936→UTF-8 乱码（U+FFFD）两种读输出指纹均须 fail-closed", () => {
-  // 教训来源：0.6.1 RC 交叉复核（Refs #335）缺口 (a)。defaultIcaclsRunner 以 encoding:"utf8" 解码：
-  //   ① CP936/GBK 字节流被 UTF-8 解码必然呈 U+FFFD 替换字符（确定性指纹，gbkName 即用 CP936 真实
-  //     字节 "所有用户"=CBF9 D3D0 D3C3 BBBB 现场演示该解码链）；
-  //   ② 少数环境解码后呈本地化 ACE 显示名（如"所有用户"）——不含任何可辨认 marker 时，
-  //     "marker 未命中"不能等价"无 ACE"，继续 grant 会让卸载 /remove:g 连坐误删既有 ACE。
-  // mock 直接喂解码后字符串即可——决策点在解析层（icaclsOutputHasSid / 可辨认性判定），非解码层。
+test("W335-13i (#335): 本地化 ACE 名——字符串形态与 GBK Buffer 无损读回形态均须 fail-closed", () => {
+  // 教训来源：0.6.1 RC 交叉复核（Refs #335）缺口 (a)；判定面由 fix/335-icacls-locale 语义迁移——
+  // 原格 ②「CP936 字节经 UTF-8 乱码（U+FFFD）→ 指纹 2」随该误判指纹退役，**迁移**（非删除）为
+  // 「真实 CP936 字节 Buffer 在无损 latin1 读回下的正确判定」：
+  //   ① 字符串形态本地化/乱码 ACE 名（原格 ①，行为不变）：非 ASCII 且无 marker → 指纹 3 fail-closed；
+  //   ② GBK Buffer 形态本地化 ACE 名（原格 ②迁移，"所有用户"=CP936 真实字节 CBF9 D3D0 D3C3 BBBB）：
+  //     旧 encoding:"utf8" 时代这些字节呈 U+FFFD，指纹 2 借此把**正常中文输出**也误判不可读
+  //     （winpc 实机定罪面）；无损读回后字节保真——中文 ACE 名仍是非 ASCII 非 marker 名，
+  //     由指纹 3 继续 fail-closed。护栏结论逐格不变：「marker 未命中」≠「无 ACE」，
+  //     继续 grant 会让卸载 /remove:g 连坐误删既有 ACE。
+  // 对照锁定（防过宽）：GBK 字节只出现在摘要行（非 ACE 行）时输出可辨认、正常授予——见 W335-13k。
   const nameDir = "C:\\rt-335i-localized";
-  const fffdDir = "C:\\rt-335i-cp936mojibake";
+  const gbkDir = "C:\\rt-335i-gbkbuf";
   const localizedOut =
     "C:\\dir\\aaa\r\n" +
     "    BUILTIN\\Administrators:(OI)(CI)(F)\r\n" +
     "    ËùÓÐÓÃ»§:(OI)(CI)(RX)\r\n" +
     "³É¹¦´¦ÀíÁË 1 ¸öÎÄ¼þ\r\n";
-  const gbkName = Buffer.from([0xcb, 0xf9, 0xd3, 0xd0, 0xd3, 0xc3, 0xbb, 0xbb]).toString("utf8");
-  assert.match(gbkName, /\uFFFD/, "CP936 字节经 UTF-8 解码必须呈 U+FFFD（指纹前提）");
-  const cp936Out =
-    "C:\\dir\\bbb\r\n" +
-    "    BUILTIN\\Administrators:(OI)(CI)(F)\r\n" +
-    `    ${gbkName}:(OI)(CI)(RX)\r\n`;
+  const gbkZhAllUsers = Buffer.from([0xcb, 0xf9, 0xd3, 0xd0, 0xd3, 0xc3, 0xbb, 0xbb]); // 「所有用户」CP936
+  assert.match(gbkZhAllUsers.toString("utf8"), /\uFFFD/, "前提：CP936 字节经 UTF-8 解码呈 U+FFFD（旧指纹 2 无法区分正常中文输出的根源）");
+  const gbkOut = Buffer.concat([
+    Buffer.from("C:\\dir\\bbb\r\n    BUILTIN\\Administrators:(OI)(CI)(F)\r\n    ", "latin1"),
+    gbkZhAllUsers,
+    Buffer.from(":(OI)(CI)(RX)\r\n", "latin1"),
+  ]);
   const calls = [];
   const icaclsRunner = (args) => {
     calls.push(args);
     if (args.length === 1) {
-      return { status: 0, stdout: args[0] === nameDir ? localizedOut : cp936Out, stderr: "" };
+      return args[0] === nameDir
+        ? { status: 0, stdout: localizedOut, stderr: "" }
+        : { status: 0, stdout: gbkOut, stderr: Buffer.alloc(0) };
     }
     return { status: 0, stdout: "successfully processed", stderr: "" };
   };
   const summary = ensureWindowsPacSandboxAcl({
-    grantTargets: { inherit: [nameDir], traverse: [fffdDir] },
+    grantTargets: { inherit: [nameDir], traverse: [gbkDir] },
     icaclsRunner,
   });
-  assert.deepEqual(summary.granted, [], "乱码/本地化读输出不得被判为可辨认的『无 ACE』");
+  assert.deepEqual(summary.granted, [], "本地化名（串/Buffer 两形态）读输出不得被判为可辨认的『无 ACE』");
   assert.deepEqual(summary.skipped, []);
-  assert.deepEqual(summary.failed.map(({ path: p }) => p), [nameDir, fffdDir]);
+  assert.deepEqual(summary.failed.map(({ path: p }) => p), [nameDir, gbkDir]);
   assert.ok(summary.failed.every(({ reason }) => typeof reason === "string" && reason.length > 0));
+  assert.match(summary.failed[1].reason, /ace-names-localized/, "GBK Buffer 形态须命中指纹 3（无损读回下护栏不丢）");
   assert.deepEqual(calls.filter((args) => args.includes("/grant")), [], "两指纹目录零 grant 调用");
   assert.deepEqual(revokeWindowsPacSandboxAclIfGranted({ icaclsRunner }).granted, []);
 });
