@@ -23,7 +23,7 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 - **八类供应商（九种类型）**：OpenAI、Tavily、Exa、Brave、Bing RSS、Gemini、DeepSeek、Firecrawl（0.4.0 起新增，搜索＋提取双能力；与宿主官方 DeepSeek 搜索分支共存，可随时切回）。
 - **凭据走宿主 credentials 服务**：GUI 不回显明文，不落仓库。
 - **条目级网络出口**：每个条目独立配置直连 / `host:port` 代理 / `pac:` PAC 脚本。配了代理的条目**优先走该代理，绝不静默回退直连**（非对称拒绝，隐私承诺可验证）；仅建连相位失败时按条目开关经全局代理重试一次（默认开，条目开关可关；自有代理含 PAC 形态同域），建连成功后的供应商侧业务失败绝不改道；每一次出网路径的改变都可见、可关掉。
-- **PAC 沙箱**：用户提供的 PAC 脚本在 vm 隔离环境求值——禁动态生码、原型访问与外部内存对象封固、金丝雀自检失败即拒评；堆 24 MiB 硬限 + 进程 RSS 144 MiB 兜底上限、2 秒墙钟。macOS 上求值进程再套系统级 `sandbox-exec` 包裹；Linux x64/arm64 上以随包分发的静态 helper 施加 Landlock + seccomp 最小权限面（能力探测通过才启用）。无 OS 级隔离的环境（如 Windows，或沙箱探测失败）默认不下载、不求值远程 PAC（`PAC_ISOLATION_REQUIRED`），在设置面板显式放行后方可用、条目卡片常显徽标（0.3.2 起，规格 OSB-004）。远程 PAC 在保存时如实提示「内容可被服务器随时更改」。
+- **PAC 沙箱**：用户提供的 PAC 脚本在 vm 隔离环境求值——禁动态生码、原型访问与外部内存对象封固、金丝雀自检失败即拒评；堆 24 MiB 硬限 + 进程 RSS 144 MiB 兜底上限、2 秒墙钟。macOS 上求值进程再套系统级 `sandbox-exec` 包裹；Linux x64/arm64 上以随包分发的静态 helper 施加 Landlock + seccomp 最小权限面、Windows x64 上以随包 AppContainer helper 施加零特权 OS 级面包裹（文件只读放行宿主授予的运行时目录与插件包根、禁建网、禁创建子进程），均为能力探测通过才启用。无可用 OS 级隔离的环境（如非 x64 的 Windows，或沙箱探测失败）默认不下载、不求值远程 PAC（`PAC_ISOLATION_REQUIRED`），在设置面板显式放行后方可用、条目卡片常显徽标（0.3.2 起，规格 OSB-004）。远程 PAC 在保存时如实提示「内容可被服务器随时更改」。
 - **经过对抗性打磨**：12 轮 codex 自动评审（末轮代码+安全双零发现）；真机 oracle 165 场景 PASS 151 / FAIL 0；`npm test` 880 用例。详见[发布验收记录](docs/project/releases/v0.1.0.md)。
 
 ## web_fetch 接管
@@ -38,7 +38,7 @@ git ls-remote https://github.com/AMindFlow/dsh-fleetseek.git 'refs/tags/v*'
 
 ## 已知限制
 
-worker 内存为用户态两层边界 + OS 级包裹（远程 PAC 求值进程）：macOS `sandbox-exec`；Linux x64/arm64 随包静态 helper（Landlock + seccomp，经能力探测）。无系统沙箱或探测失败默认拒绝远程 PAC 求值、需面板显式放行（见[升级指南](docs/user/upgrade.md)）；Windows 硬隔离评估跟进在 [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153)。安装三渠道皆可：npm `dsh-fleetseek`、自建市场索引、Git 按固定 commit 安装（见 [INSTALL.md](INSTALL.md)）。
+worker 内存为用户态两层边界 + OS 级包裹（远程 PAC 求值进程）：macOS `sandbox-exec`；Linux x64/arm64 随包静态 helper（Landlock + seccomp）、Windows x64 随包 AppContainer helper（零特权：文件只读放行宿主授予路径、禁建网、禁子进程），均经能力探测。无可用系统沙箱或探测失败默认拒绝远程 PAC 求值、需面板显式放行（见[升级指南](docs/user/upgrade.md)；非 x64 Windows 与 LPAC 等增强仍跟进在 [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153)）。安装三渠道皆可：npm `dsh-fleetseek`、自建市场索引、Git 按固定 commit 安装（见 [INSTALL.md](INSTALL.md)）。
 
 ## 测试（维护者）
 
