@@ -26,9 +26,9 @@
 9. **卸载清理与再次启用**：`src/index.js` 的 `createProductionChain.release()` 关闭在飞 transport，迟到 `open` 立即关闭；`apply` disposer 在连接池结算后回收 ACL。`src/transport.js` 的 `closeAll()` 同样回收并使 `pacSandboxProbeCache` 的 Windows 结论失效；回收失败目标保留供重试（`W335-13b`）。锁定：`test/pac-platform-dispatch-333.test.js` 的 `W335-D9`/`W335-D9b`、`W335-D8`/`W335-D8b`，以及 `test/windows-pac-sandbox-335.test.js` 的 `WS-W6`/`WS-W6b`（真实 ACL 回收后同进程重新探测/授予）。
 10. **Linux 容器工装退出判定**：`test/windows-helper-335.test.js` 的 `isProcessGone` 读取 `/proc/<pid>/stat`，把 PID 1 未 reap 的 `Z`/`X` 视为已退出，避免 `kill(pid, 0)` 将僵尸误判存活；`W335-14` 仍断言只终止首 ack 的 worker、诱饵进程存活。
 11. **icacls 读取失败 fail-closed**：`src/windows-sandbox.js` 的 `ensureWindowsPacSandboxAcl` 此前把读现状失败（icacls 报错／非零退出）当作「无 ACE」照常授予；icacls 无法区分授权归属，卸载回收 `/remove:g` 会连坐删除目录上既有的 ALL APPLICATION PACKAGES 授权。现读取失败该目录零触碰、仅记 `failed`（回归锁定 `W335-13e`；0.6.1 RC 独立复核 P1，Refs #335）。
-12. **Windows 零出站守卫复活**：`test/ft-oracle-no-outbound.test.js` 的 G1/G4 以 `fileURLToPath` 替换 `URL.pathname`——win32 的 `/C:/...` 前导斜杠路径使两格恒红、守卫实际从未在 Windows 运行（存量缺陷）；macOS/Linux 行为逐字不变（#335 复核 P2）。
+12. **Windows 零出站守卫复活**：`test/ft-oracle-no-outbound.test.js` 的 G1 源扫路径改用 `fileURLToPath`、G4 的 `--import` 守卫 specifier 改用 `URL.href`——win32 的 `URL.pathname` 产出 `/C:/...` 前导斜杠路径使两格恒红、守卫实际从未在 Windows 运行（存量缺陷）；macOS/Linux 行为逐字不变（#335 复核 P2）。
 
-独立 RC 修复的上述编号已与当前代码/断言核对；最终候选的平台实跑结果仍为 DRAFT，见[发布记录](docs/project/releases/v0.6.1.md)。
+独立 RC 修复的上述编号已与当前代码/断言核对；平台实跑结果与验收证据见[发布记录](docs/project/releases/v0.6.1.md)（其「未验证项」段列明发布后补项）。
 
 ### 已知限制与残余
 

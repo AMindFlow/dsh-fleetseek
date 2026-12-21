@@ -182,7 +182,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 **Windows 读权限在能力探测时授予**：仅对运行时目录与插件包根授予「所有应用程序包」（`S-1-15-2-1`）继承读取/执行权限，对不涉及用户主目录的祖先目录授予非继承 RX；`%USERPROFILE%`（含 junction、8.3 短路径及扩展 `\\?\` 路径）、其祖先（如 `C:\Users`）和卷根/共享根一律不授予，用户主目录内的中间祖先目录也不补授 traverse。这是对获授目录的机器级授权；`closeAll()` 或插件卸载（`apply` disposer）回收本进程新增的 ACL 并使 Windows 探测缓存失效，回收失败保留记录供重试。无权授予且探测失败时，远程 PAC 默认拒绝（`PAC_ISOLATION_REQUIRED`）。
 
-**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验/源码文件（约 0.2 MB，包文件数 54→59）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
+**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验/源码文件（压缩包较 0.6.0 增加约 0.2 MB，总约 1.2 MB；包文件数 54→59）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
 
 ## 4. 回退
 
