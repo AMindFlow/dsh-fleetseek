@@ -18,10 +18,10 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import os from "node:os";
-import { win32 as path } from "node:path";
+import nativePath, { win32 as path } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const DEFAULT_PAC_WORKER_PATH = fileURLToPath(new URL("./pac-eval-worker.js", import.meta.url));
@@ -33,8 +33,18 @@ const WINDOWS_SANDBOX_PROBE_TIMEOUT_MS = 2000;
 const WINDOWS_SANDBOX_PROBE_SPAWN_TIMEOUT_MS = 2500;
 /** ALL APPLICATION PACKAGES SID（契约 §D4：一律 *S-1-15-2-1 防本地化名差异；导出供测试引用）。 */
 export const WINDOWS_ALL_APP_PACKAGES_SID = "*S-1-15-2-1";
-/** icacls 输出中代表该 SID 的形态（本地化名或 SID 字面）。 */
-const ACL_MARKER_NAMES = ["All Application Packages", "所有应用程序包", "S-1-15-2-1"];
+// #368 退役注（Refs #335/#368）：显示名读路（ACL_MARKER_NAMES／icaclsOutputHasSid／
+// icaclsReadUnreadableReason 两指纹启发式）整体退役——显示名路线无解：P1 本地化编码两难
+// （中文 GBK 输出经 latin1 归一化必不命中任何中文 marker，「按显示名判定」与「非 ASCII
+// fail-closed」互斥）、P2a 指纹 3 把合法中文主体目录（如 HOST\张三）整体误拒、P2b 整串
+// 大小写不敏感子串匹配把长前缀 SID（S-1-15-2-100）与仅提及 SID 字样的路径/诊断文本误判。
+// 幂等判据改走 locale 无关的 `icacls <dir> /save <tmp>` SDDL 通道：SDDL trustee 段恒为
+// ASCII SID 字面或标准缩写，**精确**匹配（先例：stablyai/orca PR #22490）；stdout/stderr
+// 零消费，仅用于失败诊断。读失败 fail-closed 语义（Refs #335 教训：读败≠无 ACE，误授予后
+// /remove:g 连坐删既有授权）逐字保留。
+/** SDDL 中 ALL APPLICATION PACKAGES 的 trustee 合法形态（标准缩写 SDDL_ALL_APP_PACKAGES／
+ *  字面 SID；大小写不敏感**精确**匹配，禁子串/前缀——前缀匹配正是 #368 P2b 缺陷形态）。 */
+const ACL_SDDL_APP_PACKAGE_TRUSTEES = ["AC", "S-1-15-2-1"];
 /** shim 流缓冲上限（防御性：worker 应答有界 ≤4096 指令＋id；helper 诊断行有界）。 */
 const SHIM_STREAM_BUFFER_LIMIT = 1 << 20;
 
@@ -228,8 +238,9 @@ function defaultIcaclsRunner(args) {
  * icacls 读回归一化（fix/335-icacls-locale，Refs #335 回归）：Buffer → latin1 字符串
  * （字节↔字符一一对应、零信息丢失，任何控制台代码页都不损字节形态）；字符串原样使用
  * （既有测试 mock 与普通调用方的串形态兼容）；其余（null/undefined）→ 空串。
- * 消费侧（marker 判定/可辨认性判定/失败诊断）必须经此归一化，禁止直接模板串化 Buffer
- * （模板串化＝utf8 有损解码，正是被退役的 U+FFFD 误判指纹的根源）。
+ * #368 后消费侧仅剩失败诊断（icaclsFailureReason）；ACL 判定已改 /save SDDL 通道零消费
+ * stdout。禁止直接模板串化 Buffer（模板串化＝utf8 有损解码，正是被退役的 U+FFFD
+ * 误判指纹的根源）。
  */
 function icaclsText(value) {
   if (typeof value === "string") return value;
@@ -237,65 +248,162 @@ function icaclsText(value) {
   return "";
 }
 
-function icaclsOutputHasSid(res) {
-  if (!res || res.error) return false;
-  // 大小写不敏感：英文 Windows 的 icacls 输出为全大写 ALL APPLICATION PACKAGES，
-  // 英文、中文显示名与 SID 字面均须命中（marker 均纯 ASCII 或 JS 中文串：latin1 归一化串中
-  // ASCII marker 照常命中；串形态 mock 的中文 marker 走字符串原样路径照常命中）。
-  const out = `${icaclsText(res.stdout)}${icaclsText(res.stderr)}`.toLowerCase();
-  return ACL_MARKER_NAMES.some((marker) => out.includes(marker.toLowerCase()));
+/**
+ * 解码 `icacls <dir> /save <tmp>` 产物（#368；r4 真机终证，WS-W7 诊断轮 Server 2025 CI 捕获
+ * 真实产物原始字节）。三面解码，优先级＝BOM 兼容形 → 无 BOM UTF-16LE 启发式（真形）→ latin1
+ * 兜底（简单 fixture/mock 兼容形，W335-13t④ 锁）：
+ *  ① BOM 兼容形：FF FE 起手（旧版 Windows/文档记载的 UTF-16LE+BOM 形）→ 剥 BOM 解 utf16le。
+ *  ② 无 BOM UTF-16LE 启发式：**真机真形即此**（无 FF FE，起手 `66 00`＝'f'+NUL）——三轮红
+ *    （r1–r3 全 no-sddl）的根因＝无 BOM 落 latin1 兜底 → 文本 `f\x00l\x00…D\x00:\x00` 交错
+ *    NUL → 任何 `D:` 锚必不命中。
+ *  ③ latin1 兜底：字节↔字符一一对应无损，锁无 NUL 的串形 fixture/mock。
+ * 行形态（单行/两行/拼接段）与本解码无关——本函数只做字节→文本归一化，段定位与判定全在
+ * judgeAclFromSaveFile（SDDL 段语法锚，与行形态无关；真形两行一组已登记为其注释事实清单）。
+ */
+function decodeAclSaveFile(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  // r4：Server 2025 真机终证——真实 /save 产物＝无 BOM UTF-16LE（无 FF FE）。启发式：取前
+  // min(len 偶化, 128) 字节，奇数位 NUL 占配对数比例 ≥0.5 → UTF-16LE。
+  // 论证（攻＝会不会把该 latin1 的误吞成 utf16le；防＝会不会把真 utf16le 漏回 latin1）：
+  //  · 防漏（真形必命中）：真实内容＝ASCII 主导——SDDL 行恒 ASCII（trustee＝缩写/SID 字面，
+  //    flags/类型字符全大写 ASCII），utf16le 下每码元高字节（奇数位）＝00；真机样本整文件皆然
+  //    （比例＝1.0）。路径行即使含中文（CJK 码元高字节非零），占比 <50% 时比例仍 ≥0.5——
+  //    SD 行恒 ASCII 且长度不短于路径行（一个 SD 至少百字节量级），真实目录名再长也有限，
+  //    W335-13u⑮ 中文路径格实测 8/64 CJK → 0.875。
+  //  · 攻不吞（latin1 面不丢）：latin1/ANSI 文本字节流恒单字节、无交错 NUL（奇数位 NUL 比例
+  //    ≈0，13t④ 格＝0/17 → 不触发启发式）。含大量真 NUL 的 latin1 输入本身＝损坏/伪造文件，
+  //    此时误判 utf16le → 乱码文本 → 无锚 → no-sddl fail-closed，安全侧。
+  //  · 残余攻击面不新增：伪造文件刻意构造「奇数位 ≥50% NUL 且按 utf16le 解出 AC ACE」诱使
+  //    skipped（零触碰），与既有 latin1 面直接伪造 `D:(A;;GA;;;AC)` 串等价，无新风险面；
+  //    误向仅 skipped/deny（皆零触碰），不可能借道误触发 grant 之外的动作。
+  //  · 极端全 CJK 路径（前 128 字节 CJK 占比 >50%）→ 落 latin1 → 交错乱码 → no-sddl
+  //    fail-closed：方向安全（拒授予可重试，幂等），换取的是「永不把非 UTF-16 二进制误当
+  //    SDDL」的保守边界。
+  // 空/超小文件（配对数 <4）不触发启发式 → latin1 → 空文本/少量文本 → no-sddl fail-closed
+  // （W335-13u⑤ 空产物锁语义不变）。
+  const n = buf.length - (buf.length % 2);
+  const sample = Math.min(n, 128);
+  const pairs = sample / 2;
+  if (pairs >= 4) {
+    let oddNull = 0;
+    for (let i = 1; i < sample; i += 2) if (buf[i] === 0) oddNull++;
+    if (oddNull / pairs >= 0.5) return buf.toString("utf16le");
+  }
+  return buf.toString("latin1");
 }
 
 /**
- * icacls 读输出「可辨认性」判定（0.6.1 RC 交叉复核 P1 收口；两指纹形态由 fix/335-icacls-locale
- * 修复定性，Refs #335）。指纹编号保持稳定：1、3 存活，2 已退役（见下），与测试注释逐一可反查。
- * status===0 只是进程退出语义，本函数回答「这次读到底拿到了什么」：命中任一现实不可辨认
- * 指纹即与读失败同等 fail-closed（该目录零触碰、零授予、零记账）——
- *   1) stdout 非空但全空白：真实 icacls 成功必打路径头行与 ACE 行，纯空白输出说明解析面
- *      拿不到任何 ACL 事实（交叉复核缺口 b）。
- *   3) ACE 行含非 ASCII 字符且 marker 未命中：部分中文 Windows 环境 icacls 以本地化 ACE 显示名
- *      输出（如「所有用户」）——不含任何可辨认 marker 的本地化名，「marker 未命中」≠「无 ACE」；
- *      继续 grant 等于把「读不出」当「确认不存在」，卸载 /remove:g 会连坐误删该目录既有
- *      ALL APPLICATION PACKAGES ACE（交叉复核缺口 a 的本地化名形态）。GBK 中文 ACE 名在
- *      latin1 无损读回下仍是非 ASCII 字符且不含 ASCII marker，本护栏效力与旧实现逐字节等价。
- * 指纹 2「stdout 含 U+FFFD」退役理由（fix/335-icacls-locale，Refs #335 回归）：该指纹检测的是
- * encoding:"utf8" 有损解码自身的伪影——CP936/GBK 摘要行（如「已成功处理 1 个文件; 处理 0 个
- * 文件时失败」）经 UTF-8 解码必现 U+FFFD，winpc 中文 Windows Server 2025 实机坐实它把正常
- * 中文输出误判不可读 → fail-closed 拒授予 → AppContainer worker 读不了包根 → 探针 false →
- * OSB-004 默认拒绝。改 encoding:null＋latin1 无损读回后，字节流不可能解码出 U+FFFD：
- * 该指纹既不成立也不再必要，据实退役（回归锁定 W335-13j~13o）。
- * 语义边界（交叉复核裁决，非遗漏）：stdout 为空串维持既有「合法无 ACE→grant」路径（与既有
- * fixture 形态兼容、由 W335-13/13b/13d 锁定）；status 0＋空 stdout 在真实 icacls 不存在
- * （成功必打路径头），真实现实的不可辨认指纹＝全空白/非 ASCII 本地化 ACE 行两类，均已 fail-closed。
- * 不含任何 ACE 行、纯 ASCII、非空的 status 0 输出仍是合法「无 ACE」，继续走 grant（现有正常路径，勿误伤）。
- * @returns {string|null} 不可辨认原因；null 表示输出可辨认。
+ * 从 /save 文本判定 ALL APPLICATION PACKAGES 是否已有显式 ACE（#368 幂等判据）。
+ * 锚＝**SDDL 段语法锚**（r3 整改，Refs #368 第三轮）——r1 `\sD:` 单锚、r2 `(?:^|\s)D:` 双锚
+ * 皆为「行形态定位」，真机决定性证伪：Windows Server 2025 GitHub runner CI 实跑（提交 a39ed9f，
+ * 双锚版）WS-W7 真机往返格红，reason＝no-sddl 且非 save-missing（62ms，文件存在可读）。r3 当时
+ * 登记主假想「SDDL 段拼接裸 SD（`O:BAG:SYD:P(A;…`，`D:` 前是上一段值字符 `Y`）」并据此改段语法级
+ * 锚，**不依赖 `D:` 的任何前置边界**；r4 根因终证（WS-W7 诊断轮原始字节，见下方事实清单）修正：
+ * 真产物实为两行一组（SD 行独立行首 `D:PAI(`），三代红真凶＝解码缺口（无 BOM UTF-16LE 落
+ * latin1，NUL 交错致一切锚必不命中）而非行定位——拼接假想证伪；但段语法锚不对行形态设任何
+ * 前提，真形与假想形通吃、**r4 锚零改动**（真形行首 `D:PAI(` 天然命中主锚，解码修好即命中）：
+ *  · 主锚（ACE 段级）`D:([A-Z]*)\(`——`D:`＋零或多大写 DACL flags＋紧跟 `(`。从命中处 `D:` 起对
+ *    行余部扫 ACE 段。必命中：①行首 `D:(A;…`（两行兼容形）②行首 `D:P(A;…`（protected 形）
+ *    ③拼接 `O:BAG:SYD:P(A;…`（r3 假想形，`Y` 紧邻也命中；r4 终证该假想形非真形，兼容面保留）④单行 `<path> D:(A;…` 行中形
+ *    ⑤拼接路径无关的各种 `…xD:(` 变体⑥`D:` 前后带任意段值/空白。必不命中：①盘符路径行
+ *    `D:\data`（`D:` 后是 `\`，不在 flags 字符类）②一切路径内容（Windows 路径名不允许 `:`，
+ *    唯一 `D:` 来源即盘符，后必跟 `\`）。
+ *  · 辅锚（空 DACL 保语义，仅记 sawSddl 不产 ACE）`D:[A-Z]*(?=\r?\n|$)`——`D:`＋零或多大写
+ *    flags 字符后直接行尾/文件尾＝裸空 DACL 段（`D:`、`D:P`、`D:AI`、`D:AR`）。**r4 复验字符类
+ *    放宽**（review-q4b：旧类 `[PAZ!^]` 缺 I/R——AskDS dump 证裸 `D:AI` 形存在，且恰可能是
+ *    `/inheritance:d` 清空后空 DACL 的真形，不成锚＝fail-closed 功能盲区）；放宽无误授予面：
+ *    辅锚仅记 sawSddl、无法遮蔽主锚判定（主锚命中的行根本不走辅锚）；`D:\` 盘符路径行仍必不
+ *    命中（`[A-Z]*` 空配后 lookahead 遇 `\` 失败）；mid-line 裸 `D:` 仍须行尾。命中且该行无主锚 →
+ *    sawSddl、零 ACE → none → grant，保留 W335-13s 空 DACL 授予语义（13s 格语义不变）。
+ *    **裁决＝案 A（保语义）而非案 B（裸 `D:` → no-sddl fail-closed）**，安全论证：误判方向唯一
+ *    ＝「多算 sawSddl 无 ACE → none → grant」；文件确为 /save 产物时带 DACL 的 SD 必有 `D:` 段，
+ *    裸行尾 `D:` 段无 `(`＝真空 DACL，「无包 ACE→可授予」本就是正确语义；真实 Windows 路径名
+ *    不能以 `D:`＋属性字符收尾（`:` 非法），误伤仅在伪造/损坏文件场景，其后果＝执行本函数本就
+ *    被要求可能执行的正常授予（幂等、记账可回收），无新增风险面；反之案 B 会把真实空 DACL 目录
+ *    （合法可授予面）一律 fail-closed 拒授予，修复目的落空方向更差。已登记（W335-13u⑩）。
+ *  · 骨架不变：逐行扫描、多行 union、整体「全文件无任何锚 → no-sddl fail-closed」（0 字节/仅
+ *    BOM 文件无 `D:` 段仍 no-sddl，W335-13u⑤锁）。
+ * 残余风险（r3 如实登记）：
+ *  · sddl-malformed fail-closed：锚后任意 `(...)` 段字段 <6 或 type 空（含路径名括号落入扫描范围
+ *    的伪造形态）→ 不可辨认 fail-closed，绝不误授予（OSB-004）。
+ *  · 误 skipped／误 explicit-deny 两形态（交叉复核 q4b 对 r2 实证，均安全侧零触碰）：锚后扫描
+ *    范围内出现 ≥6 字段且 trustee 恰等 AC/SID 的字面括号段时——type 以 A 开头 → 误 skipped；
+ *    type 以 D 开头 → 误 explicit-deny。r2 双锚下真实可达（`D:\x (a;b;c;d;e;AC)` 路径行被 `^D:`
+ *    误锚即产出误 skipped）；r3 主锚后路径行永不成锚，唯一残余可达面＝真坐 D: 段之后的同线
+ *    非 DACL 括号段（SACL/label 等）恰含包主体 trustee。方向仍安全：误 skipped 零触碰且 skipped
+ *    不进回收集（卸载绝不连坐他人 ACE）；误 explicit-deny 仅拒授予 fail-closed。两者皆不产生
+ *    误授予／误回收。回归锁＝W335-13u⑪（该形态 r3 下必 no-sddl）。
+ *  · 「(x86) 安装目录位于 D: 盘」功能边保留：`D:\Program Files (x86)\…` 类路径行同时含盘符 `D:`
+ *    与字面括号——主锚对 `D:\` 不成锚、`(x86)` 段内 1 字段 <6 亦到不了 trustee 比对，判定不受
+ *    影响（此类路径合法存在，D 盘安装场景真实高频）。
+ *  · 真形已证事实登记（r4 终证＝WS-W7 诊断轮捕获 Server 2025 CI 真实 `/save` 产物原始字节：
+ *    `bytes=164`，起手 `66 00`，无 `FF FE`）：①编码＝**无 BOM UTF-16LE**——三轮 no-sddl 的根因，
+ *    由 decodeAclSaveFile 无 BOM 启发式修复（W335-13u⑫–⑮ 真机字节格锁定）；②行结构＝**两行
+ *    一组**：路径行（可为相对叶名形——本次 icacls 按叶名写 `fleetseek-335-sddl-lPuC9j`）＋行首
+ *    `D:[大写flags](` 的 SD 行（flags 恒大写，本次 `PAI`）——r3 主锚对该真形天然兼容，锚不动；
+ *    ③无 `S:` 段（E-3 成立）、trustee 大写缩写形（`SY`/`BA`，包主体为 `AC`；E-4 配对成立）。
+ *    WS-W7 保留回归锁语义：真机往返＋失败附 `/save` 原始字节诊断（hex＋可打印化）仍是最强
+ *    形态锁——真形若再漂移，CI 日志直接给出字节。
+ * ACE 段 `(type;flags;rights;object;inherit-object;trustee)`：字段 <6 或 type 空＝不可辨认
+ * → fail-closed；trustee trim+大写后与 ACL_SDDL_APP_PACKAGE_TRUSTEES **精确**相等才算命中。
+ * 裁决序：显式 deny（D*）命中 → deny 短路（安全侧零触碰）；否则 allow（A*）命中 → allow；
+ * 全无命中 → none（合法无包 ACE → 可授予）；整文本无任何 SDDL 段锚 → 不可辨认。
+ * 注意：继承 ACE 不随 /save 落盘——旧「继承来的包 ACE → skipped」语义就此结束，此后一律
+ * 显式 grant；安全侧不变：回收集仅记账自授予（grantedAclTargets），卸载绝不连坐他人授权。
+ * @returns {{kind:"decision", decision:"allow"|"deny"|"none"} | {kind:"error", reason:string}}
  */
-function icaclsReadUnreadableReason(res) {
-  // Buffer/字符串统一经 icaclsText 归一化（Refs #335：旧实现 typeof string 判定对 encoding:null
-  // 的 Buffer 读回失明，指纹 1/3 会被整体绕过——归一化是两指纹继续生效的前提）。
-  const stdout = icaclsText(res?.stdout);
-  // 指纹 1：非空但全空白（空串按上方裁决维持既有 grant 路径）
-  if (stdout.length > 0 && stdout.trim() === "") return "stdout-blank (全空白读输出)";
-  // 指纹 3：ACE 行（以空白缩进且含 ":(" 权限段）呈本地化非 ASCII 显示名且无任何可辨认 marker
-  const aceLines = stdout.split("\n").filter((line) => /^\s/.test(line) && line.includes(":("));
-  // 非 ASCII 判定只看 >0x7F（\r 等控制符不算），避免把 CRLF 结尾的英文 ACE 行误伤成本地化指纹。
-  if (aceLines.length > 0 && aceLines.some((line) => /[^\x00-\x7F]/.test(line)) && !icaclsOutputHasSid(res)) {
-    return "ace-names-localized (ACE 行含非 ASCII 本地化显示名且无可辨认 marker)";
+function judgeAclFromSaveFile(buf) {
+  const text = decodeAclSaveFile(buf);
+  let sawSddl = false;
+  let sawAllow = false;
+  for (const line of text.split(/\r?\n/)) {
+    // r3 主锚（#368）：SDDL 段语法级定位，不要求任何前置边界（拼接段 `…YD:P(` 亦命中）；
+    // 盘符 `D:\…` 必不成锚（`\` 不在 flags 字符类）——r2 路径行误锚面就此根除。
+    let mainAnchored = false;
+    for (const anchor of line.matchAll(/D:([A-Z]*)\(/g)) {
+      mainAnchored = true;
+      sawSddl = true;
+      // 首个主锚起＝行余全量扫描（后续主锚的 ACE 已含于其中，无需叠扫；等价 r2「每行取最后
+      // 匹配」的判定面，且不再受路径行段前置括号影响）。
+      for (const ace of line.slice(anchor.index).matchAll(/\(([^()]*)\)/g)) {
+        const f = ace[1].split(";");
+        if (f.length < 6 || f[0] === "") {
+          return { kind: "error", reason: "read-unreadable: sddl-malformed (ACE 段字段不足，无法辨认 trustee)" };
+        }
+        const trustee = f[5].trim().toUpperCase();
+        if (!ACL_SDDL_APP_PACKAGE_TRUSTEES.includes(trustee)) continue;
+        const type = f[0].trim().toUpperCase();
+        if (type.startsWith("D")) {
+          return { kind: "decision", decision: "deny" }; // 既有显式拒绝包：零触碰（不覆盖用户显式 deny）
+        }
+        if (type.startsWith("A")) sawAllow = true;
+      }
+      break;
+    }
+    if (mainAnchored) continue;
+    // r3 辅锚（空 DACL 段，裁决案 A 见上注释）：`D:`＋大写 flags 直接行尾＝有 DACL、零 ACE。
+    // r4 复验放宽字符类 [PAZ!^]→[A-Z]*（D:AI/D:AR 盲区，放宽安全性论证见函数头注释；回归锁
+    // ＝W335-13u⑯）。行已由 split(/\r?\n/) 剥除行尾符，逐行 (?=\r?\n|$) 与其 /gm 全文形等价；
+    // 刻意不加 /g，避免 RegExp.test 的 lastIndex 跨行状态残留。
+    if (/D:[A-Z]*(?=\r?\n|$)/.test(line)) sawSddl = true;
   }
-  return null;
+  if (!sawSddl) return { kind: "error", reason: "read-unreadable: no-sddl (/save 产物无任何 SDDL 行)" };
+  return { kind: "decision", decision: sawAllow ? "allow" : "none" };
 }
 
 /** 本进程生命周期内实际授予成功的目录集（closeAll 回收依据；契约 §D4「回收：closeAll()」）。 */
 const grantedAclTargets = new Map();
 
 /**
- * 授予 ALL APPLICATION PACKAGES RX（裁决 2 落地）。幂等：先 `icacls <dir>` 读现状，
- * 输出含 All Application Packages 的显示名或 S-1-15-2-1 即跳过。
+ * 授予 ALL APPLICATION PACKAGES RX（裁决 2 落地；#368 读路改造，Refs #335/#368）。
+ * 幂等判据＝`icacls <dir> /save <tmpfile>` 产物 SDDL 中存在 trustee ∈
+ * {AC, S-1-15-2-1} 的显式 allow ACE（locale 无关、SID 级精确匹配；退役旧显示名启发式，
+ * 理由见 ACL_SDDL_APP_PACKAGE_TRUSTEES 处 #368 退役注）。
  * 目标目录：/grant *S-1-15-2-1:(OI)(CI)(RX)；祖先目录：/grant *S-1-15-2-1:(RX)（非继承 traverse）。
- * 读取失败 fail-closed（0.6.1 RC 独立复核 P1，Refs #335）：读失败≠无 ACE，该目录零触碰仅记 failed，
- * 防止误授予后卸载 /remove:g 连坐删除既有 ALL APPLICATION PACKAGES 授权。
- * 输出不可辨认（全空白/非 ASCII 本地化 ACE 名两指纹，Refs #335 修复后口径）同属读失败
- * （交叉复核 P1 收口，见 icaclsReadUnreadableReason；读回经 latin1 无损归一化，见 icaclsText）。
+ * 语义三分（读失败 fail-closed 教训 Refs #335 逐字保留）：读成功可辨认且含包 ACE → skipped；
+ * 读成功可辨认且无包 ACE → grant；读失败（error/status≠0/空结果/signal）或产物不可辨认
+ * （save-missing/no-sddl/sddl-malformed）或 trustee 显式 deny → fail-closed 零触碰仅记 failed。
+ * saveFile＝os.tmpdir() 下 pid+随机名（每目录唯一），finally 必回收（rmSync force，幂等）。
  * **任何失败都不抛**（无权/目录不可写 DACL → 汇总 failed → 调用方继续走探针 → 探针自然失败 → OSB-004）。
  * @returns {{granted: string[], skipped: string[], failed: Array<{path: string, reason: string}>}}
  */
@@ -308,27 +416,35 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
     ...traverse.map((d) => [d, "(RX)"]),
   ]) {
     if (typeof dir !== "string" || dir.length === 0) continue;
+    let saveFile = null;
     try {
-      const readRes = icaclsRunner([dir]);
-      // 读取结果语义三分＋可辨认性判定（0.6.1 RC 独立复核 P1，Refs #335）：
-      //   读成功且含 SID → skipped（幂等）；读成功不含且输出可辨认 → grant（现逻辑）；
-      //   读失败（readRes.error 或 status≠0，含 readRes 为空的防御）或读成功但输出不可辨认
-      //   （icaclsReadUnreadableReason 两指纹）→ fail-closed 零触碰，仅记 failed。
-      // 教训：读取执行失败 ≠ 无 ACE——icacls 无法区分授权归属，若读败仍授予，卸载时 /remove:g
-      // 会把目录上既有的 ALL APPLICATION PACKAGES ACE 连坐删除，单目录读败被放大成既有授权面破坏。
+      // saveFile 走平台原生 join：os.tmpdir() 是宿主临时目录（win32 生产形态下原生＝win32，
+      // 语义不变；darwin/linux 跨平台测试不产生反斜杠畸形路径）。
+      saveFile = nativePath.join(os.tmpdir(), `fleetseek-wpd-acl-${process.pid}-${randomBytes(8).toString("hex")}.acl`);
+      // #368：读路＝`/save` 落盘产物，判定零消费 stdout/stderr（后者仅入失败诊断）。
+      const readRes = icaclsRunner([dir, "/save", saveFile]);
       if (!readRes || readRes.error || readRes.status !== 0) {
         summary.failed.push({ path: dir, reason: icaclsFailureReason(readRes) || "read failed" });
         continue;
       }
-      if (icaclsOutputHasSid(readRes)) {
-        summary.skipped.push(dir); // 已含该 SID ACE（幂等跳过）
+      let decision;
+      try {
+        decision = judgeAclFromSaveFile(readFileSync(saveFile));
+      } catch {
+        summary.failed.push({ path: dir, reason: "read-unreadable: save-missing (/save 报成功但无产物)" });
         continue;
       }
-      // 读成功但输出不可辨认（全空白/本地化 ACE 名两指纹）＝与读失败同等 fail-closed：
-      // 零触碰、零授予、零记账，仅记 failed（read-unreadable 语义，Refs #335 交叉复核）。
-      const unreadable = icaclsReadUnreadableReason(readRes);
-      if (unreadable) {
-        summary.failed.push({ path: dir, reason: `read-unreadable: ${unreadable}` });
+      if (decision.kind === "error") {
+        // 产物不可辨认＝与读失败同等 fail-closed：零触碰、零授予、零记账（read-unreadable 语义）。
+        summary.failed.push({ path: dir, reason: decision.reason });
+        continue;
+      }
+      if (decision.decision === "allow") {
+        summary.skipped.push(dir); // 已含该 SID 显式 ACE（幂等跳过；skipped 绝不进回收集——卸载连坐回归锁）
+        continue;
+      }
+      if (decision.decision === "deny") {
+        summary.failed.push({ path: dir, reason: "read-unreadable: explicit-deny (存在显式拒绝 ALL APPLICATION PACKAGES 的 ACE，零触碰)" });
         continue;
       }
       const grantRes = icaclsRunner([dir, "/grant", `${WINDOWS_ALL_APP_PACKAGES_SID}:${flags}`]);
@@ -341,6 +457,18 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
       }
     } catch (err) {
       summary.failed.push({ path: dir, reason: err?.message ?? String(err) });
+    } finally {
+      // #368：saveFile 恒回收（含 grant 失败/异常路径）。回收失败不改变本目录已判定的结论——
+      // Windows AV/索引器瞬时持文件时 rmSync 会 EPERM/EBUSY 穿透 finally、把异常抛出 ensure()，
+      // 违反「任何失败都不抛」契约（交叉复核 A4）；故吞掉回收异常，tmp 文件生命周期由 OS 临时
+      // 目录语义＋后续清理兜底（pid+随机名，永不复用，残留无判定影响）。
+      if (saveFile) {
+        try {
+          rmSync(saveFile, { force: true });
+        } catch {
+          /* 静默：回收失败不改判、不上抛（见上） */
+        }
+      }
     }
   }
   return summary;

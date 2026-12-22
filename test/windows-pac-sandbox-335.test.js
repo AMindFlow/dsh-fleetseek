@@ -15,8 +15,8 @@
 // 避免回收 win32 CI 并行测试正在使用的 runtime/REPO_ROOT 授予。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn, execSync, execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, execSync, execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -27,9 +27,11 @@ import { PAC_SANDBOX_PLATFORMS, createEntryTransport, TransportError } from "../
 import {
   WINDOWS_ALL_APP_PACKAGES_SID,
   buildWindowsPacSandboxProfile,
+  ensureWindowsPacSandboxAcl,
   defaultWindowsProbe,
   encodeHelperConfig,
   resolveWindowsSandboxHelperPath,
+  revokeWindowsPacSandboxAcl, // #368 r3 必修-1：WS-W7 仅回收自身目标（防前序陈旧记账污染），不再用全局 IfGranted 回收
   spawnWindowsSandboxWorker,
 } from "../src/windows-sandbox.js";
 
@@ -682,3 +684,112 @@ test("WS-W6 (#335 win32): closeAll 回收 ACL 与缓存，同进程新实例重�
 test("WS-W6b (#335 win32): apply 卸载等待连接池清理，回收 ACL 与模块缓存", { skip: WIN32_ONLY_SKIP }, () => {
   runIsolatedCleanup(true);
 });
+
+// ─── WS-W7: /save 真机幂等往返（#368 F-1/E-6 终证） ──────────────────────────────
+
+// 真实 /save 行形态（单行/两行/拼接段）本地 darwin 不可证；helper 单测（W335-13 系列）夹具仅代样。
+// 本格仅依赖 Windows 自带 icacls（不需 helper 产物），故用独立 gate：非 win32 一律 skip（darwin
+// 计入 skip +1，不影响其余 WS 格数字），win32 上真跑。真实形态与解析器不兼容时，首轮 ensure 直接
+// fail-closed（非 granted）即在 CI Windows 上暴露——这是形态真锁。r3 起：首轮失败附真实 /save
+// 原始字节诊断（captureSaveBytesDiagnostics），真机红一次即在 CI 日志留一次字节形态终证。
+const WIN32_ICACLS_ONLY_SKIP =
+  process.platform !== "win32" ? "#368 F-1 win32 专属（真实 icacls /save 往返），Server/真机 CI 跑格" : false;
+
+/**
+ * #368 r3 失败诊断：真实 `/save` 产物原始字节形态快照（仅失败路径调用，成功路径零开销）。
+ * 与生产读取完全同款调用形态——defaultIcaclsRunner 未导出，此处逐字复制其调用
+ * （spawnSync("icacls", [dir, "/save", file], { encoding: null, windowsHide: true })），
+ * 保证诊断字节与生产 judgeAclFromSaveFile 实际读回的字节一致。返回直接可拼进 AssertionError
+ * message 的摘要：字节数＋前 64 字节 hex＋前 120 字节可打印化（不可打印转义 \xNN，按字节计）。
+ * 自有临时文件 finally 必删；内容仅目标目录 SD SDDL＋自 temp 路径，无敏感信息，适合入 CI 日志。
+ * 目的：若段语法锚在真机仍红，CI 日志直接给出真实字节形态，供一次性终铸解析器（免再盲改轮）。
+ */
+function captureSaveBytesDiagnostics(dir) {
+  const own = path.join(os.tmpdir(), `fleetseek-335-w7-diag-${process.pid}-${Date.now()}.acl`);
+  try {
+    const res = spawnSync("icacls", [dir, "/save", own], { encoding: null, windowsHide: true });
+    if (res.error) return ` | [诊断] /save 自跑 spawn 失败：${res.error.code ?? res.error.message}`;
+    if (res.status !== 0) return ` | [诊断] /save 自跑 exit=${res.status}（与 ensure 内败因同侧，非解析器问题）`;
+    let buf;
+    try {
+      buf = readFileSync(own);
+    } catch {
+      return " | [诊断] /save 自跑报成功但自有 saveFile 不存在（save-missing 侧，非解析器问题）";
+    }
+    const hex = [...buf.subarray(0, 64)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+    const printable = [...buf.subarray(0, 120)]
+      .map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, "0")}`))
+      .join("");
+    return ` | [诊断] 真实 /save 产物 bytes=${buf.length} hex[前${Math.min(64, buf.length)}B]=${hex || "(空)"} printable[前${Math.min(120, buf.length)}B]=${printable || "(空)"}`;
+  } catch (err) {
+    return ` | [诊断] 采集异常：${err?.message ?? String(err)}`;
+  } finally {
+    // 自有文件恒回收（force 幂等；删除失败不改诊断结论，tmp 生命周期由 OS 兜底）。
+    try {
+      rmSync(own, { force: true });
+    } catch {
+      /* 静默：诊断采集绝不因清理失败改判或上抛 */
+    }
+  }
+}
+
+test(
+  "WS-W7 (#368 F-1/E-6): /save 真机幂等往返——真实 icacls 授予后二次 ensure 精确 skipped（真实行形态＋落盘 trustee 终证）",
+  { skip: WIN32_ICACLS_ONLY_SKIP },
+  () => {
+    // 全新临时目录，断开继承并移除此 SID 显式授予，确保从「未授予面」起跑：首轮 ensure 的 granted
+    // 才真实反映「真实 /save 读 → 判无包 ACE → 授予」全链路（而非继承来的 ACE）。仅触碰显式传入的
+    // tmpDir（无 traverse），不动任何共享祖先。
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-sddl-"));
+    let firstSummary;
+    let secondSummary;
+    try {
+      execFileSync("icacls", [tmpDir, "/inheritance:d"], { windowsHide: true });
+      execFileSync("icacls", [tmpDir, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID], { windowsHide: true });
+
+      // ① 首轮（默认 icaclsRunner＝真实 spawnSync）：真实 /save 产物可辨认且无包 ACE → 授予。
+      //    真实形态若不被段语法锚辨认（no-sddl/sddl-malformed）→ fail-closed → granted 空即红。
+      //    r3：失败时（granted 空且 failed 非空）先自跑一次同款 /save 抓原始字节进断言 message
+      //    ——真机红不再只有 reason 指纹，CI 日志直接含真实 SD 形态（成功路径零额外开销）。
+      firstSummary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [tmpDir], traverse: [] } });
+      const firstDiag =
+        firstSummary.granted.length === 0 && firstSummary.failed.length > 0 ? captureSaveBytesDiagnostics(tmpDir) : "";
+      assert.deepEqual(
+        firstSummary,
+        { granted: [tmpDir], skipped: [], failed: [] },
+        `WS-W7 首轮须真实授予（真实 /save 形态须可辨认）；granted=${JSON.stringify(firstSummary.granted)} skipped=${JSON.stringify(firstSummary.skipped)} failed=${JSON.stringify(firstSummary.failed)}${firstDiag}`,
+      );
+
+      // ② 次轮（幂等往返＝形态＋E-6 双终证）：再次真实 /save 读刚落盘的 DACL，落盘 trustee 字面
+      //    必须被 AC / S-1-15-2-1 精确匹配集命中 → skipped、零新 grant、零 failed。落盘 trustee 字面
+      //    若超出精确匹配集（E-6 风险），次轮会再次 granted（≠skipped）即红。
+      secondSummary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [tmpDir], traverse: [] } });
+      assert.deepEqual(
+        secondSummary,
+        { granted: [], skipped: [tmpDir], failed: [] },
+        `WS-W7 次轮须 skipped 零新 grant（落盘 trustee 字面须命中精确匹配集，E-6 终证）；granted=${JSON.stringify(secondSummary.granted)} skipped=${JSON.stringify(secondSummary.skipped)} failed=${JSON.stringify(secondSummary.failed)}`,
+      );
+    } finally {
+      // 回收＝仅回收自身目标（显式 grantTargets 的手工 revoke，不读全局记账）＋目录删除。
+      // **交叉复核 q4b 必修-1 去污染**：不用全局 revokeWindowsPacSandboxAclIfGranted——前序
+      // WS-W1/WS-W5 经 defaultWindowsProbe（内部 ensure 会记账进模块级 grantedAclTargets）授予
+      // 了共享面与 tmpRt；WS-W5 finally 仅 rmSync 目录、不回收父进程记账（文件头约定 WS-W1~5 不
+      // 调 closeAll），陈旧记账指向已删路径 → 全局回收对其 /remove:g 退非零 → rev.failed 非空 →
+      // 本格式红且与修复正确性无关（全局回收还会顺带 /remove:g 掉 WS-W1 的 runtime/包根共享授予，
+      // 同为不必要副作用）。手工按目标回收天然免疫该污染源：只触 tmpDir，此刻目录尚在（rmSync 在
+      // 回收之后），/remove:g 对存在目录即使无该 ACE 亦退零（src revoke 注释口径）→ 失败路径下
+      // rev.failed 也恒空，不会用二次断言错误覆盖首轮真错误。tmpDir 在全局记账中的残项无害：本格
+      // 为文件末格，其后无任何全局回收/closeAll 消费者。失败信息带两轮 summary，CI 可直接定位。
+      try {
+        const rev = revokeWindowsPacSandboxAcl({ grantTargets: { inherit: [tmpDir], traverse: [] } });
+        assert.deepEqual(
+          rev.failed,
+          [],
+          `WS-W7 回收零 failed；revoke.failed=${JSON.stringify(rev.failed)} | first=${JSON.stringify(firstSummary)} second=${JSON.stringify(secondSummary)}`,
+        );
+      } finally {
+        rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
+    }
+  },
+);
