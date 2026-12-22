@@ -251,9 +251,9 @@ function icaclsText(value) {
 /**
  * 解码 `icacls <dir> /save <tmp>` 产物（#368）：真实 /save 文件＝UTF-16LE + BOM 文本
  * （SDDL 恒为 locale 无关的 ASCII）；无 BOM（简单 fixture/mock 兼容形态，见 W335-13t）→
- * latin1 字节无损兜底。行形态（单行 `<path> D:(…)` vs 两行 `<path>\r\nD:(…)`）与本解码无关——
- * 本函数只做字节→文本归一化，行定位与判定全在 judgeAclFromSaveFile（其双锚兼容两种行形，
- * 真实形态终证见 WS-W7）。
+ * latin1 字节无损兜底。行形态（单行/两行/拼接段）与本解码无关——本函数只做字节→文本
+ * 归一化，段定位与判定全在 judgeAclFromSaveFile（r3 起为 SDDL 段语法锚，与行形态无关；
+ * 真实形态终证见 WS-W7 诊断轮）。
  */
 function decodeAclSaveFile(buf) {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
@@ -262,32 +262,51 @@ function decodeAclSaveFile(buf) {
 
 /**
  * 从 /save 文本判定 ALL APPLICATION PACKAGES 是否已有显式 ACE（#368 幂等判据）。
- * 锚＝`(?:^|\s)D:`，**每行取最后一个匹配**，全部行参与扫描、多行 union 语义不变（#368 交叉
- * 复核 F-1 整改：由旧 `\sD:` 单锚改为行首/空白双锚兼容——旧锚要求 `D:` 前置空白，对「路径行
- * ＋SDDL 行行首列 0 `D:`」两行形态整体 no-sddl fail-closed，与外部一手证据矛盾）。
- * 兼容面论证（双锚下两类真实/兼容行形均成立，取「每行最后匹配」为消歧关键）：
- *  · 单行 `<path> D:(…)`（兼容夹具形态）：行中 ` D:` 为最后匹配 → 命中真 SDDL；路径若以盘符
- *    开头（`D:\…`），`^D:` 早于行中 ` D:`，「最后匹配」仍落到真 SDDL 锚——盘符消歧义由「取最后」
- *    承担，无需改锚点计数。
- *  · 两行形态 `<path>\r\nD:(…)`（外部一手证据指向的真实 /save 形态：Microsoft AskDS 博客真实
- *    dump、miniasp「第一行为目录名称」、tutorialreference「/restore 两行一组」、先例 orca PR
- *    #22490 生产解析器 `/^D:[A-Z]*…$/im` 行首锚且在真实 Windows 成功）：SDDL 行行首列 0 命中
- *    `^D:`，解析成功。
- *  · 路径行 `D:\data`（盘符开头）若被 `^D:` 误锚：该锚后 `line.slice()` 内**无任何 `(…)` ACE 段**
- *    → 内层 matchAll 零迭代 → 该行零贡献（既不误 allow 也不误 deny）；紧随的 SDDL 行照常独立
- *    扫描并给出判定。故路径行误锚不影响 union 判定（真实两行 /save 每对象＝路径行＋SDDL 行成对，
- *    SDDL 行恒被扫到）。
- * 误授予不可达：allow 判定唯一来源＝某行锚后 `(…)` ACE 段 trustee ∈ ACL_SDDL_APP_PACKAGE_TRUSTEES
- * 且 type 以 A 开头。路径行不含任何 `(…)` 段 → 被误锚也永不产出 allow/deny；一切 allow/deny 只
- * 能来自真 ACE 段。残余风险（安全侧）：路径名含 `(…)` 且盘符开头被 `^D:` 误锚 → 内层字段 <6 →
- * sddl-malformed fail-closed（OSB-004，绝不误授予）。
- * **真实行形态（单行 vs 两行）本地不可证**——本机 darwin 无 icacls，跨平台夹具只能代样。裁决
- * ＝双锚兼容（两种形态皆可解析）＋ Windows CI 真机往返格 `test/windows-pac-sandbox-335.test.js`
- * WS-W7 终证（真实 icacls /save→授予→幂等 skipped 往返，形态不兼容即在 CI Windows 直接暴露）。
+ * 锚＝**SDDL 段语法锚**（r3 整改，Refs #368 第三轮）——r1 `\sD:` 单锚、r2 `(?:^|\s)D:` 双锚
+ * 皆为「行形态定位」，真机决定性证伪：Windows Server 2025 GitHub runner CI 实跑（提交 a39ed9f，
+ * 双锚版）WS-W7 真机往返格红，reason＝no-sddl 且非 save-missing（62ms，文件存在可读）——真实
+ * `/save` 产物既非单行 `<path> D:(…)` 也非两行「路径行＋行首 `D:`」，否则双锚必命中。最可能真实
+ * 形态＝SDDL 段拼接裸 SD（段间无分隔符：`O:` 值后直接 `G:` 值后直接 `D:`，如 `O:BAG:SYD:P(A;…`，
+ * `D:` 前是上一段值字符 `Y`，无空白无换行）。结论：任何行定位锚对真实形态都不可靠，改段语法级
+ * 锚，**不依赖 `D:` 的任何前置边界**：
+ *  · 主锚（ACE 段级）`D:([A-Z]*)\(`——`D:`＋零或多大写 DACL flags＋紧跟 `(`。从命中处 `D:` 起对
+ *    行余部扫 ACE 段。必命中：①行首 `D:(A;…`（两行兼容形）②行首 `D:P(A;…`（protected 形）
+ *    ③拼接 `O:BAG:SYD:P(A;…`（r3 主假想真形，`Y` 紧邻也命中）④单行 `<path> D:(A;…` 行中形
+ *    ⑤拼接路径无关的各种 `…xD:(` 变体⑥`D:` 前后带任意段值/空白。必不命中：①盘符路径行
+ *    `D:\data`（`D:` 后是 `\`，不在 flags 字符类）②一切路径内容（Windows 路径名不允许 `:`，
+ *    唯一 `D:` 来源即盘符，后必跟 `\`）。
+ *  · 辅锚（空 DACL 保语义，仅记 sawSddl 不产 ACE）`D:[PAZ!^]*(?=\r?\n|$)`——`D:`＋SDDL DACL
+ *    属性字符（P/A/Z/!/^）后直接行尾/文件尾＝裸空 DACL 段（`D:`、`D:P`）。命中且该行无主锚 →
+ *    sawSddl、零 ACE → none → grant，保留 W335-13s 空 DACL 授予语义（13s 格语义不变）。
+ *    **裁决＝案 A（保语义）而非案 B（裸 `D:` → no-sddl fail-closed）**，安全论证：误判方向唯一
+ *    ＝「多算 sawSddl 无 ACE → none → grant」；文件确为 /save 产物时带 DACL 的 SD 必有 `D:` 段，
+ *    裸行尾 `D:` 段无 `(`＝真空 DACL，「无包 ACE→可授予」本就是正确语义；真实 Windows 路径名
+ *    不能以 `D:`＋属性字符收尾（`:` 非法），误伤仅在伪造/损坏文件场景，其后果＝执行本函数本就
+ *    被要求可能执行的正常授予（幂等、记账可回收），无新增风险面；反之案 B 会把真实空 DACL 目录
+ *    （合法可授予面）一律 fail-closed 拒授予，修复目的落空方向更差。已登记（W335-13u⑩）。
+ *  · 骨架不变：逐行扫描、多行 union、整体「全文件无任何锚 → no-sddl fail-closed」（0 字节/仅
+ *    BOM 文件无 `D:` 段仍 no-sddl，W335-13u⑤锁）。
+ * 残余风险（r3 如实登记）：
+ *  · sddl-malformed fail-closed：锚后任意 `(...)` 段字段 <6 或 type 空（含路径名括号落入扫描范围
+ *    的伪造形态）→ 不可辨认 fail-closed，绝不误授予（OSB-004）。
+ *  · 误 skipped／误 explicit-deny 两形态（交叉复核 q4b 对 r2 实证，均安全侧零触碰）：锚后扫描
+ *    范围内出现 ≥6 字段且 trustee 恰等 AC/SID 的字面括号段时——type 以 A 开头 → 误 skipped；
+ *    type 以 D 开头 → 误 explicit-deny。r2 双锚下真实可达（`D:\x (a;b;c;d;e;AC)` 路径行被 `^D:`
+ *    误锚即产出误 skipped）；r3 主锚后路径行永不成锚，唯一残余可达面＝真坐 D: 段之后的同线
+ *    非 DACL 括号段（SACL/label 等）恰含包主体 trustee。方向仍安全：误 skipped 零触碰且 skipped
+ *    不进回收集（卸载绝不连坐他人 ACE）；误 explicit-deny 仅拒授予 fail-closed。两者皆不产生
+ *    误授予／误回收。回归锁＝W335-13u⑪（该形态 r3 下必 no-sddl）。
+ *  · 「(x86) 安装目录位于 D: 盘」功能边保留：`D:\Program Files (x86)\…` 类路径行同时含盘符 `D:`
+ *    与字面括号——主锚对 `D:\` 不成锚、`(x86)` 段内 1 字段 <6 亦到不了 trustee 比对，判定不受
+ *    影响（此类路径合法存在，D 盘安装场景真实高频）。
+ *  · 真实形态两项未证假设如实登记（WS-W7 诊断轮以原始字节终证）：①真产物＝拼接段形（r3 主假想）；
+ *    ②空 DACL 时 D: 段＝裸 `D:`/`D:P` 行（辅锚假想）——no-sddl reason 无法区分 0 字节/仅 BOM 文件
+ *    与该假想，故 WS-W7 失败时附真实 `/save` 原始字节诊断（hex＋可打印化），若新锚真机仍红，CI
+ *    日志直接给出真实字节形态供一次性终铸解析器。
  * ACE 段 `(type;flags;rights;object;inherit-object;trustee)`：字段 <6 或 type 空＝不可辨认
  * → fail-closed；trustee trim+大写后与 ACL_SDDL_APP_PACKAGE_TRUSTEES **精确**相等才算命中。
  * 裁决序：显式 deny（D*）命中 → deny 短路（安全侧零触碰）；否则 allow（A*）命中 → allow；
- * 全无命中 → none（合法无包 ACE → 可授予）；整文本无任何 SDDL 锚 → 不可辨认。
+ * 全无命中 → none（合法无包 ACE → 可授予）；整文本无任何 SDDL 段锚 → 不可辨认。
  * 注意：继承 ACE 不随 /save 落盘——旧「继承来的包 ACE → skipped」语义就此结束，此后一律
  * 显式 grant；安全侧不变：回收集仅记账自授予（grantedAclTargets），卸载绝不连坐他人授权。
  * @returns {{kind:"decision", decision:"allow"|"deny"|"none"} | {kind:"error", reason:string}}
@@ -297,23 +316,34 @@ function judgeAclFromSaveFile(buf) {
   let sawSddl = false;
   let sawAllow = false;
   for (const line of text.split(/\r?\n/)) {
-    // #368 F-1：行首或空白后 `D:` 皆为锚（旧 `\sD:` 漏两行形态的行首锚），仍取每行最后一个匹配。
-    const anchor = [...line.matchAll(/(?:^|\s)D:/g)].at(-1);
-    if (!anchor) continue;
-    sawSddl = true;
-    for (const ace of line.slice(anchor.index).matchAll(/\(([^()]*)\)/g)) {
-      const f = ace[1].split(";");
-      if (f.length < 6 || f[0] === "") {
-        return { kind: "error", reason: "read-unreadable: sddl-malformed (ACE 段字段不足，无法辨认 trustee)" };
+    // r3 主锚（#368）：SDDL 段语法级定位，不要求任何前置边界（拼接段 `…YD:P(` 亦命中）；
+    // 盘符 `D:\…` 必不成锚（`\` 不在 flags 字符类）——r2 路径行误锚面就此根除。
+    let mainAnchored = false;
+    for (const anchor of line.matchAll(/D:([A-Z]*)\(/g)) {
+      mainAnchored = true;
+      sawSddl = true;
+      // 首个主锚起＝行余全量扫描（后续主锚的 ACE 已含于其中，无需叠扫；等价 r2「每行取最后
+      // 匹配」的判定面，且不再受路径行段前置括号影响）。
+      for (const ace of line.slice(anchor.index).matchAll(/\(([^()]*)\)/g)) {
+        const f = ace[1].split(";");
+        if (f.length < 6 || f[0] === "") {
+          return { kind: "error", reason: "read-unreadable: sddl-malformed (ACE 段字段不足，无法辨认 trustee)" };
+        }
+        const trustee = f[5].trim().toUpperCase();
+        if (!ACL_SDDL_APP_PACKAGE_TRUSTEES.includes(trustee)) continue;
+        const type = f[0].trim().toUpperCase();
+        if (type.startsWith("D")) {
+          return { kind: "decision", decision: "deny" }; // 既有显式拒绝包：零触碰（不覆盖用户显式 deny）
+        }
+        if (type.startsWith("A")) sawAllow = true;
       }
-      const trustee = f[5].trim().toUpperCase();
-      if (!ACL_SDDL_APP_PACKAGE_TRUSTEES.includes(trustee)) continue;
-      const type = f[0].trim().toUpperCase();
-      if (type.startsWith("D")) {
-        return { kind: "decision", decision: "deny" }; // 既有显式拒绝包：零触碰（不覆盖用户显式 deny）
-      }
-      if (type.startsWith("A")) sawAllow = true;
+      break;
     }
+    if (mainAnchored) continue;
+    // r3 辅锚（空 DACL 段，裁决案 A 见上注释）：`D:`＋DACL 属性字符直接行尾＝有 DACL、零 ACE。
+    // 行已由 split(/\r?\n/) 剥除行尾符，逐行 (?=\r?\n|$) 与其 /gm 全文形等价；刻意不加 /g，
+    // 避免 RegExp.test 的 lastIndex 跨行状态残留。
+    if (/D:[PAZ!^]*(?=\r?\n|$)/.test(line)) sawSddl = true;
   }
   if (!sawSddl) return { kind: "error", reason: "read-unreadable: no-sddl (/save 产物无任何 SDDL 行)" };
   return { kind: "decision", decision: sawAllow ? "allow" : "none" };

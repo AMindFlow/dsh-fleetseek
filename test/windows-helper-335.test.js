@@ -901,19 +901,29 @@ test("W335-12 (#335): defaultWindowsProbe——非法/缺失输入与 helper 缺
 // 回归编号反查：RT-P1/RT-P2a/RT-P2b（#368）与迁移格 W335-13 系列新注全部标 #368。
 
 /** /save 夹具（兼容面，非已证真实形态）：UTF-16LE BOM + 单行 `<path> D:(ace)(ace)…`。
- *  单行＝解析器双锚兼容面之一（`src` 内注释登记），真实形态（单行 vs 两行）本地 darwin 不可证，
- *  由 `test/windows-pac-sandbox-335.test.js` WS-W7 真机往返格终证。aces 项＝ACE 段字符串（不含
- *  外层括号），或原样拼入的 Buffer（字节级 fixture 用）。 */
+ *  单行＝解析器兼容面之一（#368 r3 起判据为 SDDL 段语法锚，与行形态无关，`src` 内注释登记）；
+ *  真实形态本地 darwin 不可证，由 `test/windows-pac-sandbox-335.test.js` WS-W7 真机往返格终证
+ *  （r3 起失败时附 /save 原始字节诊断）。aces 项＝ACE 段字符串（不含外层括号），或原样拼入的
+ *  Buffer（字节级 fixture 用）。 */
 function sddlSaveBuf(header, aces) {
   const sddl = `D:${aces.map((ace) => `(${ace})`).join("")}`;
   return Buffer.from(`\uFEFF${header}${sddl}\r\n`, "utf16le");
 }
 
-/** /save 两行夹具（外部一手证据指向的真实形态，#368 F-1）：UTF-16LE BOM +
- *  路径行 `<pathLine>\r\n` + SDDL 行 `D:(ace)(ace)…\r\n`（SDDL 行行首列 0 起 `D:`）。 */
+/** /save 两行夹具（r2 外部一手证据指向的兼容形态之一）：UTF-16LE BOM +
+ *  路径行 `<pathLine>\r\n` + SDDL 行 `D:(ace)(ace)…\r\n`（SDDL 行行首列 0 起 `D:`）。
+ *  #368 r3：真机 CI（WS-W7@a39ed9f）已证伪「双锚必命中」——真实产物即非本形态；本格与
+ *  sddlSaveBuf 同降级为兼容面，段语法锚下照常解析。 */
 function twoLineSaveBuf(pathLine, aces) {
   const sddl = `D:${aces.map((ace) => `(${ace})`).join("")}`;
   return Buffer.from(`\uFEFF${pathLine}\r\n${sddl}\r\n`, "utf16le");
+}
+
+/** /save 拼接段夹具（#368 r3 主假想真实形态）：UTF-16LE BOM + 路径行 + 拼接 SD 行。
+ *  sd＝完整 SD 段串（SDDL 段间无分隔符：`O:BAG:SYD:P(A;…`——`D:` 前是上一段值字符 `Y`，
+ *  无空白无换行）。真机 no-sddl 决定性反证后登记的主假想，终证＝WS-W7 诊断轮原始字节。 */
+function concatSaveBuf(pathLine, sd) {
+  return Buffer.from(`\uFEFF${pathLine}\r\n${sd}\r\n`, "utf16le");
 }
 
 /** 读调用三参 [dir, "/save", saveFile] 形态的 mock runner：仅当 argv 为 /save 形态才把
@@ -1394,12 +1404,16 @@ test("W335-13t (#368): 不可辨认矩阵——no-sddl / sddl-malformed / save-m
   revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) }); // 兜底清账
 });
 
-test("W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行首 D: SDDL 行可解析（双锚消歧/union/deny/空产物）", () => {
-  // #368 F-1 交叉复核：外部一手证据（AskDS 真实 dump、miniasp「第一行为目录名称」、
-  // tutorialreference「/restore 两行一组」、先例 orca PR #22490 生产解析器行首锚 `^D:`）指向真实
-  // /save＝两行一组：路径行 + SDDL 行行首列 0 `D:`。旧 `\sD:` 单锚要求 D: 前置空白，此形态整体
-  // no-sddl fail-closed（生产 Windows 全量 OSB-004——安全侧但修复目的落空）。src 改双锚后须绿。
-  // 每格先红证据见 /tmp/red-evidence-368-r2.txt（旧 src 上四格皆 no-sddl）。真实形态终证＝WS-W7。
+test("W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物", () => {
+  // #368 三轮整改（r3）真机决定性证据：Windows Server 2025 GitHub runner CI 实跑（提交 a39ed9f，
+  // 双锚 `(?:^|\s)D:`）WS-W7 真机往返格红，reason＝no-sddl（文件存在可读，非 save-missing）——
+  // 真实 `icacls /save` 产物既非单行 `<path> D:(…)`、也非两行「路径行＋行首 D:」，否则双锚必命中。
+  // 最可能真实形态＝SDDL 段拼接裸 SD：`O:BAG:SYD:P(A;…`——`D:` 前是上一段值字符（`Y`，无空白无
+  // 换行；SDDL 段间无分隔符）。结论：任何「行形态定位锚」对真实形态不可靠，判据改 SDDL 段语法锚
+  // （主锚 `D:([A-Z]*)\(` 不要求任何前置边界；辅锚 `D:[PAZ!^]*(?=\r?\n|$)` 空 DACL 保语义）。
+  // 本矩阵＝双锚时代 r2 四格（①–④，语义不变）＋r3 拼接段/裸 D:/误锚回归子格（⑥–⑪）。
+  // r3 每格先红证据见 /tmp/red-evidence-368-r3.txt（双锚 src 上 ⑥⑦⑨⑪ 红）。真实形态终证＝WS-W7
+  // 诊断轮（win32-only，真机失败时附 /save 原始字节 hex＋可打印文本）。
   const twoLineRunner = (buf) => {
     const calls = [];
     const runner = (args) => {
@@ -1414,13 +1428,13 @@ test("W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行�
     return runner;
   };
 
-  // ① 两行含 AC → skipped（零 grant 零记账）——F-1 阻断项主格（旧 src 红＝no-sddl）。
+  // ① 两行含 AC → skipped（零 grant 零记账）——r2 兼容面主格，段语法锚下语义不变。
   const acDir = "C:\\two-line";
   const sAc = ensureWindowsPacSandboxAcl({
     grantTargets: { inherit: [acDir], traverse: [] },
     icaclsRunner: twoLineRunner(twoLineSaveBuf(acDir, ["A;OICI;GRGX;;;AC"])),
   });
-  assert.deepEqual(sAc, { granted: [], skipped: [acDir], failed: [] }, "两行 SDDL 行含 AC 必须 skipped（行首锚命中）");
+  assert.deepEqual(sAc, { granted: [], skipped: [acDir], failed: [] }, "两行 SDDL 行含 AC 必须 skipped（主锚行首 `D:(` 命中）");
 
   // ② 两行无 AC（仅 BA）→ granted（合法无包 ACE 走授予，非 no-sddl）。
   const baDir = "C:\\two-line-ba";
@@ -1430,14 +1444,15 @@ test("W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行�
   });
   assert.deepEqual(sBa, { granted: [baDir], skipped: [], failed: [] }, "两行无 AC 必须正常授予（非 fail-closed）");
 
-  // ③ 盘符开头路径两行（D:\data + SDDL 行）→ granted：路径行被 ^D: 误锚但锚后无 ACE 段零贡献，
-  //    SDDL 行（BA，无 AC）照常独立扫 → union 判 none → grant。F-1 盘符消歧锁。
+  // ③ 盘符开头路径两行（D:\data + SDDL 行）→ granted。r2 双锚语义＝路径行被 `^D:` 误锚、锚后无
+  //    ACE 段零贡献；r3 段语法锚＝`D:` 后是 `\` 非 `[A-Z]*(`，路径行根本不再成锚（更强），SDDL 行
+  //    （BA，无 AC）照常独立扫 → union 判 none → grant。两代锚下结论同，盘符消歧锁不放宽。
   const drvDir = "D:\\data";
   const sDrv = ensureWindowsPacSandboxAcl({
     grantTargets: { inherit: [drvDir], traverse: [] },
     icaclsRunner: twoLineRunner(twoLineSaveBuf(drvDir, ["A;;GA;;;BA"])),
   });
-  assert.deepEqual(sDrv, { granted: [drvDir], skipped: [], failed: [] }, "路径行 D:\\data 误锚不影响 union：SDDL 行照常扫 → grant");
+  assert.deepEqual(sDrv, { granted: [drvDir], skipped: [], failed: [] }, "路径行 D:\\data 主锚不成锚；SDDL 行照常扫 → grant");
 
   // ④ 两行 deny AC → failed explicit-deny（零 grant；deny 短路语义在两行形态一致）。
   const denyDir = "C:\\two-line-deny";
@@ -1452,6 +1467,7 @@ test("W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行�
   assert.equal(denyRunner.calls.filter((a) => a[1] === "/grant").length, 0, "explicit-deny 不得走 grant");
 
   // ⑤ E-2：空 Buffer saveFile（0 字节产物）→ no-sddl failed 零触碰（并入不可辨认矩阵）。
+  //    r3 确认：拼接段/空 DACL 假设均不能令 0 字节文件成锚 → 本格 no-sddl 语义不变。
   const emptyDir = "C:\\two-line-empty";
   const sEmpty = ensureWindowsPacSandboxAcl({
     grantTargets: { inherit: [emptyDir], traverse: [] },
@@ -1462,7 +1478,69 @@ test("W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行�
   assert.equal(sEmpty.failed.length, 1, "空产物必须恰好一条 failed");
   assert.equal(sEmpty.failed[0].path, emptyDir);
   assert.match(sEmpty.failed[0].reason, /no-sddl/, "空 Buffer 无 SDDL 锚 → no-sddl fail-closed");
-  // 兜底清账（本格仅 denied/grant 记账 baDir/drvDir）。
+
+  // ⑥ r3 拼接全形（真机证伪双锚的主假想形态）：路径行＋`O:BAG:SYD:P(A;OICI;GRGX;;;AC)` 拼接 SD
+  //    行——`D:` 前是上一段值字符 `Y`（无空白无换行），双锚 `(?:^|\s)D:` 必漏 → 双锚 src 红＝
+  //    no-sddl；主锚 `D:([A-Z]*)\(` 不要求任何前置边界 → 命中 `D:P(` → AC → skipped。
+  const catAcDir = "C:\\concat-ac";
+  const sCatAc = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [catAcDir], traverse: [] },
+    icaclsRunner: twoLineRunner(concatSaveBuf(catAcDir, "O:BAG:SYD:P(A;OICI;GRGX;;;AC)")),
+  });
+  assert.deepEqual(sCatAc, { granted: [], skipped: [catAcDir], failed: [] }, "拼接全形含 AC 必须 skipped（主锚不要求前置边界）");
+
+  // ⑦ 拼接无 AC（仅 BA）→ granted（拼接段成锚＋合法无包 ACE 正常授予路）。
+  const catBaDir = "C:\\concat-ba";
+  const sCatBa = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [catBaDir], traverse: [] },
+    icaclsRunner: twoLineRunner(concatSaveBuf(catBaDir, "O:BAG:SYD:P(A;;GA;;;BA)")),
+  });
+  assert.deepEqual(sCatBa, { granted: [catBaDir], skipped: [], failed: [] }, "拼接段无 AC 必须正常授予（非 no-sddl）");
+
+  // ⑧ D 盘路径行＋拼接 SD 行 → granted：路径行 `D:\data` 主锚不成锚、SD 行照常独立扫 →
+  //    union none → grant（盘符消歧由段语法锚本身承担，不再依赖 r2「每行取最后匹配」）。
+  const catDrvDir = "D:\\data";
+  const sCatDrv = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [catDrvDir], traverse: [] },
+    icaclsRunner: twoLineRunner(concatSaveBuf(catDrvDir, "O:BAG:SYD:P(A;;GA;;;BA)")),
+  });
+  assert.deepEqual(sCatDrv, { granted: [catDrvDir], skipped: [], failed: [] }, "D 盘路径行＋拼接 SD 行 → 独立扫 SD 行 → grant");
+
+  // ⑨ 拼接 deny 形态 → explicit-deny（deny 短路在拼接段锚下一致）。双锚 src 红＝no-sddl。
+  const catDenyDir = "C:\\concat-deny";
+  const catDenyRunner = twoLineRunner(concatSaveBuf(catDenyDir, "O:BAG:SYD:P(D;;GA;;;AC)"));
+  const sCatDeny = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [catDenyDir], traverse: [] },
+    icaclsRunner: catDenyRunner,
+  });
+  assert.deepEqual(sCatDeny.granted, [], "拼接 deny AC 必须零 grant");
+  assert.equal(sCatDeny.failed.length, 1);
+  assert.match(sCatDeny.failed[0].reason, /explicit-deny/, "拼接段 deny 必须 explicit-deny（非 no-sddl）");
+  assert.equal(catDenyRunner.calls.filter((a) => a[1] === "/grant").length, 0, "explicit-deny 不得走 grant");
+
+  // ⑩ 裸 `D:P` 行（辅锚裁决案 A：空 DACL 保授予语义）：路径行＋行首 `D:P` 无括号段 → 辅锚命中
+  //    记 sawSddl 无 ACE → none → grant。单行裸 `D:` 形态由 W335-13s 覆盖（同裁决，两代锚语义
+  //    不变；裁决与论证见 src judgeAclFromSaveFile 注释）。
+  const bareDaclDir = "C:\\bare-dacl";
+  const sBare = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [bareDaclDir], traverse: [] },
+    icaclsRunner: twoLineRunner(concatSaveBuf(bareDaclDir, "D:P")),
+  });
+  assert.deepEqual(sBare, { granted: [bareDaclDir], skipped: [], failed: [] }, "裸 D:P 行＝空 DACL → 辅锚 sawSddl → 正常授予（裁决案 A）");
+
+  // ⑪ 误锚回归锁（交叉复核 q4b 必修-2 实证形态）：盘符路径行含字面 6 字段括号且 trustee 恰似 AC，
+  //    且文件无任何真实 D: 段。r2 双锚把 `D:\x` 路径行 `^D:` 误锚、括号内容入扫 → 误 skipped（红
+  //    证据即在此）；r3 主锚 `D:` 后必接大写 flags＋`(`，`\` 不成锚 → 全文件无锚 → no-sddl fail-closed。
+  const fakeParenDir = "D:\\x";
+  const sFakeParen = ensureWindowsPacSandboxAcl({
+    grantTargets: { inherit: [fakeParenDir], traverse: [] },
+    icaclsRunner: twoLineRunner(Buffer.from("\uFEFFD:\\x (a;b;c;d;e;AC)\r\n", "utf16le")),
+  });
+  assert.deepEqual(sFakeParen.skipped, [], "路径行字面括号不得产出误 skipped");
+  assert.equal(sFakeParen.failed.length, 1);
+  assert.match(sFakeParen.failed[0].reason, /no-sddl/, "无真实 D: 段的盘符路径行＋括号 → 主锚不成锚 → no-sddl fail-closed");
+  assert.deepEqual(sFakeParen.granted, [], "误锚形态不得 grant");
+  // 兜底清账（本格 granted 记账＝baDir/drvDir/catBaDir/catDrvDir/bareDaclDir）。
   revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) });
 });
 
