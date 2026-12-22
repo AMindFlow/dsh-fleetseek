@@ -199,3 +199,47 @@
 # 回正：encoding 改回 null 后同命令 tests 1 / pass 1 / fail 0（编码取证绿）。
 # 至此 #368 全链先红后绿成立：旧 src 红 12 格（上文）→ 实现后单文件 47/42/0/5 全绿；
 # encoding 真锁经「回退必红、回正必绿」双向取证。
+
+── r2 段：交叉复核整改轮（F-1）先红证据（2026-12-22 同日）──
+# 先红证据 368-r2 —— W335-13u 两行真实 /save 形态 vs 旧解析器 (src @ fcd3501, 锚=\sD:)
+# 命令: node --test --test-name-pattern=W335-13u test/windows-helper-335.test.js
+✖ W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行首 D: SDDL 行可解析（双锚消歧/union/deny/空产物） (2.038875ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 55.755584
+
+✖ failing tests:
+
+test at test/windows-helper-335.test.js:1397:1
+✖ W335-13u (#368 F-1): 两行真实 /save 形态矩阵——路径行＋行首 D: SDDL 行可解析（双锚消歧/union/deny/空产物） (2.038875ms)
+  AssertionError [ERR_ASSERTION]: 两行 SDDL 行含 AC 必须 skipped（行首锚命中）
+  + actual - expected
+  
+    {
+  +   failed: [
+  +     {
+  +       path: 'C:\\two-line',
+  +       reason: 'read-unreadable: no-sddl (/save 产物无任何 SDDL 行)'
+  +     }
+  +   ],
+  -   failed: [],
+      granted: [],
+  +   skipped: []
+  -   skipped: [
+  -     'C:\\two-line'
+  -   ]
+    }
+  
+      at TestContext.<anonymous> (file:///Users/masterbee/Codesktop/tools/dsh-plugins/dsh-fleetseek-rc-review/test/windows-helper-335.test.js:1423:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { granted: [], skipped: [], failed: [ [Object] ] },
