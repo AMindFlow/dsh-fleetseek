@@ -894,7 +894,8 @@ test("W335-12 (#335): defaultWindowsProbe——非法/缺失输入与 helper 缺
 //   P2b 对 stdout+stderr 整串小写子串匹配：路径含 S-1-15-2-1、stderr 提及该串、或仅有长前缀 SID
 //       S-1-15-2-100 都误判 skipped 零授予。
 // 修复裁决（Refs #368）＝ACL 存在性读取改 locale 无关 SDDL 通道：`icacls <dir> /save <tmpfile>`
-// 输出 UTF-16LE BOM 文本文件，trustee 恒为 SDDL 缩写（AC）或 SID 字面，零显示名零控制台编码
+// 输出 UTF-16LE 文本文件（r4 真机终证：无 BOM；见下方 fixture 纪律三面口径），trustee 恒为 SDDL
+// 缩写（AC）或 SID 字面，零显示名零控制台编码
 // （先例＝stablyai/orca PR #22490；已确认 `AC` 是 SDDL_ALL_APP_PACKAGES 即 S-1-15-2-1 的标准缩写）。
 // fixture 纪律（#368 r4 真机终证改口径）：真实 /save 产物＝无 BOM UTF-16LE（realCiSaveBuf 逐字节
 // 复刻真机捕获）；utf16le+BOM（旧版/文档记载兼容形）与无 BOM latin1（简单 mock/fixture 兼容形）
