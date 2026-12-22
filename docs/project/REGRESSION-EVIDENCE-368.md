@@ -243,3 +243,122 @@ test at test/windows-helper-335.test.js:1397:1
     generatedMessage: false,
     code: 'ERR_ASSERTION',
     actual: { granted: [], skipped: [], failed: [ [Object] ] },
+
+── r3 段：真机证伪双锚→SDDL 段语法锚 先红证据（2026-12-22 同日）──
+#368 第三轮整改 先红证据（r3）
+生成时间: 2026-12-22T15:53:48Z | 分支 fix/335-acl-sddl-read | 被测 src HEAD=9aa8972（双锚 (?:^|\s)D:）| 测试文件=W335-13u r3 矩阵（未改 src 前运行）
+
+=== 1) node --test test/windows-helper-335.test.js（13u 首断即红短路：⑥）===
+✖ W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物 (2.40275ms)
+﹣ WH-W1 (#335 win32): helper launch 模式——ack {ok:true,mode:launch,pid>0,sid} 且 helper exit 0 (0.087917ms) # #335 win32 专属，Server/真机 CI 跑格
+﹣ WH-W2 (#335 win32): helper wait 模式——exitCode 透传与 0/1 映射；超时杀 worker (0.015625ms) # #335 win32 专属，Server/真机 CI 跑格
+﹣ WH-W3 (#335 win32): helper 失败 ack——假 exe → {ok:false,stage,win32Error} 且 exit 1 (0.009583ms) # #335 win32 专属，Server/真机 CI 跑格
+﹣ WH-W4 (#335 win32): Job 句柄随 worker——helper exit 后 worker 仍存活（继承句柄），worker 自然退出后句柄随进程销毁 (0.0085ms) # #335 win32 专属，Server/真机 CI 跑格
+﹣ WH-W5 (#335 win32): launch profile 残留——worker 退出后 profile 保留（由后续启动的 stale 清理按 >1h 回收） (0.008375ms) # #335 win32 专属，Server/真机 CI 跑格
+ℹ tests 48
+ℹ suites 0
+ℹ pass 42
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 5
+ℹ todo 0
+
+✖ failing tests:
+
+test at test/windows-helper-335.test.js:1407:1
+✖ W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物 (2.40275ms)
+  AssertionError [ERR_ASSERTION]: 拼接全形含 AC 必须 skipped（主锚不要求前置边界）
+  + actual - expected
+  
+    {
+  +   failed: [
+  +     {
+  +       path: 'C:\\concat-ac',
+  +       reason: 'read-unreadable: no-sddl (/save 产物无任何 SDDL 行)'
+  +     }
+  +   ],
+  -   failed: [],
+      granted: [],
+  +   skipped: []
+  -   skipped: [
+  -     'C:\\concat-ac'
+  -   ]
+    }
+  
+      at TestContext.<anonymous> (file:///Users/masterbee/Codesktop/tools/dsh-plugins/dsh-fleetseek-rc-review/test/windows-helper-335.test.js:1490:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { granted: [], skipped: [], failed: [ [Object] ] },
+    expected: { granted: [], skipped: [ 'C:\\concat-ac' ], failed: [] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+=== 2) 逐子格直探针（每格独立断言，无短路）⑥⑦⑧⑨⑩⑪ ===
+RED   | ⑥ concat O:BAG:SYD:P(A;OICI;GRGX;;;AC) expect skipped
+        got: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+        exp: {"granted":[],"skipped":["C:\\concat-ac"],"failed":[]}
+RED   | ⑦ concat BA expect granted
+        got: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+        exp: {"granted":["C:\\concat-ba"],"skipped":[],"failed":[]}
+GREEN | ⑧ D:\ path line + concat BA expect granted
+        got: {"granted":["D:\\data"],"skipped":[],"failed":[]}
+        exp: {"granted":["D:\\data"],"skipped":[],"failed":[]}
+RED   | ⑨ concat deny expect explicit-deny
+        got: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-deny","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+        exp: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-deny","reason":"/explicit-deny/"}]}
+GREEN | ⑩ bare D:P line expect granted (辅锚案A)
+        got: {"granted":["C:\\bare-dacl"],"skipped":[],"failed":[]}
+        exp: {"granted":["C:\\bare-dacl"],"skipped":[],"failed":[]}
+RED   | ⑪ 误锚 D:\x (a;b;c;d;e;AC) expect no-sddl
+        got: {"granted":[],"skipped":["D:\\x"],"failed":[]}
+        exp: {"granted":[],"skipped":[],"failed":[{"path":"D:\\x","reason":"/no-sddl/"}]}
+
+=== 3) 结论 ===
+双锚 src 红格：⑥⑦⑨＝拼接段形态整体 no-sddl（真机 WS-W7 同指纹）；⑪＝路径行误锚→误 skipped（q4b 必修-2 实证形态，old: skipped=[D:\x]）。
+双锚 src 绿格：⑧＝路径行误锚恰好提供 sawSddl 后 union 判 granted（巧合绿，新锚下更强：路径行不成锚）；⑩＝^D: 行首锚恰绿（辅锚裁决案 A 语义两代锚一致）。
+改段语法锚（主 /D:([A-Z]*)\(/g ＋ 辅 /D:[PAZ!^]*(?=\r?\n|$)/）后全部转绿，见绿灯段。
+
+=== 4) 绿灯段（改段语法锚后）===
+--- W335-13u 逐子格直探针（新 src）---
+GREEN | ⑥ concat O:BAG:SYD:P(A;OICI;GRGX;;;AC) expect skipped
+        got: {"granted":[],"skipped":["C:\\concat-ac"],"failed":[]}
+        exp: {"granted":[],"skipped":["C:\\concat-ac"],"failed":[]}
+GREEN | ⑦ concat BA expect granted
+        got: {"granted":["C:\\concat-ba"],"skipped":[],"failed":[]}
+        exp: {"granted":["C:\\concat-ba"],"skipped":[],"failed":[]}
+GREEN | ⑧ D:\ path line + concat BA expect granted
+        got: {"granted":["D:\\data"],"skipped":[],"failed":[]}
+        exp: {"granted":["D:\\data"],"skipped":[],"failed":[]}
+GREEN | ⑨ concat deny expect explicit-deny
+        got: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-deny","reason":"read-unreadable: explicit-deny (存在显式拒绝 ALL APPLICATION PACKAGES 的 ACE，零触碰)"}]}
+        exp: {"granted":[],"skipped":[],"failed":[{"path":"C:\\concat-deny","reason":"/explicit-deny/"}]}
+GREEN | ⑩ bare D:P line expect granted (辅锚案A)
+        got: {"granted":["C:\\bare-dacl"],"skipped":[],"failed":[]}
+        exp: {"granted":["C:\\bare-dacl"],"skipped":[],"failed":[]}
+GREEN | ⑪ 误锚 D:\x (a;b;c;d;e;AC) expect no-sddl
+        got: {"granted":[],"skipped":[],"failed":[{"path":"D:\\x","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+        exp: {"granted":[],"skipped":[],"failed":[{"path":"D:\\x","reason":"/no-sddl/"}]}
+--- 单文件 test/windows-helper-335.test.js ---
+ℹ tests 48
+ℹ pass 43
+ℹ fail 0
+ℹ skipped 5
+--- 单文件 test/windows-pac-sandbox-335.test.js（darwin 全 skip，锁 WS-W7 skip+1）---
+ℹ tests 8
+ℹ pass 0
+ℹ fail 0
+ℹ skipped 8
+--- 全量 npm test（darwin）---
+ℹ tests 2160
+ℹ suites 0
+ℹ pass 2107
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 53
