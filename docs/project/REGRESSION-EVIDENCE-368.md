@@ -362,3 +362,347 @@ GREEN | ⑪ 误锚 D:\x (a;b;c;d;e;AC) expect no-sddl
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 53
+
+── r4 段：真机字节终证（无 BOM UTF-16LE）→解码修复 先红证据（2026-12-22/23 跨零点）──
+# #368 r4 先红证据 —— src=6a0c2c7（无 BOM UTF-16LE 解码缺口＋辅锚 [PAZ!^] 盲区），test=工作树新增 ⑫–⑯ 子格
+# date: 2026-12-22T16:12:59Z  node: v26.13.0  branch: fix/335-acl-sddl-read
+
+TAP version 13
+# Subtest: W335-1 (\#335): shim ack/pid getter——ack 前 null，ack 后为 worker 子进程 PID（对齐真实 helper：ack pid＝CreateProcessW 产物）
+ok 1 - W335-1 (\#335): shim ack/pid getter——ack 前 null，ack 后为 worker 子进程 PID（对齐真实 helper：ack pid＝CreateProcessW 产物）
+  ---
+  duration_ms: 57.424709
+  type: 'test'
+  ...
+# Subtest: W335-2 (\#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message
+ok 2 - W335-2 (\#335): send→message——stdin 行经 fixture echo 回 {id,outcome} 并 emit message
+  ---
+  duration_ms: 75.07625
+  type: 'test'
+  ...
+# Subtest: W335-3 (\#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）
+ok 3 - W335-3 (\#335): 事件序不变量——三事件恰各一次，exit/message 均先于 close，close 携带 code（交付门拓扑：message/exit 并发无序）
+  ---
+  duration_ms: 76.569834
+  type: 'test'
+  ...
+# Subtest: W335-4 (\#335): 无 ack→error 终态——helper 立即退出时先 error 后 exit/close，pid 恒 null
+ok 4 - W335-4 (\#335): 无 ack→error 终态——helper 立即退出时先 error 后 exit/close，pid 恒 null
+  ---
+  duration_ms: 45.010083
+  type: 'test'
+  ...
+# Subtest: W335-5 (\#335): kill 先于 ack——待补杀记录＋立即杀 helper 子进程＋三条流关闭
+ok 5 - W335-5 (\#335): kill 先于 ack——待补杀记录＋立即杀 helper 子进程＋三条流关闭
+  ---
+  duration_ms: 11.294458
+  type: 'test'
+  ...
+# Subtest: W335-5b (\#335): kill 先于已缓冲的 ack——补杀忽略 stdin EOF 的 worker，helper 和全部流收敛
+ok 6 - W335-5b (\#335): kill 先于已缓冲的 ack——补杀忽略 stdin EOF 的 worker，helper 和全部流收敛
+  ---
+  duration_ms: 56.3855
+  type: 'test'
+  ...
+# Subtest: W335-5c (\#335): helper kill 后 exit，未获 ack 且 stderr 仍被 worker 持有时有界收敛
+ok 7 - W335-5c (\#335): helper kill 后 exit，未获 ack 且 stderr 仍被 worker 持有时有界收敛
+  ---
+  duration_ms: 87.874958
+  type: 'test'
+  ...
+# Subtest: W335-5c (\#335): helper exit 后 kill，未获 ack 且 stderr 仍被 worker 持有时有界收敛
+ok 8 - W335-5c (\#335): helper exit 后 kill，未获 ack 且 stderr 仍被 worker 持有时有界收敛
+  ---
+  duration_ms: 99.956833
+  type: 'test'
+  ...
+# Subtest: W335-5d (\#335): helper exit 后迟到的 stdin 写回调不落交付标记
+ok 9 - W335-5d (\#335): helper exit 后迟到的 stdin 写回调不落交付标记
+  ---
+  duration_ms: 0.764583
+  type: 'test'
+  ...
+# Subtest: W335-5d (\#335): spawn 失败 terminal 中迟到的 stdin 写回调不落交付标记
+ok 10 - W335-5d (\#335): spawn 失败 terminal 中迟到的 stdin 写回调不落交付标记
+  ---
+  duration_ms: 0.3295
+  type: 'test'
+  ...
+# Subtest: W335-5e (\#335): 未 kill 时失败 ack 不强制关流，保留失败诊断
+ok 11 - W335-5e (\#335): 未 kill 时失败 ack 不强制关流，保留失败诊断
+  ---
+  duration_ms: 101.789375
+  type: 'test'
+  ...
+# Subtest: W335-5f (\#335): kill 后失败 ack 不得取消有界 stderr 排空，保留失败诊断
+ok 12 - W335-5f (\#335): kill 后失败 ack 不得取消有界 stderr 排空，保留失败诊断
+  ---
+  duration_ms: 100.990875
+  type: 'test'
+  ...
+# Subtest: W335-6 (\#335): kill 后 ack 已达——process.kill 直杀 worker，helper 终态经 close 收敛
+ok 13 - W335-6 (\#335): kill 后 ack 已达——process.kill 直杀 worker，helper 终态经 close 收敛
+  ---
+  duration_ms: 56.943
+  type: 'test'
+  ...
+# Subtest: W335-7 (\#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略
+ok 14 - W335-7 (\#335): JSON 行分帧——stderr ack 跨 chunk 半行拼接、stdout 消息跨 chunk 拼接、非 JSON 诊断行忽略
+  ---
+  duration_ms: 119.761459
+  type: 'test'
+  ...
+# Subtest: W335-8 (\#335): stdout 半关闭——完整行后 end 正常送达；半行后 end 防御性冲刷且不产生 message/崩溃
+ok 15 - W335-8 (\#335): stdout 半关闭——完整行后 end 正常送达；半行后 end 防御性冲刷且不产生 message/崩溃
+  ---
+  duration_ms: 6275.668625
+  type: 'test'
+  ...
+# Subtest: W335-9 (\#335): encodeHelperConfig——base64(UTF-8 JSON) 往返
+ok 16 - W335-9 (\#335): encodeHelperConfig——base64(UTF-8 JSON) 往返
+  ---
+  duration_ms: 0.409084
+  type: 'test'
+  ...
+# Subtest: W335-10 (\#335): buildWindowsPacSandboxProfile——grantTargets（继承/祖先、不含卷根）与 worker argv 工件
+ok 17 - W335-10 (\#335): buildWindowsPacSandboxProfile——grantTargets（继承/祖先、不含卷根）与 worker argv 工件
+  ---
+  duration_ms: 3.039666
+  type: 'test'
+  ...
+# Subtest: W335-10b (\#335): buildWindowsPacSandboxProfile——控制字符/realpath 失败/空串一律 null
+ok 18 - W335-10b (\#335): buildWindowsPacSandboxProfile——控制字符/realpath 失败/空串一律 null
+  ---
+  duration_ms: 0.197292
+  type: 'test'
+  ...
+# Subtest: W335-10c (\#335): ACL 最小权限面——用户目录及其祖先/中间目录不授 RX，卷根和用户目录不授继承权限
+ok 19 - W335-10c (\#335): ACL 最小权限面——用户目录及其祖先/中间目录不授 RX，卷根和用户目录不授继承权限
+  ---
+  duration_ms: 1.2325
+  type: 'test'
+  ...
+# Subtest: W335-10c (\#335): USERPROFILE 短路径/联接点及 realpath 目标同时参与最小权限判断
+ok 20 - W335-10c (\#335): USERPROFILE 短路径/联接点及 realpath 目标同时参与最小权限判断
+  ---
+  duration_ms: 1.208666
+  type: 'test'
+  ...
+# Subtest: W335-10c (\#335): extended 路径的 drive/UNC 用户目录排除及共享根保护
+ok 21 - W335-10c (\#335): extended 路径的 drive/UNC 用户目录排除及共享根保护
+  ---
+  duration_ms: 1.52125
+  type: 'test'
+  ...
+# Subtest: W335-10c (\#335): USERPROFILE 缺省/空白回退 homedir，显式空白参数安全处理
+ok 22 - W335-10c (\#335): USERPROFILE 缺省/空白回退 homedir，显式空白参数安全处理
+  ---
+  duration_ms: 0.805167
+  type: 'test'
+  ...
+# Subtest: W335-10c (\#335): 大小写与 extended 前缀差异不重复授权、继承祖先不入 traverse
+ok 23 - W335-10c (\#335): 大小写与 extended 前缀差异不重复授权、继承祖先不入 traverse
+  ---
+  duration_ms: 0.195958
+  type: 'test'
+  ...
+# Subtest: W335-11 (\#335): resolveWindowsSandboxHelperPath——仅 x64 有产物，arm64/其余架构 null
+ok 24 - W335-11 (\#335): resolveWindowsSandboxHelperPath——仅 x64 有产物，arm64/其余架构 null
+  ---
+  duration_ms: 0.118208
+  type: 'test'
+  ...
+# Subtest: W335-12 (\#335): defaultWindowsProbe——非法/缺失输入与 helper 缺失一律 false（永不抛）
+ok 25 - W335-12 (\#335): defaultWindowsProbe——非法/缺失输入与 helper 缺失一律 false（永不抛）
+  ---
+  duration_ms: 0.326084
+  type: 'test'
+  ...
+# Subtest: W335-13 (\#335/\#368): ACL 授予/回收——/save 读路三参 argv 锁、SDDL AC 幂等跳过、失败不抛、回收口径
+ok 26 - W335-13 (\#335/\#368): ACL 授予/回收——/save 读路三参 argv 锁、SDDL AC 幂等跳过、失败不抛、回收口径
+  ---
+  duration_ms: 3.661416
+  type: 'test'
+  ...
+# Subtest: W335-13b (\#335/\#368): ACL 回收部分失败——仅移除回收成功的目标，失败目标下次仍可重试
+ok 27 - W335-13b (\#335/\#368): ACL 回收部分失败——仅移除回收成功的目标，失败目标下次仍可重试
+  ---
+  duration_ms: 0.984334
+  type: 'test'
+  ...
+# Subtest: W335-13d (\#335/\#368): 已授 ACL 回收集按大小写与 extended 前缀去重，保留原始路径
+ok 28 - W335-13d (\#335/\#368): 已授 ACL 回收集按大小写与 extended 前缀去重，保留原始路径
+  ---
+  duration_ms: 1.382541
+  type: 'test'
+  ...
+# Subtest: W335-13e (\#335/\#368): /save 读取失败须 fail-closed——零 grant 零记账仅记 failed
+ok 29 - W335-13e (\#335/\#368): /save 读取失败须 fail-closed——零 grant 零记账仅记 failed
+  ---
+  duration_ms: 0.64875
+  type: 'test'
+  ...
+# Subtest: W335-13f (\#335/\#368): icacls 读结果为 null/undefined 亦须 fail-closed——双目录零 grant 零记账
+ok 30 - W335-13f (\#335/\#368): icacls 读结果为 null/undefined 亦须 fail-closed——双目录零 grant 零记账
+  ---
+  duration_ms: 0.203791
+  type: 'test'
+  ...
+# Subtest: W335-13g (\#335/\#368): icacls 读进程被 signal 杀死（status=null）须 fail-closed 且 reason 带 signal
+ok 31 - W335-13g (\#335/\#368): icacls 读进程被 signal 杀死（status=null）须 fail-closed 且 reason 带 signal
+  ---
+  duration_ms: 0.104666
+  type: 'test'
+  ...
+# Subtest: W335-13p (\#368 RT-P1): /save SDDL 幂等判据——AC 缩写与 S-1-15-2-1 字面双形态等价 skipped，零 grant 零残留
+ok 32 - W335-13p (\#368 RT-P1): /save SDDL 幂等判据——AC 缩写与 S-1-15-2-1 字面双形态等价 skipped，零 grant 零残留
+  ---
+  duration_ms: 0.828375
+  type: 'test'
+  ...
+# Subtest: W335-13q (\#368 RT-P2a): SDDL 仅含中文主体目录（非包 trustee）必须正常授予——指纹 3 整体误拒退役
+ok 33 - W335-13q (\#368 RT-P2a): SDDL 仅含中文主体目录（非包 trustee）必须正常授予——指纹 3 整体误拒退役
+  ---
+  duration_ms: 0.379584
+  type: 'test'
+  ...
+# Subtest: W335-13r (\#368 RT-P2b): 长前缀 SID 不误判 skipped；stdout/stderr 注入 SID 字样零影响——新读路零消费 stdout
+ok 34 - W335-13r (\#368 RT-P2b): 长前缀 SID 不误判 skipped；stdout/stderr 注入 SID 字样零影响——新读路零消费 stdout
+  ---
+  duration_ms: 0.550208
+  type: 'test'
+  ...
+# Subtest: W335-13s (\#368): 空 DACL 授予；多 ACE 混合（先他主体后 AC）skipped——trustee 精确匹配不限位置
+ok 35 - W335-13s (\#368): 空 DACL 授予；多 ACE 混合（先他主体后 AC）skipped——trustee 精确匹配不限位置
+  ---
+  duration_ms: 0.519666
+  type: 'test'
+  ...
+# Subtest: W335-13t (\#368): 不可辨认矩阵——no-sddl / sddl-malformed / save-missing 全部 failed 零触碰；无 BOM latin1 兜底可解析
+ok 36 - W335-13t (\#368): 不可辨认矩阵——no-sddl / sddl-malformed / save-missing 全部 failed 零触碰；无 BOM latin1 兜底可解析
+  ---
+  duration_ms: 1.784
+  type: 'test'
+  ...
+# Subtest: W335-13u (\#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物
+not ok 37 - W335-13u (\#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物
+  ---
+  duration_ms: 4.946417
+  type: 'test'
+  location: '/Users/masterbee/Codesktop/tools/dsh-plugins/dsh-fleetseek-rc-review/test/windows-helper-335.test.js:1419:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    r4 真机字节/辅锚放宽子格必须全部命中期望语义（红阶段证据 /tmp/red-evidence-368-r4.txt）：
+    ⑫ 真机无 BOM 形无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-realci-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    ⑬ 真机无 BOM 形含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-realci-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    ⑭ 真机无 BOM deny AC | expect=deny | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-realci-deny","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    ⑮ 中文路径行无 BOM 无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-cjk-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    ⑮ 中文路径行无 BOM 含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-cjk-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    ⑯ 裸 D:AI 行（辅锚放宽） | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\r4-bare-ai","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}
+    + actual - expected
+    
+    + [
+    +   '⑫ 真机无 BOM 形无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}',
+    +   '⑬ 真机无 BOM 形含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}',
+    +   '⑭ 真机无 BOM deny AC | expect=deny | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-deny","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}',
+    +   '⑮ 中文路径行无 BOM 无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-cjk-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}',
+    +   '⑮ 中文路径行无 BOM 含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-cjk-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}',
+    +   '⑯ 裸 D:AI 行（辅锚放宽） | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-bare-ai","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: '⑫ 真机无 BOM 形无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    1: '⑬ 真机无 BOM 形含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    2: '⑭ 真机无 BOM deny AC | expect=deny | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-realci-deny","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    3: '⑮ 中文路径行无 BOM 无 AC | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-cjk-ba","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    4: '⑮ 中文路径行无 BOM 含 AC | expect=skipped | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-cjk-ac","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+    5: '⑯ 裸 D:AI 行（辅锚放宽） | expect=granted | actual={"granted":[],"skipped":[],"failed":[{"path":"C:\\\\r4-bare-ai","reason":"read-unreadable: no-sddl (/save 产物无任何 SDDL 行)"}]}'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/masterbee/Codesktop/tools/dsh-plugins/dsh-fleetseek-rc-review/test/windows-helper-335.test.js:1612:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: W335-13o (\#335/\#368 改真锁): defaultIcaclsRunner 端到端——PATH 注入假 icacls /save SDDL（真实 spawnSync）＋GBK 无损诊断 encoding 真锁
+ok 38 - W335-13o (\#335/\#368 改真锁): defaultIcaclsRunner 端到端——PATH 注入假 icacls /save SDDL（真实 spawnSync）＋GBK 无损诊断 encoding 真锁
+  ---
+  duration_ms: 309.981084
+  type: 'test'
+  ...
+# Subtest: W335-14 (\#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid
+ok 39 - W335-14 (\#335): 首 ack 即锁——首个 ack 后的伪造 ack（不同 pid）不覆盖 pid getter，kill 目标仍为首个 ack 的 pid
+  ---
+  duration_ms: 327.970291
+  type: 'test'
+  ...
+# Subtest: W335-15 (\#335): worker stdio 形态——请求行含原始 U+2028/U+2029 仍单帧求值（readline 假性切分回归锁定）
+ok 40 - W335-15 (\#335): worker stdio 形态——请求行含原始 U+2028/U+2029 仍单帧求值（readline 假性切分回归锁定）
+  ---
+  duration_ms: 66.267125
+  type: 'test'
+  ...
+# Subtest: W335-15b (\#335): worker stdio 形态——收到请求行后 stdin EOF 不得打断在途 stdout 应答
+ok 41 - W335-15b (\#335): worker stdio 形态——收到请求行后 stdin EOF 不得打断在途 stdout 应答
+  ---
+  duration_ms: 99.987875
+  type: 'test'
+  ...
+# Subtest: W335-15c (\#335): worker stdio 形态——无请求即 stdin EOF 仍须及时退出
+ok 42 - W335-15c (\#335): worker stdio 形态——无请求即 stdin EOF 仍须及时退出
+  ---
+  duration_ms: 44.891041
+  type: 'test'
+  ...
+# Subtest: W335-16 (\#335): 管道级交付门锁定——大帧（64KB+30B，超管道缓冲）＋helper ack 后退：全量送达应答＋标记路径及时释放（驻留<300ms）
+ok 43 - W335-16 (\#335): 管道级交付门锁定——大帧（64KB+30B，超管道缓冲）＋helper ack 后退：全量送达应答＋标记路径及时释放（驻留<300ms）
+  ---
+  duration_ms: 75.113958
+  type: 'test'
+  ...
+# Subtest: WH-W1 (\#335 win32): helper launch 模式——ack {ok:true,mode:launch,pid>0,sid} 且 helper exit 0
+ok 44 - WH-W1 (\#335 win32): helper launch 模式——ack {ok:true,mode:launch,pid>0,sid} 且 helper exit 0 # SKIP \#335 win32 专属，Server/真机 CI 跑格
+  ---
+  duration_ms: 0.102292
+  type: 'test'
+  ...
+# Subtest: WH-W2 (\#335 win32): helper wait 模式——exitCode 透传与 0/1 映射；超时杀 worker
+ok 45 - WH-W2 (\#335 win32): helper wait 模式——exitCode 透传与 0/1 映射；超时杀 worker # SKIP \#335 win32 专属，Server/真机 CI 跑格
+  ---
+  duration_ms: 0.013042
+  type: 'test'
+  ...
+# Subtest: WH-W3 (\#335 win32): helper 失败 ack——假 exe → {ok:false,stage,win32Error} 且 exit 1
+ok 46 - WH-W3 (\#335 win32): helper 失败 ack——假 exe → {ok:false,stage,win32Error} 且 exit 1 # SKIP \#335 win32 专属，Server/真机 CI 跑格
+  ---
+  duration_ms: 0.010208
+  type: 'test'
+  ...
+# Subtest: WH-W4 (\#335 win32): Job 句柄随 worker——helper exit 后 worker 仍存活（继承句柄），worker 自然退出后句柄随进程销毁
+ok 47 - WH-W4 (\#335 win32): Job 句柄随 worker——helper exit 后 worker 仍存活（继承句柄），worker 自然退出后句柄随进程销毁 # SKIP \#335 win32 专属，Server/真机 CI 跑格
+  ---
+  duration_ms: 0.008166
+  type: 'test'
+  ...
+# Subtest: WH-W5 (\#335 win32): launch profile 残留——worker 退出后 profile 保留（由后续启动的 stale 清理按 >1h 回收）
+ok 48 - WH-W5 (\#335 win32): launch profile 残留——worker 退出后 profile 保留（由后续启动的 stale 清理按 >1h 回收） # SKIP \#335 win32 专属，Server/真机 CI 跑格
+  ---
+  duration_ms: 0.008375
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 42
+# fail 1
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 8164.247875
