@@ -896,14 +896,15 @@ test("W335-12 (#335): defaultWindowsProbe——非法/缺失输入与 helper 缺
 // 修复裁决（Refs #368）＝ACL 存在性读取改 locale 无关 SDDL 通道：`icacls <dir> /save <tmpfile>`
 // 输出 UTF-16LE BOM 文本文件，trustee 恒为 SDDL 缩写（AC）或 SID 字面，零显示名零控制台编码
 // （先例＝stablyai/orca PR #22490；已确认 `AC` 是 SDDL_ALL_APP_PACKAGES 即 S-1-15-2-1 的标准缩写）。
-// fixture 纪律：SDDL fixture 用真实 utf16le+BOM Buffer（与真实 /save 文件同款）；无 BOM latin1
-// 形态仅锁简单 mock/fixture 兼容。
+// fixture 纪律（#368 r4 真机终证改口径）：真实 /save 产物＝无 BOM UTF-16LE（realCiSaveBuf 逐字节
+// 复刻真机捕获）；utf16le+BOM（旧版/文档记载兼容形）与无 BOM latin1（简单 mock/fixture 兼容形）
+// 均为保留的兼容面夹具，三面并存全锁。
 // 回归编号反查：RT-P1/RT-P2a/RT-P2b（#368）与迁移格 W335-13 系列新注全部标 #368。
 
 /** /save 夹具（兼容面，非已证真实形态）：UTF-16LE BOM + 单行 `<path> D:(ace)(ace)…`。
  *  单行＝解析器兼容面之一（#368 r3 起判据为 SDDL 段语法锚，与行形态无关，`src` 内注释登记）；
- *  真实形态本地 darwin 不可证，由 `test/windows-pac-sandbox-335.test.js` WS-W7 真机往返格终证
- *  （r3 起失败时附 /save 原始字节诊断）。aces 项＝ACE 段字符串（不含外层括号），或原样拼入的
+ *  r4 真机终证：真实形态＝无 BOM UTF-16LE 两行一组（见 realCiSaveBuf）；本夹具降为 BOM 兼容形＋
+ *  单行形兼容面保留（WS-W7 真机往返格仍为最强锁）。aces 项＝ACE 段字符串（不含外层括号），或原样拼入的
  *  Buffer（字节级 fixture 用）。 */
 function sddlSaveBuf(header, aces) {
   const sddl = `D:${aces.map((ace) => `(${ace})`).join("")}`;
@@ -919,11 +920,22 @@ function twoLineSaveBuf(pathLine, aces) {
   return Buffer.from(`\uFEFF${pathLine}\r\n${sddl}\r\n`, "utf16le");
 }
 
-/** /save 拼接段夹具（#368 r3 主假想真实形态）：UTF-16LE BOM + 路径行 + 拼接 SD 行。
- *  sd＝完整 SD 段串（SDDL 段间无分隔符：`O:BAG:SYD:P(A;…`——`D:` 前是上一段值字符 `Y`，
- *  无空白无换行）。真机 no-sddl 决定性反证后登记的主假想，终证＝WS-W7 诊断轮原始字节。 */
+/** /save 拼接段夹具（r3 主假想真实形态，r4 终证证伪后降为锚兼容面）：UTF-16LE BOM + 路径行 +
+ *  拼接 SD 行。sd＝完整 SD 段串（SDDL 段间无分隔符 `O:BAG:SYD:P(A;…`——`D:` 前是上一段值字符
+ *  `Y`，无空白无换行）。r4 终证（WS-W7 原始字节）：真产物＝无 BOM UTF-16LE 两行一组（SD 行独立
+ *  行首 `D:`），非拼接形；段语法锚不对行形态设前提，拼接兼容面仍照常解析，本格保留。 */
 function concatSaveBuf(pathLine, sd) {
   return Buffer.from(`\uFEFF${pathLine}\r\n${sd}\r\n`, "utf16le");
+}
+
+/** #368 r4 真机字节夹具（终证＝WS-W7 诊断轮 Server 2025 CI 捕获的真实 `icacls /save` 产物原始
+ *  字节）：逐字节复刻真机样本——**无 BOM UTF-16LE**（无 FF FE，起手 `66 00`＝'f'+NUL；三代 src
+ *  无 BOM 走 latin1 兜底 → 文本 `f\x00l\x00…D\x00:\x00` 交错 NUL → 任何 `D:` 锚必不命中 →
+ *  no-sddl，三轮红的根因）＋**两行一组**：路径行（本次 icacls 按叶名写，`fleetseek-335-sddl-*`
+ *  相对形）＋行首 `D:[大写flags](` 的 SD 行（flags 恒大写，如 `D:PAI(`；无 `S:` 段；trustee 大写
+ *  缩写形 SY/BA/AC）。变体只换叶名与 SD 行 ACE 内容，编码与行结构与真机样本字节一致。 */
+function realCiSaveBuf(pathLine, sdLine) {
+  return Buffer.from(`${pathLine}\r\n${sdLine}`, "utf16le");
 }
 
 /** 读调用三参 [dir, "/save", saveFile] 形态的 mock runner：仅当 argv 为 /save 形态才把
@@ -1405,15 +1417,17 @@ test("W335-13t (#368): 不可辨认矩阵——no-sddl / sddl-malformed / save-m
 });
 
 test("W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主＝ACE 段级/辅＝空 DACL）消歧/union/deny/空产物", () => {
-  // #368 三轮整改（r3）真机决定性证据：Windows Server 2025 GitHub runner CI 实跑（提交 a39ed9f，
-  // 双锚 `(?:^|\s)D:`）WS-W7 真机往返格红，reason＝no-sddl（文件存在可读，非 save-missing）——
-  // 真实 `icacls /save` 产物既非单行 `<path> D:(…)`、也非两行「路径行＋行首 D:」，否则双锚必命中。
-  // 最可能真实形态＝SDDL 段拼接裸 SD：`O:BAG:SYD:P(A;…`——`D:` 前是上一段值字符（`Y`，无空白无
-  // 换行；SDDL 段间无分隔符）。结论：任何「行形态定位锚」对真实形态不可靠，判据改 SDDL 段语法锚
-  // （主锚 `D:([A-Z]*)\(` 不要求任何前置边界；辅锚 `D:[PAZ!^]*(?=\r?\n|$)` 空 DACL 保语义）。
-  // 本矩阵＝双锚时代 r2 四格（①–④，语义不变）＋r3 拼接段/裸 D:/误锚回归子格（⑥–⑪）。
-  // r3 每格先红证据见 /tmp/red-evidence-368-r3.txt（双锚 src 上 ⑥⑦⑨⑪ 红）。真实形态终证＝WS-W7
-  // 诊断轮（win32-only，真机失败时附 /save 原始字节 hex＋可打印文本）。
+  // #368 r4 根因终证（WS-W7 诊断轮捕获 Server 2025 CI 真机字节）：真实 `icacls /save` 产物＝无 BOM
+  // UTF-16LE（无 FF FE）＋两行一组（路径行＋行首 `D:PAI(` SD 行，无 `S:` 段）。三代红真凶＝解码缺口
+  // ——无 BOM 落 latin1 兜底 → NUL 交错文本 `D\x00:\x00` → 一切 `D:` 锚必不命中 → no-sddl；r3 当时
+  // 登记的主假想「拼接段形」被终证证伪。段语法锚本身不对行形态设前提，真形行首 `D:PAI(` 天然命中主锚
+  // ——**解码修好即命中，锚零改动**；辅锚仅 r4 字符类放宽 `[PAZ!^]`→`[A-Z]*`（`D:AI`/`D:AR` 盲区，
+  // review-q4b 复验必修，见 ⑯）。
+  // 本矩阵＝双锚时代 r2 四格（①–④，语义不变）＋r3 拼接段/裸 D:/误锚回归子格（⑥–⑪）＋r4 真机字节
+  // 子格（⑫–⑮）＋辅锚放宽回归锁（⑯）。r3 每格先红证据见 /tmp/red-evidence-368-r3.txt（双锚 src 上
+  // ⑥⑦⑨⑪ 红）；r4 先红证据见 /tmp/red-evidence-368-r4.txt（6a0c2c7 src 上 ⑫–⑯ 红——解码缺口＋
+  // 辅锚盲区）。真实形态锁＝WS-W7 真机往返格（win32-only，保留失败附原始字节诊断的回归锁语义——
+  // 真机往返仍是最强形态锁）。
   const twoLineRunner = (buf) => {
     const calls = [];
     const runner = (args) => {
@@ -1540,7 +1554,63 @@ test("W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主
   assert.equal(sFakeParen.failed.length, 1);
   assert.match(sFakeParen.failed[0].reason, /no-sddl/, "无真实 D: 段的盘符路径行＋括号 → 主锚不成锚 → no-sddl fail-closed");
   assert.deepEqual(sFakeParen.granted, [], "误锚形态不得 grant");
-  // 兜底清账（本格 granted 记账＝baDir/drvDir/catBaDir/catDrvDir/bareDaclDir）。
+
+  // ── r4（终证轮）真机字节子格 ⑫–⑮ ＋ 辅锚字符类放宽回归锁 ⑯ ──────────────────────────────
+  // 采集器模式：红阶段一次呈现全部红格的真实落点（红证据 /tmp/red-evidence-368-r4.txt），绿阶段
+  // 断言零问题；子格并入本格计数，矩阵总数不变。
+  const r4Problems = [];
+  const checkR4 = (cell, dir, buf, want) => {
+    const runner = twoLineRunner(buf);
+    const sum = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dir], traverse: [] }, icaclsRunner: runner });
+    const hit =
+      want === "granted"
+        ? sum.granted.length === 1 && sum.granted[0] === dir && sum.skipped.length === 0 && sum.failed.length === 0
+        : want === "skipped"
+          ? sum.skipped.length === 1 && sum.skipped[0] === dir && sum.granted.length === 0 && sum.failed.length === 0
+          : sum.failed.length === 1 && /explicit-deny/.test(sum.failed[0].reason) && sum.granted.length === 0 && sum.skipped.length === 0;
+    if (!hit) r4Problems.push(`${cell} | expect=${want} | actual=${JSON.stringify(sum)}`);
+    if (want !== "granted" && runner.calls.some((a) => a[1] === "/grant")) {
+      r4Problems.push(`${cell} | 非 granted 目标不得出现 /grant 调用`);
+    }
+  };
+
+  // ⑫ 真机样本逐字节复刻（叶名路径行＋SD 行仅 SY/BA 无 AC）→ granted——r4 根因回归锁：三代解码
+  //    下必 no-sddl。真机捕获 hex 前 64 字节内联为夹具漂移锁（起手 `66 00`＝'f'+NUL、无 FF FE）。
+  assert.deepEqual(
+    [...realCiSaveBuf("fleetseek-335-sddl-lPuC9j", "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)").subarray(0, 64)],
+    [
+      0x66, 0x00, 0x6c, 0x00, 0x65, 0x00, 0x65, 0x00, 0x74, 0x00, 0x73, 0x00, 0x65, 0x00, 0x65, 0x00,
+      0x6b, 0x00, 0x2d, 0x00, 0x33, 0x00, 0x33, 0x00, 0x35, 0x00, 0x2d, 0x00, 0x73, 0x00, 0x64, 0x00,
+      0x64, 0x00, 0x6c, 0x00, 0x2d, 0x00, 0x6c, 0x00, 0x50, 0x00, 0x75, 0x00, 0x43, 0x00, 0x39, 0x00,
+      0x6a, 0x00, 0x0d, 0x00, 0x0a, 0x00, 0x44, 0x00, 0x3a, 0x00, 0x50, 0x00, 0x41, 0x00, 0x49, 0x00,
+    ],
+    "⑫ 夹具必须与 WS-W7 真机捕获 hex 前 64 字节逐字节一致（无 BOM UTF-16LE，无 FF FE）",
+  );
+  checkR4("⑫ 真机无 BOM 形无 AC", "C:\\r4-realci-ba",
+    realCiSaveBuf("fleetseek-335-sddl-lPuC9j", "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"), "granted");
+  // ⑬ 真机形 AC allow 变体 → skipped——trustee 大写缩写 `AC` 在真形下进精确匹配（零触碰零记账）。
+  checkR4("⑬ 真机无 BOM 形含 AC", "C:\\r4-realci-ac",
+    realCiSaveBuf("fleetseek-335-sddl-x", "D:PAI(A;OICI;FA;;;SY)(A;;GR;;;AC)"), "skipped");
+  // ⑭ 真机形 trustee AC deny 变体 → explicit-deny 零触碰（deny 短路在真机字节形下一致）。
+  checkR4("⑭ 真机无 BOM deny AC", "C:\\r4-realci-deny",
+    realCiSaveBuf("fleetseek-335-sddl-x", "D:PAI(A;OICI;FA;;;SY)(D;OICI;GRGX;;;AC)"), "deny");
+  // ⑮ 混合中文路径行（CJK 高字节非零）＋ SD 行恒 ASCII：启发式窗口＝前 128 字节，本格 CJK 占比
+  //    8/64＝12.5% → 奇数位 NUL 比例 0.875 ≥ 0.5 → 仍正确解码。占比账：SDDL 恒 ASCII 且 SD 行
+  //    不短于路径行，真实目录名 CJK 占比 <50% 恒成立；全 CJK 极端路径落入 fail-closed 侧（攻防见
+  //    src decodeAclSaveFile 注释）。
+  checkR4("⑮ 中文路径行无 BOM 无 AC", "C:\\r4-cjk-ba",
+    realCiSaveBuf("D:\\企业资料\\项目文件\\fleetseek-demo", "D:PAI(A;OICI;FA;;;SY)(A;;GA;;;BA)"), "granted");
+  checkR4("⑮ 中文路径行无 BOM 含 AC", "C:\\r4-cjk-ac",
+    realCiSaveBuf("D:\\企业资料\\项目文件\\fleetseek-demo", "D:PAI(A;OICI;FA;;;SY)(A;;GR;;;AC)"), "skipped");
+  // ⑯ 辅锚字符类放宽回归锁（review-q4b r3 复验必修）：裸 `D:AI` 行（auto-inherited 标志——AskDS
+  //    dump 证 `D:AI` 形存在，且恰可能是 `/inheritance:d` 清空后空 DACL 的真形）——旧字符类
+  //    `[PAZ!^]` 缺 I/R 不成辅锚 → no-sddl 功能盲区（安全侧但拒合法可授予面）；放宽 `[A-Z]*` 后
+  //    辅锚记 sawSddl 无 ACE → none → grant。用 BOM 两行形锁锚本身，与 r4 解码面正交。
+  checkR4("⑯ 裸 D:AI 行（辅锚放宽）", "C:\\r4-bare-ai",
+    concatSaveBuf("C:\\r4-bare-ai", "D:AI"), "granted");
+
+  assert.deepEqual(r4Problems, [], `r4 真机字节/辅锚放宽子格必须全部命中期望语义（红阶段证据 /tmp/red-evidence-368-r4.txt）：\n${r4Problems.join("\n")}`);
+  // 兜底清账（本格 granted 记账＝baDir/drvDir/catBaDir/catDrvDir/bareDaclDir/r4-realci-ba/r4-cjk-ba/r4-bare-ai）。
   revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) });
 });
 
