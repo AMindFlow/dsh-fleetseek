@@ -250,8 +250,10 @@ function icaclsText(value) {
 
 /**
  * 解码 `icacls <dir> /save <tmp>` 产物（#368）：真实 /save 文件＝UTF-16LE + BOM 文本
- * （行形如 `C:\path D:(A;OICI;GRGX;;;AC)`，SDDL 恒为 locale 无关的 ASCII）；无 BOM（简单
- * fixture/mock 兼容形态，见 W335-13t）→ latin1 字节无损兜底。
+ * （SDDL 恒为 locale 无关的 ASCII）；无 BOM（简单 fixture/mock 兼容形态，见 W335-13t）→
+ * latin1 字节无损兜底。行形态（单行 `<path> D:(…)` vs 两行 `<path>\r\nD:(…)`）与本解码无关——
+ * 本函数只做字节→文本归一化，行定位与判定全在 judgeAclFromSaveFile（其双锚兼容两种行形，
+ * 真实形态终证见 WS-W7）。
  */
 function decodeAclSaveFile(buf) {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
@@ -260,7 +262,28 @@ function decodeAclSaveFile(buf) {
 
 /**
  * 从 /save 文本判定 ALL APPLICATION PACKAGES 是否已有显式 ACE（#368 幂等判据）。
- * 每行取最后一个 ` D:` 锚（SDDL 自身不含空白，路径头里的 `D:\` 不带前置空白不会误锚）；
+ * 锚＝`(?:^|\s)D:`，**每行取最后一个匹配**，全部行参与扫描、多行 union 语义不变（#368 交叉
+ * 复核 F-1 整改：由旧 `\sD:` 单锚改为行首/空白双锚兼容——旧锚要求 `D:` 前置空白，对「路径行
+ * ＋SDDL 行行首列 0 `D:`」两行形态整体 no-sddl fail-closed，与外部一手证据矛盾）。
+ * 兼容面论证（双锚下两类真实/兼容行形均成立，取「每行最后匹配」为消歧关键）：
+ *  · 单行 `<path> D:(…)`（兼容夹具形态）：行中 ` D:` 为最后匹配 → 命中真 SDDL；路径若以盘符
+ *    开头（`D:\…`），`^D:` 早于行中 ` D:`，「最后匹配」仍落到真 SDDL 锚——盘符消歧义由「取最后」
+ *    承担，无需改锚点计数。
+ *  · 两行形态 `<path>\r\nD:(…)`（外部一手证据指向的真实 /save 形态：Microsoft AskDS 博客真实
+ *    dump、miniasp「第一行为目录名称」、tutorialreference「/restore 两行一组」、先例 orca PR
+ *    #22490 生产解析器 `/^D:[A-Z]*…$/im` 行首锚且在真实 Windows 成功）：SDDL 行行首列 0 命中
+ *    `^D:`，解析成功。
+ *  · 路径行 `D:\data`（盘符开头）若被 `^D:` 误锚：该锚后 `line.slice()` 内**无任何 `(…)` ACE 段**
+ *    → 内层 matchAll 零迭代 → 该行零贡献（既不误 allow 也不误 deny）；紧随的 SDDL 行照常独立
+ *    扫描并给出判定。故路径行误锚不影响 union 判定（真实两行 /save 每对象＝路径行＋SDDL 行成对，
+ *    SDDL 行恒被扫到）。
+ * 误授予不可达：allow 判定唯一来源＝某行锚后 `(…)` ACE 段 trustee ∈ ACL_SDDL_APP_PACKAGE_TRUSTEES
+ * 且 type 以 A 开头。路径行不含任何 `(…)` 段 → 被误锚也永不产出 allow/deny；一切 allow/deny 只
+ * 能来自真 ACE 段。残余风险（安全侧）：路径名含 `(…)` 且盘符开头被 `^D:` 误锚 → 内层字段 <6 →
+ * sddl-malformed fail-closed（OSB-004，绝不误授予）。
+ * **真实行形态（单行 vs 两行）本地不可证**——本机 darwin 无 icacls，跨平台夹具只能代样。裁决
+ * ＝双锚兼容（两种形态皆可解析）＋ Windows CI 真机往返格 `test/windows-pac-sandbox-335.test.js`
+ * WS-W7 终证（真实 icacls /save→授予→幂等 skipped 往返，形态不兼容即在 CI Windows 直接暴露）。
  * ACE 段 `(type;flags;rights;object;inherit-object;trustee)`：字段 <6 或 type 空＝不可辨认
  * → fail-closed；trustee trim+大写后与 ACL_SDDL_APP_PACKAGE_TRUSTEES **精确**相等才算命中。
  * 裁决序：显式 deny（D*）命中 → deny 短路（安全侧零触碰）；否则 allow（A*）命中 → allow；
@@ -274,7 +297,8 @@ function judgeAclFromSaveFile(buf) {
   let sawSddl = false;
   let sawAllow = false;
   for (const line of text.split(/\r?\n/)) {
-    const anchor = [...line.matchAll(/\sD:/g)].at(-1);
+    // #368 F-1：行首或空白后 `D:` 皆为锚（旧 `\sD:` 漏两行形态的行首锚），仍取每行最后一个匹配。
+    const anchor = [...line.matchAll(/(?:^|\s)D:/g)].at(-1);
     if (!anchor) continue;
     sawSddl = true;
     for (const ace of line.slice(anchor.index).matchAll(/\(([^()]*)\)/g)) {
@@ -362,7 +386,17 @@ export function ensureWindowsPacSandboxAcl({ grantTargets, icaclsRunner = defaul
     } catch (err) {
       summary.failed.push({ path: dir, reason: err?.message ?? String(err) });
     } finally {
-      if (saveFile) rmSync(saveFile, { force: true }); // #368：saveFile 恒回收（含 grant 失败/异常路径）
+      // #368：saveFile 恒回收（含 grant 失败/异常路径）。回收失败不改变本目录已判定的结论——
+      // Windows AV/索引器瞬时持文件时 rmSync 会 EPERM/EBUSY 穿透 finally、把异常抛出 ensure()，
+      // 违反「任何失败都不抛」契约（交叉复核 A4）；故吞掉回收异常，tmp 文件生命周期由 OS 临时
+      // 目录语义＋后续清理兜底（pid+随机名，永不复用，残留无判定影响）。
+      if (saveFile) {
+        try {
+          rmSync(saveFile, { force: true });
+        } catch {
+          /* 静默：回收失败不改判、不上抛（见上） */
+        }
+      }
     }
   }
   return summary;

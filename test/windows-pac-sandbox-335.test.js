@@ -27,9 +27,11 @@ import { PAC_SANDBOX_PLATFORMS, createEntryTransport, TransportError } from "../
 import {
   WINDOWS_ALL_APP_PACKAGES_SID,
   buildWindowsPacSandboxProfile,
+  ensureWindowsPacSandboxAcl,
   defaultWindowsProbe,
   encodeHelperConfig,
   resolveWindowsSandboxHelperPath,
+  revokeWindowsPacSandboxAclIfGranted,
   spawnWindowsSandboxWorker,
 } from "../src/windows-sandbox.js";
 
@@ -682,3 +684,61 @@ test("WS-W6 (#335 win32): closeAll 回收 ACL 与缓存，同进程新实例重�
 test("WS-W6b (#335 win32): apply 卸载等待连接池清理，回收 ACL 与模块缓存", { skip: WIN32_ONLY_SKIP }, () => {
   runIsolatedCleanup(true);
 });
+
+// ─── WS-W7: /save 真机幂等往返（#368 F-1/E-6 终证） ──────────────────────────────
+
+// 真实 /save 行形态（单行 vs 两行）本地 darwin 不可证；helper 单测（W335-13 系列）夹具仅代样。
+// 本格仅依赖 Windows 自带 icacls（不需 helper 产物），故用独立 gate：非 win32 一律 skip（darwin
+// 计入 skip +1，不影响其余 WS 格数字），win32 上真跑。真实形态与解析器不兼容时，首轮 ensure 直接
+// fail-closed（非 granted）即在 CI Windows 上暴露——这是形态真锁。
+const WIN32_ICACLS_ONLY_SKIP =
+  process.platform !== "win32" ? "#368 F-1 win32 专属（真实 icacls /save 往返），Server/真机 CI 跑格" : false;
+
+test(
+  "WS-W7 (#368 F-1/E-6): /save 真机幂等往返——真实 icacls 授予后二次 ensure 精确 skipped（真实行形态＋落盘 trustee 终证）",
+  { skip: WIN32_ICACLS_ONLY_SKIP },
+  () => {
+    // 全新临时目录，断开继承并移除此 SID 显式授予，确保从「未授予面」起跑：首轮 ensure 的 granted
+    // 才真实反映「真实 /save 读 → 判无包 ACE → 授予」全链路（而非继承来的 ACE）。仅触碰显式传入的
+    // tmpDir（无 traverse），不动任何共享祖先。
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-sddl-"));
+    let firstSummary;
+    let secondSummary;
+    try {
+      execFileSync("icacls", [tmpDir, "/inheritance:d"], { windowsHide: true });
+      execFileSync("icacls", [tmpDir, "/remove:g", WINDOWS_ALL_APP_PACKAGES_SID], { windowsHide: true });
+
+      // ① 首轮（默认 icaclsRunner＝真实 spawnSync）：真实 /save 产物可辨认且无包 ACE → 授予。
+      //    真实行形态若不被解析器双锚辨认（no-sddl/sddl-malformed）→ fail-closed → granted 空即红。
+      firstSummary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [tmpDir], traverse: [] } });
+      assert.deepEqual(
+        firstSummary,
+        { granted: [tmpDir], skipped: [], failed: [] },
+        `WS-W7 首轮须真实授予（真实 /save 行形态须可辨认）；granted=${JSON.stringify(firstSummary.granted)} skipped=${JSON.stringify(firstSummary.skipped)} failed=${JSON.stringify(firstSummary.failed)}`,
+      );
+
+      // ② 次轮（幂等往返＝形态＋E-6 双终证）：再次真实 /save 读刚落盘的 DACL，落盘 trustee 字面
+      //    必须被 AC / S-1-15-2-1 精确匹配集命中 → skipped、零新 grant、零 failed。落盘 trustee 字面
+      //    若超出精确匹配集（E-6 风险），次轮会再次 granted（≠skipped）即红。
+      secondSummary = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [tmpDir], traverse: [] } });
+      assert.deepEqual(
+        secondSummary,
+        { granted: [], skipped: [tmpDir], failed: [] },
+        `WS-W7 次轮须 skipped 零新 grant（落盘 trustee 字面须命中精确匹配集，E-6 终证）；granted=${JSON.stringify(secondSummary.granted)} skipped=${JSON.stringify(secondSummary.skipped)} failed=${JSON.stringify(secondSummary.failed)}`,
+      );
+    } finally {
+      // 回收＝真实 revoke（本进程记账仅 tmpDir，卸载绝不连坐他人授权）＋目录删除。任一失败信息
+      // 均带上两轮 summary，CI 日志可直接据形态定位（首/次轮 failed 内容即 fail-closed 指纹）。
+      try {
+        const rev = revokeWindowsPacSandboxAclIfGranted();
+        assert.deepEqual(
+          rev.failed,
+          [],
+          `WS-W7 回收零 failed；revoke.failed=${JSON.stringify(rev.failed)} | first=${JSON.stringify(firstSummary)} second=${JSON.stringify(secondSummary)}`,
+        );
+      } finally {
+        rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
+    }
+  },
+);
