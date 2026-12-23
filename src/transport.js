@@ -73,6 +73,25 @@ const SANDBOX_EXEC_PATH = "/usr/bin/sandbox-exec";
 const PAC_SANDBOX_PROBE_TIMEOUT_MS = 2000;
 const pacSandboxProbeCache = new Map();
 
+/** ACL 回收后，Windows 探测结论不再有效；保留其他平台的生命周期缓存。 */
+export function invalidatePacSandboxCache({ platform = "win32", cache } = {}) {
+  const prefix = `${platform}\0`;
+  for (const probeCache of [pacSandboxProbeCache, cache]) {
+    if (!(probeCache instanceof Map)) continue;
+    for (const key of probeCache.keys()) {
+      if (typeof key === "string" && key.startsWith(prefix)) probeCache.delete(key);
+    }
+  }
+}
+
+/** #335 卸载/停用共用回收入口：回收本进程授予的 ACL，随后使探测缓存失效。 */
+export function cleanupWindowsPacSandbox({ cache } = {}) {
+  try {
+    revokeWindowsPacSandboxAclIfGranted();
+  } catch {}
+  invalidatePacSandboxCache({ cache });
+}
+
 function hasUnsafeSbplChars(value) {
   return typeof value !== "string" || value.length === 0 || /[\0\r\n]/.test(value);
 }
@@ -765,6 +784,16 @@ export function createEntryTransport(entry, deps = {}) {
   const pendingPacWaiters = new Set();
   let evalSeq = 0;
 
+  function requirePacIsolation(spawnSpec) {
+    if (!spawnSpec.sandboxed && allowUnsandboxedPac !== true) {
+      throw new TransportError(
+        PAC_CODES.ISOLATION_REQUIRED,
+        `条目${label}的远程 PAC 未求值：当前运行环境无 OS 级隔离（探测不可用）。` +
+          "可改用直连或固定代理，或在「千帆 FleetSeek」设置 → 全局区块显式放行无隔离求值（风险自负，卡片将常显徽标）",
+      );
+    }
+  }
+
   /**
    * 在可独立终止的子进程边界内求值 PAC 脚本（CFG-005，工单 5）。
    *
@@ -852,6 +881,8 @@ export function createEntryTransport(entry, deps = {}) {
 
       try {
         const spawnSpec = resolvePacWorkerSpawnSpec(sandboxOpt);
+        // 下载与排队期间探测结论可能失效；实际 spawn 前仍须满足 OSB-004。
+        requirePacIsolation(spawnSpec);
         if (spawnSpec.win32) {
           // #335（Refs #335）：win32 沙箱态——helper launch-and-exit ＋ 继承管道 JSON-lines ＋
           // 父侧 shim（契约 §D1）。shim 的 pid 初值 null（watchdog/RSS 块在 win32 自然跳过），
@@ -868,7 +899,9 @@ export function createEntryTransport(entry, deps = {}) {
           });
         }
       } catch (err) {
-        if (isAbort(err, signal)) {
+        if (err instanceof TransportError) {
+          finish(err);
+        } else if (isAbort(err, signal)) {
           finish(abortError());
         } else {
           finish(new TransportError(PAC_CODES.EVAL_FAILED, "PAC 脚本求值失败（FindProxyForURL 运行出错）"));
@@ -1105,15 +1138,13 @@ export function createEntryTransport(entry, deps = {}) {
     // 无适配器平台即时返回 direct 不探测，适配器缺失或构造/探测失败均回落 OSB-004 默认拒绝），
     // 不挂硬编码平台放行——如 sandbox-exec 或 Linux helper/Landlock 不可用时探测自动落拒，无静默窗口。
     // allowUnsandboxedPac === true（用户在面板显式放行）才按 OSB-001 直 spawn 求值。
-    if (!resolvePacWorkerSpawnSpec(sandboxOpt).sandboxed && allowUnsandboxedPac !== true) {
-      throw new TransportError(
-        PAC_CODES.ISOLATION_REQUIRED,
-        `条目${label}的远程 PAC 未求值：当前运行环境无 OS 级隔离（探测不可用）。` +
-          "可改用直连或固定代理，或在「千帆 FleetSeek」设置 → 全局区块显式放行无隔离求值（风险自负，卡片将常显徽标）",
-      );
-    }
+    requirePacIsolation(resolvePacWorkerSpawnSpec(sandboxOpt));
     const pac = await loadPacFor(signal);
     if (signal?.aborted) throw abortError();
+    // #335：下载期间卸载可能已回收 ACL，禁止继续求值/重新探测。
+    if (closed) {
+      throw new TransportError(PAC_CODES.EVAL_FAILED, "PAC 脚本求值失败（FindProxyForURL 运行出错）");
+    }
     let host;
     try {
       host = new URL(url).hostname;
@@ -1213,9 +1244,7 @@ export function createEntryTransport(entry, deps = {}) {
       // 上限＝已授予目录数之和，在 closeAll 语义容忍内；revoke 内部永不抛（失败 best-effort
       // 仅记录于返回值，不阻塞停用——权限问题已由探针→OSB-004 路径显式暴露）。
       if (process.platform === "win32") {
-        try {
-          revokeWindowsPacSandboxAclIfGranted();
-        } catch {}
+        cleanupWindowsPacSandbox({ cache: sandboxOpt?.cache });
       }
     },
   };

@@ -13,7 +13,7 @@ import { ConfigError, checkFetchWriteGate, readConfig } from "./config.js";
 import { deriveHostLog, warnSearchLogFailure } from "./host-log.js";
 import { createLazyHostOfficial } from "./official.js";
 import { createSearchChain } from "./search.js";
-import { createEntryTransport } from "./transport.js";
+import { cleanupWindowsPacSandbox, createEntryTransport } from "./transport.js";
 import { createFetchProvider } from "./fetch/provider.js";
 import { createHostFetchPinChecker } from "./fetch/host-pin.js"; // #245（Refs #221 DR-2）
 import { sanitizeFetchLogUrl } from "./fetch/log-url.js"; // SRH-009 (#270)
@@ -448,8 +448,10 @@ function productionBackends() {
 }
 
 /** 生产搜索编排（search.js createSearchChain）：每条目经 transport 路由、凭据经宿主服务解析。 */
-function createProductionChain(ctx, { getConfig, fetchFn, clock, log, onSearchLog, sanitizeText }) {
-  return createSearchChain({
+function createProductionChain(ctx, { getConfig, fetchFn, clock, log, onSearchLog, sanitizeText, sandbox }) {
+  const activeTransports = new Set();
+  let released = false;
+  const searchChain = createSearchChain({
     getConfig,
     backends: productionBackends(),
     transport: {
@@ -457,15 +459,30 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log, onSearchLo
       //（search.js 每查询快照读取，本门面不再读配置行——读一次原则不破）；allowUnsandboxedPac
       // 缺省未收 = 默认拒；handshakeTimeout 原样透传（transport 仅认 relaxed/strict，缺省语义已归
       // 消费面快照读取，门面零二次判定——#196，Refs #195/#196）。
-      open: (entry, routeOpts, gateOpts) =>
-        createEntryTransport(entry, {
+      open(entry, routeOpts, gateOpts) {
+        const t = createEntryTransport(entry, {
           fetch: fetchFn,
           clock,
           log,
+          sandbox,
           routeOverride: routeOpts,
           allowUnsandboxedPac: gateOpts?.allowUnsandboxedPac === true,
           handshakeTimeout: gateOpts?.handshakeTimeout,
-        }),
+        });
+        const { close, closeAll } = t;
+        t.close = () => {
+          activeTransports.delete(t);
+          return close();
+        };
+        t.closeAll = () => {
+          activeTransports.delete(t);
+          return closeAll();
+        };
+        // #335：卸载后迟到的 open 立即关闭，阻止新的 PAC 探测/授权。
+        if (released) t.close();
+        else activeTransports.add(t);
+        return t;
+      },
     },
     credentials: hostCredentials(ctx),
     env: globalThis.process?.env ?? {},
@@ -474,6 +491,19 @@ function createProductionChain(ctx, { getConfig, fetchFn, clock, log, onSearchLo
     onSearchLog,
     ...(sanitizeText !== undefined ? { sanitizeText } : {}),
   });
+  return {
+    ...searchChain,
+    release() {
+      released = true;
+      // #335：apply 的回收 ACL 前同步封闭全部在飞传输。
+      for (const t of [...activeTransports]) {
+        try {
+          t.close();
+        } catch {}
+      }
+      activeTransports.clear();
+    },
+  };
 }
 
 /** 生产 DNS 预解析面（FT-005 R4）：best-effort，ENOTFOUND 等错误由闸内吞掉放行（S-42 口径）。 */
@@ -556,7 +586,7 @@ export function createSearchProvider(deps) {
 
 /**
  * bundle 入口。在 ctx.effect 内注册 provider；cleanup 反注册并释放搜索编排与代理出站连接池（DSH-001/CFG-004）。
- * testDeps 仅供测试注入（A4/A8）：{ chain, official, officialRouteId, routeOf, clock, fetch, log }。
+ * testDeps 仅供测试注入（A4/A8）：{ chain, official, officialRouteId, routeOf, clock, fetch, log, sandbox }。
  * 生产调用只有两参：编排为 createSearchChain 生产接线，clock 为系统时钟，fetch 为 createProductionFetch
  * 的生产出站（直连 globalThis.fetch + 代理 undici ProxyAgent，Issue #61）。
  */
@@ -684,6 +714,7 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
     log,
     onSearchLog,
     sanitizeText: testDeps.searchLogSanitize,
+    sandbox: testDeps.sandbox,
   });
   const official = "official" in testDeps ? testDeps.official : createLazyHostOfficial(ctx);
   const provider = createSearchProvider({
@@ -754,7 +785,14 @@ export function apply(ctx, _loadSnapshot, testDeps = {}) {
         fetchRef.chain.release();
       } catch {}
       // CFG-004：卸载随释放代理出站连接池（closeAll 幂等；测试替身 fetch 无 closeAll 时安全跳过）。
-      return fetchFn.closeAll?.();
+      const closeOut = fetchFn.closeAll?.();
+      if (process.platform === "win32") {
+        const cleanup = testDeps.cleanupWindowsPacSandbox ?? cleanupWindowsPacSandbox;
+        // #335：连接池结算后回收 PAC 授予的 ACL，并使能力探测缓存失效。
+        if (typeof closeOut?.then === "function") return Promise.resolve(closeOut).finally(cleanup);
+        cleanup();
+      }
+      return closeOut;
     };
   });
 }

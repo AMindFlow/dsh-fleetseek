@@ -35,7 +35,7 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 0.3.1 及更早，在缺少 macOS 系统沙箱的平台（Linux/Windows 等）上，求值远程 PAC 脚本的 worker 以直接 spawn 形态运行——只有进程内防线（密封 vm、24 MiB 堆上限、2 秒超时），没有 OS 级硬边界。0.3.2 起（Refs #152，规格 OSB-004）：**拿不到 OS 级隔离时，远程 PAC 默认被拒**——脚本不下载、不求值，条目以 `PAC_ISOLATION_REQUIRED` 失败并给出路（改用直连/固定代理，或显式放行）。macOS 真机零影响：系统沙箱探测通过时求值照旧在沙箱包裹中运行，本段可跳过。
 
-**两步放行**（无 OS 级隔离的 Linux/Windows 上确需远程 PAC 时）：① 打开「千帆 FleetSeek」设置 → 全局代理区块，开启「信任所有 PAC」——这是知情接受仅受进程内防线约束的开关，其「?」悬浮提示写明风险全文；开启后配置了远程 PAC 的条目卡片常显徽标「无 OS 隔离 · 经用户确认运行」。② 无需手改配置文件——开关拨动即单键落盘（`allowUnsandboxedPac`，缺省 = 关，存量配置形状不变）。放行态下 worker 仍受密封求值、内存与超时上限等全部进程内防线约束；环境日后具备系统沙箱（如未来的 Windows 硬隔离实现）时自动回到沙箱求值、本开关不参与、徽标自动消失。该码为零尝试码，不会触发「自动全局代理」改道。语义与排障见[规格 OSB-004](../specs/draft/pac-worker-os-sandbox.md)与[故障排查](troubleshooting.md)。
+**两步放行**（无 OS 级隔离的 Linux/Windows 上确需远程 PAC 时）：① 打开「千帆 FleetSeek」设置 → 全局代理区块，开启「信任所有 PAC」——这是知情接受仅受进程内防线约束的开关，其「?」悬浮提示写明风险全文；开启后配置了远程 PAC 的条目卡片常显徽标「无 OS 隔离 · 经用户确认运行」。② 无需手改配置文件——开关拨动即单键落盘（`allowUnsandboxedPac`，缺省 = 关，存量配置形状不变）。放行态下 worker 仍受密封求值、内存与超时上限等全部进程内防线约束；环境日后具备系统沙箱（如未来的 Windows 硬隔离实现——已于 0.6.1 落地，Windows x64 见下方条目）时自动回到沙箱求值、本开关不参与、徽标自动消失。该码为零尝试码，不会触发「自动全局代理」改道。语义与排障见[规格 OSB-004](../specs/draft/pac-worker-os-sandbox.md)与[故障排查](troubleshooting.md)。
 
 ## 0.3.5 → 0.3.6（直连握手超时上限＋条目预算下限；面板呈现收缩）
 
@@ -175,6 +175,14 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 0.6.0 落地 #153 的 Linux 硬隔离（Refs [#334](https://github.com/AMindFlow/dsh-fleetseek/issues/334) / WP-C，前置 #332 / #333）：在 **Linux x64/arm64** 上，随 npm 包分发的静态 helper 会用 Landlock＋seccomp 的 OS 级最小权限面包裹 PAC 求值 worker——文件只读放行必要路径（写只放行 `/dev/null`、`/dev/zero`），拒绝建网与创建子进程；PID、`ps -o rss=` 与 `SIGKILL` 语义不变。能力探测通过时才启用，**Linux 不再需要打开「信任所有 PAC」才能求值远程 PAC**；探测失败或不支持的 Linux 架构仍按 OSB-004 默认拒绝（不下载、不求值），与 0.5.2 一致。「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的 Linux 沙箱**；系统支持隔离时该开关不参与、远程 PAC 仍走沙箱。macOS 行为不变；Windows 仍无 OS 级隔离，继续沿用原来的两步放行。设置面板、配置键与条目数据零变化。
 
 **零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 x64/arm64 两个静态 helper 与源码/校验文件（约 1.5 MB，包文件数 49→54）。规格见 [OSB-005/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-C-LINUX-SANDBOX.md](../project/WP-C-LINUX-SANDBOX.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.0` 标签。**回退**：装回 0.5.2 即可，配置与凭据无需迁移，或在 0.6.0 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的 Linux 沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
+
+## 0.6.0 → 0.6.1（Windows 远程 PAC 求值进入 OS 级沙箱）
+
+0.6.1 落地 #153 的 Windows 硬隔离（Refs [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335) / WP-D）：在 **Windows x64** 上，随 npm 包分发的 AppContainer helper 以 OS 级最小权限面包裹 PAC 求值 worker——零特权：文件只读放行宿主授予的运行时目录与插件包根，拒绝建网与创建子进程；能力探测通过时才启用，**Windows 不再需要打开「信任所有 PAC」才能求值远程 PAC**；探测失败或不支持的 Windows 架构仍按 0.6.0 的默认拒绝（不下载、不求值）。「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**；系统支持隔离时该开关不参与、远程 PAC 仍走沙箱。稳定性修复：含 U+2028/U+2029 特殊行分隔符的合法求值结果与脚本文本不再在传输中被错误切分而导致求值失败；超过系统管道缓冲的大求值请求不再在途被截断而失败（Windows helper 等待请求完整写入系统管道后再退出，驻留有界 ≤3 秒）；响应侧 `pac-eval-worker.js` 收到请求后等待 stdout flush 完成再退出，stdin EOF/error 不再截断在途应答（m7）。**macOS/Linux 沙箱与默认拒绝口径不变**；实际启动 worker 前补做隔离检查，防止下载期间探测失效后无隔离求值。设置面板、配置键与条目数据零变化。
+
+**Windows 读权限在能力探测时授予**：仅对运行时目录与插件包根授予「所有应用程序包」（`S-1-15-2-1`）继承读取/执行权限，对不涉及用户主目录的祖先目录授予非继承 RX；`%USERPROFILE%`（含 junction、8.3 短路径及扩展 `\\?\` 路径）、其祖先（如 `C:\Users`）和卷根/共享根一律不授予，用户主目录内的中间祖先目录也不补授 traverse。这是对获授目录的机器级授权；`closeAll()` 或插件卸载（`apply` disposer）回收本进程新增的 ACL 并使 Windows 探测缓存失效，回收失败保留记录供重试。无权授予且探测失败时，远程 PAC 默认拒绝（`PAC_ISOLATION_REQUIRED`）。
+
+**零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验/源码文件（压缩包较 0.6.0 增加约 0.2 MB，总约 1.2 MB；包文件数 54→59）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
 
 ## 4. 回退
 
