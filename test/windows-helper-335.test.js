@@ -1629,8 +1629,10 @@ test("W335-13v (#368 F-1/r5): ACE 裁决严格化矩阵（顺序配对＋三族�
   //    叶名可达 255 码元纯 CJK。r5 改结构信号（`0d 00 0a 00`＝utf16le CRLF）∪ 整份占比双判。
   // 本矩阵＝维护者复现六形态（A1–A6）＋allow 权利族/未知类型/段数门/精确匹配锁（A7–A10）＋
   // 残留格（A11）＋解码路径格（A12/T1–T2）＋P2 叶名格（P3–P6）。**先红**：b5772d1 src 上
-  // A1–A5/A7/A8/A11/A12/T1–T2/P3–P6 共 14 格红（指纹＝granted+grantCalls=1 或 no-sddl），
-  // A6/A9/A10 现状恰对（AU 系 startsWith 巧合、5 段门与 OA-BA 精确锁现状已绿——语义就此锁死
+  // A1–A5/A7/A8/A11/T1–T2/P3–P6 共 14 格红（指纹＝granted+grantCalls=1 或 no-sddl）；**A12 不在
+  // 红名单**（实测 b5772d1 上即绿：纯 LF ASCII 短文本 utf16le 整份占比＝1.0，r4 占比启发式本就
+  // 命中——旧注释多列，红数 14 以实测为准），A6/A9/A10/A12/P4b 现状恰对（AU 系 startsWith 巧合、
+  // 5 段门与 OA-BA 精确锁现状已绿、BOM 形 r4 解码本就覆盖——语义就此锁死
   // 防漂移/防过度收紧）；红证据 /tmp/red-evidence-368-r5.txt（含内联规格 scanner 与 19 格既有面
   // 等价性验证）。格名 #368 r5 反查。
   const problems = [];
@@ -1678,6 +1680,21 @@ test("W335-13v (#368 F-1/r5): ACE 裁决严格化矩阵（顺序配对＋三族�
   // A6 S:(AU…) 审计族 trustee=AC → skipped——**显式语义**（conservativeSkip：无任何 allow/deny
   //    命中时保守零触碰），非现状 startsWith("A") 巧合＋S: 段吸收。现状恰绿＝巧合锁定语义。
   check("A6 S:(AU) 审计族显式语义 #368r5", "C:\\r5-a6", l1("dir\r\nD:PAI(A;;FA;;;SY)S:(AU;FA;GA;;;AC)"), "skipped");
+  // A6 回收 no-op 直接断言（r5 收尾）：conservativeSkip→skipped 目标**绝不入回收集**——
+  // revokeIfGranted 对当前记账面读回空且**零调用**（卸载侧对用户 S:(AU) 既有 ACE 零触碰；连坐
+  // 删除红线）。断言按 W335-13d/13e 既有记账模式；此刻 13v 尚无 granted 格、上游 13u 已兜底清账，
+  // 记账面为空是本断言的既有状态前提。
+  {
+    const a6RevokeCalls = [];
+    const a6Revoke = revokeWindowsPacSandboxAclIfGranted({
+      icaclsRunner: (args) => {
+        a6RevokeCalls.push(args);
+        return { status: 0, stdout: "", stderr: "" };
+      },
+    });
+    assert.deepEqual(a6Revoke.granted, [], "A6 skipped 目标不得入 grantedAclTargets（回收集记账为空）");
+    assert.deepEqual(a6RevokeCalls, [], "A6 skipped 目标 revokeIfGranted 须零调用（卸载零触碰）");
+  }
   // A7 SDDL 两字符 allow 权利族（GA）trustee=AC → skipped——权利族入 allow 集锁（现状落空→授予）。
   check("A7 GA 权利族 #368r5", "C:\\r5-a7", l1("dir\r\nD:PAI(GA;;GA;;;AC)"), "skipped");
   // A8 QA 未知类型（非空且不属于三族）→ 整文件 sddl-malformed（未知＝无法证明安全＝fail-closed）。

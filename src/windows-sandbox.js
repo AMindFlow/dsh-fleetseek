@@ -355,6 +355,20 @@ function decodeAclSaveFile(buf) {
  *  · 「(x86) 安装目录位于 D: 盘」功能边保留：`D:\Program Files (x86)\…` 类路径行同时含盘符 `D:`
  *    与字面括号——主锚对 `D:\` 不成锚、该行不入括号解析面（即便落 `D:` 段后，`(x86)` 1 字段 ≠6
  *    亦 fail-closed 不误授予），判定不受影响（此类路径合法存在，D 盘安装场景真实高频）。
+ *  · 干净边界截断（r5 收尾登记，④ 残余两形态之一）：截断点恰落在最后一个完整闭合 ACE 之后
+ *    （如 AC ACE 整条丢失、产物干净结尾）——语法整体可辨认且 judge 无从与「真实无 AC 文件」区分
+ *    → none → granted；**信息论上无法与真实无-AC 文件区分**，任何解析器都不可辨认。生产路径经
+ *    **exit-status fail-closed**：icacls 中途被杀→exit≠0（status!==0 在 judge 前即拦截记 failed，
+ *    零触碰）；exit-0 截断产物迄今仅注入通道（mock/伪造）可现。**翻转条件**：若真实 icacls 调用
+ *    路径证出存在 exit-0 干净边界截断产物，以完整性 oracle（/save 产物与工作集结构/逐字节核对）
+ *    重议本登记。
+ *  · SD 行中断（r5 收尾登记，④ 残余两形态之二）：产物形如 `D:PAI\n(A;;GR;;;AC)`（SD 行被从行中
+ *    切断）——主锚 `D:[flags](` 不成锚（该行无 `(`）、辅锚仅记 sawSddl、AC 段所在次行无 `D:` 锚
+ *    不入解析面 → AC 隐藏 → none → granted。缓解事实＝真实格式为**单行 SD**（r4 真机字节终证：
+ *    SD 行恒 `D:[flags](` 起、ACE 段同行闭合），且生产截断切在 EOF 非行中（→未闭合 malformed），
+ *    故本形态＝损坏/伪造专属。可选安全模式加固（本版**未实施**，取舍归维护者）：全文件无主锚
+ *    （仅辅锚）且某行行首匹配 `/^\([A-Z]{1,2};/`（ACE 类型形态的悬挂括号段）→ 判 sddl-malformed；
+ *    **朴素「行首 `(`」规则禁用**——会误伤 `(archive)` 类合法叶名行（括号起手叶名真实存在）。
  *  · 真形已证事实登记（r4 终证＝WS-W7 诊断轮捕获 Server 2025 CI 真实 `/save` 产物原始字节：
  *    `bytes=164`，起手 `66 00`，无 `FF FE`）：①编码＝**无 BOM UTF-16LE**——三轮 no-sddl 的根因，
  *    由 decodeAclSaveFile 无 BOM 启发式修复（W335-13u⑫–⑮ 真机字节格锁定）；②行结构＝**两行
@@ -427,7 +441,11 @@ function judgeAclFromSaveFile(buf) {
       if (open === -1) {
         // 尾随残留检查（最后一个 `)` 之后到行尾）：非空且不属 S:/O:/G: 段引导面（S:( 换行续段形
         // 的引导串在行尾、其括号内容在后续行按现状独立扫描——跨行 S:(AC 伪造残留面沿 r3 登记口径，
-        // 仅 skipped 安全侧）→ 无法辨认 fail-closed。
+        // **吸收池方向由族决定**（r5 口径修正：此前「仅 skipped 安全侧」失实）：allow→skipped／
+        // deny→explicit-deny 短路／审计族→conservativeSkip，全方向零触碰——AU-in-S: 走
+        // conservativeSkip＝skipped；allow 族（A/OA/…）入 S: 仍判 allow→skipped＝安全侧；唯
+        // OD-in-S: 之类 SACL 语义非法形态按 deny 短路处理（实测 explicit-deny，方向保守）
+        // ）→ 无法辨认 fail-closed。
         const rest = line.slice(pos);
         if (!rest.includes("(") && rest.trim() !== "" && !/^[SOG]:/.test(rest.trim())) {
           return { kind: "error", reason: "read-unreadable: sddl-malformed (DACL 段后存在无法辨认的残留内容)" };
