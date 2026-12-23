@@ -1615,6 +1615,116 @@ test("W335-13u (#368 F-1/r3): /save 行形态矩阵——SDDL 段语法锚（主
   revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) });
 });
 
+test("W335-13v (#368 F-1/r5): ACE 裁决严格化矩阵（顺序配对＋三族精确类型＋第 6 段 trustee）∪ 解码结构信号∪整份占比双判", () => {
+  // #368 r5（第五轮，维护者真机复核判 **P1 安全漏洞×1＋P2 功能缺陷×1**，暂缓发）：
+  //  · P1（危险侧）：现状 judgeAclFromSaveFile 两条静默路径——① `matchAll(/\(([^()]*)\)/g)` 把
+  //    未闭合括号/尾随残留尾巴静默跳过（截断产物误判 granted）；②类型以 startsWith("A")/("D")
+  //    双判，OA/OD/未知两字母类型双双落空→静默忽略→无 allow 命中→**误授予**。后果链＝granted→
+  //    记账→卸载 `icacls /remove:g` 删该 trustee 全部 ACE＝**连坐删除用户既有 ACE**。旧登记
+  //    「exit-0 截断无现实机制」被维护者否证（latin1 文本注入即复现）：fail-closed 是设计原则
+  //    而非概率权衡。r5 规格更正：MS-SDDL 实测标准 ACE 与对象 ACE **一律 6 段**（GUID 两槽恒
+  //    存在可空，trustee 恒第 6 段）——早期「对象 ACE＝7 字段/trustee 第 7 段」表述作废。
+  //  · P2（功能侧）：decodeAclSaveFile 无 BOM 启发式仅采样前 128B——维护者实证 40 汉字叶名真实
+  //    产物（前 128B 全 CJK 码元）判回 latin1 → no-sddl → 该目录远程 PAC **永久失效**；Windows
+  //    叶名可达 255 码元纯 CJK。r5 改结构信号（`0d 00 0a 00`＝utf16le CRLF）∪ 整份占比双判。
+  // 本矩阵＝维护者复现六形态（A1–A6）＋allow 权利族/未知类型/段数门/精确匹配锁（A7–A10）＋
+  // 残留格（A11）＋解码路径格（A12/T1–T2）＋P2 叶名格（P3–P6）。**先红**：b5772d1 src 上
+  // A1–A5/A7/A8/A11/A12/T1–T2/P3–P6 共 14 格红（指纹＝granted+grantCalls=1 或 no-sddl），
+  // A6/A9/A10 现状恰对（AU 系 startsWith 巧合、5 段门与 OA-BA 精确锁现状已绿——语义就此锁死
+  // 防漂移/防过度收紧）；红证据 /tmp/red-evidence-368-r5.txt（含内联规格 scanner 与 19 格既有面
+  // 等价性验证）。格名 #368 r5 反查。
+  const problems = [];
+  // 维护者复现 runner 逐字形：/save 写任意字节，stdout/stderr 恒空 Buffer——**若回归回退到消费
+  // stdout 的判定路，此 runner 会给出假绿，逐字锁不可放宽**。
+  const rawRunner = (buf) => {
+    const calls = [];
+    const runner = (args) => {
+      calls.push(args);
+      if (args[1] === "/save") writeFileSync(args[2], buf);
+      return { status: 0, stdout: Buffer.from(""), stderr: Buffer.from("") };
+    };
+    runner.calls = calls;
+    return runner;
+  };
+  const check = (cell, dir, buf, want, reasonRe) => {
+    const runner = rawRunner(buf);
+    const s = ensureWindowsPacSandboxAcl({ grantTargets: { inherit: [dir], traverse: [] }, icaclsRunner: runner });
+    const grantCalls = runner.calls.filter((a) => a[1] === "/grant").length;
+    const hit =
+      want === "granted"
+        ? s.granted.length === 1 && s.granted[0] === dir && s.skipped.length === 0 && s.failed.length === 0 && grantCalls === 1
+        : want === "skipped"
+          ? s.skipped.length === 1 && s.skipped[0] === dir && s.granted.length === 0 && s.failed.length === 0
+          : want === "deny"
+            ? s.failed.length === 1 && /explicit-deny/.test(s.failed[0].reason) && s.granted.length === 0 && s.skipped.length === 0
+            : s.failed.length === 1 && /sddl-malformed/.test(s.failed[0].reason) && (!reasonRe || reasonRe.test(s.failed[0].reason)) && s.granted.length === 0 && s.skipped.length === 0;
+    if (!hit) problems.push(`${cell} | expect=${want} | actual=${JSON.stringify(s)}`);
+    // P1 记账面核心断言：非 granted 形态**零 /grant 调用**（不进回收集→卸载零触碰）。
+    if (want !== "granted" && grantCalls !== 0) problems.push(`${cell} | 非 granted 目标不得出现 /grant 调用（got ${grantCalls}）`);
+    assertSaveFileCleaned(runner.calls);
+  };
+  const l1 = (text) => Buffer.from(text, "latin1"); // 维护者注入形：BOM-less latin1 文本即可触发，与 BOM 无关
+
+  // A1–A3 截断三形态（未闭合 `(`／末 ACE 缺右括号＋CRLF 尾／尾随裸开括号）→ malformed 零触碰。
+  // （现状红指纹：三者皆 granted＋误调 grant——matchAll 静默跳过未闭合尾巴。）
+  check("A1 未闭合(右括号缺) #368r5", "C:\\r5-a1", l1("dir\r\nD:PAI(A;;FA;;;SY)(A;OICI;RX;;;AC"), "malformed", /未闭合/);
+  check("A2 末 ACE 缺右括号+CRLF 尾 #368r5", "C:\\r5-a2", l1("dir\r\nD:PAI(A;;FA;;;SY)(A;;RX;;;AC\r\n"), "malformed", /未闭合/);
+  check("A3 尾随裸开括号 #368r5", "C:\\r5-a3", l1("dir\r\nD:PAI(A;;FA;;;SY)("), "malformed", /未闭合/);
+  // A4 OA 对象允许 ACE（trustee 第 6 段＝AC）→ skipped——现状 startsWith 双判落空→误授予，且包
+  //    已有对象读权再授予＝卸载连坐删既有 ACE（P1 危险主体形态）。
+  check("A4 OA trustee=AC #368r5", "C:\\r5-a4", l1("dir\r\nD:PAI(OA;OICI;RP;bf967aba-0de6-11d0-a285-00aa003049e2;;AC)"), "skipped");
+  // A5 OD 对象拒绝（trustee＝AC）→ explicit-deny——现状落空静默忽略＝**绕过显式拒绝**再授予。
+  check("A5 OD trustee=AC #368r5", "C:\\r5-a5", l1("dir\r\nD:PAI(OD;OICI;RP;;;AC)"), "deny");
+  // A6 S:(AU…) 审计族 trustee=AC → skipped——**显式语义**（conservativeSkip：无任何 allow/deny
+  //    命中时保守零触碰），非现状 startsWith("A") 巧合＋S: 段吸收。现状恰绿＝巧合锁定语义。
+  check("A6 S:(AU) 审计族显式语义 #368r5", "C:\\r5-a6", l1("dir\r\nD:PAI(A;;FA;;;SY)S:(AU;FA;GA;;;AC)"), "skipped");
+  // A7 SDDL 两字符 allow 权利族（GA）trustee=AC → skipped——权利族入 allow 集锁（现状落空→授予）。
+  check("A7 GA 权利族 #368r5", "C:\\r5-a7", l1("dir\r\nD:PAI(GA;;GA;;;AC)"), "skipped");
+  // A8 QA 未知类型（非空且不属于三族）→ 整文件 sddl-malformed（未知＝无法证明安全＝fail-closed）。
+  check("A8 QA 未知类型 #368r5", "C:\\r5-a8", l1("dir\r\nD:PAI(QA;;GA;;;AC)"), "malformed", /未登记/);
+  // A9 5 段畸形 ACE（替代早期「6/7 字段混合锁」——r5 语法更正后段数门＝一律 6 段）→ malformed。
+  //    现状已绿（旧门 f.length<6 覆盖此形态）——锁死防放宽漂移。
+  check("A9 5 段畸形 ACE #368r5", "C:\\r5-a9", l1("dir\r\nD:PAI(A;;FA;;;BA)(A;FA;;;BA)"), "malformed", /非 6|字段/);
+  // A10 混合回归锁：`(A;;FA;;;SY)(OA;;…GUID…;;BA)` → granted——BA 的 OA **不得**算 AC 命中
+  //    （trustee 精确匹配锁，兼防「任何 OA 一律 skipped」过度收紧）。现状恰绿（OA 整体被忽略）
+  //    ——语义就此锁死：新三族判定下 OA 族内解析照常、仅 trustee 精确命中才裁决。
+  check("A10 OA-BA 精确匹配锁 #368r5", "C:\\r5-a10", l1("dir\r\nD:PAI(A;;FA;;;SY)(OA;;RP;bf967aba-0de6-11d0-a285-00aa003049e2;;BA)"), "granted");
+  // A11 尾随垃圾残留（最后 `)` 后非空白非段引导）→ malformed（现状括号面静默忽略→授予）。
+  check("A11 尾随垃圾残留 #368r5", "C:\\r5-a11", l1("dir\r\nD:PAI(A;;FA;;;SY))junk"), "malformed", /残留/);
+
+  // A12/T1/T2 解码×截断交叉格。
+  // A12 无 BOM 纯 LF 无 CRLF（结构信号不命中）＋ASCII 主导：②b **整份占比判**兜底 → utf16le →
+  //     正常判定 skipped（占比路面锁——真形 CRLF 由信号承担，纯 LF 伪造/极端面由占比承担）。
+  check("A12 纯 LF 占比判 #368r5", "C:\\r5-a12", Buffer.from("proj\nD:PAI(A;;FA;;;SY)(A;;GR;;;AC)", "utf16le"), "skipped");
+  // T1 奇数字节截断（**占比判**路径＝纯 LF 无信号；尾部砍半码元）：解码尾部 U+FFFD/残码元 →
+  //    未闭合/残留 → malformed。现状红＝落 128B 采样占比→utf16le→静默 granted（P1×P2 复合形态）。
+  const t1 = Buffer.from("dir\nD:PAI(A;;FA;;;SY)(A;OICI;RX;;;AC", "utf16le");
+  check("T1 截断半码元(占比路) #368r5", "C:\\r5-t1", t1.subarray(0, t1.length - 1), "malformed", /未闭合|残留/);
+  // T2 真形（两行组 CRLF 无 BOM）奇数字节截断：`0d 00 0a 00` 信号命中 → utf16le → 尾部半码元
+  //    → 未闭合/残留 → malformed（现状红＝128B 占比亦命中→静默 granted）。
+  const t2 = Buffer.from("fleetseek-335-sddl-r5\r\nD:PAI(A;OICI;FA;;;SY)(A;OICI;RX;;;AC", "utf16le");
+  check("T2 真形截断半码元(信号路) #368r5", "C:\\r5-t2", t2.subarray(0, t2.length - 1), "malformed", /未闭合|残留/);
+
+  // P3–P6 P2 叶名格：40/255 汉字叶名（无 BOM utf16le **真形**，维护者实证形态）——现状 128B 采样
+  // 全 CJK 码元 → 判回 latin1 → no-sddl（远程 PAC 永久失效）；r5 结构信号（真形 CRLF）命中 →
+  // 正确解码 → SD 行无 AC granted／含 AC skipped。BOM 形同形态（真解码器）一并锁。
+  const leaf40 = "漢字テスト用フォルダ".repeat(4); // 恰 10 汉字 × 4 ＝ 40
+  const leaf255 = "名".repeat(255);
+  assert.equal([...leaf40].length, 40, "P3/P4 夹具必须恰 40 汉字");
+  assert.equal([...leaf255].length, 255, "P5/P6 夹具必须恰 255 汉字（Windows 叶名上限码元数）");
+  const sdNoAc = "D:PAI(A;OICI;FA;;;SY)(A;;GA;;;BA)";
+  const sdAc = "D:PAI(A;OICI;FA;;;SY)(A;;GR;;;AC)";
+  check("P3 40 汉字叶名无 AC #368r5", "C:\\r5-p3", Buffer.from(`${leaf40}\r\n${sdNoAc}`, "utf16le"), "granted");
+  check("P4 40 汉字叶名含 AC #368r5", "C:\\r5-p4", Buffer.from(`${leaf40}\r\n${sdAc}`, "utf16le"), "skipped");
+  check("P5 255 汉字叶名无 AC #368r5", "C:\\r5-p5", Buffer.from(`${leaf255}\r\n${sdNoAc}`, "utf16le"), "granted");
+  check("P6 255 汉字叶名含 AC #368r5", "C:\\r5-p6", Buffer.from(`${leaf255}\r\n${sdAc}`, "utf16le"), "skipped");
+  check("P4b 40 汉字叶名含 AC(BOM 形) #368r5", "C:\\r5-p4b", Buffer.from(`\uFEFF${leaf40}\r\n${sdAc}`, "utf16le"), "skipped");
+
+  assert.deepEqual(problems, [], `r5 严格化矩阵子格必须全部命中期望语义（红阶段证据 /tmp/red-evidence-368-r5.txt）：\n${problems.join("\n")}`);
+  // 兜底清账（本格 granted 记账＝r5-a10/r5-t1/r5-t2/r5-p3/r5-p5）。
+  revokeWindowsPacSandboxAclIfGranted({ icaclsRunner: () => ({ status: 0, stdout: "", stderr: "" }) });
+});
+
 test(
   "W335-13o (#335/#368 改真锁): defaultIcaclsRunner 端到端——PATH 注入假 icacls /save SDDL（真实 spawnSync）＋GBK 无损诊断 encoding 真锁",
   {

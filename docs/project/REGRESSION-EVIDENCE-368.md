@@ -706,3 +706,17 @@ ok 48 - WH-W5 (\#335 win32): launch profile 残留——worker 退出后 profile
 # skipped 5
 # todo 0
 # duration_ms 8164.247875
+
+---
+
+## 第五轮（r5，2026-12-23）——维护者复核 P1/P2 整改：先红后绿＋变异双向
+
+**背景**：b5772d1 轮维护者复核判暂缓发，登记 P1（截断 ACE/未登记类型静默放行→误授予→卸载 `/remove:g` 连坐删既有 ACE；OA/OD 对象 ACE 未识别）＋P2（超长中文叶名触发无 BOM UTF-16LE 误判→该目录 PAC 永久失效）。主会话端到端复现五种危险形态全部 `granted`＋误调 grant（mock runner 通道）。派发规格早期「对象 ACE 7 字段/trustee=第 7 段」表述经实测否证——MS-SDDL 语法下标准与对象 ACE 一律 6 段（GUID 两槽恒存在可空）、trustee 恒第 6 段；真实危险机制＝三族外类型被双 startsWith 落空静默忽略。
+
+**先红（b5772d1 现 src × 新 W335-13v 19 格，14/19 红；/tmp/red-evidence-368-r5.txt）**：
+
+**绿**：W335-13v 19/19 全中（截断族 A1–A5/A7/A8/A11＋T1/T2→sddl-malformed 零触碰且 grant 未调用；OA(AC)→skipped、OA(BA)→granted（trustee 精确锁，防过度收紧）；OD→explicit-deny；AU→显式 conservativeSkip；5 段畸形→malformed；40/255 汉字叶名真形→正确解码；奇数字节截断→malformed；latin1 真 CRLF 对抗格不命中信号）。既有 13p–13u 等价面 harness 全 EQ-OK。
+
+**变异自检**（/tmp/mutation1-368r5.txt、/tmp/mutation2-368r5.txt）：①配对/残留检测禁用→截断族 6 格全红；②类型判定回退双 startsWith 旧缺陷形→OA/OD/GA/QA 4 格全红。首轮变异②曾暴露测试锁强度不足（裸 else conservativeSkip 掩盖误授予假象）——已修复为显式 `isAudit` 门后精准命中，教训登记：保守位只能由审计族置位，禁止兜底 else。
+
+**本机全量（darwin/Node v26.13.0）**：2161 / 2108 / 0 fail / 53 skip（基线 +1 格＝13v 并入单 test；SKIP 全为 win32/真机专属既有格）。
