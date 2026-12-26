@@ -40,6 +40,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Bootstrap：最小镜像无 ca-certificates，而 snapshot 服务强制 TLS（http 被 301 到 https，实测），
+          # 故先按原状从镜像默认源装这三个下载工具——它们不参与静态 helper 工具链闭包，哈希不受影响。
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            curl \
+            ca-certificates \
+            xz-utils
+          # Refs #368: 活池已滚出 libc6(-dev)=2.39-0ubuntu8.13，静态 helper 重建必须固定 snapshot 时间戳 20261219T010000Z。
+          # 该时间戳快照内五包（gcc/gcc-13/libc6/libc6-dev/linux-libc-dev）在 amd64 与 arm64 双侧实证齐全：
+          #   - 双侧均取 snapshot 服务的 ubuntu 树（snapshot.ubuntu.com 未对 ubuntu-ports 树做快照：直取 401，
+          #     apt 对 ports.ubuntu.com 亦报 "Snapshots not supported"；ubuntu 树本身含 binary-arm64 索引，实测 200）。
+          #   - 该快照 noble-updates 池日期 2026-12-18T11:07Z，与最后一次全绿 release-build（run 50415124159，
+          #     2026-12-19T00:03Z）apt update 解析的池态为同一发布代际；已在同 digest ubuntu:24.04 容器
+          #     双架构实测重建与 src/linux-sandbox/SHA256SUMS 逐字节一致。
+          # 整文件覆盖镜像默认源（含 noble-security/backports），五包只可能从快照解析，杜绝回落活池；
+          # https 传输 + 发行版 keyring GPG 验签；Check-Valid-Until 仅对这一不可变固定快照放宽
+          # 新鲜度检查，签名验证仍然强制。
+          cat > /etc/apt/sources.list.d/ubuntu.sources <<'SOURCES'
+          Types: deb
+          URIs: https://snapshot.ubuntu.com/ubuntu/20261219T010000Z
+          Suites: noble noble-updates noble-backports noble-security
+          Components: main universe restricted multiverse
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          Check-Valid-Until: false
+          SOURCES
           apt-get update -qq
           # Pinned toolchain versions matching the committed release binaries in src/linux-sandbox/
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades \
@@ -47,10 +72,9 @@ jobs:
             gcc-13=13.3.0-6ubuntu2~24.04.2 \
             libc6-dev=2.39-0ubuntu8.13 \
             libc6=2.39-0ubuntu8.13 \
-            linux-libc-dev=6.8.0-155.155 \
-            curl \
-            ca-certificates \
-            xz-utils
+            linux-libc-dev=6.8.0-155.155
+          # 可复现性审计行：安装完成后逐包打印实际解到的版本（Refs #368）
+          dpkg-query -W -f='${Package}=${Version}\n' gcc gcc-13 libc6-dev libc6 linux-libc-dev
 
       - name: Verify exact pinned toolchain versions
         shell: bash
