@@ -21,7 +21,9 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as C from "./helpers/contract.js";
 import { createFakeFetch, SYNTHETIC_PAC } from "./helpers/fake-fetch.js";
-import { buildPacSandboxProfile, createEntryTransport, PAC_SANDBOX_PLATFORMS, TransportError } from "../src/transport.js";
+import { createHostShapeFakeHost } from "./helpers/fake-host.js";
+import { apply, inject } from "../src/index.js";
+import { buildPacSandboxProfile, createEntryTransport, invalidatePacSandboxCache, PAC_SANDBOX_PLATFORMS, TransportError } from "../src/transport.js";
 import {
   buildLinuxPacSandboxProfile,
   defaultLinuxProbe,
@@ -1186,4 +1188,280 @@ test("W335-D6: win32 探测失败 → direct → OSB-004（defaultWindowsProbe �
     defaultWindowsProbe({ sandboxExecPath: "C:\\bad\nhelper.exe", execRealpath: "C:\\nodejs\\node.exe", workerRealpath: PAC_WORKER_FILE }),
     false,
   );
+});
+
+// #335 RC 审阅：第二次构造时必须重新检查隔离；保留 resolveRoute 与 runPacWorker 两次构造。
+for (const platform of ["darwin", "linux", "win32"]) {
+  test(`W335-D6b (${platform}): 下载后探测失效 → 默认拒绝且零 spawn；显式放行后才允许直 spawn`, async () => {
+    for (const allowUnsandboxedPac of [undefined, false, true]) {
+      const cache = new Map();
+      let secondBuild = false;
+      let builds = 0;
+      const { adapter, counts } = makeFakeAdapter({
+        command: "/fake/w335-d6b-helper",
+        argsFactory: (common) => ["--wrap", common.workerPath],
+        probeResult: () => !secondBuild,
+        onBuild() {
+          if (++builds === 2) {
+            // 模拟两次构造之间发生缓存失效，第二次探测返回 false。
+            cache.clear();
+            secondBuild = true;
+          }
+        },
+      });
+      const fetch = createFakeFetch({ default: "never" });
+      declarePacOk(fetch);
+      fetch.when(TARGET).responds({ status: 200 });
+      const spawns = [];
+      const transport = createEntryTransport(pacEntry("w335-d6b"), {
+        fetch,
+        allowUnsandboxedPac,
+        spawnProcess: (command, args) => {
+          spawns.push({ command, args });
+          return makeFakeWinShimFactory().factory({});
+        },
+        sandbox: { platform, cache, platforms: { [platform]: adapter } },
+      });
+      const err = await transport.fetch(TARGET).then(() => null, (e) => e);
+      assert.deepEqual(counts(), { buildCalls: 2, probeCalls: 2 });
+      assert.equal(fetch.count(SYNTHETIC_PAC), 1);
+      if (allowUnsandboxedPac === true) {
+        assert.equal(err, null);
+        assert.deepEqual(spawns, [{ command: process.execPath, args: DIRECT_ARGS }]);
+        assert.equal(fetch.count(TARGET), 1);
+      } else {
+        assert.equal(spawns.length, 0, "第二次探测失效时禁止启动直 spawn worker");
+        assert.ok(err instanceof TransportError);
+        assert.equal(err.code, "PAC_ISOLATION_REQUIRED");
+        assert.match(err.message, /无 OS 级隔离.*直连或固定代理.*显式放行/);
+        assert.equal(fetch.count(TARGET), 0);
+      }
+    }
+  });
+}
+
+test("W335-D6c (#335): spawn 阶段抛出的 TransportError 原样透传", async () => {
+  const { adapter } = makeFakeAdapter({
+    command: "/fake/w335-d6c-helper",
+    argsFactory: () => [],
+    probeResult: true,
+  });
+  const fetch = createFakeFetch({ default: "never" });
+  declarePacOk(fetch);
+  const err = new TransportError("PAC_ISOLATION_REQUIRED", "合成隔离拒绝");
+  const transport = createEntryTransport(pacEntry("w335-d6c"), {
+    fetch,
+    spawnProcess() { throw err; },
+    sandbox: { platform: "linux", cache: new Map(), platforms: { linux: adapter } },
+  });
+  await assert.rejects(transport.fetch(TARGET), (actual) => actual === err);
+  assert.equal(fetch.count(TARGET), 0);
+});
+
+test("W335-D7 (#335): win32 arm64 缺省分派 → PAC_ISOLATION_REQUIRED、零下载零 spawn", async () => {
+  const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  const origArch = Object.getOwnPropertyDescriptor(process, "arch");
+  try {
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "arch", { value: "arm64", configurable: true });
+    const fetch = createFakeFetch({ default: "never" });
+    const spawns = [];
+    const spawnCalls = (...args) => {
+      spawns.push(args);
+      return makeStubChildWithOutcome();
+    };
+    const transport = createEntryTransport(pacEntry("w335-d7"), {
+      fetch,
+      spawnProcess: spawnCalls,
+      spawnWindowsSandboxWorker: spawnCalls,
+    });
+    await assert.rejects(transport.fetch(TARGET), {
+      name: "TransportError",
+      code: "PAC_ISOLATION_REQUIRED",
+    });
+    assert.equal(fetch.count(SYNTHETIC_PAC), 0);
+    assert.equal(fetch.count(TARGET), 0);
+    assert.equal(spawns.length, 0);
+  } finally {
+    Object.defineProperty(process, "platform", origPlatform);
+    Object.defineProperty(process, "arch", origArch);
+  }
+});
+
+function makeMixedProbeCache() {
+  return new Map([
+    ["win32\0helper\0exec\0worker", true],
+    ["win32\0other\0exec\0worker", false],
+    ["darwin\0helper\0exec\0worker", true],
+    ["linux\0helper\0exec\0worker", false],
+    ["win32-other\0helper\0exec\0worker", true],
+  ]);
+}
+
+test("W335-D8 (#335): closeAll 在 win32 清除模块级与注入缓存的 win32 探测结论", async () => {
+  const cache = makeMixedProbeCache();
+  const expectedCache = [...cache].filter(([key]) => !key.startsWith("win32\0"));
+  const platforms = ["darwin", "linux", "win32"];
+  const fakeAdapters = new Map(platforms.map((platform) => [platform, makeFakeAdapter({
+    command: "/fake/w335-d8-helper",
+    argsFactory: () => [],
+    probeResult: () => firstProbe,
+  })]));
+  let firstProbe = true;
+  const fetch = createFakeFetch({ default: "never" });
+  declarePacOk(fetch);
+  fetch.when(TARGET).responds({ status: 200 });
+  const open = (platform) => createEntryTransport(pacEntry(`w335-d8-${platform}`), {
+    fetch,
+    spawnProcess: () => makeFakeWinShimFactory().factory({}),
+    sandbox: {
+      platform,
+      sandboxExecPath: "/fake/w335-d8-probe-cache",
+      platforms: { [platform]: fakeAdapters.get(platform).adapter },
+    },
+  });
+  for (const platform of platforms) {
+    const transport = open(platform);
+    assert.equal((await transport.fetch(TARGET)).status, 200);
+    transport.close();
+  }
+  firstProbe = false;
+
+  const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  try {
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    // 没有真实 ACL 授权；只测试两种缓存的失效。
+    createEntryTransport(pacEntry("w335-d8-close"), { fetch, sandbox: { cache } }).closeAll();
+  } finally {
+    Object.defineProperty(process, "platform", origPlatform);
+  }
+
+  // Darwin/Linux 保留原先的探测结果，Windows 必须重新探测并拒绝。
+  for (const platform of ["darwin", "linux"]) {
+    assert.equal((await open(platform).fetch(TARGET)).status, 200);
+    assert.equal(fakeAdapters.get(platform).counts().probeCalls, 1);
+  }
+  const err = await open("win32").fetch(TARGET).then(() => null, (e) => e);
+  assert.equal(fakeAdapters.get("win32").counts().probeCalls, 2);
+  assert.equal(err?.code, "PAC_ISOLATION_REQUIRED");
+  assert.deepEqual([...cache], expectedCache);
+});
+
+test("W335-D8b (#335): invalidatePacSandboxCache 默认仅清除 win32 前缀", async () => {
+  const { invalidatePacSandboxCache } = await import("../src/transport.js");
+  const cache = makeMixedProbeCache();
+  const expected = [...cache].filter(([key]) => !key.startsWith("win32\0"));
+  invalidatePacSandboxCache({ cache });
+  assert.deepEqual([...cache], expected);
+});
+
+// #335 RC 审阅：卸载最终清理须等连接池 closeAll 结算，包含测试替身的同步以及裸 thenable 形态。
+for (const mode of ["absent", "sync", "promise", "thenable", "rejection"]) {
+  test(`W335-D9 (${mode}): win32 apply 卸载回收 ACL、清除探测缓存`, async () => {
+    const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+    try {
+      Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+      const events = [];
+      const fetch = createFakeFetch({ default: "never" });
+      const closing = Promise.withResolvers();
+      if (mode !== "absent") {
+        fetch.closeAll = () => {
+          events.push("fetch-closeAll");
+          if (mode === "sync") return undefined;
+          if (mode === "thenable") return { then: closing.promise.then.bind(closing.promise) };
+          return closing.promise;
+        };
+      }
+      const host = createHostShapeFakeHost({ inject });
+      const dispose = apply(host.ctx, {}, {
+        fetch,
+        cleanupWindowsPacSandbox() { events.push("acl-cleanup"); },
+      });
+      const closeOut = dispose();
+      if (mode === "absent" || mode === "sync") {
+        assert.deepEqual(events, mode === "absent" ? ["acl-cleanup"] : ["fetch-closeAll", "acl-cleanup"]);
+      } else {
+        assert.deepEqual(events, ["fetch-closeAll"]);
+        const failure = new Error("合成连接池关闭失败");
+        if (mode === "rejection") {
+          closing.reject(failure);
+          await assert.rejects(closeOut, (err) => err === failure);
+        } else {
+          closing.resolve("closed");
+          assert.equal(await closeOut, "closed");
+        }
+        assert.deepEqual(events, ["fetch-closeAll", "acl-cleanup"]);
+      }
+    } finally {
+      Object.defineProperty(process, "platform", origPlatform);
+    }
+  });
+}
+
+// #335 OSB-006/007 RC 审阅 P1-3：卸载时两条 PAC 下载仍在飞；回收后不得重新探测或授 ACL。
+test("W335-D9b (#335): win32 apply 卸载后，在飞 PAC 下载与迟到的新搜索均不得再次探测", async () => {
+  const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  const cache = new Map();
+  const pacDownloadsStarted = Promise.withResolvers();
+  const finishDownload = Promise.withResolvers();
+  const calls = [];
+  let cleaned = false;
+  const { adapter, counts } = makeFakeAdapter({
+    command: "/fake/w335-d9b-helper",
+    argsFactory: () => [],
+    probeResult: () => !cleaned,
+  });
+  const fetch = async (url) => {
+    calls.push(String(url));
+    assert.equal(url, SYNTHETIC_PAC, "卸载后的搜索不得向供应商出站");
+    if (calls.length === 2) pacDownloadsStarted.resolve();
+    await finishDownload.promise;
+    return new Response('function FindProxyForURL() { return "DIRECT"; }');
+  };
+  const entry = C.makeEntry({ id: "w335-d9b", type: "bing", proxy: { pac: SYNTHETIC_PAC } });
+  const host = createHostShapeFakeHost({ inject, config: C.makeSavedConfig([entry]) });
+  const request = { query: "合成卸载 PAC 查询" };
+  const searches = [];
+  try {
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    apply(host.ctx, {}, {
+      official: null,
+      fetch,
+      onSearchLog: null,
+      sandbox: { platform: "win32", cache, platforms: { win32: adapter } },
+      cleanupWindowsPacSandbox() {
+        cleaned = true;
+        invalidatePacSandboxCache({ cache });
+      },
+    });
+    const provider = host.searchRegistrations()[0];
+    for (let i = 0; i < 2; i++) searches.push(provider.search(request).then(() => null, (err) => err));
+    await Promise.race([
+      pacDownloadsStarted.promise,
+      ...searches.map((search) => search.then((err) => assert.fail(`下载开始前搜索已结束：${err?.code}`))),
+    ]);
+    assert.deepEqual(counts(), { buildCalls: 2, probeCalls: 1 });
+    await host.disposeAll();
+    assert.equal(cleaned, true);
+    assert.equal(cache.size, 0);
+    finishDownload.resolve();
+    const inFlightErrors = await Promise.all(searches);
+    // 模拟卸载前已持有 provider 引用的迟到调用；不得因 transport.open 复活 ACL。
+    const lateError = await provider.search(request).then(() => null, (err) => err);
+    assert.deepEqual(counts(), { buildCalls: 2, probeCalls: 1 }, "ACL 回收后零新 build/probe");
+    assert.equal(cache.size, 0, "卸载后不得重新写入探测缓存");
+    assert.deepEqual(calls, [SYNTHETIC_PAC, SYNTHETIC_PAC]);
+    for (const err of inFlightErrors) {
+      C.assertWebError(err, {
+        code: C.CHAIN_CODES.UPSTREAM_FAILURES,
+        attempts: [{ entryId: entry.id, code: C.CONFIG_CODES.PAC_EVAL_FAILED }],
+      });
+    }
+    assert.equal(lateError?.code, "TRANSPORT_RELEASED");
+  } finally {
+    finishDownload.resolve();
+    await host.disposeAll();
+    await Promise.all(searches);
+    Object.defineProperty(process, "platform", origPlatform);
+  }
 });

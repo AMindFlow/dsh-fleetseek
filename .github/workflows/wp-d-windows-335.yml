@@ -76,7 +76,7 @@ on:
   workflow_dispatch:
     inputs:
       helper_mode:
-        description: 'helper 定版模式：verify＝正式轮（提交产物缺失即首次定版 gate fail，供应链红线；哈希不等红）；bootstrap＝源码变更后的重建核验轮（产物缺失记 warning＋上传 artifact＋输出 BOOTSTRAP-BUILT-SHA256，不拦测试矩阵；哈希不等仍红）。人工核验回提后必须以 verify 重跑闭环。'
+        description: 'helper 定版模式：verify＝正式轮（PR/push 触发恒为此口径；提交产物缺失即首次定版 gate fail，供应链红线；产物存在但哈希不等＝红）；bootstrap＝重建核验轮（仅手动 dispatch；产物缺失记 warning＋上传 artifact＋输出 BOOTSTRAP-BUILT-SHA256，不拦测试矩阵；产物存在但哈希不等同样记哈希＋上传 artifact 不拦——漂移红线仅约束 verify）。人工核验回提后必须以 verify 重跑闭环。'
         type: choice
         options:
           - verify
@@ -137,7 +137,7 @@ jobs:
           npm --version
           npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      # WP-D1 提供 scripts/build-windows-helper.ps1（并行分支，尚未合入）：
+      # WP-D1 提供 scripts/build-windows-helper.ps1（已随 #335 合入；本步 skip-if-absent 为容忍形态保留）：
       # 脚本不存在 → 跳过构建步骤（step 输出 built=false），下方哈希校验步骤同样
       # 条件跳过，job 不红。MSVC 环境（vswhere/vcvars64，wp-d0-windows-357.yml 已
       # 验证形态）按 D3 契约由构建脚本自行负责。

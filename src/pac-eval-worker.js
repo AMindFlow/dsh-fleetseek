@@ -260,7 +260,7 @@ if (usesStdioJsonLinesIpc) {
   // ── win32 沙箱态：stdio JSON-lines（单发即退）────────────────────────────────────
   // stdin/stdout 为 helper 从自身 GetStdHandle 复制出的继承匿名管道（OSB-006 §4 IPC 句柄落地
   // 形态）。收一行 JSON 请求 → 现有 evaluatePacInVm → stdout 写一行 {id,outcome}，flush 后
-  // exit(0)。stdin EOF（父进程崩溃/卸载 → 管道写端随父销毁 → 本侧 EOF）→ exit(0) 自救
+  // exit(0)。未收到请求即 stdin EOF（父进程崩溃/卸载 → 管道写端随父销毁 → 本侧 EOF）→ exit(0) 自救
   // （＝disconnect 自救的等价语义；Job kill-on-close 为兜底，契约 §D2）。
   // 该形态不注册 process.on("disconnect")（无 IPC channel 可断）。
   //
@@ -308,8 +308,10 @@ if (usesStdioJsonLinesIpc) {
       handleLine(line);
     }
   });
-  process.stdin.on("end", () => process.exit(0)); // stdin EOF → 自救退出（等价 disconnect 语义）
-  process.stdin.on("error", () => process.exit(0)); // stdin 不可读（部署错误）→ fail-closed 自救
+  // 请求已接收时由 stdout flush 回调完成退出；stdin EOF/error 不得截断在途应答。
+  process.stdin.on("end", () => { if (!handled) process.exit(0); });
+  process.stdin.on("error", () => { if (!handled) process.exit(0); });
+  process.stdout.on("error", () => process.exit(0));
 } else {
   // ── 现行 Node IPC 形态（darwin/linux 与 win32 直 spawn 态；代码路径零变化）──────────
   // 父进程正常断开 IPC（或意外退出导致通道关闭）时自救退出，避免孤儿常驻。
