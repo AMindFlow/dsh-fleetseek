@@ -6,7 +6,7 @@
 
 主题＝**Windows 远程 PAC 求值进入 OS 级沙箱**（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)，WP-D1–D4；工程口径与验收见交付记录 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。
 
-> 版本面值 0.6.1；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条）。平台矩阵（Linux/Windows CI＋winpc 真机全量与沙箱专项）与 DSH Desktop 安装形态验收此前已按 `18cbf3e` era 完成；2026-12-22 独立复核裁决**暂缓发**并登记修复包 [#368](https://github.com/AMindFlow/dsh-fleetseek/issues/368)（见修复第 13 条）——#368 修复包已合入并经**五轮**复核收敛（r5＝维护者复核 P1/P2 整改，本轮 tip 起待重打包哈希），终版 CI 已按 r5 tip 实跑（run 51367967310/312/345 六检全绿），DSH Desktop 最终包验收待 winpc。发布执行记录见 [releases/v0.6.1.md](docs/project/releases/v0.6.1.md)。
+> 版本面值 0.6.1；**已发布（2026-12-27）**——历经「放行—暂停—修复—复放行」插曲：12-26 22:16+08 维护者放行 PR #367 树 `a8ab529`，tag 与 GitHub Release 先落，npm 前 `npm whoami` 401 按发布配方第 3 条停手（npm 未 publish）；当夜 main 首跑暴露 `release-build` apt 活池滚包（`libc6-dev=2.39-0ubuntu8.13`）x64/arm64 双红——非业务回归——GitHub Release 转草稿暂停，npm／索引／渠道零触碰、用户零感知；#370 将 APT 源锁不可变快照 `snapshot.ubuntu.com/ubuntu/20261219T010000Z` 修复、main 复跑双绿后，12-27 01:12+08 维护者对新头 `1b05d13` 复放行原话「可以发」，裁决沿用 0.6.1 版本号（npm 槽位从未消费）。四路落点（12-27 实测）：附注 tag `v0.6.1`→`1b05d13`、GitHub Release＝Latest（01:12:34+08）、npm publish＝维护者本人执行（01:17:08+08，`dist-tags.latest`=0.6.1，`dist.shasum` `5165e81b…c7432`，tgz 与放行快照同 `26a2f5d6…b3e282a5`）、市场索引 commit `5b46da32`（pin=`1b05d137`，17 版链全）、双渠道（Discussion #14418＋dshopen #830）同步完成。#368 修复包已经**五轮**复核收敛（r5＝维护者复核 P1/P2 整改），终版 CI 按 r5 tip 实跑（run 51367967310/312/345 六检全绿）；平台矩阵（Linux/Windows CI＋winpc 真机全量与沙箱专项）与 DSH Desktop 安装形态验收已完成，独立标准用户（非 Administrators 账号）× 最终包 × Desktop PAC 真机格列发布后补项。发布台账与插曲全记录见 [releases/v0.6.1.md](docs/project/releases/v0.6.1.md) §6。
 
 ### 新增
 
