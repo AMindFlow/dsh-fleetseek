@@ -2480,14 +2480,21 @@ test(
   "WH-W7 (#372 win32): note 即杀竞态——helper 于 note 到达瞬间被强杀后，note PID 可由父侧回收（无永久挂起残留）",
   { skip: WIN32_ONLY_SKIP },
   async () => {
-    // 来源 Issue #372：竞态面的真机可构造部分——父侧（本格测试工装代位 shim 的回收职责）在 note 行
-    // 到达瞬间 TerminateProcess(helper)。修复前红面＝真 helper 从不写 note → workerPid 恒不可知 →
-    // 首断言红（这正是缺陷本身：1204→1245 窗口内父侧对 worker PID 一无所知）。修复后绿面＝note 必达、
-    // 以 note PID TerminateProcess 必成功回收（进程无论处于挂起还是刚恢复态——TerminateProcess 对
-    // 挂起进程同样有效，这正是修复给父侧的回收能力）。
-    // 诚实注记：kill 落点在 assign/resume µs 窗的前或后由 OS 调度决定，本格不断言挂起态本身（那需要
-    // 调试器级时序）；反向残留面（修复前挂起 worker 不可回收）在 CI/真机以修复前产物跑 WH-W7 呈红
-    // （note 缺失路径）。worker 30s 自限兜底，红态残留自然回收。
+    // 来源 Issue #372：竞态面的真机可构造部分。本格只断言两件事（诚实口径）：
+    //   (i) note 必达且先于成功 ack 携带 worker PID——旧产物无 note → notePid 恒 null → 首断言红，
+    //       这正是缺陷本身（1204→1245 窗口内父侧对 worker PID 一无所知）；
+    //   (ii) 该 PID 可被直接终止且进程及时消失——reap() 代位 shim 的消费杀（win32 process.kill＝
+    //       TerminateProcess，挂起态与刚恢复态均有效）。kill 落点在 assign/resume µs 窗的前或后
+    //       由 OS 调度决定，本格不断言挂起态本身（那需要调试器级时序）——维持首版诚实注记。
+    // 测试面校正②（红→绿之间，与 W372-18 同列披露于 REGRESSION-EVIDENCE-372.md／PR 正文）：
+    //   首版把消失等待排在 reap 之前——但按设计 worker（挂起或刚恢复）持有继承 Job 句柄，helper
+    //   被强杀必不连带 worker 死亡（WH-W4 已锁「helper exit 后 worker 仍存活」），且 worker 体是
+    //   30s node，「reap 前自然消失」是结构性永红判据；verify run 52797918258 实证新产物下 W7 仍
+    //   红 ~3045ms（waitFor timeout）。修正＝reap（代位消费杀）先行，其后 waitFor≤2000ms 断言
+    //   **因回收而**及时消失＝绿面判据。
+    //   附带：首版把成功 ack 的 pid 兜底并入首断言，旧产物红形态因此偏位成 3000ms 超时而非
+    //   note 缺失断言（bootstrap run 52795974897 实证＝waitFor timeout）——本次分离 notePid 与
+    //   ackPid：首断言只认 preResume 行，ack pid 仅留作诊断信息。worker 30s 自限兜底，红态残留自然回收。
     const profileName = `fsk372wh7r${Date.now().toString(16)}`;
     const child = spawn(HELPER_PATH_X64, [], {
       windowsHide: true,
@@ -2502,12 +2509,13 @@ test(
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let workerPid = null;
+    let notePid = null; // preResume 行导出（first-wins）——首断言与回收的唯一来源
+    let ackPid = null; // 仅诊断：成功 ack 携带的 pid（旧产物只有它），不参与任何判定
     let killed = false;
     const reap = () => {
-      if (workerPid === null) return;
+      if (notePid === null) return;
       try {
-        process.kill(workerPid, "SIGKILL");
+        process.kill(notePid, "SIGKILL");
       } catch {
         /* ESRCH：已回收 */
       }
@@ -2530,8 +2538,8 @@ test(
           /* 诊断行 */
         }
         if (!j || typeof j !== "object") continue;
-        if (j.preResume === true && workerPid === null) {
-          workerPid = j.pid;
+        if (j.preResume === true && notePid === null) {
+          notePid = j.pid;
           if (!killed) {
             killed = true;
             try {
@@ -2539,7 +2547,7 @@ test(
             } catch {}
           }
         } else if (typeof j.pid === "number" && j.pid > 0) {
-          workerPid = workerPid ?? j.pid; // 修复前兜底（成功 ack 携带）——仅诊断用，不改变红断言前提
+          ackPid = ackPid ?? j.pid; // 成功 ack 携带——仅诊断（note 在场时应与 notePid 相等），不入判定
         }
       }
     });
@@ -2550,11 +2558,16 @@ test(
         new Promise((resolve) => setTimeout(resolve, 3000)),
       ]);
       assert.ok(
-        Number.isInteger(workerPid) && workerPid > 0,
-        "#372 修复面：note 必须让父侧在 helper 强杀窗内即知 worker PID——修复前产物恒 null＝缺陷红面",
+        Number.isInteger(notePid) && notePid > 0,
+        "#372 修复面：note 必须（先于成功 ack）让父侧在 helper 强杀窗内即知 worker PID——旧产物无 note＝缺陷红面",
+        { ackPid },
       );
-      await waitFor(() => isProcessGone(workerPid), 3000, 25);
+      // 代位 shim 的消费杀：对 note PID 直杀（TerminateProcess 对挂起态/刚恢复态均有效）。
+      // 位置＝消失等待之前：绿面判据是「因回收而及时消失」，绝非「自然消失」（worker 体 30s，
+      // 且 helper 死亡按设计必不连带 worker——WH-W4 锁；见上校正②注）。
       reap();
+      await waitFor(() => isProcessGone(notePid), 2000, 25);
+      assert.ok(true, "回收后进程必须及时消失（唯一归因＝reap 代位消费杀）");
     } finally {
       try {
         child.kill();
