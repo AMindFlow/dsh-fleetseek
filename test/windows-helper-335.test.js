@@ -2126,11 +2126,17 @@ test("W372-18 (#372): helper 于 note 后被强杀（无 ack）——shim 终态
       const n = Number(readFileSync(pidFile, "utf8"));
       return Number.isInteger(n) && n > 0 ? n : false;
     });
-    assert.equal(isProcessGone(workerPid), false, "前提：worker 存活（helper 已退不影响 detached worker）");
+    // 不另设「helper 退出瞬间 worker 尚存活」前置断言：绿态回收就在 helper exit 事件上触发，
+    // 该断言必与正确行为本身竞态（复验即flaky）。判别力由两条不变量承担：① busy worker 免疫
+    // stdin EOF（W335-5b 已锁语义）且 15s 才自退；② 本格要求 5s 内 close＋isProcessGone——
+    // 无人收尸时两条件同红（红实证＝waitFor timeout after 5000ms），回收 PID 错了②同样保不住。
     await waitFor(() => events.some((e) => e.kind === "close"), 5000); // 红（修复前）：无人收尸 → close 等 worker 15s 自退
     assert.deepEqual(kindsOf(events), ["error", "exit", "close"], "无 ack 终态语义不变：error→exit→close（note 不得抑制 error）");
     assert.equal(shim.pid, null, "note 不得冒充 ack");
-    assert.equal(isProcessGone(workerPid), true, "#372 核心：helper 无成功 ack 终态 → note PID 必须已回收（无残留）");
+    // close 前回收必已发起（_emitTerminal 兜底先杀后发终态事件）；信号投递＋僵尸回收允许微窗，
+    // 用 waitFor 观察终局（红态＝worker 15s 才自退，1s 窗口内恒 false，判别力不受影响）。
+    await waitFor(() => isProcessGone(workerPid), 1000, 25);
+    assert.ok(true, "#372 核心：helper 无成功 ack 终态 → note PID 必须已回收（无残留）");
   } finally {
     try {
       shim.kill("SIGKILL");

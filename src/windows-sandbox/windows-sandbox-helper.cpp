@@ -7,6 +7,10 @@
 //        "deliveryMarker":<可选，launch 模式交付门标记文件绝对路径——#335 交付门，见下>}
 //   - stdout 零字节（stdout 是 worker 协议流，helper 一个字节都不写）；控制面全在 stderr，
 //     最后一条必须是单行 JSON ack（诊断行前缀 [windows-sandbox-helper]，非 JSON，JS 只认 JSON 行）。
+//     launch 模式另含一条 pre-resume note 行（Refs #372，CreateProcessW 成功后、AssignProcessToJobObject
+//     之前写出，此刻 worker 仍挂起）：{"preResume":true,"mode":"launch","pid":<worker PID>,"helper":"<版本>"}
+//     ——非 ack（无 ok/sid 字段，成功/失败 ack 字节形态零改动），供父侧 shim 在 helper 无 ack 终态时
+//     直接 TerminateProcess 挂起 worker；契约与位置硬约束见 notePreResume 调用点注释。wait 模式不写。
 //   - Job 句柄 DuplicateHandle 置 inheritable 并放入 PROC_THREAD_ATTRIBUTE_HANDLE_LIST
 //     （handle list = [stdin, stdout, stderr, job]）→ worker 成为 Job 句柄最后持有者：
 //     worker 退出 → 句柄随进程销毁 → Job 即散（防任何残留）；KILL_ON_JOB_CLOSE 为兜底。
@@ -729,6 +733,22 @@ struct ControlPlane {
     writeLine(j);
   }
 
+  // #372 pre-resume note（Refs #372；launch 模式；非 ack）：CreateProcessW(CREATE_SUSPENDED) 成功、
+  // ResumeThread 之前把 worker pid 发布给父侧（stderr JSON-lines 控制面同流）。竞态＝helper 于
+  // CreateProcessW→ResumeThread 窗内被强杀时：挂起 worker 已继承 Job 句柄 → KILL_ON_JOB_CLOSE 等不到
+  // （句柄计数未归零）；worker 没机会运行 JS 层 stdin-EOF 自救；成功 ack（携 pid）在 resume 之后才写
+  // → 父侧不知 pid → 挂起 worker 无人收尸。本行让 pid 在 resume 前可达——写点先于 worker 恢复执行，
+  // FIFO 管道 ⇒ 真 note 必先到，父侧 first-wins 可信；helper 无成功 ack 终态时父侧直接
+  // TerminateProcess 挂起 worker（进程终止对挂起进程同样有效）。零新攻击面：仅复用既有 stderr
+  // 控制面一行，无新句柄/无新通道/零特权变化。字段＝preResume/mode/pid/helper，刻意无 ok/sid
+  // （成功/失败 ack 字节形态零改动，WH-W6 锁）。wait 模式不写：探针/测试专用、spawnSync 同步生命周期
+  // 且父侧无 shim 回收路——其同窗＝main 既有面，本包不变（详见调用点注释与 #372 交付记录）。
+  void notePreResume(DWORD pid) {
+    std::string j = "{\"preResume\":true,\"mode\":\"launch\",\"pid\":" + u32Str(pid) +
+                    ",\"helper\":\"" + kVersionA + "\"}\n";
+    writeLine(j);
+  }
+
 private:
   void writeLine(const std::string& s) {
     if (hErr == nullptr || hErr == INVALID_HANDLE_VALUE) return;
@@ -1224,6 +1244,12 @@ int wmain(int argc, wchar_t** argv) {
   CloseHandle(jobDup); // helper 的 job 副本关闭；worker 持有的继承副本不受影响
   FreeSid(sid);        // 官方文档：CreateAppContainerProfile 返回的 SID 用 FreeSid 释放
   sid = nullptr;
+
+  // #372 pre-resume note：pid 可用后最早可写点（先于 diag/assign/resume）。位置硬约束＝CreateProcessW
+  // 成功后、ResumeThread 前，中间不得引入任何可阻塞操作（awaitDeliveryMarker/stdin 读回绝不可前移到
+  // note 之前，否则被交付门 ≤3s 拖后使本行失效）。wait 模式不写（见 ControlPlane::notePreResume 注释：
+  // 探针/测试专用、spawnSync 同步生命周期、父侧无 shim 消费路；其同窗＝main 既有面，本包不变）。
+  if (!waitMode) cp.notePreResume(pi.dwProcessId);
 
   cp.diag("[windows-sandbox-helper] worker created pid=" + u32Str(pi.dwProcessId) + " (suspended)");
 
