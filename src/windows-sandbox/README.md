@@ -50,7 +50,7 @@
 
 ## 控制面协议（stderr）与 ack schema
 
-- **stderr**：诊断行任意（实现前缀 `[windows-sandbox-helper]`，非 JSON——JS 只认 JSON 行），但**最后一条**必须是单行 JSON ack；ack 写出后 helper 不再写任何字节。
+- **stderr**：诊断行任意（实现前缀 `[windows-sandbox-helper]`，非 JSON——JS 只认 JSON 行），但**最后一条**必须是单行 JSON ack；ack 写出后 helper 不再写任何字节（launch 模式另有一条写于 ack 之前的 pre-resume note JSON 行——非 ack，见下，[Refs #372]）。
 - **stdout**：生产模式零字节。
 
 成功 ack（字段顺序与契约示例一致）：
@@ -65,6 +65,16 @@
 ```json
 {"ok":false,"stage":"create","win32Error":5,"helper":"1.0.0"}
 ```
+
+pre-resume note 行（**非 ack**，launch 模式专属，写于成功 ack 之前；[Refs #372]）——为闭合 CreateProcessW 挂起态竞态（v0.6.1 §2「已知限制」）而增：helper 于 `CreateProcessW`→`ResumeThread` 窗内被强杀时，挂起 worker 已继承 Job 句柄（`KILL_ON_JOB_CLOSE` 等不到句柄计数归零）、没机会运行 JS 层 stdin-EOF 自救、携 pid 的成功 ack 尚未写出 ⇒ 永久挂起的 worker 无人收尸；本行使 worker pid 在 resume 前可达，父侧得以在无任何成功 ack 的终态下回收该 PID。wait 模式不写（探针/测试专用、`spawnSync` 同步生命周期、父侧无 shim 消费路——其同窗＝main 既有面）。
+
+```json
+{"preResume":true,"mode":"launch","pid":1234,"helper":"1.0.0"}
+```
+
+- **写入时机**：launch 模式 `CreateProcessW(CREATE_SUSPENDED)` 成功后、`AssignProcessToJobObject`/`ResumeThread` 之前的最早可写点（位置硬约束：中间不得引入任何可阻塞操作——`awaitDeliveryMarker`/stdin 读回绝不可前移到 note 之前，否则本行被交付门 ≤3s 拖后而失效）。写出时刻 worker 仍挂起、不可能已写出任何字节，FIFO 管道 ⇒ 流上**首条** `preResume` 行必为 helper 真写、worker 不可伪造（父侧 first-wins 可信）。
+- **非 ack**：字段仅 `preResume`/`mode`/`pid`/`helper`，刻意无 `ok`/`sid`——成功/失败 ack 字节形态零改动，「最后一条必须是 ack」契约不变。新增面仅既有 stderr 控制面一行 `WriteFile`：无新句柄、无新通道、无新 API；helper 零特权、无网络、禁子进程不变。
+- **父侧消费**（`src/windows-sandbox.js` shim）：first-wins 一次性闩——仅接受**历史上第一条**合法 note，消费杀后不重开（防 worker 恢复执行后伪造第二条 `preResume` 行二次劫持杀目标）；note 永不置 `_acked`、不改终态形态。回收动作（`process.kill` 直杀挂起 worker，win32 即 `TerminateProcess`、对挂起进程同样有效；消费杀＝先置 null 再杀＝每 PID 至多一次直杀，PID 复用安全）发生在三处，**全部以「无成功 ack」为前提**：① `kill()` 先于成功 ack 且 note 已达 → 直杀 note PID；② note 到达时 helper 已退且无成功 ack → 即收（helper exit 早于 note 解析 → 50ms 宽限窗口，ackDrain 同型）；③ helper 无成功 ack 终态（exit/close）→ 终态兜底回收。成功 ack 到达即回收职责交还既有正常 kill/ack 补杀路（`_acked` 闸，撤销待决宽限定时器）。**旧 helper（无 note 行）＝全路径 no-op，向后兼容。**
 
 `stage` 枚举与 `win32Error` 映射：
 
