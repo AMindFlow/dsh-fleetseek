@@ -1,6 +1,16 @@
 // WP-D / #335 (Refs #153/#335) — Windows PAC 沙箱 helper 协议层与 JS 适配单测。
 // 覆盖规格 docs/specs/draft/pac-worker-os-sandbox.md OSB-006/007（契约 §D1/§D3/§D4/§D5，WP-D-335-PLAN）。
 //
+// #372（CreateProcessW 挂起态竞态回归锁定，2026-12，先红后绿）：v0.6.1 §2 末条「挂起态极窄竞态」修复锁定。
+//   修复契约＝helper 于 CreateProcessW 成功、ResumeThread 之前向 stderr 写 pre-resume note
+//   {"preResume":true,"mode":"launch","pid":<worker PID>,"helper":…}（非 ack，无 ok/sid 字段）；
+//   父侧 shim 消费（first-wins 记录）并在三处回收：① kill() 先于成功 ack 且 note 已达→直杀 worker；
+//   ② note 到达时 helper 已退且无成功 ack→即收；③ helper 无成功 ack 终态（exit/close）→自动回收
+//   （挂起 worker 无 stdin EOF 自救，父侧 TerminateProcess 是唯一收尸人）。
+//   格：跨平台 W372-17/18/19（fixture 镜像新契约→修复前 src 整包红；红证据 /tmp/red-evidence-372.txt）；
+//   win32 真二进制面 WH-W6（note 形态/恒先于 ack/wait 模式零 note）与 WH-W7（note 即杀残留竞态真机格）
+//   以 WIN32_ONLY_SKIP 于 Server/真机 CI 跑格（#335 同口径；非 win32 无法触达真实 CreateProcessW/Job 语义）。
+//
 // 结构：
 //   1) 跨平台协议层（全平台跑）：假 helper fixture（node 脚本：读 env 配置、stderr 写 ack（pid 用
 //      自身 pid）、stdin 行 echo 成 {id,outcome} 到 stdout）经 spawnWindowsSandboxWorker 的
@@ -81,6 +91,19 @@ writeFileSync(
     "const worker = mode === \"no-ack\" ? null : spawn(process.execPath, [WORKER_ROLE], { stdio: stderrOnly ? [\"ignore\", \"ignore\", \"inherit\"] : \"inherit\", detached: true });",
     "const ackPid = worker ? worker.pid : process.pid;",
     "",
+    "// #372 pre-resume note 镜像契约（fixture 保真，#335 §3.3 教训）：真实 helper 于 CreateProcessW 成功、",
+    "// ResumeThread 之前写 {preResume:true,mode:launch,pid,helper}——此刻 worker 仍挂起、FIFO 管道保证",
+    "// 该行必先于任何 worker 字节由 helper 写出。写出点＝下方「writeAck() 前」（worker 已创建、ack 路径",
+    "// 可达的同位点）；no-ack（配置类失败，无 worker）与 no-ack-worker（stderrOnly 形态，ack 永不可达）",
+    "// 两模式天然不写＝与真实 helper「ack 前无 note 通道可达」同构。cfg.ackDelayMs 延迟成功 ack（构造",
+    "// pre-ack 观察窗）；cfg.exitAfterNote note 后即退（＝helper 在 note 后被强杀、无 ack 形态）；",
+    "// cfg.noPreResumeNote＝修复前形态（无该行），仅供红态实证运行，不入用例。",
+    "const ackDelayMs = Number(cfg.ackDelayMs ?? 0);",
+    "const writePreResumeNote = () => {",
+    "  if (cfg.noPreResumeNote) return;",
+    "  process.stderr.write(JSON.stringify({ preResume: true, mode: \"launch\", pid: ackPid, helper: \"fake-1.0.0\" }) + \"\\n\");",
+    "};",
+    "",
     "// #335 交付门（忠实 helper.cpp awaitDeliveryMarker 契约）：cfg.deliveryMarker 存在 → ack 后",
     "// 5ms 轮询标记（3s 上限），见标记删标记退出；无标记（无请求/worker 坏/父侧磁盘错误）→ 上限退。",
     "// deliveryMarker 缺省 → 立即退出（旧行为，向后兼容）。",
@@ -118,6 +141,14 @@ writeFileSync(
     "      process.stderr.write(ack + \"\\n\");",
     "      startDeliveryGate();",
     "    }, 800);",
+    "  } else if (ackDelayMs > 0) {",
+    "    // #372 观察窗：成功 ack 延迟 ackDelayMs 写出（note 已在更早处点写出——pre-ack 窗可控）。",
+    "    setTimeout(() => {",
+    "      process.stderr.write(ack + \"\\n\", () => {",
+    "        if (cfg.ackFile) fs.writeFileSync(cfg.ackFile, ack);",
+    "      });",
+    "      startDeliveryGate();",
+    "    }, ackDelayMs);",
     "  } else {",
     "    process.stderr.write(ack + \"\\n\", () => {",
     "      if (cfg.ackFile) fs.writeFileSync(cfg.ackFile, ack);",
@@ -134,6 +165,12 @@ writeFileSync(
     "  if (cfg.exitWithoutAck) process.exit(0);",
     "  await new Promise((resolve) => setTimeout(resolve, 15000));",
     "  process.exit(0);",
+    "}",
+    "// #372：pre-resume note——「worker 已创建、成功 ack 未写」同位点写 pid；exitAfterNote 模拟 note 后强杀。",
+    "writePreResumeNote();",
+    "if (cfg.exitAfterNote) {",
+    "  if (cfg.pidFile) { try { fs.writeFileSync(cfg.pidFile, String(ackPid)); } catch {} }",
+    "  process.exit(1); // helper 在 note 后被强杀形态：pid 已在 stderr 上发布，ack 永不写出",
     "}",
     "writeAck();",
     "",
@@ -2036,6 +2073,108 @@ test("W335-16 (#335): 管道级交付门锁定——大帧（64KB+30B，超管�
   assert.equal(events.find((e) => e.kind === "close").code, 0);
 });
 
+// ─── 2c. #372 CreateProcessW 挂起态竞态回归锁定（跨平台面；真机面＝WH-W6/WH-W7）────────────────
+
+test("W372-17 (#372): pre-resume note——helper 先于成功 ack 发布 worker PID；ack 前窗内 kill 直杀 worker 不靠补杀引流", async () => {
+  // 来源 Issue #372（v0.6.1 §2 末条修复）：CreateProcessW(CREATE_SUSPENDED)→ResumeThread 的窄窗内 helper
+  // 被强杀时，已继承 Job 句柄的挂起 worker 既等不到 KILL_ON_JOB_CLOSE（句柄计数未归零）、也运行不到
+  // JS 层 stdin-EOF 自救，且父侧不知 worker pid（成功 ack 在 resume 之后）→ 永久挂起残留。
+  // 修复契约：helper 于 resume 前写 pre-resume note {preResume:true,mode:launch,pid,helper}；此刻 worker
+  // 仍挂起 → FIFO 管道保证该行必先于任何 worker 字节（伪造不可达，first-wins 必真）。
+  // fixture 保真（#335 §3.3 教训）：fake-helper 同位点写该行；真实 helper 形态由 WH-W6（win32）另锁。
+  // 先红＝修复前 src 整包（helper 从不写该行→fixture 无镜像、shim 无消费逻辑）：
+  //   红① shim._preResumePid 恒 undefined（waitFor 超时）；红② ack 前窗 kill 走「待补杀引流」，
+  //   busy worker（镜像挂起体：免疫 stdin EOF 自救、只能被直杀）不被回收 → 残留。
+  const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-372a.txt`);
+  // busy worker＝免疫 stdin EOF 的应答方（与 W335-5b 同口径的补杀目标判别力）；ackDelayMs 把成功 ack
+  // 推迟到 5000ms，构造宽松的 pre-ack 观察窗（note 在 spawn 后即达）。
+  const shim = spawnFakeHelper(makeLaunchConfig("busy", { pidFile, ackDelayMs: 5000 }));
+  const events = collectEvents(shim);
+  try {
+    const workerPid = await waitFor(() => {
+      const n = Number(readFileSync(pidFile, "utf8"));
+      return Number.isInteger(n) && n > 0 ? n : false;
+    });
+    assert.equal(isProcessGone(workerPid), false, "前提：worker（busy，免疫 EOF）仍存活");
+    await waitFor(() => shim._preResumePid === workerPid, 2000, 10); // 红①（修复前）：字段永不存在
+    assert.equal(shim.pid, null, "note 不得冒充 ack：成功 ack 前 pid getter 仍为 null（契约 §D1）");
+
+    // cancel-before-resume 形态：ack 前窗内 shim.kill 必须以 note PID 直杀 worker。
+    shim.kill("SIGKILL");
+    await waitFor(() => isProcessGone(workerPid), 1500, 20); // 红②（修复前）：引流补杀杀不到免疫 EOF 的 worker
+    await waitFor(() => events.some((e) => e.kind === "close"), 5000);
+    assert.deepEqual(kindsOf(events), ["error", "exit", "close"], "终态三事件不变：error→exit→close");
+    assert.equal(shim.pid, null, "helper 死于 ack 前，pid getter 仍须为 null（note 不改 ack 契约）");
+  } finally {
+    try {
+      shim.kill("SIGKILL");
+    } catch {}
+  }
+});
+
+test("W372-18 (#372): helper 于 note 后被强杀（无 ack）——shim 终态自动回收挂起形态 worker，无需调用方 kill", async () => {
+  // 来源 Issue #372：生产侧（transport）error 终态同样会走 killChild，但 shim 自身终态回收必须闭合
+  // （不依赖调用方行为——helper exit 与调用方观察之间天然有窗；且 note 解析与 helper exit 事件的到达序
+  // 不保证，两侧都要有兜底：exit 时 pid 已知→即收；note 迟到且 helper 已退→到达即收）。
+  // 先红＝修复前 src：stderr 无 note、shim 无回收逻辑 → busy worker（免疫 EOF，镜像挂起体）残留，
+  // close 只能等其 15s 自退 → 本格 5s 内 close 等待超时红。
+  const pidFile = path.join(FIXTURE_DIR, `pid-${process.pid}-372b.txt`);
+  const shim = spawnFakeHelper(makeLaunchConfig("busy", { pidFile, exitAfterNote: true }));
+  const events = collectEvents(shim);
+  try {
+    const workerPid = await waitFor(() => {
+      const n = Number(readFileSync(pidFile, "utf8"));
+      return Number.isInteger(n) && n > 0 ? n : false;
+    });
+    // 不另设「helper 退出瞬间 worker 尚存活」前置断言：绿态回收就在 helper exit 事件上触发，
+    // 该断言必与正确行为本身竞态（复验即flaky）。判别力由两条不变量承担：① busy worker 免疫
+    // stdin EOF（W335-5b 已锁语义）且 15s 才自退；② 本格要求 5s 内 close＋isProcessGone——
+    // 无人收尸时两条件同红（红实证＝waitFor timeout after 5000ms），回收 PID 错了②同样保不住。
+    await waitFor(() => events.some((e) => e.kind === "close"), 5000); // 红（修复前）：无人收尸 → close 等 worker 15s 自退
+    assert.deepEqual(kindsOf(events), ["error", "exit", "close"], "无 ack 终态语义不变：error→exit→close（note 不得抑制 error）");
+    assert.equal(shim.pid, null, "note 不得冒充 ack");
+    // close 前回收必已发起（_emitTerminal 兜底先杀后发终态事件）；信号投递＋僵尸回收允许微窗，
+    // 用 waitFor 观察终局（红态＝worker 15s 才自退，1s 窗口内恒 false，判别力不受影响）。
+    await waitFor(() => isProcessGone(workerPid), 1000, 25);
+    assert.ok(true, "#372 核心：helper 无成功 ack 终态 → note PID 必须已回收（无残留）");
+  } finally {
+    try {
+      shim.kill("SIGKILL");
+    } catch {}
+  }
+});
+
+test("W372-19 (#372): 伪造 note first-wins＋消费杀幂等——note 非 ack、后到不改目标、PID 至多直杀一次", () => {
+  // 来源 Issue #372：note 消费面锁（synthetic，全平台）。威胁模型（#335 深审「首 ack 即锁」同款）：
+  // 最坏前提下 worker 经继承 stderr 写伪造 note——但真实 note 写于 worker 恢复执行之前、FIFO 管道
+  // 保证真实 note 恒为第一条 preResume 行，first-wins 锁使后续伪造行不可能改变回收目标。
+  // 消费杀（置 null）保证每次求值对同一 PID 至多一次直杀——PID 复用误杀暴露面不宽于既有 ack 直杀路。
+  // 先红＝修复前 src：shim 无 _preResumePid 字段 → 首条断言即红（undefined ≠ 999999）。
+  const child = new EventEmitter();
+  child.stdin = new PassThrough();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  const shim = spawnFakeHelper(makeLaunchConfig("no-ack"), () => child);
+  const events = collectEvents(shim);
+  try {
+    child.stderr.write(`${JSON.stringify({ preResume: true, mode: "launch", pid: 999999, helper: "fake-1.0.0" })}\n`);
+    assert.equal(shim._preResumePid, 999999, "首条 note 必须被记录（first-wins）");
+    assert.equal(shim.pid, null, "note 非 ack：pid getter 恒 null");
+    child.stderr.write(`${JSON.stringify({ preResume: true, mode: "launch", pid: 888888, helper: "fake-1.0.0" })}\n`);
+    assert.equal(shim._preResumePid, 999999, "后到伪造 note 不得覆盖已记录 PID（first-wins 锁）");
+    // 999999 超 POSIX pid_max 常态范围＝必 ESRCH 零真实命中（win32 PID 上限 4294967295 内亦无此进程）。
+    child.emit("exit", 1); // helper 无 ack 退出 → 消费杀记录目标
+    assert.equal(shim._preResumePid, null, "终态消费杀：PID 置 null，不再二次直杀（PID 复用误杀防护）");
+    child.emit("exit", 1); // 重复 exit 不得二次杀/抛
+    child.emit("close", 1);
+    assert.deepEqual(kindsOf(events), ["error", "exit", "close"], "终态三事件不变（note 不得抑制 error）");
+  } finally {
+    child.stdin.destroy();
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+});
+
 // ─── 3. win32-only 真实 helper 单元（#335 win32 专属，Server/真机 CI 跑格）──────────────────
 
 // #335 防回退（WH-W4 假红根因，2026-12-19 真机终裁）：必须异步 spawn＋在 'exit' 事件 resolve
@@ -2280,5 +2419,160 @@ test(
     const pkgDir = path.join(process.env.LOCALAPPDATA ?? "", "Packages", profileName);
     assert.ok(existsSync(pkgDir), `launch 后 profile 目录必须存在（残留待 stale 清理）：${pkgDir}`);
     // 清理注记：本测试产生的残留 profile 由 helper stale 清理自然回收（CI 为临时机，无副作用累积）。
+  },
+);
+
+test(
+  "WH-W6 (#372 win32): 真 helper pre-resume note——恰一条、恒先于成功 ack、pid 相同、wait 模式零 note",
+  { skip: WIN32_ONLY_SKIP },
+  async () => {
+    // 来源 Issue #372：真二进制面锁修复契约——launch 模式 stderr 恰含一条 {preResume:true,…}，行序
+    // 恒在成功 ack 之前（note 写于 resume 前是「FIFO⇒不可伪造」论证的行序证据），pid 与成功 ack 一致；
+    // 且 note 不携带 ok/sid 字段（成功/失败 ack 字节形态零改动，既有 parseAckLines 过滤口径不受影响）；
+    // wait 模式（探针/测试专用）零 note——wait 面契约不变（残留窗口注记见 helper.cpp 调用点注释与 #372 交付记录）。
+    const res = await spawnRealHelper({
+      mode: "launch",
+      exe: process.execPath,
+      argv: ["-e", "setTimeout(() => process.exit(0), 300);"],
+      profileName: `fsk372wh6r${Date.now().toString(16)}`,
+    });
+    assert.equal(res.status, 0, `launch helper 必须 exit 0：${res.stderr}`);
+    const lines = String(res.stderr ?? "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    const parsed = lines.map((l) => {
+      try {
+        return JSON.parse(l);
+      } catch {
+        return null;
+      }
+    });
+    const noteIdx = parsed.findIndex((x) => x && x.preResume === true);
+    const ackIdx = parsed.findIndex((x) => x && x.ok === true);
+    const notes = parsed.filter((x) => x && x.preResume === true);
+    const acks = parsed.filter((x) => x && x.ok === true);
+    assert.equal(notes.length, 1, `stderr 必须恰有一条 pre-resume note：${res.stderr}`);
+    assert.equal(acks.length, 1, `stderr 必须恰有一条成功 ack：${res.stderr}`);
+    assert.ok(noteIdx >= 0 && ackIdx >= 0 && noteIdx < ackIdx, "note 行必须恒先于成功 ack 行（resume 前写出的行序证据）");
+    assert.equal(notes[0].mode, "launch");
+    assert.ok(Number.isInteger(notes[0].pid) && notes[0].pid > 0);
+    assert.equal(notes[0].pid, acks[0].pid, "note pid 必须与成功 ack pid 相同（同一 worker）");
+    assert.equal(typeof notes[0].helper, "string");
+    assert.equal(Object.prototype.hasOwnProperty.call(notes[0], "ok"), false, "note 不得携带 ok 字段（非 ack，成功/失败 ack 形态零改动）");
+    assert.equal(Object.prototype.hasOwnProperty.call(notes[0], "sid"), false, "note 不得携带 sid 字段（非 ack）");
+
+    // wait 模式零 note：wait ack 既有形态不变（探针 spawnSync 消费面零变化）。
+    const waitRes = await spawnRealHelper({
+      mode: "wait",
+      exe: process.execPath,
+      argv: ["-e", "process.exit(0);"],
+      profileName: `fsk372wh6wr${Date.now().toString(16)}`,
+      timeoutMs: 2000,
+    });
+    assert.equal(waitRes.status, 0, `wait helper 必须 exit 0：${waitRes.stderr}`);
+    const waitNotes = parseAckLines(waitRes.stderr).filter((x) => x.preResume === true);
+    assert.equal(waitNotes.length, 0, `wait 模式绝不写 pre-resume note：${waitRes.stderr}`);
+  },
+);
+
+test(
+  "WH-W7 (#372 win32): note 即杀竞态——helper 于 note 到达瞬间被强杀后，note PID 可由父侧回收（无永久挂起残留）",
+  { skip: WIN32_ONLY_SKIP },
+  async () => {
+    // 来源 Issue #372：竞态面的真机可构造部分。本格只断言两件事（诚实口径）：
+    //   (i) note 必达且先于成功 ack 携带 worker PID——旧产物无 note → notePid 恒 null → 首断言红，
+    //       这正是缺陷本身（1204→1245 窗口内父侧对 worker PID 一无所知）；
+    //   (ii) 该 PID 可被直接终止且进程及时消失——reap() 代位 shim 的消费杀（win32 process.kill＝
+    //       TerminateProcess，挂起态与刚恢复态均有效）。kill 落点在 assign/resume µs 窗的前或后
+    //       由 OS 调度决定，本格不断言挂起态本身（那需要调试器级时序）——维持首版诚实注记。
+    // 测试面校正②（红→绿之间，与 W372-18 同列披露于 REGRESSION-EVIDENCE-372.md／PR 正文）：
+    //   首版把消失等待排在 reap 之前——但按设计 worker（挂起或刚恢复）持有继承 Job 句柄，helper
+    //   被强杀必不连带 worker 死亡（WH-W4 已锁「helper exit 后 worker 仍存活」），且 worker 体是
+    //   30s node，「reap 前自然消失」是结构性永红判据；verify run 52797918258 实证新产物下 W7 仍
+    //   红 ~3045ms（waitFor timeout）。修正＝reap（代位消费杀）先行，其后 waitFor≤2000ms 断言
+    //   **因回收而**及时消失＝绿面判据。
+    //   附带：首版把成功 ack 的 pid 兜底并入首断言，旧产物红形态因此偏位成 3000ms 超时而非
+    //   note 缺失断言（bootstrap run 52795974897 实证＝waitFor timeout）——本次分离 notePid 与
+    //   ackPid：首断言只认 preResume 行，ack pid 仅留作诊断信息。worker 30s 自限兜底，红态残留自然回收。
+    const profileName = `fsk372wh7r${Date.now().toString(16)}`;
+    const child = spawn(HELPER_PATH_X64, [], {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        FLEETSEEK_WPD_CONFIG: encodeHelperConfig({
+          mode: "launch",
+          exe: process.execPath,
+          argv: ["-e", "setTimeout(() => process.exit(0), 30000);"],
+          profileName,
+        }),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let notePid = null; // preResume 行导出（first-wins）——首断言与回收的唯一来源
+    let ackPid = null; // 仅诊断：成功 ack 携带的 pid（旧产物只有它），不参与任何判定
+    let killed = false;
+    const reap = () => {
+      if (notePid === null) return;
+      try {
+        process.kill(notePid, "SIGKILL");
+      } catch {
+        /* ESRCH：已回收 */
+      }
+    };
+    child.stdin?.on("error", () => {});
+    child.stdout?.on("error", () => {});
+    child.stderr?.on("error", () => {});
+    let buf = "";
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => {
+      buf += chunk;
+      let idx;
+      while ((idx = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 1);
+        let j = null;
+        try {
+          j = JSON.parse(line.trim());
+        } catch {
+          /* 诊断行 */
+        }
+        if (!j || typeof j !== "object") continue;
+        if (j.preResume === true && notePid === null) {
+          notePid = j.pid;
+          if (!killed) {
+            killed = true;
+            try {
+              child.kill(); // note 到达瞬间强杀 helper（模拟 #372 竞态的 helper 强杀侧）
+            } catch {}
+          }
+        } else if (typeof j.pid === "number" && j.pid > 0) {
+          ackPid = ackPid ?? j.pid; // 成功 ack 携带——仅诊断（note 在场时应与 notePid 相等），不入判定
+        }
+      }
+    });
+    try {
+      // 等 helper 结束（被杀或 ack 后自然退出；launch 模式 helper 驻留极短，worker 常驻不拖住它）。
+      await Promise.race([
+        new Promise((resolve) => child.on("exit", resolve)),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      assert.ok(
+        Number.isInteger(notePid) && notePid > 0,
+        "#372 修复面：note 必须（先于成功 ack）让父侧在 helper 强杀窗内即知 worker PID——旧产物无 note＝缺陷红面",
+        { ackPid },
+      );
+      // 代位 shim 的消费杀：对 note PID 直杀（TerminateProcess 对挂起态/刚恢复态均有效）。
+      // 位置＝消失等待之前：绿面判据是「因回收而及时消失」，绝非「自然消失」（worker 体 30s，
+      // 且 helper 死亡按设计必不连带 worker——WH-W4 锁；见上校正②注）。
+      reap();
+      await waitFor(() => isProcessGone(notePid), 2000, 25);
+      assert.ok(true, "回收后进程必须及时消失（唯一归因＝reap 代位消费杀）");
+    } finally {
+      try {
+        child.kill();
+      } catch {}
+      reap(); // 双保险回收（绿态此进程已被 TerminateProcess；红态残留 30s 自退）
+    }
   },
 );

@@ -722,6 +722,15 @@ export function defaultWindowsProbe(probeData = {}) {
  *     **首 ack 即锁**：首个成功 ack（契约 §D3 全形态：ok:true＋mode:"launch"＋pid 正整数＋
  *     helper 字符串）之后的 ack 形态行一律忽略——防最坏前提下 worker 经继承 stderr 管道写
  *     伪造 ack 劫持 _workerPid（kill() 误杀任意进程）；
+ *   - #372 pre-resume note（Refs #372；helper 于 CreateProcessW 成功后、ResumeThread 前写
+ *     {preResume:true,mode:"launch",pid,helper}——非 ack：无 ok/sid 字段，不置 _acked，不改终态形态）。
+ *     first-wins 记录＝仅接受**历史上第一条**合法 note（闩一次性，消费杀后不重开）：该行写出时
+ *     worker 仍挂起、不可能已写出任何字节，FIFO 管道 ⇒ 首条必为 helper 真 note，worker 不可伪造。
+ *     PID 于 resume 前可达 ⇒ 父侧三处回收挂起 worker（worker 无 stdin-EOF 自救，父侧
+ *     TerminateProcess 是唯一收尸人）：① kill() 先于成功 ack 且 note 已达→直杀 note PID；
+ *     ② note 到达时 helper 已退且无成功 ack→即收；③ helper 无成功 ack 终态（exit/close）→自动
+ *     回收（note 若在途则 50ms 宽限窗口，ackDrain 同型）。每次直杀均为消费杀（先置 null 再杀＝
+ *     每 PID 至多一次，PID 复用误杀防护）。旧 helper（无 note 行）＝全路径 no-op，行为与修复前一致。
  *   - helper 子进程终态：无 ack → 先 emit("error")，随后一律 emit("exit") → emit("close")（携带 code）。
  *     终态判据＝helper exit ＋ stdout EOF（node child "close" 语义：stdio 流全部消费完毕；
  *     launch 模式下 worker 持有继承的 stdout 写端，故 close 必晚于 worker 应答——实测验证）。
@@ -751,6 +760,11 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     this._ackFailure = null;
     this._pendingKillSig = null;
     this._ackDrainTimer = null;
+    // #372 pre-resume note 消费态（Refs #372）：note PID／首条 note 已收闩（first-wins 一次性，
+    // 消费杀后不得重开——防 worker 复活期伪造 note 二次劫持杀目标）／无 ack 终态回收宽限定时器。
+    this._preResumePid = null;
+    this._preResumeNoteSeen = false;
+    this._preResumeReapTimer = null;
     this._closing = false;
     this._errorEmitted = false;
     this._exitEmitted = false;
@@ -824,6 +838,8 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       // 终态判定延迟到 child "close"（node 语义：全部 stdio 流消费完毕）——
       // 此时 ack/诊断行必已全部送达，避免 exit 早于 stderr 数据消费的竞态。
       if (this._pendingKillSig !== null && !this._acked) this._scheduleAckDrainClose();
+      // #372：helper 无成功 ack 终局 → 回收挂起 worker（note 已知即收；在途则 50ms 宽限）。
+      if (!this._acked) this._schedulePreResumeReap();
     });
     child.on("close", (code) => {
       this._emitTerminal(code);
@@ -841,6 +857,11 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     this._closing = true;
     clearTimeout(this._ackDrainTimer);
     this._ackDrainTimer = null;
+    // #372 终态兜底：helper 已无任何未决路径（流全消费、close 前 stderr 已尽数解析），撤销
+    // 宽限定时器后做最后一次消费杀——无成功 ack 且 note PID 仍在册＝挂起 worker 无人认领，收尸。
+    clearTimeout(this._preResumeReapTimer);
+    this._preResumeReapTimer = null;
+    this._reapPreResumeWorker();
     this._closeStreams({ includeStderr: true });
     if (this._deliveryMarker) {
       try {
@@ -890,6 +911,35 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       return; // 非 JSON 诊断行（前缀无关）一律忽略
     }
     if (!parsed || typeof parsed !== "object") return;
+    // #372 pre-resume note 消费（Refs #372）：见类 JSDoc——非 ack 语义：绝不置 _acked（无成功
+    // ack 的终态仍按契约 error），仅记录回收用 PID。first-wins 闩一次性：合法 note 至多接受
+    // 一条，消费杀（_preResumePid 置 null）后亦不重开——否则 worker 恢复执行后伪造的第二条
+    // preResume 行可在消费后二次劫持杀目标，违背与「首 ack 即锁」同级的深审口径。
+    if (
+      parsed.preResume === true &&
+      !this._preResumeNoteSeen &&
+      parsed.mode === "launch" &&
+      typeof parsed.pid === "number" &&
+      parsed.pid > 0 &&
+      typeof parsed.helper === "string"
+    ) {
+      this._preResumeNoteSeen = true;
+      this._preResumePid = parsed.pid;
+      // 待补杀先于 note 到达（kill→note 时序）：立即直杀 note PID（消费杀）。不关流：ackDrain
+      // 的无 ack 终态收敛保持 W335-5b 锁定形态。
+      if (this._pendingKillSig !== null) {
+        const sig = this._pendingKillSig;
+        this._pendingKillSig = null;
+        try {
+          process.kill(this._preResumePid, sig);
+        } catch {
+          /* ESRCH/EPERM 吞掉：终态由 close 表达 */
+        }
+      }
+      // note 晚于 helper exit 到达（数据事件迟滞）：helper 已无成功 ack 终局 → 即收（回收幂等）。
+      if (this._helperExited && !this._acked) this._reapPreResumeWorker();
+      return;
+    }
     // 接受条件＝契约 §D3 成功 ack 全形态：ok:true ＋ mode:"launch"（wait 形态 ack 只经探针
     // spawnSync 消费，永不进 shim）＋ pid 正整数 ＋ helper 字符串（helper 版本标识）。
     if (
@@ -902,6 +952,10 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       this._acked = true;
       clearTimeout(this._ackDrainTimer);
       this._ackDrainTimer = null;
+      // #372：成功 ack 已达＝worker 已恢复执行（helper 在 resume 前才写 note），回收职责交还
+      // 既有正常 kill/ack 补杀路——撤销待决宽限定时器，note 回收全部失效（_reap 的 _acked 闸同效）。
+      clearTimeout(this._preResumeReapTimer);
+      this._preResumeReapTimer = null;
       this._workerPid = parsed.pid;
       // 待补杀（kill 先于 ack 到达）：ack 后立即对 worker PID 补杀。
       if (this._pendingKillSig !== null) {
@@ -979,7 +1033,8 @@ class WindowsSandboxWorkerShim extends EventEmitter {
     stdin.write(payload);
   }
 
-  /** 终止：pid 已知→直杀 worker＋关流；pid 未知→待补杀；helper 尚存活则同时终止。 */
+  /** 终止：pid 已知→直杀 worker＋关流；#372 note PID 已知（ack 未达）→直杀 note PID；
+   *  皆未知→待补杀；helper 尚存活则同时终止。 */
   kill(sig = "SIGKILL") {
     if (this._workerPid !== null) {
       try {
@@ -987,8 +1042,19 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       } catch {
         /* ESRCH（进程已退）/EPERM 等吞掉：终态由 close 表达 */
       }
+    } else if (this._preResumePid !== null) {
+      // #372：成功 ack 未达但 pre-resume note 已达——worker 可能仍挂起（无 EOF 自救），等不到
+      // ack 后补杀，直杀 note PID（win32＝TerminateProcess，对挂起进程同样有效）。
+      // 消费杀：先置 null 再杀＝每 PID 至多一次直杀（PID 复用误杀防护）。
+      const pid = this._preResumePid;
+      this._preResumePid = null;
+      try {
+        process.kill(pid, sig);
+      } catch {
+        /* ESRCH/EPERM 吞掉：终态由 close 表达 */
+      }
     } else {
-      // ack 未达：记录待补杀；保留 stderr 消费 helper 已写出的 ack，才能补杀 worker。
+      // ack 与 note 均未达：记录待补杀；保留 stderr 消费 helper 已写出的 ack/note，才能补杀 worker。
       this._pendingKillSig = sig;
     }
     // helper 可能仍在等待交付标记，无论 worker PID 是否已知都应立即回收。
@@ -1010,6 +1076,34 @@ class WindowsSandboxWorkerShim extends EventEmitter {
       if (!this._acked && !this._closeEmitted) this._closeStreams({ includeStderr: true });
     }, 50);
     this._ackDrainTimer.unref();
+  }
+
+  /** #372 消费杀（Refs #372）：note PID 在册且无成功 ack → 置 null 后直杀。
+   *  每 PID 至多一次（消费语义）；成功 ack 后回收职责交还正常路（_acked 闸）。 */
+  _reapPreResumeWorker() {
+    if (this._preResumePid === null || this._acked) return;
+    const pid = this._preResumePid;
+    this._preResumePid = null;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      /* ESRCH（worker 恰已自退）/EPERM 吞掉：回收目标已达成或不可达 */
+    }
+  }
+
+  /** #372：helper 已 exit 且无成功 ack——note 已达则即收；note 可能在途（stderr 数据事件
+   *  迟滞于 exit 事件）则留 50ms 消费窗口再收（ackDrain 同型，unref 不拖进程退出）。 */
+  _schedulePreResumeReap() {
+    if (this._acked || this._closeEmitted || this._closing || this._preResumeReapTimer !== null) return;
+    if (this._preResumePid !== null) {
+      this._reapPreResumeWorker();
+      return;
+    }
+    this._preResumeReapTimer = setTimeout(() => {
+      this._preResumeReapTimer = null;
+      if (!this._acked && !this._closeEmitted) this._reapPreResumeWorker();
+    }, 50);
+    this._preResumeReapTimer.unref();
   }
 
   _closeStreams({ includeStderr = true } = {}) {
