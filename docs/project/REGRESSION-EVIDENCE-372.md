@@ -62,7 +62,9 @@ helper 以 `CreateProcessW(CREATE_SUSPENDED)` 创建 worker，`ResumeThread` 之
 | [52795974897](https://github.com/AMindFlow/dsh-fleetseek/actions/runs/52795974897) | bootstrap；旧二进制 `83f80e64…`＋新源码 | 预期漂移：`BOOTSTRAP-BUILT-SHA256=a758fc80a4f5d6588f9c587f54c801b65e6883354ceb4c96cc3a1656989d325e`（artifact 上传＋warning，不拦矩阵） | 54/**51**/fail 2/skip 1 | ✖45.5ms `AssertionError: stderr 必须恰有一条 pre-resume note … 0 !== 1`（旧产物无 note＝缺陷红面） | ✖3082ms `waitFor timeout after 3000ms`（红形态偏位——首版 ack-pid 兜底所致，校正②已修） |
 | [52797918258](https://github.com/AMindFlow/dsh-fleetseek/actions/runs/52797918258) | verify；新二进制 `a758fc80…`（fd27f7c） | **hash OK**：CI 重建与 SHA256SUMS 一致 | 54/52/fail 1/skip 1 | ✔103.8ms（note 恰一条/先于 ack/pid 一致/wait 零 note） | ✖3045ms 同签名——**工装缺陷坐实**：新产物下绿面判据（reap 前自然消失）结构性永红，非修复缺陷 |
 | [52797931843](https://github.com/AMindFlow/dsh-fleetseek/actions/runs/52797931843) | PR 轮（同 fd27f7c 源码） | **hash OK** | 54/52/fail 1/skip 1 | ✔110.5ms | ✖3053ms（与 verify 同态） |
-| 修后终绿（83bbb93） | 本分支 CI 轮 | hash OK（预期） | **54/53/fail 0/skip 1**（预期） | ✔ | ✔（判据＝note 必达＋代位消费杀后 ≤2s 消失）——run 链接待回填 |
+| [修后终绿 52800493778](https://github.com/AMindFlow/dsh-fleetseek/actions/runs/52800493778)（`83bbb93`＋本登记） | PR 轮；新二进制 | **hash OK** | **54/53/fail 0/skip 1** ✔ | ✔145.1ms | ✔38.8ms——判据＝note 必达＋代位消费杀后 ≤2s 消失 |
+
+修后轮六检全绿：`linux-sandbox compat (debian12/ubuntu2404)`、`linux-sandbox-release-build (x64/arm64)`＝run 52800493762；`test`＝run 52800493771；`windows-x64-main (Server 2025)`＝run 52800493778（windows-helper 闸格 **tests 54/pass 53/fail 0/skipped 1**，skip 格＝既有 W335-13o #368 POSIX sh 假 icacls win32 注因，与既往轮口径一致；W6/7 在非闸 health-check 中二次 ✔165.1/44.4ms）。
 
 三格的 Windows 面其余结果（pac-sandbox 62/49/fail0/skip13、windows-pac-sandbox-335 8/8、dispatch-333 38/36/fail0/skip2）各轮均无 fail，未受本包影响。
 
@@ -92,6 +94,6 @@ helper 以 `CreateProcessW(CREATE_SUSPENDED)` 创建 worker，`ResumeThread` 之
 ## 6. 未验证项与剩余风险
 
 - **真机竞态未构造复现**（静态发现口径不变）：跨平台三格锁行为契约，WH-W7 锁真机「note 可达＋可回收」能力面，均非 µs 窗命中断言（诚实注记见 §3 校正②）。
-- **修后终绿 run 待回填**：§3 表末行（预期 54/53/fail 0/skip 1）由本分支 CI 出数后回填。
+- **修后终绿已回填**：run 52800493778 面值 54/53/fail 0/skip 1（§3 表末行），六检全绿；WH-W6/7 CI 跑格链就此闭合。
 - Windows 全量 health-check 非闸 fail 面＝既有环境差异（§3 SKIP 登记），与本包无关。
 - 回退＝revert `669e773`（连同 `fd27f7c` 的产物回退到 `83f80e64…`）；无配置/凭据/权限面变动。
