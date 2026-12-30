@@ -2,6 +2,28 @@
 
 用户可见变化记录于本文件；版本号唯一来源为 `package.json`。发布台账与验收证据见 `docs/project/releases/` 与对应交付记录（如 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。
 
+## 0.6.2
+
+主题＝**DSH 0.4.x 宿主可装＋免 key 的 Parallel 搜索＋Windows 沙箱挂起态竞态收口**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373) / [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344) / [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)）。
+
+> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 **尚未合入**（DRAFT PR #376，分支 `fix/372-createprocessw-race`）——其最终合并提交与 helper 新哈希处一律为占位符 `<!-- PENDING-372 -->`，定版后回填。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
+
+### 新增
+
+- **DSH 0.4.x 宿主可安装（兼容声明扩段）**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373)，PR #375，合入 `a234db3`）：`engines.dsh` 改为三段范围 `>=0.2.2-rc.5 <0.3.0-0 || >=0.3.0-0 <0.4.0-0 || >=0.4.0-0 <0.5.0-0`，DSH 0.4.x（含 `0.4.0-rc.*` 预发布）宿主不再被装载闸拒绝。调查结论＝版本面-only：宿主 `plugin-compatibility.ts` 以 `satisfies(runtime, engines.dsh, {includePrerelease:true})` 裁决，注册/设置/Cordis 契约在 0.4.0-rc.2 实机双证无破坏。实机 DSH Desktop 0.4.0-rc.2：声明层（宿主真实求值、零豁免）＋装载层（装载→停用→再启用 3/3）PASS；GUI 面未验证（隔离 profile 卡交互式登录＝登录门，非 engines 问题）。回归锁定：engines 测试矩阵 12→20 格先红后绿（红 8→绿 20），证据 [REGRESSION-EVIDENCE-373.md](docs/project/REGRESSION-EVIDENCE-373.md)，实机脚本 `scripts/verify-engines-373.mjs`。
+- **免 key 的 Parallel 网页搜索（可选项）**（Refs [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344)，同仓重建 PR #374 合入 `50d9dba`，替代 fork PR #345；作者署名保留 George Pickett / georgeatparallel）：「添加搜索工具」可选 Parallel 匿名额度搜索——零凭据、无需任何 key 配置；与 Bing RSS 共用请求生命周期（提取 `src/backends/keyless.js` 复用，复用优先）；免 key 条目不出「用于获取网页」开关（FT-009）。oracle NAM-004/005：A-044 追加第十项 Parallel＋匿名额度提示，`--selfcheck` 条数不变 103（A-044 为既有行形状变更），整文件 sha `dc1f51bb…`→`22142d83…`、CATALOG 行 sha `f7c55bd6…`→`32cadb1e…`。真实匿名搜索 1 次实测 HTTP 200/10 条；完整 GUI oracle 待维护者登录态补跑（登录门）。
+
+### 修复
+
+- **Windows helper `CreateProcessW` 挂起态竞态（launch 模式挂起 worker 残留）**（Refs [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)，DRAFT PR #376，合并提交 `<!-- PENDING-372 -->`；关闭 [v0.6.1 已知限制](docs/project/releases/v0.6.1.md)登记的极窄竞态窗口）：helper 于 `CreateProcessW(CREATE_SUSPENDED)` 成功后、`ResumeThread` 之前，向既有 stderr 控制面写非 ack note `{preResume:true,mode:"launch",pid,helper:"1.0.0"}`；父侧 shim first-wins 一次性记录，并在三处「无成功 ack」前提下消费杀回收——封死「helper 恰在 resume 前被强杀→已继承 Job 句柄的挂起 worker 既等不到 `KILL_ON_JOB_CLOSE` 也无 stdin EOF 自救→永久挂起残留」。旧 helper 无 note＝no-op 兼容。回归锁定：`W372-17/18/19` 先红后绿＋`WH-W6/7` win32 真机格（非 win32 `WIN32_ONLY_SKIP`，Server CI 跑格）。helper 二进制与 `SHA256SUMS` 正在经 CI `/Brepro` bootstrap→verify 重定版（旧哈希 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`，新哈希 `<!-- PENDING-372 -->`）。
+
+### 已知限制与残余
+
+- **#373 GUI 面**：0.4.0-rc.2 打包 GUI 首启需交互式登录，隔离 profile 无法自动通过（登录门）；声明层/装载层已 PASS，GUI 面待维护者登录态按 [REGRESSION-EVIDENCE-373.md §4](docs/project/REGRESSION-EVIDENCE-373.md) 剩余人工步骤复跑 `scripts/verify-engines-373.mjs`。
+- **#344 GUI oracle**：完整 GUI oracle 待维护者登录态补跑（登录门）；真实匿名出站已实测 1 次（HTTP 200/10 条），按预算口径不再复跑。
+- **#372 定版窗口**：修复尚未合入 main；helper 重定版（`/Brepro` bootstrap→verify 闭环）与全部面值回填以 `<!-- PENDING-372 -->` 占位，winpc 标准用户三格验收待 0.6.2 候选包（见发布记录四格矩阵第 4 格）。
+- **v0.6.1 其余已知限制与残余**（libuv 1.52.1 AppContainer 残余、helper 交付门 ≤3 s 语义、AC 自有存储可写、无 Windows RSS 看门狗）本版不变更、口径延续，见 [v0.6.1 发布记录](docs/project/releases/v0.6.1.md)；其中 CreateProcessW 挂起态竞态一项由本版 #372 收口（合入后生效）。
+
 ## 0.6.1
 
 主题＝**Windows 远程 PAC 求值进入 OS 级沙箱**（Refs [#153](https://github.com/AMindFlow/dsh-fleetseek/issues/153) / [#335](https://github.com/AMindFlow/dsh-fleetseek/issues/335)，WP-D1–D4；工程口径与验收见交付记录 [WP-D335-DELIVERY.md](docs/project/WP-D335-DELIVERY.md)）。

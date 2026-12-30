@@ -6,6 +6,10 @@
 
 每个工作包对应一个 Issue、一个分支、一个 PR。打开 PR 时关联 Issue、规格编号和前置依赖，记录实际验证及缺口。评审基于当前提交，处理阻塞意见后默认 squash 合并，随后删除主题分支。完整兑现 Issue 时使用 `Closes #编号`，只完成部分时引用 Issue 并保留其后续工作。tag 和 Release 来自已验收的 `main` 提交。
 
+### 并行 worktree 与 node_modules 共享（仓内约定）
+
+并行工作包使用独立 worktree；worktree 的 `node_modules` 以符号链接共享主 checkout——在 worktree 根执行 `ln -s ../dsh-fleetseek/node_modules node_modules`。主 checkout 的 `node_modules` 必须是真实目录：曾出现自指符号链接环导致 `require` 全挂，以 `npm install` 修复。本地 `main` 分支被其他 worktree 占用时，先在该 worktree 释放：`git -C <占用worktree> checkout --detach`。
+
 ## 回归锁定测试（bug 修复 PR 门禁）
 
 本条由 [#176](https://github.com/AMindFlow/dsh-fleetseek/issues/176) 立，实证教训为 #120：当时只修被抓住的 bing/exa 两家，测试台 `test/px-phase-attribution.test.js` 只纳入了当时已修好的三家，此后两轮全量测试全绿加专项复核均未发现 openai/gemini/deepseek 上结构相同的实现所带的同类缺陷，直到 2026-12-01 才由不了解实现的独立复审发现并立为 [#174](https://github.com/AMindFlow/dsh-fleetseek/issues/174)。自动化全绿只覆盖被纳入测试台的实现，「修过＝没测到的都不存在」不成立。
