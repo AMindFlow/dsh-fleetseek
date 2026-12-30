@@ -112,8 +112,9 @@ export const TOOL_TYPES = [
   "deepseek-search",
   "deepseek-agentic-search",
   "firecrawl",
+  "parallel",
 ];
-/** CAT-001：八家供应商（DeepSeek 两模式共用一个供应商；#247 起含 firecrawl）。 */
+/** CAT-001：九家供应商（DeepSeek 两模式共用一个供应商）。 */
 export const TOOL_SUPPLIERS = Object.freeze([
   "openai",
   "tavily",
@@ -123,6 +124,7 @@ export const TOOL_SUPPLIERS = Object.freeze([
   "gemini",
   "deepseek",
   "firecrawl",
+  "parallel",
 ]);
 /** 按类型 id 归并到供应商（deepseek-search / deepseek-agentic-search → deepseek）。 */
 export function supplierOfToolType(type) {
@@ -141,7 +143,7 @@ export const KEY_ENV_BY_TYPE = {
   firecrawl: "FIRECRAWL_API_KEY", // #247（Refs #221 DR-4）
 };
 /** CFG-002：无 key 类型。 */
-export const KEYLESS_TYPES = ["bing"];
+export const KEYLESS_TYPES = ["bing", "parallel"];
 
 /**
  * CFG-002：允许读入的进程环境变量白名单。
@@ -207,7 +209,7 @@ export const DEFAULT_GLOBAL_PROXY_REF = "search_chain_global_proxy";
 
 /**
  * A5 适配器能力声明——展示用途：chain/测试不消费本常量判 contentMode。
- * FB-002 contentMode 的实际判定在 src/search.js 链侧本地表 SOURCES_ONLY_TYPES（成员 bing：
+ * FB-002 contentMode 的实际判定在 src/search.js 链侧本地表 SOURCES_ONLY_TYPES（成员 bing、parallel：
  * 纯来源适配器，其供应商正文不得作为通用 content）；其余类型 content 由各自适配规格透传。
  */
 export const CONTENT_MODE = Object.freeze({ SOURCES_ONLY: "sources-only", ADAPTER: "adapter" });

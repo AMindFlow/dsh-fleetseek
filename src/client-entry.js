@@ -37,7 +37,7 @@ const SECTION_TITLE = "千帆 FleetSeek";
 /** 区域排序：live [L2] 既有 occupants 之后。 */
 const SECTION_ORDER = 30;
 
-/** CAT-001 九个类型（与 src/constants.js TOOL_TYPES 同值；#247 追加 firecrawl 于尾部，Refs #221 DR-4）。 */
+/** CAT-001 类型（与 src/constants.js TOOL_TYPES 同值）。 */
 const TOOL_TYPES = [
   "openai",
   "tavily",
@@ -48,6 +48,7 @@ const TOOL_TYPES = [
   "deepseek-search",
   "deepseek-agentic-search",
   "firecrawl",
+  "parallel",
 ];
 const DEFAULT_TIMEOUT_MS = 25000;
 // #86 POOL-001/003：单条目凭据池（credentialRefs）上限（单一事实源 src/constants.js POOL_MAX；
@@ -127,8 +128,8 @@ const FETCH_CONFIG_KEYS = ["fetchTakeover", "fetchEntries", "fetchOfficialFallba
 // fetch 能力单源判据的浏览器镜像（零 import 经典脚本，同步义务见本文件头注常量镜像纪律；
 // 字节恒等由 test/ft-248 static-twin 格对 src/constants.js 逐值钉）。
 const FETCH_CAPABLE_SUPPLIERS = Object.freeze(["tavily", "firecrawl"]);
-/** CFG-002 免 key 类型镜像（constants.js KEYLESS_TYPES；现目录仅 Bing RSS）。 */
-const KEYLESS_TYPES = Object.freeze(["bing"]);
+/** CFG-002 免 key 类型镜像（constants.js KEYLESS_TYPES）。 */
+const KEYLESS_TYPES = Object.freeze(["bing", "parallel"]);
 /** 类型 → 目录供应商镜像（constants.js supplierOfToolType：deepseek-* 归并 deepseek）。 */
 const supplierOfToolType = (type) => (type.startsWith("deepseek") ? "deepseek" : type);
 // §7 合同③（Refs #87）：全局代理面板三键（懒持久化）——搜索面板草稿不含它们，
@@ -717,8 +718,8 @@ globalThis.window?.__ModuleLoader__?.load({
       if (hasCredentialRef && isArray && rawRefs.length > 0) {
         throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`, "credentialRefs");
       }
-      if (type === "bing" && isArray && rawRefs.length > 0) {
-        throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`, "credentialRefs");
+      if (KEYLESS_TYPES.includes(type) && isArray && rawRefs.length > 0) {
+        throw invalid(`${where} ${type} 类型免 key，不得配置 credentialRefs`, "credentialRefs");
       }
       if (!isArray) {
         throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`, "credentialRefs");
@@ -1633,7 +1634,7 @@ globalThis.window?.__ModuleLoader__?.load({
     // （自身写不触发假冲突；外部版本推进仍冲突）。
     const draftCache = new Map();
     let selfCommitPending = false;
-    const KEYED_TYPES = TOOL_TYPES.filter((type) => type !== "bing");
+    const KEYED_TYPES = TOOL_TYPES.filter((type) => !KEYLESS_TYPES.includes(type));
     const CATALOG_UI = [
       ["openai", "OpenAI", "按 OpenAI API 账户用量计费。"],
       ["tavily", "Tavily", "Basic 查询消耗一个 credit。"],
@@ -1644,6 +1645,7 @@ globalThis.window?.__ModuleLoader__?.load({
       ["deepseek-search", "DeepSeek Search API", "有结果的成功请求按次计费。"],
       ["deepseek-agentic-search", "DeepSeek Agentic Search", "不另收搜索次数费用，模型用量仍按 token 计费。"],
       ["firecrawl", "Firecrawl", "搜索按每 10 条结果 2 credits 计费，社媒 URL 按类型与数据源 2–50 credits 另计。"],
+      ["parallel", "Parallel", "免 key，使用 Parallel 的匿名搜索额度，可能受限流影响。"],
     ];
     const PANEL_CSS = `
       .sc-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 720px; color: var(--dsw-alias-label-primary, inherit); font-family: inherit; }
@@ -2780,7 +2782,7 @@ globalThis.window?.__ModuleLoader__?.load({
       // keptRef 把槽位与持久引用绑定：删槽=连身份一起删、保存按身份映射 ref 序列（不再按删除后
       // 的新下标重绑）；新槽/新建条目 keptRef=null（留空=丢弃、填入=新受控 ref）。
       // 默认数——keyed 类型 = 持久池规模（≥1，逐引用带身份），无池时 1（legacy 单槽带 credentialRef
-      // 身份；新建条目=null）；免 key 类型（bing）= 0 槽（POOL-010① 面板面）。
+      // 身份；新建条目=null）；免 key 类型 = 0 槽（POOL-010① 面板面）。
       const defaultPoolSlots = (entry) => {
         if (!entry || !KEYED_TYPES.includes(entry.type)) return [];
         const refs = Array.isArray(entry.credentialRefs) ? entry.credentialRefs.filter((r) => typeof r === "string" && r !== "") : [];
@@ -3528,7 +3530,7 @@ globalThis.window?.__ModuleLoader__?.load({
         }
         // 代码级阻断（与实时 editorBlock 同判据；真实 DOM 中禁用钮不可点，此守卫兜底测试侧直接触发）：
         // 超语法 ref 且 key 区未触碰（ref 输入生效）→ 零出站（R-1 / P2-3 留空变体）。
-        // 免 key 类型（bing）ref 输入不进渲染面 → 缓存 ref 不阻塞（v5 切厂商面，与 v0.2.0 同语义）。
+        // 免 key 类型不渲染 ref 输入 → 缓存 ref 不阻塞（v5 切厂商面，与 v0.2.0 同语义）。
         const refInput = KEYED_TYPES.includes(entry.type) ? (entry.credentialRef ?? "").trim() : "";
         if (!keyTouched && refInput && !POSIX_REF.test(refInput)) {
           setModel((m) => ({ ...m, editorError: { text: "凭据引用格式无效：仅允许以字母或下划线开头，后续使用字母、数字或下划线。", issues: [] } }));
@@ -3794,7 +3796,7 @@ globalThis.window?.__ModuleLoader__?.load({
         const rSlotVals = poolSlotsOf(editorEntry);
         // sol P1：与提交同判据——触碰只认显式标志，不从明文非空反推（删槽后全空仍禁不得按未触碰放行）。
         const rKeyTouched = Boolean(model.credTouched?.[editorEntry.id]);
-        // 免 key 类型（bing）ref 输入不进渲染面 → 缓存 ref 不阻塞（v5 切厂商面，与 v0.2.0 同语义）。
+        // 免 key 类型不渲染 ref 输入 → 缓存 ref 不阻塞（v5 切厂商面，与 v0.2.0 同语义）。
         const rRefInput = KEYED_TYPES.includes(editorEntry.type) ? (editorEntry.credentialRef ?? "").trim() : "";
         if (!rKeyTouched && rRefInput && !POSIX_REF.test(rRefInput)) {
           return { text: "凭据引用格式无效：仅允许以字母或下划线开头，后续使用字母、数字或下划线。", issues: [] };
@@ -3865,7 +3867,7 @@ globalThis.window?.__ModuleLoader__?.load({
           onChange: (ev) => updateEditorField(editorEntry.id, "credentialRef", ev.target.value),
         })) : null,
         // #86 POOL-009/POOL-010：keyed 类型 = 槽位组（每槽一个 data-field="key" 只写输入 + 槽位移除钮）
-        // + 「新增一把 key」（data-role="key-add"，8 槽上限同判据禁用）；免 key 类型（bing）零 key 节点。
+        // + 「新增一把 key」（data-role="key-add"，8 槽上限同判据禁用）；免 key 类型零 key 节点。
         // 槽位值只写不回显（CFG-002 同政策）：重开/渲染值恒来自只写缓冲，存量引用名不进任何槽位 value。
         KEYED_TYPES.includes(editorEntry.type) ? (() => {
           const slots = poolSlotsOf(editorEntry);
@@ -3930,7 +3932,7 @@ globalThis.window?.__ModuleLoader__?.load({
         // #248（Refs #221，SET-002 修订注③）：条目级「用于获取网页」开关行——minBudgetMs #197 先例的
         // 行家族位（凭据槽位组与高级代理区之间）；开关族逐字段照抄 #120「自动全局代理」行（sc-pin-row/
         // sc-switch 家族，零新 CSS 规则、零新视觉 token）；渲染门=FETCH_CAPABLE_SUPPLIERS ∘
-        // supplierOfToolType 单源判据（与写闸判族恒等——无能力类型零控件、免 key Bing 恒缺席，
+        // supplierOfToolType 单源判据（与写闸判族恒等，无能力类型零控件、免 key 类型恒缺席，
         // CFG-W-003 修订注②「UI 不产出＋写闸拒写」双保险）；新建/编辑两态在场；计费与残余风险经
         // 「?」气泡单一来源披露（FT-004 修订注分供应商四要素），常驻 .sc-billing-hint 纪律不管辖气泡族。
         editorFetchCapable ? React.createElement("div", { className: "sc-pin-row", "data-role": "use-fetch-row" },

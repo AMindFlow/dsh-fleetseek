@@ -92,7 +92,7 @@ const PARALLEL_MAX_PROVIDERS_CAP = 5;
 /**
  * POOL-001/003/010（#86）凭据池双闸读侧：credentialRefs 形态裁决（写闸镜像在 client-entry
  * contract.normalizeEntry，文案与检查序必须逐字一致——两闸双向全等由 pool-oracle-gates 钉）。
- * 检查序：互斥 → bing 免 key → 数组 → 上限 → 元素 → trim 去重。
+ * 检查序：互斥 → 免 key → 数组 → 上限 → 元素 → trim 去重。
  * @returns {string[]|undefined} trim 后原序引用；空/缺省返回 undefined（省略该键）。
  */
 function normalizeCredentialRefs(rawRefs, { where, type, hasCredentialRef }) {
@@ -101,8 +101,8 @@ function normalizeCredentialRefs(rawRefs, { where, type, hasCredentialRef }) {
   if (hasCredentialRef && isArray && rawRefs.length > 0) {
     throw invalid(`${where}.credentialRef 与 credentialRefs 互斥（两字段不得共存，请保留其一）`, "credentialRefs");
   }
-  if (type === "bing" && isArray && rawRefs.length > 0) {
-    throw invalid(`${where} bing 类型免 key，不得配置 credentialRefs`, "credentialRefs");
+  if (KEYLESS_TYPES.includes(type) && isArray && rawRefs.length > 0) {
+    throw invalid(`${where} ${type} 类型免 key，不得配置 credentialRefs`, "credentialRefs");
   }
   if (!isArray) {
     throw invalid(`${where}.credentialRefs 必须是数组（0–${POOL_MAX} 个凭据引用名）`, "credentialRefs");

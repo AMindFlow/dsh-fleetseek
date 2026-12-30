@@ -1,13 +1,13 @@
 // #248（Refs #221）：条目编辑器「用于获取网页」开关（useForFetch）面板矩阵——SET-002 修订注③
 // （控件/写闸 fork/两闸同文）× FT-004 修订注（分供应商四要素披露）× FT-007 修订注（计费口径）×
 // fetch-v040-oracle A1/A2/A3（渲染门/四态正交/真实写路）× A12（未接管=官方直通非静默）×
-// CFG-W-003 修订注（渲染门=写闸同判据、双保险）。#176 全矩阵纪律：同形格全装架（9 类型 ×
+// CFG-W-003 修订注（渲染门=写闸同判据、双保险）。#176 全矩阵纪律：同形格全装架（10 类型 ×
 // 新建/编辑 × 在/缺席；三形态非法文案 × 三面字节钉；四态正交全组合），无 SKIP 格——
 // 真机几何面承 ft-209 同款 SKIP 先例（fake hook-React 无 DOM 面），由冻结 oracle 目录承担，
 // 本文件零几何约定不重复开格。注释标 #248 供反查。
 //
 // 格索引：
-//   W1  渲染门全矩阵：9 类型 × 新建/编辑态 × 控件在/缺席（A1；无能力含免 key bing 恒缺席）。
+//   W1  渲染门全矩阵：10 类型 × 新建/编辑态 × 控件在/缺席（A1；无能力含免 key 类型恒缺席）。
 //   W2  缺省不实体化：未触碰零键写入；编辑他字段不清本键、不生成键（#197 同款纪律镜像）。
 //   W3  开启物化：true 落盘为布尔 true（非字符串）；单条目最小 diff；零凭据写零出站。
 //   W4  A3 真实写路＋读回：控制事件→恰一次 mutate（exact ops/expectedRevision）→describe 读回呈开。
@@ -54,7 +54,7 @@ const CLICK_ROW = "use-fetch-row";
 const HELP = "use-fetch-help";
 const HELP_BUBBLE = "use-fetch-help-disclosure";
 const CAPABLE = ["tavily", "firecrawl"]; // 判据镜像常量；W11 与 constants.js 字节钉
-const INCAPABLE = ["openai", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search"];
+const INCAPABLE = ["openai", "exa", "brave", "bing", "gemini", "deepseek-search", "deepseek-agentic-search", "parallel"];
 const CRED = { TAVILY_KEY_A: { configured: true, writable: true, masked: "sk-****A1B2" }, FC_KEY: { configured: true, writable: true, masked: "fc-****9F01" } };
 
 const click = (view, tree, role, filter) => act(view, () => fire(one(tree, role, filter), "onClick"));
@@ -77,7 +77,7 @@ const msgIncap = (type, supplier) => `entries[0].useForFetch 不能用于类型 
 
 function forcedSample(type, uv) {
   const e = { id: "e1", type, name: "甲", enabled: true };
-  if (type !== "bing") e.credentialRef = "REF-1";
+  if (!constants.KEYLESS_TYPES.includes(type)) e.credentialRef = "REF-1";
   if (uv !== undefined) e.useForFetch = uv;
   return { entries: [e] };
 }
@@ -90,11 +90,11 @@ const outcomeOf = (fn, sample) => {
   }
 };
 
-// ─── W1 渲染门全矩阵（A1）：9 类型 × 新建/编辑 × 控件在/缺席 ─────────────────────────────
+// ─── W1 渲染门全矩阵（A1）：10 类型 × 新建/编辑 × 控件在/缺席 ─────────────────────────────
 for (const type of [...CAPABLE, ...INCAPABLE]) {
   const want = CAPABLE.includes(type);
   test(`${CLAUSES} W1 渲染门（编辑态）：${type} → 开关${want ? "在场" : "缺席"}`, async () => {
-    const entry = { id: "e1", type, name: "甲", enabled: true, ...(type === "bing" ? {} : { credentialRef: "TAVILY_KEY_A" }) };
+    const entry = { id: "e1", type, name: "甲", enabled: true, ...(constants.KEYLESS_TYPES.includes(type) ? {} : { credentialRef: "TAVILY_KEY_A" }) };
     await withEnv(panelState([entry]), async () => {
       const view = await loadSection(`248-w1e-${type}`);
       const tree = await openEdit(view);
@@ -309,6 +309,7 @@ test(`${CLAUSES} W8 越权/非法三形态：面板 validate throw 面＋toOps �
     ["deepseek 归并 deepseek-search×true", forcedSample("deepseek-search", true), msgIncap("deepseek-search", "deepseek")],
     ["deepseek 归并 deepseek-agentic-search×true", forcedSample("deepseek-agentic-search", true), msgIncap("deepseek-agentic-search", "deepseek")],
     ["免 key bing×true", forcedSample("bing", true), MSG_KEYLESS],
+    ["免 key parallel×true", forcedSample("parallel", true), MSG_KEYLESS.replace("bing", "parallel")],
   ];
   for (const [name, sample, msg] of cells) {
     const panel = outcomeOf(validate, structuredClone(sample));

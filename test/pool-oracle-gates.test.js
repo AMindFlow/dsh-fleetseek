@@ -68,6 +68,7 @@ const GATE_MATRIX = [
   ["refs 8 元（上限值）", baseConfig({ credentialRefs: refPool(POOL_MAX) }), "accept", refPool(POOL_MAX), []],
   ["refs 空数组（等同省略）", baseConfig({ credentialRefs: [] }), "accept", undefined, []],
   ["bing + refs 空数组（POOL-010②）", { entries: [{ id: "b", type: "bing", credentialRefs: [] }] }, "accept", undefined, []],
+  ["parallel + refs 空数组（POOL-010②）", { entries: [{ id: "p", type: "parallel", credentialRefs: [] }] }, "accept", undefined, []],
   // ── 拒绝形态：读闸写闸必须双向一致 ──────────────────────────────────────
   ["trim 后相邻重复", baseConfig({ credentialRefs: ["REF_A", " REF_A "] }), "reject", undefined, [/entries\[0\]\.credentialRefs/, /重复/]],
   ["trim 后非相邻重复", baseConfig({ credentialRefs: ["REF_A", "REF_B", "REF_A"] }), "reject", undefined, [/entries\[0\]\.credentialRefs/, /重复/]],
@@ -81,6 +82,7 @@ const GATE_MATRIX = [
   ["refs 数字（非数组）", baseConfig({ credentialRefs: 42 }), "reject", undefined, [/entries\[0\]\.credentialRefs/, /数组/]],
   ["两形态共存（互斥）", baseConfig({ credentialRef: "REF_A", credentialRefs: ["REF_B"] }), "reject", undefined, [/entries\[0\]/, /互斥/]],
   ["bing + 非空 refs（免 key 误配）", { entries: [{ id: "b", type: "bing", credentialRefs: ["REF_A"] }] }, "reject", undefined, [/entries\[0\]/, /bing|免\s*key/i]],
+  ["parallel + 非空 refs（免 key 误配）", { entries: [{ id: "p", type: "parallel", credentialRefs: ["REF_A"] }] }, "reject", undefined, [/entries\[0\]/, /parallel|免\s*key/i]],
 ];
 
 async function loadContract(tag) {

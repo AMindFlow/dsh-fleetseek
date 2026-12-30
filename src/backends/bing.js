@@ -34,202 +34,33 @@
 //   - CDATA 按文本保留（不做实体解码）；XML 声明 / 注释 / PI 消费跳过。
 //   - 解析错误只携带行号与（受名称字符集限制的）标签名，永不回显响应文本（CFG-003）。
 
-import { ENTRY_CODES, MAX_RESPONSE_BYTES, carriesPassthroughCode, markPostConnectPhase } from "../constants.js";
+import { ENTRY_CODES } from "../constants.js";
+import { KeylessEntryError as BingEntryError, searchKeyless, readBodyText, isAbsoluteHttpUrl } from "./keyless.js";
 
 /** BING-001：端点精确为 https://www.bing.com/search。 */
 const BING_ENDPOINT = "https://www.bing.com/search";
 /** AMB-2：只提交 q 与 format=rss。 */
 const RSS_FORMAT_PARAM = "rss";
-/**
- * 响应体字节上限（流式累计；真实 Bing RSS 样本为数十 KB）。超限即 cancel 并按异常响应处理，
- * 防止异常体耗尽内存。429 额度扫描遇超限视为「无额度标记」，不因体积改判。
- */
-const MAX_BODY_BYTES = MAX_RESPONSE_BYTES; // 单源：constants.js（与 PAC/六家同值）
 /** 数字字符引用体（# 之后）的最大长度，防止畸形长引用拖慢扫描；超出按字面保留。 */
 const NUMERIC_REF_MAX = 12;
-/** 额度判定标记（FB-005：insufficient_quota 无论有无状态码均属额度；非 2xx 先于状态门扫描）。只扫描，不保留响应体。 */
-const QUOTA_MARKER = "insufficient_quota";
-
-/** 无注入时钟时的回退（生产由链注入；缺省回落真实时钟，预算照常装定时器，禁静默跳过预算）。 */
-const SYSTEM_CLOCK = Object.freeze({
-  setTimeout: (cb, ms) => globalThis.setTimeout(cb, ms),
-  clearTimeout: (id) => globalThis.clearTimeout(id),
-});
-
-/** 条目级失败（A5）：携带 .code ∈ ENTRY_CODES；程序违约另抛无 code 的 Error。 */
-class BingEntryError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = "BingEntryError";
-    this.code = code;
-  }
-}
 
 export const bingBackend = {
   type: "bing",
-  search,
+  search(ctx) {
+    return searchKeyless(ctx, "Bing RSS", buildRequest, toSources);
+  },
 };
 
-/**
- * A5 seam：search(ctx) → { sources }（纯来源适配器，不带 content，FB-002）。
- * ctx = { entry, query, maxResults?, key, fetch, budgetMs, signal, clock, log }。
- */
-async function search(ctx) {
-  const hostSignal = ctx?.signal;
-
-  // FB-003 预取消：宿主信号已中止时立即结束，零出站（不得调用 ctx.fetch）。
-  if (hostSignal?.aborted) throw hostCancelledError();
-
-  // 程序违约（A5：无 code）：查询为空不构成可出站请求（FB-001：宿主判定查询无效时无出站请求）。
-  const query = String(ctx?.query ?? "");
-  if (query.trim() === "") {
-    throw new Error("Bing RSS 适配器契约违约：query 非空是出站前置（FB-001）");
-  }
-
-  // FB-003：ctx.signal 与条目预算合并为出站 signal；预算计时必须走 ctx.clock（A8/受控时钟）。
-  const linked = new AbortController();
-  let budgetExpired = false;
-  const onHostAbort = () => {
-    if (!linked.signal.aborted) linked.abort(hostSignal.reason);
-  };
-  if (hostSignal) hostSignal.addEventListener("abort", onHostAbort, { once: true });
-
-  let budgetTimer = null;
-  const clock = ctx?.clock ?? SYSTEM_CLOCK;
-  const budgetMs = ctx?.budgetMs;
-  if (
-    typeof budgetMs === "number" &&
-    Number.isFinite(budgetMs) &&
-    budgetMs > 0 &&
-    typeof clock.setTimeout === "function"
-  ) {
-    budgetTimer = clock.setTimeout(() => {
-      budgetExpired = true;
-      if (!linked.signal.aborted) linked.abort(new Error("条目预算到期"));
-    }, budgetMs);
-  }
-
-  const cleanup = () => {
-    if (budgetTimer !== null && typeof clock.clearTimeout === "function") {
-      clock.clearTimeout(budgetTimer);
-    }
-    if (hostSignal) hostSignal.removeEventListener("abort", onHostAbort);
-  };
-
-  // #120 P1-1（sol 终评）：状态行/头已确认送达——其后一切失败均为响应相位（查询已提交），
-  // 共同 catch 不得抹除该相位证据（原实现正文失败与建连失败同码同态，默认开后触发重复提交）。
-  let responseResolved = false;
-  // 失败归类（FB-003/FB-005）：先保留已分类的条目错误；其余按「预算到期 → TIMEOUT，宿主取消 → 无码
-  // AbortError，否则 → NETWORK」映射。text()/流读取的原始异常（如 terminated）只走这里，绝不裸出栈。
-  const classify = (err) => {
-    if (err instanceof BingEntryError) return responseResolved ? markPostConnectPhase(err) : err;
-    if (budgetExpired) {
-      return new BingEntryError(
-        ENTRY_CODES.TIMEOUT,
-        "Bing RSS 条目超时：条目预算到期，在途请求已取消（FB-003）",
-      );
-    }
-    if (hostSignal?.aborted || linked.signal.aborted) return hostCancelledError();
-    // P1-1：已带码的错误原样上抛（ENTRY_PROXY/CONFIG 码/TRANSPORT_RELEASED），不压成 ENTRY_NETWORK。
-    // #120 P1-1：响应已送达后的带码错误补相位标记（未知兜底不得吞已有响应相位证据）。
-    if (carriesPassthroughCode(err)) return responseResolved ? markPostConnectPhase(err) : err;
-    if (isAbortError(err)) return hostCancelledError();
-    return markPostConnectPhase(new BingEntryError(
-      ENTRY_CODES.NETWORK,
-      "Bing RSS 直连网络失败：未取得上游响应，请检查条目网络与代理配置（FB-005）",
-    ));
-  };
-
-  // BING-001：一次 GET；q 为原查询（URL 编码往返），format=rss；免 key——ctx.key 全路径不使用，
-  // 注入也不出现在 URL 或任何头部；无请求体；出站经 ctx.fetch（A6，网络走条目自己的配置）。
-  // cleanup 放在 body 读取完成/失败之后（FB-003：预算与宿主取消覆盖整个 fetch + body 生命周期）。
-  const url = buildSearchUrl(query);
-  let sources;
-  try {
-    const response = await ctx.fetch(url, { method: "GET", signal: linked.signal });
-    responseResolved = true; // #120 P1-1：fetch 履约=状态行/头已收到，后续失败皆响应相位
-    sources = await toSources(response, linked.signal);
-  } catch (err) {
-    throw classify(err);
-  } finally {
-    cleanup();
-  }
-
-  // FB-002：全量返回上游映射来源，不按 maxResults 本地切片；截断与 truncated 由链统一执行。
-  return { sources };
-}
-
 /** BING-001：https://www.bing.com/search?q=<原查询>&format=rss（URLSearchParams 百分号编码，解码逐字还原）。 */
-function buildSearchUrl(query) {
+function buildRequest(query) {
   const params = new URLSearchParams();
   params.set("q", query);
   params.set("format", RSS_FORMAT_PARAM);
-  return `${BING_ENDPOINT}?${params.toString()}`;
+  return { url: `${BING_ENDPOINT}?${params.toString()}`, method: "GET" };
 }
 
-function hostCancelledError() {
-  const err = new Error("宿主取消了本次搜索（FB-003：在途操作已取消，不再请求）");
-  err.name = "AbortError";
-  return err;
-}
-
-function isAbortError(err) {
-  return err != null && err.name === "AbortError";
-}
-
-/**
- * 状态与内容分类（BING-002/FB-005）。除 429 扫描与 2xx 解析外不读响应体；
- * 所有错误消息为静态文本（或仅含状态码），不含响应体原文、查询与 key（CFG-003）。
- */
-async function toSources(response, signal) {
-  const status = Number(response?.status);
-  const is2xx = status >= 200 && status < 300;
-
-  // FB-005 额度优先（先于状态门，与 deepseek.js 同款结构）：非 2xx 先扫体码，命中 insufficient_quota
-  // 即归 ENTRY_QUOTA，不论 400/401/403/429 等状态；未命中再进入下方状态门。
-  if (!is2xx && (await errorBodyHasQuotaMarker(response, signal))) {
-    throw new BingEntryError(
-      ENTRY_CODES.QUOTA,
-      `Bing RSS 额度不足（HTTP ${status} 且含 insufficient_quota，FB-005）`,
-    );
-  }
-
-  if (status === 401 || status === 403) {
-    throw new BingEntryError(
-      ENTRY_CODES.CREDENTIALS,
-      "Bing RSS 访问受限（HTTP 401/403）：条目被源站拦截或风控，请检查条目网络环境与启用状态（BING-002）",
-    );
-  }
-  if (status === 402) {
-    throw new BingEntryError(ENTRY_CODES.QUOTA, "Bing RSS 返回 HTTP 402：额度或计费受限（FB-005）");
-  }
-  if (status === 429) {
-    // 429 + insufficient_quota 已在上方额度优先分支归 QUOTA；此处为纯限流。
-    throw new BingEntryError(ENTRY_CODES.RATE_LIMITED, "Bing RSS 被限流（HTTP 429），请稍后重试（FB-005）");
-  }
-  if (status >= 500) {
-    // TODO-BING-1 裁决：5xx 属上游自身「异常响应」，可降级（见文件头）。
-    throw new BingEntryError(
-      ENTRY_CODES.BAD_RESPONSE,
-      `Bing RSS 上游服务器错误（HTTP ${status}）：按异常响应归类，可降级（FB-005；TODO-BING-1 裁决）`,
-    );
-  }
-  if (status >= 400 && status < 500) {
-    // FB-005 统一规则：其他 HTTP 4xx（400/422/404 等，401/402/403/429 已在上方特例）→ 通道参数限制。
-    throw new BingEntryError(
-      ENTRY_CODES.CHANNEL_LIMIT,
-      `Bing RSS 上游拒绝了本次请求参数（HTTP ${status}）：请检查该条目的通道设置（FB-005 统一规则）`,
-    );
-  }
-  if (status < 200 || status >= 300) {
-    // AMB-1：真实 fetch 已跟随重定向；3xx 作为最终状态按异常响应处理。
-    throw new BingEntryError(
-      ENTRY_CODES.BAD_RESPONSE,
-      `Bing RSS 返回未预期的 HTTP 状态 ${status}（FB-005 异常响应）`,
-    );
-  }
-
-  const text = await readBodyText(response, signal);
+async function toSources(chunks, response) {
+  const text = await readBodyText(chunks);
 
   // AMB-5：200 + HTML 拦截页（含验证码/区域受限页）= 访问受限，按 blocked-200-html 样本归类。
   if (isHtmlPage(text, response)) {
@@ -267,97 +98,6 @@ async function toSources(response, signal) {
     );
   }
   return sources;
-}
-
-/**
- * 非 2xx 额度证据扫描（FB-005）：只判定体内是否含 insufficient_quota，响应体不保留、不进错误（CFG-003）。
- * 体积超限或读取失败视为「无额度标记」，由状态门按 HTTP 状态分类（状态分类不丢失）；
- * 仅宿主取消 / 预算到期（signal 已中止）上抛，交 classify 映射。
- */
-async function errorBodyHasQuotaMarker(response, signal) {
-  let text;
-  try {
-    text = await readBodyText(response, signal);
-  } catch (err) {
-    if (signal.aborted) throw err;
-    return false;
-  }
-  return text.includes(QUOTA_MARKER);
-}
-
-/**
- * 响应体读取（FB-003 取消 + BING-002 体积上限），2xx 解析与非 2xx 额度扫描共用。
- *   流式（response.body 为 ReadableStream）：逐块累计字节，超 MAX_BODY_BYTES 即 cancel + BAD_RESPONSE；
- *     每次 read 与 signal abort 竞速，abort 时 reader.cancel() 终止流。
- *   无流（仅 text()）：同样与 abort 竞速；text 完成后判长（先看 UTF-16 长度的快速上界，再算 UTF-8 字节数）。
- * 注意：fetch 实现若不随 signal 中止 body，竞速 + cancel 是兜底；原始读取异常不在此映射，统一交 classify。
- */
-async function readBodyText(response, signal) {
-  let onAbort = null;
-  const aborted = new Promise((_, reject) => {
-    onAbort = () => reject(abortedBodyError());
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
-  });
-  aborted.catch(() => {}); // 竞速已订阅；此句仅防止无人订阅时的未处理拒绝
-
-  try {
-    const stream = response?.body;
-    if (stream && typeof stream.getReader === "function") {
-      return await readStreamText(stream, aborted);
-    }
-    const text = await Promise.race([response.text(), aborted]);
-    if (text.length > MAX_BODY_BYTES || utf8ByteLength(text) > MAX_BODY_BYTES) {
-      throw bodyTooLargeError();
-    }
-    return text;
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
-
-async function readStreamText(stream, aborted) {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let total = 0;
-  let out = "";
-  try {
-    for (;;) {
-      const { done, value } = await Promise.race([reader.read(), aborted]);
-      if (done) break;
-      const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
-      total += bytes.byteLength;
-      if (total > MAX_BODY_BYTES) throw bodyTooLargeError();
-      out += decoder.decode(bytes, { stream: true });
-    }
-    out += decoder.decode();
-    return out;
-  } catch (err) {
-    // 超限或中止：终止底层流（兜底：fetch 实现可能不随 signal 中止 body）；cancel 失败不覆盖原因。
-    try {
-      reader.cancel().catch(() => {});
-    } catch {
-      // 忽略同步抛出：原因已在 err 中
-    }
-    throw err;
-  }
-}
-
-function utf8ByteLength(text) {
-  return new TextEncoder().encode(text).byteLength;
-}
-
-function bodyTooLargeError() {
-  return new BingEntryError(
-    ENTRY_CODES.BAD_RESPONSE,
-    "Bing RSS 响应体超出大小上限，按异常响应处理（BING-002）",
-  );
-}
-
-function abortedBodyError() {
-  const err = new Error("响应体读取被中止（FB-003）");
-  err.name = "AbortError";
-  return err;
 }
 
 /** AMB-5 拦截页判定：content-type 为 HTML，或体首为 <html 起始（DOCTYPE 不单独判定，由解析器跳过）。 */
@@ -435,18 +175,6 @@ function collectText(el) {
     else out += collectText(child);
   }
   return out;
-}
-
-function isAbsoluteHttpUrl(value) {
-  const text = String(value ?? "").trim();
-  if (text === "") return false;
-  let url;
-  try {
-    url = new URL(text);
-  } catch {
-    return false;
-  }
-  return url.protocol === "http:" || url.protocol === "https:";
 }
 
 /** AMB-4/AMB-8：可显示文本 = 实体解码后的文本剥离标记、空白压缩、首尾裁剪。 */
