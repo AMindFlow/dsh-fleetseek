@@ -6,7 +6,7 @@
 
 主题＝**DSH 0.4.x 宿主可装＋免 key 的 Parallel 搜索＋Windows 沙箱挂起态竞态收口**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373) / [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344) / [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)）。
 
-> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 **尚未合入**（DRAFT PR #376，分支 `fix/372-createprocessw-race`）——其最终合并提交与 helper 新哈希处一律为占位符 `<!-- PENDING-372 -->`，定版后回填。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
+> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 已随同仓 PR #376 squash 合入 main（`8c2b5ef`，`Closes #372` 生效）——本段与发布记录中其合并提交、helper 新哈希与 CI 链路面值均已按实测回填。另：仓库卫生修复 #378（`node_modules` 符号链接出库）PR 在飞（CI 待绿后由 lead 合入），合并提交 `<!-- PENDING-378 -->`。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
 
 ### 新增
 
@@ -15,14 +15,15 @@
 
 ### 修复
 
-- **Windows helper `CreateProcessW` 挂起态竞态（launch 模式挂起 worker 残留）**（Refs [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)，DRAFT PR #376，合并提交 `<!-- PENDING-372 -->`；关闭 [v0.6.1 已知限制](docs/project/releases/v0.6.1.md)登记的极窄竞态窗口）：helper 于 `CreateProcessW(CREATE_SUSPENDED)` 成功后、`ResumeThread` 之前，向既有 stderr 控制面写非 ack note `{preResume:true,mode:"launch",pid,helper:"1.0.0"}`；父侧 shim first-wins 一次性记录，并在三处「无成功 ack」前提下消费杀回收——封死「helper 恰在 resume 前被强杀→已继承 Job 句柄的挂起 worker 既等不到 `KILL_ON_JOB_CLOSE` 也无 stdin EOF 自救→永久挂起残留」。旧 helper 无 note＝no-op 兼容。回归锁定：`W372-17/18/19` 先红后绿＋`WH-W6/7` win32 真机格（非 win32 `WIN32_ONLY_SKIP`，Server CI 跑格）。helper 二进制与 `SHA256SUMS` 正在经 CI `/Brepro` bootstrap→verify 重定版（旧哈希 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`，新哈希 `<!-- PENDING-372 -->`）。
+- **Windows helper `CreateProcessW` 挂起态竞态（launch 模式挂起 worker 残留）**（Refs [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)，PR #376，合并提交 `8c2b5ef`；关闭 [v0.6.1 已知限制](docs/project/releases/v0.6.1.md)登记的极窄竞态窗口）：helper 于 `CreateProcessW(CREATE_SUSPENDED)` 成功后、`ResumeThread` 之前，向既有 stderr 控制面写非 ack note `{preResume:true,mode:"launch",pid,helper:"1.0.0"}`；父侧 shim first-wins 一次性记录，并在三处「无成功 ack」前提下消费杀回收——封死「helper 恰在 resume 前被强杀→已继承 Job 句柄的挂起 worker 既等不到 `KILL_ON_JOB_CLOSE` 也无 stdin EOF 自救→永久挂起残留」。旧 helper 无 note＝no-op 兼容。回归锁定：`W372-17/18/19` 先红后绿（红＝红提交 `818414b` 3 格 fail；绿＝`669e773` 定向 3 pass/0 fail）＋`WH-W6/7` win32 真机格（非 win32 显式 SKIP，Server 2025 CI 跑格，终绿 W6 ✔145.1ms／W7 ✔38.8ms＝run 52800493778；红绿全文与两次测试面校正披露见 [REGRESSION-EVIDENCE-372.md](docs/project/REGRESSION-EVIDENCE-372.md) §3）。helper 二进制与 `SHA256SUMS` 经 CI `/Brepro` 重定版闭环：bootstrap run 52795974897 `BOOTSTRAP-BUILT-SHA256=a758fc80a4f5d6588f9c587f54c801b65e6883354ceb4c96cc3a1656989d325e` 与 artifact `windows-helper-x64` 逐字一致→人工核验回提（`fd27f7c`）→verify run 52797918258 **hash OK**（源码重建＝钉值，链闭合）；哈希 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`（0.6.1 面值，228352 B）→`a758fc80a4f5d6588f9c587f54c801b65e6883354ceb4c96cc3a1656989d325e`（0.6.2 起，229888 B）。
+- **仓库卫生：`node_modules` 符号链接出库**（Refs [#378](https://github.com/AMindFlow/dsh-fleetseek/issues/378)，PR 在飞＝CI 待绿后由 lead 合入，合并提交 `<!-- PENDING-378 -->`）：并行 worktree 约定用的 `node_modules` 符号链接被 `568d622` 带入版本控制（`.gitignore` 当时为 `node_modules/` 尾斜杠目录形态，不命中符号链接条目）；发布产物零影响——npm `files` 白名单不含 `node_modules`，0.6.1 tgz 实测 59 文件无该条目。#378 起 `.gitignore` 以无尾斜杠 `node_modules` 形态忽略（目录与符号链接一并命中）。
 
 ### 已知限制与残余
 
 - **#373 GUI 面**：0.4.0-rc.2 打包 GUI 首启需交互式登录，隔离 profile 无法自动通过（登录门）；声明层/装载层已 PASS，GUI 面待维护者登录态按 [REGRESSION-EVIDENCE-373.md §4](docs/project/REGRESSION-EVIDENCE-373.md) 剩余人工步骤复跑 `scripts/verify-engines-373.mjs`。
 - **#344 GUI oracle**：完整 GUI oracle 待维护者登录态补跑（登录门）；真实匿名出站已实测 1 次（HTTP 200/10 条），按预算口径不再复跑。
-- **#372 定版窗口**：修复尚未合入 main；helper 重定版（`/Brepro` bootstrap→verify 闭环）与全部面值回填以 `<!-- PENDING-372 -->` 占位，winpc 标准用户三格验收待 0.6.2 候选包（见发布记录四格矩阵第 4 格）。
-- **v0.6.1 其余已知限制与残余**（libuv 1.52.1 AppContainer 残余、helper 交付门 ≤3 s 语义、AC 自有存储可写、无 Windows RSS 看门狗）本版不变更、口径延续，见 [v0.6.1 发布记录](docs/project/releases/v0.6.1.md)；其中 CreateProcessW 挂起态竞态一项由本版 #372 收口（合入后生效）。
+- **#372 真机竞态未构造复现（静态发现口径不变）**：跨平台三格锁行为契约、WH-W7 锁真机「note 可达＋pid 可回收」能力面（判据不锁 kill 落点在 assign/resume µs 窗前后），µs 窗命中本身未在真机构造复现（[REGRESSION-EVIDENCE-372.md](docs/project/REGRESSION-EVIDENCE-372.md) §6）——不得表述为「竞态已实机复现修复」。winpc 标准用户三格验收待 0.6.2 候选包（见发布记录四格矩阵第 4 格）。
+- **v0.6.1 其余已知限制与残余**（libuv 1.52.1 AppContainer 残余、helper 交付门 ≤3 s 语义、AC 自有存储可写、无 Windows RSS 看门狗）本版不变更、口径延续，见 [v0.6.1 发布记录](docs/project/releases/v0.6.1.md)；其中 CreateProcessW 挂起态竞态一项本版已由 #372 修复（`8c2b5ef`；helper 于 resume 前写非 ack 的 pre-resume note＋父侧 first-wins 三处消费杀回收），其余四项不变。
 
 ## 0.6.1
 

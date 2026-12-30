@@ -8,7 +8,7 @@
 
 ### 并行 worktree 与 node_modules 共享（仓内约定）
 
-并行工作包使用独立 worktree；worktree 的 `node_modules` 以符号链接共享主 checkout——在 worktree 根执行 `ln -s ../dsh-fleetseek/node_modules node_modules`。主 checkout 的 `node_modules` 必须是真实目录：曾出现自指符号链接环导致 `require` 全挂，以 `npm install` 修复。本地 `main` 分支被其他 worktree 占用时，先在该 worktree 释放：`git -C <占用worktree> checkout --detach`。
+并行工作包使用独立 worktree；worktree 的 `node_modules` 以符号链接共享主 checkout——在 worktree 根执行 `ln -s ../dsh-fleetseek/node_modules node_modules`。主 checkout 的 `node_modules` 必须是真实目录：曾出现自指符号链接环导致 `require` 全挂，以 `npm install` 修复。本地 `main` 分支被其他 worktree 占用时，先在该 worktree 释放：`git -C <占用worktree> checkout --detach`。此约定用的符号链接**不得入库**：#378 起 `.gitignore` 以无尾斜杠 `node_modules` 形态忽略（目录与链接一并命中；根因＝`568d622` 曾把符号链接带入版本控制，当时 `.gitignore` 尾斜杠目录形态不命中链接）。本条只述约定，`.gitignore` 改动本体由 #378 承载。
 
 ## 回归锁定测试（bug 修复 PR 门禁）
 
