@@ -2,7 +2,7 @@
 .env
 .env.*
 .credentials.yaml
-node_modules/
+node_modules
 dist/
 artifacts/
 
