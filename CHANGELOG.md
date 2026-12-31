@@ -6,7 +6,7 @@
 
 主题＝**DSH 0.4.x 宿主可装＋免 key 的 Parallel 搜索＋Windows 沙箱挂起态竞态收口**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373) / [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344) / [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)）。
 
-> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 已随同仓 PR #376 squash 合入 main（`8c2b5ef`，`Closes #372` 生效）——本段与发布记录中其合并提交、helper 新哈希与 CI 链路面值均已按实测回填。另：仓库卫生修复 #378（`node_modules` 符号链接出库）已随 PR #379 squash 合入 main（`81a1b23`，`Closes #378` 生效），本段与发布记录面值已按实测回填。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
+> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 已随同仓 PR #376 squash 合入 main（`8c2b5ef`，`Closes #372` 生效）——本段与发布记录中其合并提交、helper 新哈希与 CI 链路面值均已按实测回填。另：仓库卫生修复 #378（`node_modules` 符号链接出库）已随 PR #379 squash 合入 main（`81a1b23`，`Closes #378` 生效），本段与发布记录面值已按实测回填。候选包已按备料 tip `0df8141` 实跑＝61 文件 / sha256 `3b318b7f…`（PR #377 六检全绿；winpc 本轮验收即用该包；合入后放行树重打比对应发布执行规则）——全量面值见发布记录 §3。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
 
 ### 新增
 
