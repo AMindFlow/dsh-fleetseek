@@ -6,7 +6,7 @@
 
 主题＝**DSH 0.4.x 宿主可装＋免 key 的 Parallel 搜索＋Windows 沙箱挂起态竞态收口**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373) / [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344) / [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)）。
 
-> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 已随同仓 PR #376 squash 合入 main（`8c2b5ef`，`Closes #372` 生效）——本段与发布记录中其合并提交、helper 新哈希与 CI 链路面值均已按实测回填。另：仓库卫生修复 #378（`node_modules` 符号链接出库）PR 在飞（CI 待绿后由 lead 合入），合并提交 `<!-- PENDING-378 -->`。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
+> 版本面值 0.6.2；**尚未发布**——发版须维护者对最终快照人工目视放行（发布配方第 0 条），四渠道外发均未执行。#373 已随 PR #375 合入 main（`a234db3`）、#344 已随同仓重建 PR #374 合入 main（`50d9dba`，替代 fork PR #345）；#372 已随同仓 PR #376 squash 合入 main（`8c2b5ef`，`Closes #372` 生效）——本段与发布记录中其合并提交、helper 新哈希与 CI 链路面值均已按实测回填。另：仓库卫生修复 #378（`node_modules` 符号链接出库）已随 PR #379 squash 合入 main（`81a1b23`，`Closes #378` 生效），本段与发布记录面值已按实测回填。发布台账与验收矩阵见 [releases/v0.6.2.md](docs/project/releases/v0.6.2.md)。
 
 ### 新增
 
@@ -16,7 +16,7 @@
 ### 修复
 
 - **Windows helper `CreateProcessW` 挂起态竞态（launch 模式挂起 worker 残留）**（Refs [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)，PR #376，合并提交 `8c2b5ef`；关闭 [v0.6.1 已知限制](docs/project/releases/v0.6.1.md)登记的极窄竞态窗口）：helper 于 `CreateProcessW(CREATE_SUSPENDED)` 成功后、`ResumeThread` 之前，向既有 stderr 控制面写非 ack note `{preResume:true,mode:"launch",pid,helper:"1.0.0"}`；父侧 shim first-wins 一次性记录，并在三处「无成功 ack」前提下消费杀回收——封死「helper 恰在 resume 前被强杀→已继承 Job 句柄的挂起 worker 既等不到 `KILL_ON_JOB_CLOSE` 也无 stdin EOF 自救→永久挂起残留」。旧 helper 无 note＝no-op 兼容。回归锁定：`W372-17/18/19` 先红后绿（红＝红提交 `818414b` 3 格 fail；绿＝`669e773` 定向 3 pass/0 fail）＋`WH-W6/7` win32 真机格（非 win32 显式 SKIP，Server 2025 CI 跑格，终绿 W6 ✔145.1ms／W7 ✔38.8ms＝run 52800493778；红绿全文与两次测试面校正披露见 [REGRESSION-EVIDENCE-372.md](docs/project/REGRESSION-EVIDENCE-372.md) §3）。helper 二进制与 `SHA256SUMS` 经 CI `/Brepro` 重定版闭环：bootstrap run 52795974897 `BOOTSTRAP-BUILT-SHA256=a758fc80a4f5d6588f9c587f54c801b65e6883354ceb4c96cc3a1656989d325e` 与 artifact `windows-helper-x64` 逐字一致→人工核验回提（`fd27f7c`）→verify run 52797918258 **hash OK**（源码重建＝钉值，链闭合）；哈希 `83f80e64285c55b5788e10f1d04524ea8cda12a987502cc4aff8d44bfbef2e47`（0.6.1 面值，228352 B）→`a758fc80a4f5d6588f9c587f54c801b65e6883354ceb4c96cc3a1656989d325e`（0.6.2 起，229888 B）。
-- **仓库卫生：`node_modules` 符号链接出库**（Refs [#378](https://github.com/AMindFlow/dsh-fleetseek/issues/378)，PR 在飞＝CI 待绿后由 lead 合入，合并提交 `<!-- PENDING-378 -->`）：并行 worktree 约定用的 `node_modules` 符号链接被 `568d622` 带入版本控制（`.gitignore` 当时为 `node_modules/` 尾斜杠目录形态，不命中符号链接条目）；发布产物零影响——npm `files` 白名单不含 `node_modules`，0.6.1 tgz 实测 59 文件无该条目。#378 起 `.gitignore` 以无尾斜杠 `node_modules` 形态忽略（目录与符号链接一并命中）。
+- **仓库卫生：`node_modules` 符号链接出库**（Refs [#378](https://github.com/AMindFlow/dsh-fleetseek/issues/378)，PR #379，合并提交 `81a1b23`；实施提交 `fe8ba8f`，分支 `fix/378-gitignore-symlink`）：并行 worktree 约定用的 `node_modules` 符号链接被 `568d622` 带入版本控制（根因＝`.gitignore` 第 5 行 `node_modules/` 尾斜杠目录形态不命中符号链接）；修复＝`git rm --cached node_modules`（只脱管、本地磁盘链接保留）＋`.gitignore` 改无尾斜杠 `node_modules`（目录与符号链接一并命中）。回归锁定：`test/repo-hygiene-378.test.js` 两格先红后绿（红 tests 2/pass 0/fail 2→绿 tests 2/pass 2/fail 0，mac Node v26.13.0；安装态/打包态无 `.git` 环境按 `NO_VCS_SKIP` 显式 SKIP），红绿全文与实证见 [REGRESSION-EVIDENCE-378.md](docs/project/REGRESSION-EVIDENCE-378.md)。发布产物零影响（实证非沿用：对 v0.6.1 标签 `1b05d13` 全新 `npm pack --dry-run`＝total files 59、`node_modules` 命中 0）。
 
 ### 已知限制与残余
 
