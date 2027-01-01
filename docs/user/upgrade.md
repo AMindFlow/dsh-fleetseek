@@ -184,6 +184,12 @@ npm 旧包 `@amindflow/dsh-search-chain` 停在 0.1.4 不再更新，已标记 d
 
 **零配置迁移、无新增依赖**：升级只换装新版本；npm 包多带 Windows x64 helper 二进制与校验/源码文件（压缩包较 0.6.0 增加约 0.2 MB，总约 1.2 MB；包文件数 54→59）。规格见 [OSB-006/007/008](../specs/draft/pac-worker-os-sandbox.md)，验收记录见 [WP-D335-DELIVERY.md](../project/WP-D335-DELIVERY.md)。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.1` 标签。**回退**：装回 0.6.0 即可，配置与凭据无需迁移，或在 0.6.1 上改用直连／固定代理；「信任所有 PAC」只在 OS 级隔离不可用时允许无隔离求值，**不会关闭或绕开可用的沙箱**，系统支持隔离时该开关不参与、条目仍走沙箱。
 
+## 0.6.1 → 0.6.2（DSH 0.4.x 宿主可装；免 key 的 Parallel 搜索选项；Windows 沙箱挂起态竞态修复）
+
+0.6.2 有三件事。① **DSH 0.4.x 宿主可安装**（Refs [#373](https://github.com/AMindFlow/dsh-fleetseek/issues/373)）：兼容宿主声明（`engines.dsh`）扩展 `>=0.4.0 <0.5.0` 区间，在 DSH 0.4.x（含 `0.4.0-rc.*` 预发布）上安装与升级不再被装载闸拒绝。这是声明层扩展——注册、设置、搜索链相对 0.6.1 零行为变化，macOS/Linux/Windows 各平台行为不变；0.4.x 宿主的声明层与装载层（装载→停用→再启用）已在实机验证通过，GUI 面尚待登录态复跑（不影响安装与使用，见[发布记录](../project/releases/v0.6.2.md)已知限制）。② **「添加搜索工具」新增可选的免 key Parallel 搜索**（Refs [#344](https://github.com/AMindFlow/dsh-fleetseek/issues/344)）：可选择 Parallel 匿名额度搜索条目——不需要任何 API key、不保存任何凭据；它与 Bing RSS 同为零 keyless 通道、共用同一请求生命周期，免 key 条目不出现「用于获取网页」开关。不选它则一切照常，存量用户的搜索配置与默认行为完全不变。③ **Windows 远程 PAC 求值沙箱的挂起进程竞态修复**（Refs [#372](https://github.com/AMindFlow/dsh-fleetseek/issues/372)，即 [0.6.1 登记的已知限制](../project/releases/v0.6.1.md)「CreateProcessW 挂起态极窄竞态」的兑现修复）：Windows 沙箱 helper 在子进程真正开始运行前被强杀的极窄窗口内，0.6.1 及更早可能残留一个永远不会运行的挂起 worker 进程；0.6.2 起 helper 在子进程启动前就向父侧上报其 PID，父侧在 helper 异常终态时立即回收该进程，不再残留。正常求值行为与全部沙箱安全边界不变，随包 Windows helper 二进制与校验文件随之重定版。
+
+**零配置迁移、无新增依赖**：设置面板、配置键与条目数据零变化；Parallel 免 key 条目为面板内手动添加项，凭据边界不变（免 key 通道零凭据）。**升级方式照常**：按 [INSTALL.md](../../INSTALL.md) 换装新版本即可；用固定 commit 安装的用户把固定 commit 指到 `v0.6.2` 标签。**回退**：重装 0.6.1 即可且无害——配置与凭据无需迁移，本版未新增任何配置键或存储形状，回退不影响既有条目、key 与调用记录。
+
 ## 4. 回退
 
 如果升级后出现问题，按下列步骤回退：
