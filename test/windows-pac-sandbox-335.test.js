@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execSync, execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -480,6 +480,37 @@ test(
   },
 );
 
+// ─── 载体拷贝共用：Electron 引导随体（#380） ────────────────────────────────────
+
+// #380: winpc 实机红——载体为宿主内嵌 node（Electron-as-node）时，拷贝的 exe 缺同目录 ICU 随体（icudtl.dat）引导即崩（TAP icu_util.cc:237）。macOS Electron 内置 ICU 故 mac 不可见。
+// 全部载体拷贝点（WS-W5 自含隔离面、WS-W6/W6b runIsolatedCleanup）必须随带 Electron 引导随体，否则 062c TAP not ok 2126/2127 复现。
+// 存在才拷——纯 node 载体旁无这些随体 → 行为零变化；mac Electron 同样拷不到 → 零变化。
+// 不以 process.versions.electron 做门槛（run_as_node 语义随版本漂移，存在性拷贝天然覆盖两种形态）。
+// 非 ENOENT 真实 IO 失败不吞、直接抛（fail-closed）。白名单为常量数组，winpc 若再缺其他随体在 BOOTSTRAP_FILES/BOOTSTRAP_DIRS 加名即可。
+// 两处调用方的 tmpRt finally rmSync 均已递归带走随体，无需额外清理。
+const BOOTSTRAP_FILES = [
+  "icudtl.dat",
+  "snapshot_blob.bin",
+  "v8_context_snapshot.bin",
+  "chrome_100_percent.pak",
+  "chrome_200_percent.pak",
+  "resources.pak",
+];
+const BOOTSTRAP_DIRS = ["locales"];
+
+function copyCarrierSiblings(carrierDir, targetDir) {
+  for (const name of BOOTSTRAP_FILES) {
+    const src = path.join(carrierDir, name);
+    if (!existsSync(src)) continue;
+    copyFileSync(src, path.join(targetDir, name));
+  }
+  for (const name of BOOTSTRAP_DIRS) {
+    const src = path.join(carrierDir, name);
+    if (!existsSync(src)) continue;
+    cpSync(src, path.join(targetDir, name), { recursive: true });
+  }
+}
+
 // ─── WS-W5: 非法 ACL 环境 → 探针 false ─────────────────────────────────────────
 
 test(
@@ -500,10 +531,17 @@ test(
     // 顺序依赖（顺序污染连根拔）。断言一字未放宽（未授→false／授→true），只把「空授予面」构造到
     // gate 真卡得住的形态。生产 probe 语义无损：生产 runtime/包根本由宿主 D4 授予，probe 验证的
     // 「授过≠误判」与「缺授/缺 helper≠放行」不变。
+    //
+    // #380 追加（winpc 干净归档 062c TAP not ok 2126）：Windows Electron 载体的 ICU 数据是 exe 同目录
+    // 外置文件（icudtl.dat 等随体），非镜像内嵌——「映像不受 gate」结论对纯 node 载体成立；对 Electron
+    // 载体，拷贝进未授 tmpRt 后首个被 gate 的运行时读是缺失的 icudtl.dat（缺文件，非 ACL 拒绝）→
+    // 引导期崩 → 探针 false，正控 true 需随体在场。故载体拷贝点统一 copyCarrierSiblings 随带随体；
+    // 负控 false 仍由 ACL 拒绝 worker 运行时读驱动（语义不放宽）。
     const tmpRt = mkdtempSync(path.join(os.tmpdir(), "fleetseek-335-acl-"));
     try {
       const tmpNode = path.join(tmpRt, "node.exe");
       copyFileSync(process.execPath, tmpNode);
+      copyCarrierSiblings(path.dirname(process.execPath), tmpRt);
       // 自含 worker 模块：其唯一 import 为内建 node:vm（零相对依赖），单文件拷入即可。
       const tmpWorker = path.join(tmpRt, "pac-eval-worker.js");
       copyFileSync(PAC_WORKER_FILE, tmpWorker);
@@ -656,6 +694,8 @@ function runIsolatedCleanup(unload) {
     const tmpWorker = path.join(tmpRt, "src", "pac-eval-worker.js");
     mkdirSync(path.dirname(tmpWorker));
     copyFileSync(process.execPath, tmpNode);
+    // #380：同 WS-W5，Electron 载体引导需 exe 同目录随体在场（见 copyCarrierSiblings 来源注释）。
+    copyCarrierSiblings(path.dirname(process.execPath), tmpRt);
     copyFileSync(PAC_WORKER_FILE, tmpWorker);
     writeFileSync(path.join(tmpRt, "package.json"), JSON.stringify({ type: "module" }));
 
