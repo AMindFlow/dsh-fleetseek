@@ -823,6 +823,38 @@ test("W335-10c (#335): USERPROFILE 短路径/联接点及 realpath 目标同时�
   assert.equal(fallback, null, "realpath 不可用时仍须保护原始 USERPROFILE");
 });
 
+// Issue: #<待补，P0-1 8.3 短路径绕过> —— W335-10c 假 mock 盲区修正（先红后绿，#176；
+// RELEASE-CHECK-carbon.md §一 P0-1）：上方旧格的 mock `(p) => p === userHomeDir ? realHome : p`
+// 只展开 home 自身、不展开 execPath/workerPath 里的短名段，虚构了 native 展开行为，造成真机
+// 形态（exec 短/home 长）跨平台假绿。本格锁真实语义矩阵两侧：忠实 native mock（短名段全展开，
+// 台架详见 test/windows-shortpath-userhomes.test.js）下授予面清零 home；非展开语义（旧 JS
+// realpathSync 行为＝identity）下必须 fail-closed 返回 null，绝不带未归一化短路径进授予面。
+test("W335-10c (#335, P0-1 8.3 加强): native 忠实展开矩阵＋非展开语义必须 fail-closed", () => {
+  const homeLong = "C:\\Users\\fsviewer2";
+  const homeShort = "C:\\Users\\FSVIEW~1";
+  const execShort = `${homeShort}\\AppData\\Local\\Temp\\fs062\\node\\node.exe`;
+  const workerShort = `${homeShort}\\AppData\\Local\\Temp\\fs062\\pkg\\node_modules\\dsh-fleetseek\\src\\w.js`;
+  // 忠实 native 语义：短名段前缀展开为真名（GetFinalPathNameByHandleW 对全路径生效，不只 home）。
+  const nativeMock = (p) => (p === homeShort || p.startsWith(`${homeShort}\\`) ? homeLong + p.slice(homeShort.length) : p);
+
+  const expanded = buildWindowsPacSandboxProfile({
+    execPath: execShort, workerPath: workerShort, userHomeDir: homeLong, realpathFn: nativeMock, existsFn: () => true,
+  });
+  assert.ok(expanded, "native 展开成功不得 fail-closed");
+  assert.deepEqual(expanded.grantTargets.traverse, [], "native 展开后 home 及其祖先/中间目录不得入 traverse");
+  assert.equal(expanded.execRealpath, `${homeLong}\\AppData\\Local\\Temp\\fs062\\node\\node.exe`);
+
+  // 假语义格（本条即 P0-1 绕过本体，修复前红）：非展开 mock 下授予面会长出 C:\Users\FSVIEW~1
+  // 本体（真机 icacls (A;;0x1200a9;;;AC) 误授现场）——唯一安全出口＝null（OSB-004 回退）。
+  assert.equal(
+    buildWindowsPacSandboxProfile({
+      execPath: execShort, workerPath: workerShort, userHomeDir: homeLong, realpathFn: (p) => p, existsFn: () => true,
+    }),
+    null,
+    "注入非展开语义（旧 JS realpath 行为）必须 fail-closed，不得带短名异形进授予面",
+  );
+});
+
 test("W335-10c (#335): extended 路径的 drive/UNC 用户目录排除及共享根保护", () => {
   const safeExec = "C:\\opt\\node\\node.exe";
   const safeWorker = "C:\\repo\\pkg\\src\\w.js";
