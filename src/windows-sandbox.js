@@ -67,6 +67,30 @@ function hasUnsafeWinPathChars(value) {
 }
 
 /**
+ * 默认路径归一化实现（P0-1 修复，Refs #<待补，P0-1 8.3 短路径绕过>；
+ * RELEASE-CHECK-carbon.md §一 P0-1，25–32 轮真机证据）：win32 生产形态必须用
+ * fs.realpathSync.native（GetFinalPathNameByHandleW 语义，展开 NTFS 8.3 短名/大小写异形/
+ * junction），覆盖 execPath、workerPath、userHomeDir 三处入参。旧默认 JS 版 realpathSync
+ * 仅逐段 lstat，不展开 8.3 短名——真机 execRealpath=C:\Users\FSVIEW~1\... 原样保留短名，
+ * userHomes 排除（isWinPathWithin 纯字符串比较）在短/长异形下双向失效，用户主目录误入
+ * traverse 授予集（icacls 把 home 写成 (A;;0x1200a9;;;AC)＝WS-W2 homeList=LISTED 根因）。
+ * 非 win32 维持 JS 版（跨平台单测台架语义不变）。native 理论上不可用时回落 JS 版，
+ * 由 build 内 8.3 残留检查 fail-closed 兜底，绝不带未归一化路径进授予面。
+ */
+function defaultRealpathFn(p) {
+  const native = process.platform === "win32" && typeof realpathSync.native === "function"
+    ? realpathSync.native
+    : realpathSync;
+  return native(p);
+}
+
+/** NTFS 8.3 短名残段形态（段名以 ~<数字> 结尾，如 FSVIEW~1）。native 归一化输出不应残留
+ *  此形态：残留＝展开不可证明（native 不可用或被注入非展开语义），参与比较必不可靠。 */
+function hasUnresolved8Dot3Segment(p) {
+  return String(p).split(/[\\/]+/).some((seg) => /~\d+$/.test(seg));
+}
+
+/**
  * 解析随包分发的 Windows AppContainer helper 二进制路径（不依赖 PATH）。
  * 仅支持 x64；其余架构返回 null（回落直 spawn + OSB-004 默认拒绝）。
  */
@@ -82,7 +106,10 @@ function stripWinExtendedPrefix(p) {
   return p;
 }
 
-/** Win32 相对路径比较忽略大小写，且按目录边界区分同前缀的兄弟目录。 */
+/** Win32 相对路径比较忽略大小写，且按目录边界区分同前缀的兄弟目录。
+ *  ⚠ 纯字符串比较（P0-1 教训钉桩）：dir/parent **必须已经过 native（GetFinalPathNameByHandleW）
+ *  归一化**——短名/长名、大小写、junction 异形在此一律判不出同路径；归一化职责固定在
+ *  buildWindowsPacSandboxProfile 入参侧（defaultRealpathFn＋8.3 残留 fail-closed）。 */
 function isWinPathWithin(dir, parent) {
   const relative = path.relative(
     stripWinExtendedPrefix(path.normalize(parent)),
@@ -95,6 +122,8 @@ function isWinPathWithin(dir, parent) {
  * 祖先目录链收集（到盘根为止，**不含卷根**；契约 §D4/裁决 2）。
  * win32 语义：C:\ 与 UNC 共享根一律不入授予集（--preserve-symlinks-main --preserve-symlinks
  * 跳过 realpath 的卷根 lstat；真实安装路径祖先链是否需补授由真机验证）。
+ * ⚠ dir 与 userHomes **必须已经过 native（GetFinalPathNameByHandleW）归一化**（P0-1 钉桩：
+ * userHomes 排除依赖 isWinPathWithin 纯字符串比较，短/长异形双向失效＝主目录误入授予集）。
  */
 function collectWinAncestorDirs(dir, userHomes) {
   const result = [];
@@ -122,6 +151,12 @@ function makeHelperProfileName() {
  * 返回归一化后的 built（样板对齐 buildLinuxPacSandboxProfile）；
  * 任何 realpath 失败/控制字符路径 → null，由调用方安全回退（直 spawn → OSB-004）。
  *
+ * 归一化契约（P0-1 修复，Refs #<待补，P0-1 8.3 短路径绕过>）：win32 缺省 realpathFn＝
+ * realpathSync.native（见 defaultRealpathFn 头注释），execPath、workerPath、userHomeDir 三处
+ * 入参全部过归一化；deps.realpathFn 注入面保留（跨平台台架用假 win32 路径）。防御纵深＝
+ * 归一化产物仍检出 8.3 短名残段（注入非展开语义/native 不可用）→ fail-closed 返回 null
+ * （调用方按 OSB-004 默认拒绝回退），绝不带未归一化路径进授予面。
+ *
  * grantTargets：
  *   - inherit：runtime 目录＝dirname(execRealpath) 与插件包根＝dirname(dirname(workerRealpath))，
  *     icacls 授予 *(OI)(CI)(RX)*（整目录继承，覆盖 exe/dll/resources/app.asar/icudtl.dat）；
@@ -132,7 +167,7 @@ function makeHelperProfileName() {
 export function buildWindowsPacSandboxProfile({
   execPath = process.execPath,
   workerPath = DEFAULT_PAC_WORKER_PATH,
-  realpathFn = realpathSync,
+  realpathFn = defaultRealpathFn,
   existsFn = existsSync,
   platformHelperExe,
   userHomeDir = process.platform === "win32"
@@ -149,6 +184,10 @@ export function buildWindowsPacSandboxProfile({
     return null;
   }
   if (hasUnsafeWinPathChars(execRealpath) || hasUnsafeWinPathChars(workerRealpath)) return null;
+  // 防御纵深（P0-1）：归一化产物仍带 8.3 短名残段＝展开不可证明（native 不可用或注入了
+  // 非展开语义如旧 JS realpathSync），与 userHomes 的字符串比较在异形下不可靠——授予输入
+  // 侧一律 fail-closed，调用方按 OSB-004 默认拒绝回退。
+  if (hasUnresolved8Dot3Segment(execRealpath) || hasUnresolved8Dot3Segment(workerRealpath)) return null;
 
   const execDirRealpath = path.dirname(execRealpath); // runtime 目录
   const workerDirRealpath = path.dirname(workerRealpath);
@@ -177,6 +216,10 @@ export function buildWindowsPacSandboxProfile({
     const normalized = path.resolve(unprefixed);
     if (path.dirname(normalized) !== normalized) userHomes.push(normalized);
   }
+  // 防御纵深（P0-1 的另一半）：home 候选全部停留 8.3 短形态（native 展开失败/不可用）时，
+  // 授予输入侧的长形态与短形态候选字符串比较双向失效——真实主目录（长形态）会以「可遍历
+  // 祖先」身份漏出（R2 红态现场）。fail-closed；userHomes 为空（无有效 home 入参）不适用。
+  if (userHomes.length > 0 && userHomes.every(hasUnresolved8Dot3Segment)) return null;
 
   const inherit = [];
   const inheritSeen = new Set();
