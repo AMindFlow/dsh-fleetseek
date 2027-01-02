@@ -13,14 +13,17 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const repoUrl = 'https://github.com/AMindFlow/dsh-fleetseek.git'
 
 // 展示元数据（Discover 卡片与详情页标题区）。正文详情以仓库 README 为准。
+// 供应商口径（九家供应商／十种类型／Bing RSS 和 Parallel 免 key，名单见 README.md 首段与特性首条）与
+// README.md、src/constants.js 有同步义务——改这里必须同轮改 README，漂移由
+// test/market-index-copy-344.test.js 钉红（Issue: #<待补，P1-4>）。
 const meta = {
   title: {
     zh: '千帆 FleetSeek · 网页搜索',
     en: 'FleetSeek · Web Search',
   },
   description: {
-    zh: '出网边界最严格的多厂商有序降级搜索：利用八类供应商（含 Firecrawl）的免费额度聚合出一个高额度、确保可用的 web_search。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱——自动全局代理默认开启（条目开关可关；全局代理需已配置），仅建连失败时改道，重试事件以状态行与诊断可见（例外：经全局代理重试失败后，池内下一个可用 key 命中时，该成功结果不携改道事实、仅脱敏日志可见）。',
-    en: 'An ordered multi-provider web_search fallback: aggregate free quotas from Bing, Brave, Exa, Tavily, OpenAI, Gemini, DeepSeek and Firecrawl into one high-quota, always-available search tool. Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator — automatic global-proxy retry is on by default (the per-entry switch can turn it off; a configured global proxy is required), rerouting happens only on connect failures, and retry events are visible in status lines and diagnostics (exception: if a global-proxy retry fails and the next available key in the pool succeeds, that success result carries no rerouting fact — it is visible only in the sanitized log).',
+    zh: '出网边界最严格的多厂商有序降级搜索：九家供应商，十种类型，利用 Bing RSS、Brave、Exa、Tavily、OpenAI、Gemini、DeepSeek、Firecrawl、Parallel 的免费额度聚合出一个高额度、确保可用的 web_search（Bing RSS 和 Parallel 免 key）。按你保存的顺序逐个尝试条目（供应商×端点），失败或无结果才降级，比裸 Bing 或 web_fetch 的结果更可用；条目级代理出站与 PAC 沙箱——自动全局代理默认开启（条目开关可关；全局代理需已配置），仅建连失败时改道，重试事件以状态行与诊断可见（例外：经全局代理重试失败后，池内下一个可用 key 命中时，该成功结果不携改道事实、仅脱敏日志可见）。',
+    en: 'An ordered multi-provider web_search fallback: nine providers and ten tool types, aggregating free quotas from Bing RSS, Brave, Exa, Tavily, OpenAI, Gemini, DeepSeek, Firecrawl and Parallel into one high-quota, always-available search tool (Bing RSS and Parallel need no API key). Entries are tried in your saved order with fallback only on failure or empty results; per-entry proxy egress with a sandboxed PAC evaluator — automatic global-proxy retry is on by default (the per-entry switch can turn it off; a configured global proxy is required), rerouting happens only on connect failures, and retry events are visible in status lines and diagnostics (exception: if a global-proxy retry fails and the next available key in the pool succeeds, that success result carries no rerouting fact — it is visible only in the sanitized log).',
   },
   keywords: ['web-search', 'fallback', 'multi-provider', 'proxy', 'pac', 'search'],
 }
